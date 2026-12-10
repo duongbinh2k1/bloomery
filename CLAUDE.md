@@ -12,7 +12,7 @@ Bloomery là framework mã nguồn mở điều phối quy trình phát triển 
 
 **Tài liệu song ngữ:** `docs/en/` là bản gốc, `docs/vi/` là bản dịch tiếng Việt cùng cấu trúc. Sửa DESIGN hoặc IMPLEMENTATION_PLAN thì phải sửa **cả hai bản trong cùng một commit**; nếu hai bản lệch nhau, bản tiếng Anh thắng. ADR và `docs/PROGRESS.md` chỉ viết bằng tiếng Anh, không có bản dịch.
 
-**Trạng thái hiện tại:** repo mới chỉ có tài liệu, chưa có code, chưa `git init`. Việc đầu tiên là M0 (khung dự án: `go.mod`, cấu trúc thư mục theo DESIGN §26, Makefile, `buf`, store + migration `0001_init.sql`, `bloomery dev`). Các lệnh `make` bên dưới chỉ tồn tại sau M0.
+**Trạng thái hiện tại:** xem `docs/PROGRESS.md` (M0 xong; tiếp theo là M1).
 
 ## Cách làm việc
 
@@ -26,25 +26,29 @@ Bloomery là framework mã nguồn mở điều phối quy trình phát triển 
 ## Lệnh
 
 ```
-make generate          # buf + sqlc (chạy sau khi sửa proto hoặc SQL)
+make generate          # buf + sqlc (chạy sau khi sửa proto hoặc SQL); cần mạng cho plugin TS remote
 make build             # build ./bin/bloomery
-make test              # unit test
-make test-integration  # cần Postgres nhúng (tự tải lần đầu)
-make lint              # golangci-lint
-make web               # build UI React (nhúng vào binary)
-make e2e               # bloomery demo + verify
-./bin/bloomery dev     # chạy toàn bộ cục bộ (Postgres nhúng ở ./.bloomery/pg)
+make test              # unit test (-race), không cần mạng
+make test-integration  # thêm build tag `integration`: Postgres nhúng
+make lint              # golangci-lint + buf lint
+make generate-check    # fail nếu code sinh ra bị cũ (CI dùng)
+./bin/bloomery dev     # chạy cục bộ: Postgres nhúng ở ./.bloomery/pg, server ở 127.0.0.1:8080
 ```
 
 Chạy một test đơn lẻ:
 
 ```
-go test ./internal/engine -run 'TestReconcile/foreach_retry' -v
-go test -tags docker ./plugins/sandbox-docker/...     # cần Docker
-go test -tags realagent ./plugins/harness-claudecode/... # cần agent thật
+go test -race ./internal/server -run 'TestResolveConfig/unknown_key' -v
+go test -race -tags integration ./internal/store -run TestMigrateUpConcurrentReplicas -v
 ```
 
-`bloomery migrate status` dùng Postgres ngoài qua `BLOOMERY_DATABASE_URL`.
+Build tag: `integration` (Postgres nhúng), `docker` (cần Docker), `realagent` (cần agent thật). Mặc định chỉ chạy unit test.
+
+Công cụ dev (buf, sqlc, protoc-gen-*, golangci-lint v2) được ghim **mỗi tool một module** trong `tools/<tên>/go.mod` (dùng chung một module thì dependency xung đột) và `make` tự cài vào `bin/tools/`. Không cần cài gì lên máy ngoài Go.
+
+Postgres nhúng (`internal/devenv`, ADR 0009) là binary native, **không dùng container**: tải một lần về `~/.embedded-postgres-go/`, giải nén vào `<user cache>/bloomery/postgres/<version>/`, chạy như process thường trên localhost. Test dùng `pgtest.Start(t)` để có một instance riêng trong thư mục tạm. Code sinh ra (`gen/`, `internal/store/db/`) được commit, không sửa tay.
+
+`bloomery migrate status` và `bloomery server` dùng Postgres ngoài qua `BLOOMERY_DATABASE_URL` hoặc `--database-url`. `server` từ chối chạy nếu schema chưa migrate.
 
 ## Kiến trúc tổng quan
 
