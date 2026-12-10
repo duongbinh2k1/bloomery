@@ -46,3 +46,24 @@ func (s *Store) Ping(ctx context.Context) error {
 
 // Close releases all pooled connections.
 func (s *Store) Close() { s.pool.Close() }
+
+// Queries returns queries that run outside a transaction.
+func (s *Store) Queries() *db.Queries { return s.queries }
+
+// InTx runs fn in one transaction: committed when fn returns nil, rolled
+// back otherwise. State changes, their audit entries and outbox events must
+// all go through the same fn (CLAUDE.md, DESIGN §20–21).
+func (s *Store) InTx(ctx context.Context, fn func(q *db.Queries) error) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // no-op after commit
+	if err := fn(s.queries.WithTx(tx)); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit transaction: %w", err)
+	}
+	return nil
+}

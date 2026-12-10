@@ -6,11 +6,40 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Querier interface {
+	CountLiveExceptKind(ctx context.Context, kind string) (int64, error)
+	// Live resources whose scope is exactly s or nested below s (s/...).
+	CountLiveInScope(ctx context.Context, s string) (int64, error)
+	// Live resources of a kind with a name, in any of the given scopes.
+	FindLiveByKindName(ctx context.Context, arg FindLiveByKindNameParams) ([]Resource, error)
+	GetLiveOrganization(ctx context.Context) (Resource, error)
+	GetLiveProject(ctx context.Context, name string) (Resource, error)
+	GetResource(ctx context.Context, arg GetResourceParams) (Resource, error)
+	// Live or soft-deleted, locked for update.
+	GetResourceAny(ctx context.Context, arg GetResourceAnyParams) (Resource, error)
+	InsertAudit(ctx context.Context, arg InsertAuditParams) (int64, error)
+	InsertOutbox(ctx context.Context, arg InsertOutboxParams) error
+	InsertResource(ctx context.Context, arg InsertResourceParams) (Resource, error)
+	InsertRevision(ctx context.Context, arg InsertRevisionParams) error
+	LastAuditHash(ctx context.Context, orgID pgtype.UUID) ([]byte, error)
+	ListAudit(ctx context.Context, arg ListAuditParams) ([]AuditLog, error)
+	ListLiveByKindScopes(ctx context.Context, arg ListLiveByKindScopesParams) ([]Resource, error)
+	// Keyset pagination over (kind, scope, name); empty filters match everything.
+	ListResources(ctx context.Context, arg ListResourcesParams) ([]Resource, error)
+	ListRevisions(ctx context.Context, resourceID pgtype.UUID) ([]ResourceRevision, error)
+	// Serializes appends to one org's hash chain.
+	LockAuditChain(ctx context.Context, orgID pgtype.UUID) error
+	// Serializes resource writes so admission sees a stable set of resources.
+	LockResourceWrites(ctx context.Context) error
 	// Round-trips a query through the pool; used by the health check.
 	Ping(ctx context.Context) (int32, error)
+	SoftDeleteResource(ctx context.Context, arg SoftDeleteResourceParams) (Resource, error)
+	// Also revives a soft-deleted resource.
+	UpdateResource(ctx context.Context, arg UpdateResourceParams) (Resource, error)
 }
 
 var _ Querier = (*Queries)(nil)
