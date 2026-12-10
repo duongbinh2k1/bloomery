@@ -20,7 +20,7 @@ or to an issue.
 | Node policy violation at task creation fails the node | DESIGN §10.3, M2 | DESIGN says `blocked(policy)` until unblocked; not implemented. |
 | `process` sandbox applies no rlimits and no read-only mounts | DESIGN §13.2, M3 | Dev/test only and recorded as `isolation: process`; DESIGN lists rlimits. Add `ulimit` wrapping or drop the claim. |
 | Runner labels and per-project pools | DESIGN §12.2, M3 | Leases match harness and isolation in the single `default` pool; labels are stored but not matched. |
-| Skills, MCP servers and AGENTS.md handed to the harness | DESIGN §12.4 step 3, M3 | The JobSpec names them; the runner passes model, turns and tools only. Comes with the Claude Code harness (M4). |
+| Skills, MCP servers and AGENTS.md handed to the harness | DESIGN §12.4 step 3, M3 | The JobSpec only names them (no bundle digests, commands or URLs), so the runner passes model, turns and tools; the `claude-code` harness already installs skills and MCP config it is given (ADR 0014). Needs skill bundles in the snapshot and an MCP server resource. |
 | Policy that allows editing `verify.protectedPaths` | DESIGN §17.1, M4 | A protected-path hit always fails the task (ADR 0013). |
 | Verify loop ignores the budget | DESIGN §17.1, M4 | Fix rounds stop at `maxFixRounds` only; budget comes with M6. |
 | Agent outputs validated against `outputsSchema` | DESIGN §15.3 | The runner reads `.bloomery/outputs.json` without a schema check. |

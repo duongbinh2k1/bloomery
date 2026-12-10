@@ -1,0 +1,38 @@
+#!/bin/sh
+# A fake Claude Code CLI with the interface the harness uses (print mode,
+# JSON output). It records its arguments, writes a file like an agent would
+# and prints a result object. FAKE_CLAUDE controls failures:
+#   max_turns  result with subtype error_max_turns
+#   crash      exit 2 with no result
+#   noise      a non-JSON line before the result
+set -eu
+session="sess-0001"
+resume=""
+model=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --resume) resume="$2"; session="$2"; shift 2 ;;
+    --model) model="$2"; shift 2 ;;
+    --output-format|--permission-mode|--max-turns|--allowedTools|--append-system-prompt|--mcp-config) shift 2 ;;
+    -p|--strict-mcp-config) shift ;;
+    *) echo "fake-claude: unknown argument $1" >&2; exit 64 ;;
+  esac
+done
+prompt=$(cat)
+: "${CLAUDE_CONFIG_DIR:?CLAUDE_CONFIG_DIR is not set}"
+case "$CLAUDE_CONFIG_DIR" in /*) ;; *) echo "fake-claude: CLAUDE_CONFIG_DIR is not absolute" >&2; exit 65 ;; esac
+log="$CLAUDE_CONFIG_DIR/fake-calls.log"
+{
+  printf 'call resume=%s model=%s base_url=%s key=%s\n' "$resume" "$model" "${ANTHROPIC_BASE_URL:-}" "${ANTHROPIC_API_KEY:+set}"
+  printf 'prompt=%s\n' "$prompt"
+} >>"$log"
+case "${FAKE_CLAUDE:-}" in
+  crash) echo "fake-claude: boom" >&2; exit 2 ;;
+  noise) echo "warming up" ;;
+esac
+mkdir -p notes
+printf '%s\n' "$prompt" >>notes/agent.md
+subtype=success
+is_error=false
+if [ "${FAKE_CLAUDE:-}" = max_turns ]; then subtype=error_max_turns; is_error=true; fi
+printf '{"type":"result","subtype":"%s","is_error":%s,"num_turns":3,"session_id":"%s","total_cost_usd":0.0125,"usage":{"input_tokens":100,"cache_creation_input_tokens":20,"cache_read_input_tokens":30,"output_tokens":40},"result":"done"}\n' "$subtype" "$is_error" "$session"

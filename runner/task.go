@@ -70,6 +70,12 @@ type jobSpec struct {
 	Produces []produced `json:"produces"`
 }
 
+// systemPrompt is what Bloomery adds to every agent's system prompt
+// (DESIGN §15.3).
+const systemPrompt = "You are running as a step of a Bloomery workflow, in a sandbox, without a human to answer questions. " +
+	"When the task asks for outputs (for example openQuestions or a summary), write them as one JSON object to " +
+	outputsPath + ". Do not modify files under " + harness.StateDir + ". Commits and pushes are made for you: do not run git commit or git push."
+
 // taskError is a failure reported to the server, with a code.
 type taskError struct {
 	code string
@@ -214,7 +220,8 @@ func (x *execution) work(ctx context.Context, sb sandbox.Sandbox) (outcome, erro
 		if err := h.Prepare(ctx, sb, harness.Config{Model: a.Model, MaxTurns: a.MaxTurns, AllowedTools: a.AllowedTools}); err != nil {
 			return out, fail("harness_failed", "prepare: %v", err)
 		}
-		res, err := x.agentLoop(ctx, sb, h, harness.RunRequest{Prompt: a.Prompt, TaskID: x.spec.TaskID, NodeKey: x.spec.NodeKey, Stdout: stdout, Stderr: stderr})
+		res, err := x.agentLoop(ctx, sb, h, harness.RunRequest{Prompt: a.Prompt, SystemPrompt: systemPrompt,
+			TaskID: x.spec.TaskID, NodeKey: x.spec.NodeKey, Stdout: stdout, Stderr: stderr})
 		out.usage = res.Usage
 		if err != nil {
 			return out, err

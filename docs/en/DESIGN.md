@@ -752,7 +752,7 @@ type RunResult struct {
 ### 15.2 Reference harnesses
 
 - **`mock`:** deterministic, reads a script from configuration (a list of file changes per run, fake cost). Required so e2e tests run without network.
-- **`claude-code`:** invokes the CLI in non-interactive mode with JSON output. Parameters come from the JobSpec: max turns, allowed tools, model, gateway base URL and virtual key via environment variables. Resumes by session id. Reads `session_id` and cost from the JSON output. Skills are placed in the project's skill directory in the workspace; MCP is written to the project's MCP config file.
+- **`claude-code`:** invokes the CLI in non-interactive mode with JSON output. Parameters come from the JobSpec: max turns, allowed tools, model, gateway base URL and virtual key via environment variables. Resumes by session id. Reads `session_id` and cost from the JSON output. As built (ADR 0014): `claude -p --output-format json --permission-mode dontAsk --strict-mcp-config` with the prompt on stdin; `CLAUDE_CONFIG_DIR` points into the harness state directory `.bloomery/harness/` (never committed), so skills go to its `skills/` and session transcripts stay there for resume; MCP servers go to `.bloomery/harness/mcp.json` (`--mcp-config`), and the repository's own MCP config is ignored. The gateway key is kept in memory and passed as `ANTHROPIC_API_KEY`, never written to the workspace.
   - Note for implementers: re-verify flag names and output structure against the CLI version in use, and write tests against a fake CLI with the same interface.
 
 ### 15.3 Structured output
@@ -978,7 +978,7 @@ Beyond that, the no-code level is Packs, Workflows, Policies and Skills.
 
 - `conformance/<interface>/` is a test suite that runs against any implementation: `go test ./conformance/sandbox -args -provider=docker` or `-plugin=oci://…`.
 - Builtin plugins must pass conformance in CI.
-- The Go definitions in `pkg/plugin/<interface>/` are authoritative; the sketches in §13.1, §15.1, §18.2 and §19.3 summarize them. Two interfaces have no sketch elsewhere:
+- The Go definitions in `pkg/plugin/<interface>/` are authoritative; the sketches in §13.1, §15.1, §18.2 and §19.3 summarize them. `harness.StateDir` (`.bloomery/harness`) is the workspace directory a harness may use for its own files; the runner never commits it. Two interfaces have no sketch elsewhere:
 
 ```go
 // pkg/plugin/artifact

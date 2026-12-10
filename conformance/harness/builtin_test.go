@@ -2,27 +2,32 @@ package harness
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
 	_ "github.com/duongbinh2k1/bloomery/plugins/builtin"
 )
 
-// needsAgent lists builtins that call a real agent (tag realagent).
-var needsAgent = map[string]bool{"claude-code": true}
+// configs gives builtins that call a real agent a fake one with the same
+// interface; the real CLI is tested behind the realagent tag.
+func configs(t *testing.T) map[string]plugin.Config {
+	fake, err := filepath.Abs("../../plugins/harness-claudecode/testdata/fake-claude")
+	require.NoError(t, err)
+	return map[string]plugin.Config{"claude-code": {"command": []any{fake}}}
+}
 
 func TestBuiltinHarnesses(t *testing.T) {
 	sp, err := sandbox.Builtins.New("process", nil)
 	require.NoError(t, err)
+	cfgs := configs(t)
 	for _, name := range harness.Builtins.Names() {
-		if needsAgent[name] {
-			continue
-		}
 		t.Run(name, func(t *testing.T) {
-			h, err := harness.Builtins.New(name, nil)
+			h, err := harness.Builtins.New(name, cfgs[name])
 			require.NoError(t, err)
 			sb, err := sp.Create(t.Context(), sandbox.Spec{
 				Workdir: "/workspace", Mounts: []sandbox.Mount{{Source: t.TempDir(), Target: "/workspace"}},

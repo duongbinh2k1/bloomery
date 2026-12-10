@@ -93,6 +93,10 @@ type Harness interface {
 	Resume(ctx context.Context, sb sandbox.Sandbox, sessionID string, req RunRequest) (RunResult, error)
 }
 
+// StateDir is the workspace directory where a harness keeps its own files
+// (configuration, skills, session state). The runner never commits it.
+const StateDir = ".bloomery/harness"
+
 // ErrResumeNotSupported is returned by harnesses without session resume.
 var ErrResumeNotSupported = errors.New("harness: resume not supported")
 

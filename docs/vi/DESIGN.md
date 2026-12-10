@@ -752,7 +752,7 @@ type RunResult struct {
 ### 15.2 Harness tham chiếu
 
 - **`mock`:** deterministic, đọc kịch bản từ cấu hình (danh sách thay đổi file cho từng lần chạy, cost giả). Bắt buộc có để e2e test chạy không cần mạng.
-- **`claude-code`:** gọi CLI ở chế độ không tương tác, xuất JSON. Tham số lấy từ JobSpec: max turns, allowed tools, model, base URL của gateway và virtual key qua biến môi trường. Resume bằng session id. Đọc `session_id` và chi phí từ output JSON. Skill đặt vào thư mục skill của project trong workspace, MCP ghi vào file cấu hình MCP của project.
+- **`claude-code`:** gọi CLI ở chế độ không tương tác, xuất JSON. Tham số lấy từ JobSpec: max turns, allowed tools, model, base URL của gateway và virtual key qua biến môi trường. Resume bằng session id. Đọc `session_id` và chi phí từ output JSON. Cách hiện thực (ADR 0014): `claude -p --output-format json --permission-mode dontAsk --strict-mcp-config`, prompt đưa qua stdin; `CLAUDE_CONFIG_DIR` trỏ vào thư mục trạng thái của harness `.bloomery/harness/` (không bao giờ commit), nên skill nằm ở `skills/` trong đó và transcript của session ở lại đó để resume; MCP server ghi vào `.bloomery/harness/mcp.json` (`--mcp-config`), cấu hình MCP sẵn có của repo bị bỏ qua. Khóa gateway chỉ giữ trong bộ nhớ và truyền qua `ANTHROPIC_API_KEY`, không bao giờ ghi vào workspace.
   - Lưu ý cho người hiện thực: xác minh lại tên cờ và cấu trúc output với phiên bản CLI đang dùng, và viết test với một CLI giả có cùng giao diện.
 
 ### 15.3 Đầu ra có cấu trúc
@@ -978,7 +978,7 @@ Ngoài ra, mức không cần code là Pack, Workflow, Policy, Skill.
 
 - `conformance/<interface>/` là bộ test chạy được với mọi hiện thực: `go test ./conformance/sandbox -args -provider=docker` hoặc `-plugin=oci://…`.
 - Plugin builtin bắt buộc phải qua conformance trong CI.
-- Định nghĩa Go trong `pkg/plugin/<interface>/` là bản chuẩn; các phác thảo ở §13.1, §15.1, §18.2 và §19.3 chỉ tóm tắt. Hai interface chưa có phác thảo ở chỗ khác:
+- Định nghĩa Go trong `pkg/plugin/<interface>/` là bản chuẩn; các phác thảo ở §13.1, §15.1, §18.2 và §19.3 chỉ tóm tắt. `harness.StateDir` (`.bloomery/harness`) là thư mục trong workspace mà harness được dùng cho file riêng của nó; runner không bao giờ commit thư mục này. Hai interface chưa có phác thảo ở chỗ khác:
 
 ```go
 // pkg/plugin/artifact

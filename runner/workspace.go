@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
 )
 
 // Commit trailers (ADR 0012).
@@ -222,10 +224,11 @@ type commitInfo struct {
 	Outputs                map[string]any
 }
 
-// commitAndPush commits every change except the outputs file and pushes the
+// commitAndPush commits every change except the outputs file and the
+// harness state directory, and pushes the
 // push branch. It returns the branch tip and whether a commit was made.
 func (w *workspace) commitAndPush(ctx context.Context, ci commitInfo) (string, bool, error) {
-	if _, err := w.g(ctx, "add", "--all", "--", ".", ":(exclude)"+outputsPath); err != nil {
+	if _, err := w.g(ctx, "add", "--all", "--", ".", ":(exclude)"+outputsPath, ":(exclude)"+harness.StateDir); err != nil {
 		return "", false, err
 	}
 	changed := false
