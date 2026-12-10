@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/duongbinh/bloomery/internal/store/db"
@@ -66,4 +67,39 @@ func (s *Store) InTx(ctx context.Context, fn func(q *db.Queries) error) error {
 		return fmt.Errorf("commit transaction: %w", err)
 	}
 	return nil
+}
+
+// Listen calls fn with the payload of every notification on channel until ctx
+// ends. It holds one pooled connection for the duration, so it needs a
+// session-mode connection (not a transaction-mode pooler such as pgbouncer).
+// It returns after the LISTEN is in place; errors after that end the loop
+// and are reported through the returned channel.
+func (s *Store) Listen(ctx context.Context, channel string, fn func(payload string)) (<-chan error, error) {
+	conn, err := s.pool.Acquire(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("listen %s: acquire: %w", channel, err)
+	}
+	if _, err := conn.Exec(ctx, "LISTEN "+pgx.Identifier{channel}.Sanitize()); err != nil {
+		conn.Release()
+		return nil, fmt.Errorf("listen %s: %w", channel, err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		defer conn.Release()
+		for {
+			n, err := conn.Conn().WaitForNotification(ctx)
+			if err != nil {
+				if ctx.Err() != nil {
+					// The connection may be mid-wait; drop it rather than reuse it.
+					_ = conn.Conn().Close(context.WithoutCancel(ctx))
+					done <- nil
+				} else {
+					done <- fmt.Errorf("listen %s: %w", channel, err)
+				}
+				return
+			}
+			fn(n.Payload)
+		}
+	}()
+	return done, nil
 }

@@ -539,3 +539,17 @@ func toFloat(v any) (float64, bool) {
 		return 0, false
 	}
 }
+
+// ErrCodeEngine marks a run the engine could not reconcile (a bug or corrupt state).
+const ErrCodeEngine = "engine_error"
+
+// Abort fails a run the engine cannot reconcile, cancelling its active nodes
+// and tasks, so a poison run does not loop forever (ADR 0010).
+func (r *Reconciler) Abort(snap Snapshot, st RunState, cause string) Decision {
+	if st.Run.Status.Terminal() {
+		return Decision{}
+	}
+	b := &builder{r: r, snap: snap, st: st}
+	b.finishRun(RunFailed, &Error{Code: ErrCodeEngine, Message: cause})
+	return b.d
+}

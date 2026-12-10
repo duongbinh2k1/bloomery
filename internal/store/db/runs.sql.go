@@ -79,6 +79,18 @@ func (q *Queries) ConsumeSignal(ctx context.Context, arg ConsumeSignalParams) (i
 	return result.RowsAffected(), nil
 }
 
+const dBNow = `-- name: DBNow :one
+SELECT now()::timestamptz
+`
+
+// The engine's single clock (ADR 0010): transaction start time.
+func (q *Queries) DBNow(ctx context.Context) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, dBNow)
+	var column_1 pgtype.Timestamptz
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deleteWakeup = `-- name: DeleteWakeup :exec
 DELETE FROM run_wakeups WHERE run_id = $1
 `
@@ -86,59 +98,6 @@ DELETE FROM run_wakeups WHERE run_id = $1
 func (q *Queries) DeleteWakeup(ctx context.Context, runID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, deleteWakeup, runID)
 	return err
-}
-
-const expiredLeases = `-- name: ExpiredLeases :many
-SELECT id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version FROM tasks
-WHERE status IN ('leased', 'running') AND lease_expires_at < $1
-ORDER BY lease_expires_at
-LIMIT $2
-FOR UPDATE SKIP LOCKED
-`
-
-type ExpiredLeasesParams struct {
-	LeaseExpiresAt pgtype.Timestamptz
-	Limit          int32
-}
-
-func (q *Queries) ExpiredLeases(ctx context.Context, arg ExpiredLeasesParams) ([]Task, error) {
-	rows, err := q.db.Query(ctx, expiredLeases, arg.LeaseExpiresAt, arg.Limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Task{}
-	for rows.Next() {
-		var i Task
-		if err := rows.Scan(
-			&i.ID,
-			&i.NodeID,
-			&i.RunID,
-			&i.Kind,
-			&i.Status,
-			&i.Jobspec,
-			&i.JobspecDigest,
-			&i.RunnerID,
-			&i.LeaseExpiresAt,
-			&i.LeaseCount,
-			&i.Attempt,
-			&i.IdempotencyKey,
-			&i.Result,
-			&i.Error,
-			&i.CostUsd,
-			&i.CreatedAt,
-			&i.StartedAt,
-			&i.FinishedAt,
-			&i.Version,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const finishTask = `-- name: FinishTask :one
@@ -288,6 +247,37 @@ SELECT id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, le
 
 func (q *Queries) GetTask(ctx context.Context, id pgtype.UUID) (Task, error) {
 	row := q.db.QueryRow(ctx, getTask, id)
+	var i Task
+	err := row.Scan(
+		&i.ID,
+		&i.NodeID,
+		&i.RunID,
+		&i.Kind,
+		&i.Status,
+		&i.Jobspec,
+		&i.JobspecDigest,
+		&i.RunnerID,
+		&i.LeaseExpiresAt,
+		&i.LeaseCount,
+		&i.Attempt,
+		&i.IdempotencyKey,
+		&i.Result,
+		&i.Error,
+		&i.CostUsd,
+		&i.CreatedAt,
+		&i.StartedAt,
+		&i.FinishedAt,
+		&i.Version,
+	)
+	return i, err
+}
+
+const getTaskForUpdate = `-- name: GetTaskForUpdate :one
+SELECT id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version FROM tasks WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) GetTaskForUpdate(ctx context.Context, id pgtype.UUID) (Task, error) {
+	row := q.db.QueryRow(ctx, getTaskForUpdate, id)
 	var i Task
 	err := row.Scan(
 		&i.ID,
@@ -471,13 +461,14 @@ func (q *Queries) InsertNode(ctx context.Context, arg InsertNodeParams) (NodeIns
 }
 
 const insertRun = `-- name: InsertRun :one
-INSERT INTO runs (org_id, project_id, project, workflow, workflow_rev_id, snapshot, status,
+INSERT INTO runs (id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status,
                   inputs, triggered_by, branch, budget_usd, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $8, $9, $10, $11)
+VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8, $9, $10, $11, $12)
 RETURNING id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status, inputs, triggered_by, parent_run_id, depth, branch, budget_usd, cost_usd, error, cancel_requested_by, cancel_reason, created_at, started_at, finished_at, version
 `
 
 type InsertRunParams struct {
+	ID            pgtype.UUID
 	OrgID         pgtype.UUID
 	ProjectID     pgtype.UUID
 	Project       string
@@ -493,6 +484,7 @@ type InsertRunParams struct {
 
 func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) (Run, error) {
 	row := q.db.QueryRow(ctx, insertRun,
+		arg.ID,
 		arg.OrgID,
 		arg.ProjectID,
 		arg.Project,
@@ -747,6 +739,43 @@ func (q *Queries) ListArtifacts(ctx context.Context, runID pgtype.UUID) ([]ListA
 			&i.MediaType,
 			&i.CreatedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listExpiredLeaseIDs = `-- name: ListExpiredLeaseIDs :many
+SELECT id, run_id FROM tasks
+WHERE status IN ('leased', 'running') AND lease_expires_at < $1
+ORDER BY lease_expires_at
+LIMIT $2
+`
+
+type ListExpiredLeaseIDsParams struct {
+	LeaseExpiresAt pgtype.Timestamptz
+	Limit          int32
+}
+
+type ListExpiredLeaseIDsRow struct {
+	ID    pgtype.UUID
+	RunID pgtype.UUID
+}
+
+func (q *Queries) ListExpiredLeaseIDs(ctx context.Context, arg ListExpiredLeaseIDsParams) ([]ListExpiredLeaseIDsRow, error) {
+	rows, err := q.db.Query(ctx, listExpiredLeaseIDs, arg.LeaseExpiresAt, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListExpiredLeaseIDsRow{}
+	for rows.Next() {
+		var i ListExpiredLeaseIDsRow
+		if err := rows.Scan(&i.ID, &i.RunID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1084,15 +1113,18 @@ func (q *Queries) RequestRunCancel(ctx context.Context, arg RequestRunCancelPara
 	return i, err
 }
 
-const requeueTask = `-- name: RequeueTask :exec
-UPDATE tasks SET status = 'queued', runner_id = NULL, lease_expires_at = NULL,
+const requeueTask = `-- name: RequeueTask :execrows
+UPDATE tasks SET status = 'queued', runner_id = NULL, lease_expires_at = NULL, started_at = NULL,
     lease_count = lease_count + 1, version = version + 1
-WHERE id = $1
+WHERE id = $1 AND status IN ('leased', 'running')
 `
 
-func (q *Queries) RequeueTask(ctx context.Context, id pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, requeueTask, id)
-	return err
+func (q *Queries) RequeueTask(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, requeueTask, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setWakeup = `-- name: SetWakeup :exec
@@ -1123,31 +1155,35 @@ func (q *Queries) TryLockRun(ctx context.Context, runID pgtype.UUID) (bool, erro
 
 const updateNodeState = `-- name: UpdateNodeState :one
 UPDATE node_instances
-SET status = $3, outputs = $4, error = $5, started_at = $6, finished_at = $7, version = version + 1
-WHERE id = $1 AND version = $2
+SET status = $1, error = $2,
+    outputs = COALESCE($3, outputs),
+    started_at = COALESCE(started_at, $4),
+    finished_at = COALESCE(finished_at, $5),
+    version = version + 1
+WHERE id = $6 AND version = $7
 RETURNING id, run_id, node_key, visit, item_index, parent_node_id, type, status, outputs, error, feedback, triggered_by, cost_usd, budget_usd, ready_at, started_at, finished_at, version
 `
 
 type UpdateNodeStateParams struct {
-	ID         pgtype.UUID
-	Version    int64
 	Status     string
-	Outputs    []byte
 	Error      []byte
+	Outputs    []byte
 	StartedAt  pgtype.Timestamptz
 	FinishedAt pgtype.Timestamptz
+	ID         pgtype.UUID
+	Version    int64
 }
 
 // Optimistic: matches only the expected version.
 func (q *Queries) UpdateNodeState(ctx context.Context, arg UpdateNodeStateParams) (NodeInstance, error) {
 	row := q.db.QueryRow(ctx, updateNodeState,
-		arg.ID,
-		arg.Version,
 		arg.Status,
-		arg.Outputs,
 		arg.Error,
+		arg.Outputs,
 		arg.StartedAt,
 		arg.FinishedAt,
+		arg.ID,
+		arg.Version,
 	)
 	var i NodeInstance
 	err := row.Scan(
@@ -1175,29 +1211,32 @@ func (q *Queries) UpdateNodeState(ctx context.Context, arg UpdateNodeStateParams
 
 const updateRunState = `-- name: UpdateRunState :one
 UPDATE runs
-SET status = $3, started_at = $4, finished_at = $5, error = $6, version = version + 1
-WHERE id = $1 AND version = $2
+SET status = $1, error = $2,
+    started_at = COALESCE(started_at, $3),
+    finished_at = COALESCE(finished_at, $4),
+    version = version + 1
+WHERE id = $5 AND version = $6
 RETURNING id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status, inputs, triggered_by, parent_run_id, depth, branch, budget_usd, cost_usd, error, cancel_requested_by, cancel_reason, created_at, started_at, finished_at, version
 `
 
 type UpdateRunStateParams struct {
-	ID         pgtype.UUID
-	Version    int64
 	Status     string
+	Error      []byte
 	StartedAt  pgtype.Timestamptz
 	FinishedAt pgtype.Timestamptz
-	Error      []byte
+	ID         pgtype.UUID
+	Version    int64
 }
 
 // Optimistic: matches only the expected version.
 func (q *Queries) UpdateRunState(ctx context.Context, arg UpdateRunStateParams) (Run, error) {
 	row := q.db.QueryRow(ctx, updateRunState,
-		arg.ID,
-		arg.Version,
 		arg.Status,
+		arg.Error,
 		arg.StartedAt,
 		arg.FinishedAt,
-		arg.Error,
+		arg.ID,
+		arg.Version,
 	)
 	var i Run
 	err := row.Scan(

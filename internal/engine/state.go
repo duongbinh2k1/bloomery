@@ -1,0 +1,205 @@
+package engine
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/duongbinh/bloomery/internal/audit"
+	"github.com/duongbinh/bloomery/internal/store/db"
+)
+
+// ErrConflict means an optimistic version check failed: someone else changed
+// the run since it was loaded. The transaction must be rolled back.
+var ErrConflict = errors.New("engine: concurrent modification")
+
+// ParseID converts a textual UUID.
+func ParseID(s string) (pgtype.UUID, error) {
+	var u pgtype.UUID
+	if err := u.Scan(s); err != nil {
+		return u, fmt.Errorf("invalid id %q: %w", s, err)
+	}
+	return u, nil
+}
+
+func mustID(s string) pgtype.UUID {
+	u, err := ParseID(s)
+	if err != nil {
+		panic(err) // ids in a Decision come from rows we loaded
+	}
+	return u
+}
+
+func idString(u pgtype.UUID) string { return audit.UUIDString(u) }
+
+func ts(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
+
+func optTime(t pgtype.Timestamptz) *time.Time {
+	if !t.Valid {
+		return nil
+	}
+	v := t.Time
+	return &v
+}
+
+func decodeMap(b []byte) (map[string]any, error) {
+	if len(b) == 0 {
+		return nil, nil
+	}
+	var m map[string]any
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+func decodeError(b []byte) (*Error, error) {
+	if len(b) == 0 {
+		return nil, nil
+	}
+	var e Error
+	if err := json.Unmarshal(b, &e); err != nil {
+		return nil, err
+	}
+	return &e, nil
+}
+
+func encodeJSON(v any) ([]byte, error) {
+	if v == nil {
+		return nil, nil
+	}
+	if e, ok := v.(*Error); ok && e == nil {
+		return nil, nil
+	}
+	return json.Marshal(v)
+}
+
+// DecodeSnapshot parses a run's frozen snapshot.
+func DecodeSnapshot(b []byte) (Snapshot, error) {
+	var s Snapshot
+	if err := json.Unmarshal(b, &s); err != nil {
+		return s, fmt.Errorf("decode snapshot: %w", err)
+	}
+	return s, nil
+}
+
+// Load reads everything Reconcile needs about one run.
+func Load(ctx context.Context, q *db.Queries, runID pgtype.UUID) (db.Run, Snapshot, RunState, error) {
+	row, err := q.GetRun(ctx, runID)
+	if err != nil {
+		return row, Snapshot{}, RunState{}, fmt.Errorf("load run %s: %w", idString(runID), err)
+	}
+	snap, err := DecodeSnapshot(row.Snapshot)
+	if err != nil {
+		return row, snap, RunState{}, err
+	}
+	st, err := loadState(ctx, q, row)
+	return row, snap, st, err
+}
+
+func loadState(ctx context.Context, q *db.Queries, row db.Run) (RunState, error) {
+	var st RunState
+	inputs, err := decodeMap(row.Inputs)
+	if err != nil {
+		return st, fmt.Errorf("decode inputs: %w", err)
+	}
+	st.Run = Run{
+		ID: idString(row.ID), Status: RunStatus(row.Status), Inputs: inputs, TriggeredBy: row.TriggeredBy,
+		Branch: row.Branch, CancelRequested: row.CancelRequestedBy.Valid, CancelReason: row.CancelReason.String,
+		Version: row.Version,
+	}
+	nodes, err := q.ListNodes(ctx, row.ID)
+	if err != nil {
+		return st, fmt.Errorf("list nodes: %w", err)
+	}
+	for _, n := range nodes {
+		node, err := nodeFromRow(n)
+		if err != nil {
+			return st, err
+		}
+		st.Nodes = append(st.Nodes, node)
+	}
+	tasks, err := q.ListTasks(ctx, row.ID)
+	if err != nil {
+		return st, fmt.Errorf("list tasks: %w", err)
+	}
+	for _, t := range tasks {
+		task, err := taskFromRow(t)
+		if err != nil {
+			return st, err
+		}
+		st.Tasks = append(st.Tasks, task)
+	}
+	approvals, err := q.ListApprovals(ctx, row.ID)
+	if err != nil {
+		return st, fmt.Errorf("list approvals: %w", err)
+	}
+	for _, a := range approvals {
+		st.Approvals = append(st.Approvals, Approval{NodeID: idString(a.NodeID), UserID: a.UserID,
+			Decision: a.Decision, Comment: a.Comment, CreatedAt: a.CreatedAt.Time})
+	}
+	signals, err := q.ListSignals(ctx, row.ID)
+	if err != nil {
+		return st, fmt.Errorf("list signals: %w", err)
+	}
+	for _, s := range signals {
+		payload, err := decodeMap(s.Payload)
+		if err != nil {
+			return st, fmt.Errorf("decode signal payload: %w", err)
+		}
+		st.Signals = append(st.Signals, Signal{ID: idString(s.ID), Name: s.Name, Payload: payload,
+			Consumed: s.ConsumedByNode.Valid, CreatedAt: s.CreatedAt.Time})
+	}
+	artifacts, err := q.ListArtifacts(ctx, row.ID)
+	if err != nil {
+		return st, fmt.Errorf("list artifacts: %w", err)
+	}
+	for _, a := range artifacts {
+		st.Artifacts = append(st.Artifacts, Artifact{NodeID: idString(a.NodeID), Name: a.Name, Path: a.Path,
+			SHA256: fmt.Sprintf("%x", a.Sha256)})
+	}
+	return st, nil
+}
+
+func nodeFromRow(n db.NodeInstance) (Node, error) {
+	outputs, err := decodeMap(n.Outputs)
+	if err != nil {
+		return Node{}, fmt.Errorf("decode outputs of %s: %w", n.NodeKey, err)
+	}
+	nerr, err := decodeError(n.Error)
+	if err != nil {
+		return Node{}, fmt.Errorf("decode error of %s: %w", n.NodeKey, err)
+	}
+	return Node{
+		ID: idString(n.ID), Key: n.NodeKey, Visit: int(n.Visit), Type: n.Type, Status: NodeStatus(n.Status),
+		Outputs: outputs, Error: nerr, Feedback: n.Feedback, TriggeredBy: n.TriggeredBy,
+		ReadyAt: n.ReadyAt.Time, StartedAt: optTime(n.StartedAt), FinishedAt: optTime(n.FinishedAt), Version: n.Version,
+	}, nil
+}
+
+func taskFromRow(t db.Task) (Task, error) {
+	terr, err := decodeError(t.Error)
+	if err != nil {
+		return Task{}, fmt.Errorf("decode task error: %w", err)
+	}
+	var outputs map[string]any
+	if len(t.Result) > 0 {
+		var res struct {
+			Outputs map[string]any `json:"outputs"`
+		}
+		if err := json.Unmarshal(t.Result, &res); err != nil {
+			return Task{}, fmt.Errorf("decode task result: %w", err)
+		}
+		outputs = res.Outputs
+	}
+	return Task{ID: idString(t.ID), NodeID: idString(t.NodeID), Kind: t.Kind, Status: TaskStatus(t.Status),
+		Attempt: int(t.Attempt), Outputs: outputs, Error: terr}, nil
+}
+
+// isNoRows reports a missing row.
+func isNoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }

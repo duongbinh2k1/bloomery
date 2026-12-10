@@ -17,8 +17,9 @@ type Querier interface {
 	CountLiveExceptKind(ctx context.Context, kind string) (int64, error)
 	// Live resources whose scope is exactly s or nested below s (s/...).
 	CountLiveInScope(ctx context.Context, s string) (int64, error)
+	// The engine's single clock (ADR 0010): transaction start time.
+	DBNow(ctx context.Context) (pgtype.Timestamptz, error)
 	DeleteWakeup(ctx context.Context, runID pgtype.UUID) error
-	ExpiredLeases(ctx context.Context, arg ExpiredLeasesParams) ([]Task, error)
 	// Live resources of a kind with a name, in any of the given scopes.
 	FindLiveByKindName(ctx context.Context, arg FindLiveByKindNameParams) ([]Resource, error)
 	// Completes a task that is still active; returns no row if it already finished.
@@ -33,6 +34,7 @@ type Querier interface {
 	GetRevision(ctx context.Context, arg GetRevisionParams) (ResourceRevision, error)
 	GetRun(ctx context.Context, id pgtype.UUID) (Run, error)
 	GetTask(ctx context.Context, id pgtype.UUID) (Task, error)
+	GetTaskForUpdate(ctx context.Context, id pgtype.UUID) (Task, error)
 	InsertApproval(ctx context.Context, arg InsertApprovalParams) (Approval, error)
 	InsertArtifact(ctx context.Context, arg InsertArtifactParams) (pgtype.UUID, error)
 	InsertAudit(ctx context.Context, arg InsertAuditParams) (int64, error)
@@ -50,6 +52,7 @@ type Querier interface {
 	ListApprovals(ctx context.Context, runID pgtype.UUID) ([]Approval, error)
 	ListArtifacts(ctx context.Context, runID pgtype.UUID) ([]ListArtifactsRow, error)
 	ListAudit(ctx context.Context, arg ListAuditParams) ([]AuditLog, error)
+	ListExpiredLeaseIDs(ctx context.Context, arg ListExpiredLeaseIDsParams) ([]ListExpiredLeaseIDsRow, error)
 	// Human nodes waiting for approval, in active runs.
 	ListInboxNodes(ctx context.Context, project string) ([]ListInboxNodesRow, error)
 	ListLiveByKindScopes(ctx context.Context, arg ListLiveByKindScopesParams) ([]Resource, error)
@@ -71,7 +74,7 @@ type Querier interface {
 	// Round-trips a query through the pool; used by the health check.
 	Ping(ctx context.Context) (int32, error)
 	RequestRunCancel(ctx context.Context, arg RequestRunCancelParams) (Run, error)
-	RequeueTask(ctx context.Context, id pgtype.UUID) error
+	RequeueTask(ctx context.Context, id pgtype.UUID) (int64, error)
 	// Replaces the due time of a wakeup the caller holds locked.
 	SetWakeup(ctx context.Context, arg SetWakeupParams) error
 	SoftDeleteResource(ctx context.Context, arg SoftDeleteResourceParams) (Resource, error)

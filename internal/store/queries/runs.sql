@@ -1,7 +1,7 @@
 -- name: InsertRun :one
-INSERT INTO runs (org_id, project_id, project, workflow, workflow_rev_id, snapshot, status,
+INSERT INTO runs (id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status,
                   inputs, triggered_by, branch, budget_usd, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $8, $9, $10, $11)
+VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8, $9, $10, $11, $12)
 RETURNING *;
 
 -- name: GetRun :one
@@ -20,8 +20,11 @@ LIMIT sqlc.arg(page_size);
 -- name: UpdateRunState :one
 -- Optimistic: matches only the expected version.
 UPDATE runs
-SET status = $3, started_at = $4, finished_at = $5, error = $6, version = version + 1
-WHERE id = $1 AND version = $2
+SET status = sqlc.arg(status), error = sqlc.narg(error),
+    started_at = COALESCE(started_at, sqlc.narg(started_at)),
+    finished_at = COALESCE(finished_at, sqlc.narg(finished_at)),
+    version = version + 1
+WHERE id = sqlc.arg(id) AND version = sqlc.arg(version)
 RETURNING *;
 
 -- name: RequestRunCancel :one
@@ -48,8 +51,12 @@ SELECT * FROM node_instances WHERE run_id = $1 ORDER BY ready_at, node_key, visi
 -- name: UpdateNodeState :one
 -- Optimistic: matches only the expected version.
 UPDATE node_instances
-SET status = $3, outputs = $4, error = $5, started_at = $6, finished_at = $7, version = version + 1
-WHERE id = $1 AND version = $2
+SET status = sqlc.arg(status), error = sqlc.narg(error),
+    outputs = COALESCE(sqlc.narg(outputs), outputs),
+    started_at = COALESCE(started_at, sqlc.narg(started_at)),
+    finished_at = COALESCE(finished_at, sqlc.narg(finished_at)),
+    version = version + 1
+WHERE id = sqlc.arg(id) AND version = sqlc.arg(version)
 RETURNING *;
 
 -- name: InsertTask :one
@@ -86,17 +93,10 @@ UPDATE tasks SET status = $2, result = $3, error = $4, finished_at = $5, lease_e
 WHERE id = $1 AND status IN ('queued', 'leased', 'running')
 RETURNING *;
 
--- name: ExpiredLeases :many
-SELECT * FROM tasks
-WHERE status IN ('leased', 'running') AND lease_expires_at < $1
-ORDER BY lease_expires_at
-LIMIT $2
-FOR UPDATE SKIP LOCKED;
-
--- name: RequeueTask :exec
-UPDATE tasks SET status = 'queued', runner_id = NULL, lease_expires_at = NULL,
+-- name: RequeueTask :execrows
+UPDATE tasks SET status = 'queued', runner_id = NULL, lease_expires_at = NULL, started_at = NULL,
     lease_count = lease_count + 1, version = version + 1
-WHERE id = $1;
+WHERE id = $1 AND status IN ('leased', 'running');
 
 -- name: InsertApproval :one
 INSERT INTO approvals (node_id, run_id, user_id, decision, comment, created_at)
@@ -170,3 +170,16 @@ VALUES ($1, $2, $3, $4, $5, $6);
 
 -- name: GetRevision :one
 SELECT * FROM resource_revisions WHERE resource_id = $1 AND generation = $2;
+
+-- name: DBNow :one
+-- The engine's single clock (ADR 0010): transaction start time.
+SELECT now()::timestamptz;
+
+-- name: ListExpiredLeaseIDs :many
+SELECT id, run_id FROM tasks
+WHERE status IN ('leased', 'running') AND lease_expires_at < $1
+ORDER BY lease_expires_at
+LIMIT $2;
+
+-- name: GetTaskForUpdate :one
+SELECT * FROM tasks WHERE id = $1 FOR UPDATE;
