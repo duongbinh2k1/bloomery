@@ -813,6 +813,7 @@ Kết quả của runner phục vụ **sửa nhanh**. Nguồn sự thật là **
 ### 17.3 Hợp đồng artifact
 
 - `produces: [spec]` cùng định nghĩa `artifactTypes` trong pack (đường dẫn, `requiredHeadings`, JSON Schema cho artifact dạng JSON/YAML).
+- Snapshot của run đóng băng các loại artifact của pack. Trong JobSpec, mỗi mục `produces` thành `{type, path}`: tên trùng một loại artifact của pack thì lấy path của loại đó; mục khác tự nó là đường dẫn tương đối trong workspace (ADR 0012). Artifact đã khai báo mà không có thì task thất bại.
 - Kiểm tra hợp đồng là một check tiêu chuẩn (`contract`), hiện thực trong runner, không gọi LLM.
 
 ---

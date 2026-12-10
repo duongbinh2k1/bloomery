@@ -200,7 +200,7 @@ func (b *builder) workspaceSections(j job, spec api.Node, pv policyView) *Error 
 		}
 	}
 	j.spec["dataPlan"] = data
-	j.spec["produces"] = toAny(spec.Produces)
+	j.spec["produces"] = b.produces(spec.Produces)
 	if spec.OutputsSchema != nil {
 		j.spec["outputsSchema"] = spec.OutputsSchema
 	}
@@ -312,4 +312,18 @@ func (b *builder) renderValue(v any, vars expr.Vars) (any, *Error) {
 	default:
 		return v, nil
 	}
+}
+
+// produces resolves `produces` entries: a pack artifact type gives its path
+// (DESIGN §17.3); any other entry is itself a workspace-relative path.
+func (b *builder) produces(entries []string) []any {
+	out := make([]any, 0, len(entries))
+	for _, e := range entries {
+		item := map[string]any{"type": e, "path": e}
+		if at, ok := b.snap.ArtifactTypes[e]; ok {
+			item["path"] = at.Path
+		}
+		out = append(out, item)
+	}
+	return out
 }

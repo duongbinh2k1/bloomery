@@ -59,6 +59,12 @@ the run branch is created.
   8 MiB per artifact into the artifact store; presigned uploads come later.
 - M3 runs no verify loop and signs nothing (M4, M5). The runner key exists
   from M3 and the runner refuses a key file inside any sandbox mount.
+- **`produces` entries resolve at task creation.** The snapshot freezes the
+  artifact types of the project's packs. An entry naming one becomes
+  `{type, path}` with the type's path; any other entry is itself a
+  workspace-relative path (`{type: path, path: path}`). The runner uploads
+  each path after the commit and fails the task when one is missing. The
+  content contract (`requiredHeadings`, JSON Schema) is checked from M4.
 
 ## Consequences
 - Reconcile stays pure and the digest covers everything the runner acts on.

@@ -124,6 +124,8 @@ type Snapshot struct {
 	AgentProfiles    map[string]api.AgentProfileSpec    `json:"agentProfiles,omitempty"`
 	SandboxTemplates map[string]api.SandboxTemplateSpec `json:"sandboxTemplates,omitempty"`
 	DataPlans        map[string]api.DataPlanSpec        `json:"dataPlans,omitempty"`
+	// ArtifactTypes are the packs' artifact contracts by name (DESIGN §17.3).
+	ArtifactTypes map[string]api.ArtifactType `json:"artifactTypes,omitempty"`
 	// Verify is the project's verification configuration (DESIGN §17).
 	Verify *api.ProjectVerify `json:"verify,omitempty"`
 }

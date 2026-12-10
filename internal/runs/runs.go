@@ -123,7 +123,7 @@ func (s *Service) StartRun(ctx context.Context, actor, idemKey, project, workflo
 				Spec: in.Workflow, PolicyLayers: in.Layers,
 				Policy:        engine.PolicyValues{Values: in.Effective.Values, Mandatory: in.Effective.Mandatory},
 				Repo:          engine.RepoSnapshot{Provider: in.Project.Repo.Provider, URL: in.Project.Repo.URL, DefaultBranch: defaultBranch(in.Project)},
-				AgentProfiles: in.AgentProfiles, SandboxTemplates: in.SandboxTemplates, DataPlans: in.DataPlans,
+				AgentProfiles: in.AgentProfiles, SandboxTemplates: in.SandboxTemplates, DataPlans: in.DataPlans, ArtifactTypes: in.ArtifactTypes,
 				Verify: in.Project.Verify}
 			if resource.NeedsRepo(in.Workflow) {
 				if snap.BaseCommit, err = s.baseCommit(ctx, project, snap.Repo); err != nil {

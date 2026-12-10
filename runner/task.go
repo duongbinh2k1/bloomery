@@ -69,7 +69,10 @@ type jobSpec struct {
 	Script *struct {
 		Run string `json:"run"`
 	} `json:"script"`
-	Produces []string `json:"produces"`
+	Produces []struct {
+		Type string `json:"type"`
+		Path string `json:"path"`
+	} `json:"produces"`
 }
 
 // taskError is a failure reported to the server, with a code.
@@ -267,7 +270,8 @@ func (x *execution) upload(ctx context.Context, wsDir string) ([]*bloomeryv1.Art
 		return nil, fail("artifact_failed", "%v", err)
 	}
 	defer func() { _ = root.Close() }()
-	for _, p := range x.spec.Produces {
+	for _, prod := range x.spec.Produces {
+		p := prod.Path
 		clean := path.Clean(p)
 		data, err := root.ReadFile(clean) // os.Root refuses paths escaping the workspace, symlinks included
 		if errors.Is(err, fs.ErrNotExist) {
@@ -283,7 +287,7 @@ func (x *execution) upload(ctx context.Context, wsDir string) ([]*bloomeryv1.Art
 		})); err != nil {
 			return nil, fmt.Errorf("upload %s: %w", clean, err)
 		}
-		refs = append(refs, &bloomeryv1.ArtifactRef{Name: path.Base(clean), Path: clean, Sha256: sum[:], Size: int64(len(data)), MediaType: mt})
+		refs = append(refs, &bloomeryv1.ArtifactRef{Name: prod.Type, Path: clean, Sha256: sum[:], Size: int64(len(data)), MediaType: mt})
 	}
 	return refs, nil
 }

@@ -199,7 +199,9 @@ func TestReconcile(t *testing.T) {
 					"verify":  map[string]any{"required": true}, "evidence": map[string]any{"required": true},
 					"task": map[string]any{"timeoutMinutes": 10},
 				})(s)
-				withNode("design", api.Node{Type: api.NodeAgent, Agent: "default", Prompt: "x", Sandbox: "py", DataPlan: "seed", Next: "review"})(s)
+				withNode("design", api.Node{Type: api.NodeAgent, Agent: "default", Prompt: "x", Sandbox: "py", DataPlan: "seed", Next: "review",
+					Produces: []string{"design", "docs/notes.md"}})(s)
+				s.ArtifactTypes = map[string]api.ArtifactType{"design": {Name: "design", Path: "docs/design.md"}}
 			},
 			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
 			check: func(t *testing.T, d Decision) {
@@ -217,6 +219,10 @@ func TestReconcile(t *testing.T) {
 				require.Equal(t, true, task.JobSpec["verify"].(map[string]any)["enabled"])
 				require.Equal(t, map[string]any{"required": true}, task.JobSpec["evidence"])
 				require.EqualValues(t, 10, task.JobSpec["timeouts"].(map[string]any)["taskMinutes"])
+				require.Equal(t, []any{
+					map[string]any{"type": "design", "path": "docs/design.md"},       // a pack artifact type
+					map[string]any{"type": "docs/notes.md", "path": "docs/notes.md"}, // a plain path
+				}, task.JobSpec["produces"])
 			}},
 		{name: "policy forbids the profile's harness",
 			snap:  withPolicy(map[string]any{"agent": map[string]any{"allowedHarnesses": []any{"claude-code"}}}),

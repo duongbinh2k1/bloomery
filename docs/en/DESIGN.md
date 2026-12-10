@@ -813,6 +813,7 @@ Runner results serve **fast fixing**. The source of truth is **independent CI** 
 ### 17.3 Artifact contract
 
 - `produces: [spec]` together with the pack's `artifactTypes` definition (path, `requiredHeadings`, JSON Schema for JSON/YAML artifacts).
+- The run snapshot freezes the packs' artifact types. In the JobSpec each `produces` entry becomes `{type, path}`: a pack artifact type gives its path; any other entry is itself a workspace-relative path (ADR 0012). A declared artifact that is missing fails the task.
 - The contract check is a standard check (`contract`), implemented in the runner, with no LLM call.
 
 ---

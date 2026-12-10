@@ -26,6 +26,9 @@ type RunInputs struct {
 	AgentProfiles    map[string]api.AgentProfileSpec
 	SandboxTemplates map[string]api.SandboxTemplateSpec
 	DataPlans        map[string]api.DataPlanSpec
+	// ArtifactTypes are the artifact contracts of the project's packs, by
+	// name (DESIGN §17.3); `produces` entries resolve against them.
+	ArtifactTypes map[string]api.ArtifactType
 }
 
 // NeedsRepo reports whether the workflow touches the repository: agent,
@@ -164,5 +167,34 @@ func (s *Service) RunInputs(ctx context.Context, q *db.Queries, project, workflo
 	if err := l.referenced(ctx, project, ref, in.Workflow, &in); err != nil {
 		return in, err
 	}
+	if in.ArtifactTypes, err = l.artifactTypes(ctx, project, in.Project); err != nil {
+		return in, err
+	}
 	return in, nil
+}
+
+// artifactTypes collects the artifact types of the project's packs; the
+// first pack listed wins a name clash.
+func (l *loader) artifactTypes(ctx context.Context, project string, spec api.ProjectSpec) (map[string]api.ArtifactType, error) {
+	out := map[string]api.ArtifactType{}
+	scope := api.Scope{Type: api.ScopeProject, Project: project}
+	for _, use := range spec.Packs {
+		pack, err := l.findVisible(ctx, scope, api.KindPack, use.Name)
+		if err != nil {
+			return nil, fmt.Errorf("load pack %s: %w", use.Name, err)
+		}
+		if pack == nil {
+			continue // reported by Project admission
+		}
+		pspec, err := api.DecodeSpec[api.PackSpec](*pack)
+		if err != nil {
+			return nil, fmt.Errorf("decode pack %s: %w", use.Name, err)
+		}
+		for _, at := range pspec.ArtifactTypes {
+			if _, ok := out[at.Name]; !ok {
+				out[at.Name] = at
+			}
+		}
+	}
+	return out, nil
 }
