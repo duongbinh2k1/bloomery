@@ -1,0 +1,342 @@
+package resource
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"sort"
+
+	"github.com/Masterminds/semver/v3"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/duongbinh/bloomery/internal/policy"
+	"github.com/duongbinh/bloomery/internal/store/db"
+	api "github.com/duongbinh/bloomery/pkg/resource"
+)
+
+// AdmissionHook is an optional extra check run last in the pipeline
+// (DESIGN §6.2 step 5). Returning an error rejects the resource.
+type AdmissionHook interface {
+	Admit(ctx context.Context, obj api.Object) error
+}
+
+// admitter runs the semantic and policy steps of the admission pipeline for
+// one pending resource, inside the apply transaction.
+type admitter struct {
+	l      *loader
+	policy *policy.Registry
+	obj    api.Object
+	scope  api.Scope
+}
+
+func (s *Service) admit(ctx context.Context, q *db.Queries, obj api.Object) error {
+	scope, err := api.ParseScope(obj.Metadata.Scope)
+	if err != nil {
+		return reject(obj.Ref(), ReasonInvalid, "metadata.scope", "%v", err)
+	}
+	a := &admitter{l: &loader{q: q, pending: &obj}, policy: s.policy, obj: obj, scope: scope}
+	if err := a.checkScopeExists(ctx); err != nil {
+		return err
+	}
+	switch obj.Kind {
+	case api.KindOrganization:
+		err = a.organization(ctx)
+	case api.KindProject:
+		err = a.project(ctx)
+	case api.KindPolicy:
+		err = a.policyResource(ctx)
+	case api.KindPack:
+		err = a.pack(ctx)
+	case api.KindWorkflow:
+		err = a.workflow(ctx)
+	}
+	if err != nil {
+		return err
+	}
+	for _, h := range s.hooks {
+		if err := h.Admit(ctx, obj); err != nil {
+			return reject(obj.Ref(), ReasonInvalid, "", "admission hook: %v", err)
+		}
+	}
+	return nil
+}
+
+// checkScopeExists requires the resource the scope points at to be live.
+func (a *admitter) checkScopeExists(ctx context.Context) error {
+	ref := a.obj.Ref()
+	switch a.scope.Type {
+	case api.ScopeNone:
+		return nil
+	case api.ScopeOrg:
+		_, err := a.l.q.GetLiveOrganization(ctx)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return reject(ref, ReasonReferenceNotFound, "metadata.scope", "no Organization exists; apply one first")
+		}
+		if err != nil {
+			return fmt.Errorf("load organization: %w", err)
+		}
+	case api.ScopeUnit:
+		path := a.scope.UnitPath
+		parent := api.UnitScope(path[:len(path)-1]).String()
+		unit, err := a.l.find(ctx, api.KindUnit, parent, path[len(path)-1])
+		if err != nil {
+			return err
+		}
+		if unit == nil {
+			return reject(ref, ReasonReferenceNotFound, "metadata.scope", "unit %q does not exist", a.scope.String())
+		}
+	case api.ScopeProject:
+		proj, err := a.l.project(ctx, a.scope.Project)
+		if err != nil {
+			return err
+		}
+		if proj == nil {
+			return reject(ref, ReasonReferenceNotFound, "metadata.scope", "project %q does not exist", a.scope.Project)
+		}
+	}
+	return nil
+}
+
+func (a *admitter) organization(ctx context.Context) error {
+	row, err := a.l.q.GetLiveOrganization(ctx)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("load organization: %w", err)
+	}
+	if row.Name != a.obj.Metadata.Name {
+		return reject(a.obj.Ref(), ReasonConflict, "metadata.name",
+			"organization %q already exists; an installation has exactly one", row.Name)
+	}
+	return nil
+}
+
+func (a *admitter) project(ctx context.Context) error {
+	ref := a.obj.Ref()
+	row, err := a.l.q.GetLiveProject(ctx, a.obj.Metadata.Name)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("load project: %w", err)
+	}
+	if err == nil && row.Scope != a.obj.Metadata.Scope {
+		return reject(ref, ReasonConflict, "metadata.name",
+			"project names are global and %q already exists in %s", row.Name, row.Scope)
+	}
+	spec, err := api.DecodeSpec[api.ProjectSpec](a.obj)
+	if err != nil {
+		return reject(ref, ReasonInvalid, "spec", "%v", err)
+	}
+	var problems []Problem
+	var layers []string
+	reason := ReasonInvalid
+	for i, use := range spec.Packs {
+		path := fmt.Sprintf("spec.packs[%d]", i)
+		p, missing := a.checkPackUse(ctx, path, use, spec.JobRoles)
+		problems = append(problems, p...)
+		if missing {
+			reason = ReasonReferenceNotFound
+		}
+		layers = append(layers, packLayer(use.Name))
+	}
+	if len(problems) > 0 {
+		return &AdmissionError{Ref: ref, Reason: reason, Problems: problems}
+	}
+	chain, err := a.l.projectLayers(ctx, a.obj.Metadata.Name)
+	if err != nil {
+		return err
+	}
+	return a.checkViolations(chain, append(layers, projectLayer(a.obj.Metadata.Name))...)
+}
+
+// checkPackUse validates one entry of a project's spec.packs; missing is
+// true when the pack itself cannot be found.
+func (a *admitter) checkPackUse(ctx context.Context, path string, use api.PackUse, jobRoles map[string][]string) (problems []Problem, missing bool) {
+	pack, err := a.l.findVisible(ctx, a.scope, api.KindPack, use.Name)
+	if err != nil {
+		return []Problem{{Path: path, Message: err.Error()}}, false
+	}
+	if pack == nil {
+		return []Problem{{Path: path + ".name", Message: fmt.Sprintf("pack %q is not visible from %s", use.Name, a.obj.Metadata.Scope)}}, true
+	}
+	pspec, err := api.DecodeSpec[api.PackSpec](*pack)
+	if err != nil {
+		return []Problem{{Path: path, Message: err.Error()}}, false
+	}
+	constraint, err := semver.NewConstraint(use.Version)
+	if err != nil {
+		problems = append(problems, Problem{Path: path + ".version", Message: fmt.Sprintf("invalid version constraint %q: %v", use.Version, err)})
+	} else if v, err := semver.NewVersion(pspec.Version); err != nil || !constraint.Check(v) {
+		problems = append(problems, Problem{Path: path + ".version",
+			Message: fmt.Sprintf("pack %q is at version %s, which does not satisfy %q", use.Name, pspec.Version, use.Version)})
+	}
+	for _, packRole := range sortedMapKeys(use.RoleMapping) {
+		projRole := use.RoleMapping[packRole]
+		if !slices.Contains(pspec.Roles, packRole) {
+			problems = append(problems, Problem{Path: path + ".roleMapping." + packRole, Message: fmt.Sprintf("pack %q has no role %q", use.Name, packRole)})
+		}
+		if _, ok := jobRoles[projRole]; !ok {
+			problems = append(problems, Problem{Path: path + ".roleMapping." + packRole, Message: fmt.Sprintf("job role %q is not in spec.jobRoles", projRole)})
+		}
+	}
+	return problems, false
+}
+
+func (a *admitter) policyResource(ctx context.Context) error {
+	ref := a.obj.Ref()
+	rows, err := a.l.q.ListLiveByKindScopes(ctx, db.ListLiveByKindScopesParams{Kind: api.KindPolicy, Scopes: []string{a.obj.Metadata.Scope}})
+	if err != nil {
+		return fmt.Errorf("load policies: %w", err)
+	}
+	for _, r := range rows {
+		if r.Name != a.obj.Metadata.Name {
+			return reject(ref, ReasonConflict, "metadata.scope",
+				"scope %s already has policy %q; each layer has one Policy", a.obj.Metadata.Scope, r.Name)
+		}
+	}
+	var chain []policy.Layer
+	switch a.scope.Type {
+	case api.ScopeProject:
+		chain, err = a.l.projectLayers(ctx, a.scope.Project)
+	default:
+		chain, err = a.l.unitLayers(ctx, a.scope.UnitPath)
+	}
+	if err != nil {
+		return err
+	}
+	return a.checkViolations(chain, scopeLayer(a.scope))
+}
+
+func (a *admitter) pack(ctx context.Context) error {
+	spec, err := api.DecodeSpec[api.PackSpec](a.obj)
+	if err != nil {
+		return reject(a.obj.Ref(), ReasonInvalid, "spec", "%v", err)
+	}
+	if _, err := semver.NewVersion(spec.Version); err != nil {
+		return reject(a.obj.Ref(), ReasonInvalid, "spec.version", "must be a semantic version: %v", err)
+	}
+	if spec.Policy == nil {
+		return nil
+	}
+	chain, err := a.l.unitLayers(ctx, a.scope.UnitPath)
+	if err != nil {
+		return err
+	}
+	name := packLayer(a.obj.Metadata.Name)
+	return a.checkViolations(append(chain, policy.Layer{Name: name, Body: *spec.Policy}), name)
+}
+
+func (a *admitter) workflow(ctx context.Context) error {
+	ref := a.obj.Ref()
+	spec, err := api.DecodeSpec[api.WorkflowSpec](a.obj)
+	if err != nil {
+		return reject(ref, ReasonInvalid, "spec", "%v", err)
+	}
+	proj, err := a.l.project(ctx, a.scope.Project)
+	if err != nil {
+		return err
+	}
+	pspec, err := api.DecodeSpec[api.ProjectSpec](*proj)
+	if err != nil {
+		return err
+	}
+	if err := ValidateWorkflow(spec, WorkflowContext{Roles: sortedMapKeys(pspec.JobRoles), Policy: a.policy}); err != nil {
+		var pe *ProblemsError
+		if errors.As(err, &pe) {
+			return &AdmissionError{Ref: ref, Reason: ReasonInvalid, Problems: pe.Problems}
+		}
+		return err
+	}
+	if problems := a.workflowRefs(ctx, spec); len(problems) > 0 {
+		return &AdmissionError{Ref: ref, Reason: ReasonReferenceNotFound, Problems: problems}
+	}
+	base, err := a.l.projectLayers(ctx, a.scope.Project)
+	if err != nil {
+		return err
+	}
+	chain, err := workflowLayers(base, a.obj.Metadata.Name, spec, "")
+	if err != nil {
+		return err
+	}
+	wfName := workflowLayer(a.obj.Metadata.Name)
+	if err := a.checkViolations(chain, wfName); err != nil {
+		return err
+	}
+	for _, key := range sortedMapKeys(spec.Nodes) {
+		if spec.Nodes[key].Policy == nil {
+			continue
+		}
+		nodeChain, err := workflowLayers(base, a.obj.Metadata.Name, spec, key)
+		if err != nil {
+			return err
+		}
+		if err := a.checkViolations(nodeChain, nodeLayer(key)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// workflowRefs checks that agent profiles, sandbox templates and data plans exist.
+func (a *admitter) workflowRefs(ctx context.Context, spec api.WorkflowSpec) []Problem {
+	var problems []Problem
+	check := func(path, kind, name string) {
+		if name == "" {
+			return
+		}
+		obj, err := a.l.findVisible(ctx, a.scope, kind, name)
+		if err != nil {
+			problems = append(problems, Problem{Path: path, Message: err.Error()})
+		} else if obj == nil {
+			problems = append(problems, Problem{Path: path, Message: fmt.Sprintf("%s %q is not visible from %s", kind, name, a.scope.String())})
+		}
+	}
+	for _, key := range sortedMapKeys(spec.Nodes) {
+		n := spec.Nodes[key]
+		path := "spec.nodes." + key
+		nodes := []struct {
+			path string
+			n    api.Node
+		}{{path, n}}
+		if n.Template != nil {
+			nodes = append(nodes, struct {
+				path string
+				n    api.Node
+			}{path + ".template", *n.Template})
+		}
+		for _, x := range nodes {
+			check(x.path+".agent", api.KindAgentProfile, x.n.Agent)
+			check(x.path+".sandbox", api.KindSandboxTemplate, x.n.Sandbox)
+			if x.n.DataPlan != "" {
+				obj, err := a.l.find(ctx, api.KindDataPlan, a.scope.String(), x.n.DataPlan)
+				if err != nil || obj == nil {
+					problems = append(problems, Problem{Path: x.path + ".dataPlan",
+						Message: fmt.Sprintf("DataPlan %q does not exist in %s", x.n.DataPlan, a.scope.String())})
+				}
+			}
+		}
+	}
+	return problems
+}
+
+// checkViolations merges chain and rejects violations raised by the given layers.
+// Violations raised by other layers already existed and are left to explain.
+func (a *admitter) checkViolations(chain []policy.Layer, layers ...string) error {
+	eff, err := a.policy.Merge(chain)
+	if err != nil {
+		return reject(a.obj.Ref(), ReasonInvalid, "spec", "%v", err)
+	}
+	if v := eff.ViolationsBy(layers...); len(v) > 0 {
+		return &AdmissionError{Ref: a.obj.Ref(), Reason: ReasonPolicyViolation, Violations: v}
+	}
+	return nil
+}
+
+func sortedMapKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}

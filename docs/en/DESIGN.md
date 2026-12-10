@@ -200,6 +200,9 @@ spec: { ... }
 - Table `resources(id, kind, scope, name, generation, spec jsonb, status jsonb, labels jsonb, created_at, updated_at, deleted_at)`, unique `(kind, scope, name)`.
 - Every `spec` change increments `generation` and writes an (immutable) row to `resource_revisions`. Runs reference a specific revision.
 - `bloomery apply -f` performs an upsert. `--prune` deletes resources no longer present in the file set (GitOps).
+- An apply whose `spec` and `labels` are unchanged (compared in JCS form) is a no-op: no new generation, revision, audit entry or event. Delete is a soft delete (`deleted_at`); applying the same `(kind, scope, name)` again revives the row with the next generation. Both are naturally idempotent.
+- An Organization, Unit or Project that still contains live resources cannot be deleted. The scope a resource names must exist when it is applied. There is one live Organization, and Project names are global (scopes refer to `project/<name>`).
+- Each apply or delete writes the resource, its revision, an audit entry (section 20) and an outbox event (`dev.bloomery.resource.applied` / `.deleted`) in one transaction. Resource writes are serialized with an advisory lock so admission sees a stable set of resources.
 - **Admission pipeline** on apply:
   1. Validate the kind's JSON Schema.
   2. Semantic validation: workflow graph is valid, references exist, CEL expressions compile.
@@ -480,7 +483,7 @@ v0.1 only has the `postgres` backend. This interface exists so a Temporal backen
 Organization → Unit (repeated down the tree from the root) → Pack → Project → Workflow → Node
 ```
 
-Each layer has one `Policy` with two parts:
+Each layer has at most one `Policy` (one per scope). Pack, Workflow and Node layers come from the `policy` field of the Pack, the Workflow spec and the node. Packs are layered in the order of the project's `spec.packs`. In explain output and errors, layers are named `org`, `unit/<path>`, `pack/<name>`, `project/<name>`, `workflow/<name>` and `node/<key>`. Each policy has two parts:
 
 ```yaml
 kind: Policy
@@ -527,6 +530,8 @@ for field in effective.mandatory:
     (clamped values are recorded in explain with a clamped flag)
 ```
 
+- Admission rejects only the violations raised by the layers the applied resource brings: the Policy's own layer; a Project's pack layers and its project layer; a Workflow's workflow and node layers; a Pack's own layer. Violations that already existed lower down (for example after a higher layer was tightened) do not block unrelated applies; `policy explain` reports them. See ADR 0004.
+- A mandatory field without any default takes the mandatory value. `clamp` tightens a default to the mandatory constraint (minimum for `ceiling`, intersection for `subset`, and so on) and sets the `clamped` flag.
 - The result `EffectivePolicy{Values, Mandatory, Explain, Violations}` is computed at **run creation** (layers down to Workflow only) and at **task creation** (adding the Node layer). It is stored in the snapshot and the JobSpec.
 - `bloomery policy explain --project X --workflow Y --node Z` prints each field with its value and source layer.
 - Complex policy conditions (e.g. "only allow Bash when the project has label X") are written in CEL under `spec.rules[]` and evaluated at admission or task creation.

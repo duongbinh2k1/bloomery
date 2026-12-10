@@ -200,6 +200,9 @@ spec: { ... }
 - Bảng `resources(id, kind, scope, name, generation, spec jsonb, status jsonb, labels jsonb, created_at, updated_at, deleted_at)`, unique `(kind, scope, name)`.
 - Mỗi lần đổi `spec` thì tăng `generation` và ghi một bản vào `resource_revisions` (bất biến). Run tham chiếu tới revision cụ thể.
 - `bloomery apply -f` thực hiện upsert. Có tùy chọn `--prune` để xóa những resource không còn trong tập file (GitOps).
+- Apply mà `spec` và `labels` không đổi (so sánh ở dạng JCS) thì không làm gì: không tăng generation, không ghi revision, audit hay event. Xóa là xóa mềm (`deleted_at`); apply lại đúng `(kind, scope, name)` sẽ hồi sinh dòng đó với generation kế tiếp. Cả hai vốn idempotent.
+- Không xóa được Organization, Unit hay Project khi bên trong còn resource đang sống. Scope mà resource trỏ tới phải tồn tại lúc apply. Chỉ có một Organization đang sống, và tên Project là toàn cục (scope tham chiếu bằng `project/<name>`).
+- Mỗi lần apply hoặc xóa ghi resource, revision, một bản audit (mục 20) và một outbox event (`dev.bloomery.resource.applied` / `.deleted`) trong cùng một transaction. Các thao tác ghi resource được tuần tự hóa bằng advisory lock để admission thấy một tập resource ổn định.
 - **Admission pipeline** khi apply:
   1. Validate JSON Schema của kind.
   2. Validate ngữ nghĩa: đồ thị workflow hợp lệ, tham chiếu tồn tại, biểu thức CEL biên dịch được.
@@ -480,7 +483,7 @@ v0.1 chỉ có backend `postgres`. Interface này tồn tại để có thể th
 Organization → Unit (lặp theo cây, từ gốc xuống) → Pack → Project → Workflow → Node
 ```
 
-Mỗi tầng có một `Policy` gồm hai phần:
+Mỗi tầng có tối đa một `Policy` (một Policy cho mỗi scope). Tầng Pack, Workflow và Node lấy từ trường `policy` của Pack, của spec Workflow và của node. Các pack được xếp tầng theo thứ tự trong `spec.packs` của project. Trong output của explain và trong thông báo lỗi, các tầng được đặt tên `org`, `unit/<path>`, `pack/<name>`, `project/<name>`, `workflow/<name>` và `node/<key>`. Mỗi policy gồm hai phần:
 
 ```yaml
 kind: Policy
@@ -527,6 +530,8 @@ for field in effective.mandatory:
     (giá trị bị kẹp được ghi vào explain kèm cờ clamped)
 ```
 
+- Admission chỉ từ chối những vi phạm do các tầng mà resource đang apply mang vào: tầng của chính Policy đó; các tầng pack và tầng project của một Project; tầng workflow và các tầng node của một Workflow; tầng của chính một Pack. Vi phạm đã có sẵn ở tầng dưới (ví dụ sau khi một tầng trên bị siết lại) không chặn các lần apply không liên quan; `policy explain` sẽ báo chúng. Xem ADR 0004.
+- Trường mandatory không có default nào thì lấy giá trị mandatory. `clamp` siết default về ràng buộc mandatory (lấy min với `ceiling`, giao với `subset`, v.v.) và bật cờ `clamped`.
 - Kết quả `EffectivePolicy{Values, Mandatory, Explain, Violations}` được tính lúc **tạo run** (chỉ cho các tầng đến Workflow) và lúc **tạo task** (thêm tầng Node). Kết quả được lưu vào snapshot và JobSpec.
 - `bloomery policy explain --project X --workflow Y --node Z` in ra từng trường kèm giá trị và tầng nguồn.
 - Điều kiện chính sách phức tạp (ví dụ "chỉ cho Bash khi project có nhãn X") viết bằng CEL trong `spec.rules[]` và đánh giá lúc admission hoặc lúc tạo task.
