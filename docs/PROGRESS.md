@@ -5,7 +5,7 @@ Milestone status for `docs/en/IMPLEMENTATION_PLAN.md`. English only.
 | Milestone | Status |
 |---|---|
 | M0 — Project skeleton | ✅ Done (2026-12-10) |
-| M1 — Resource store, admission, policy | Not started |
+| M1 — Resource store, admission, policy | ✅ Done (2026-12-10) |
 | M2 — Core engine | Not started |
 | M3 — Runner, process sandbox, mock harness, local SCM | Not started |
 | M4 — Verification loop, Claude Code harness, Docker sandbox, egress | Not started |
@@ -14,6 +14,109 @@ Milestone status for `docs/en/IMPLEMENTATION_PLAN.md`. English only.
 | M7 — Foreach, branch integration, wait/CI, GitLab | Not started |
 | M8 — UI and OIDC | Not started |
 | M9 — v0.1 finishing | Not started |
+
+---
+
+## M1 — Resource store, admission, policy
+
+### Work items
+
+| # | Item | Result | Commit |
+|---|---|---|---|
+| 1 | `pkg/resource` | Go structs for the 14 kinds, scopes, JSON Schema per kind (invopop → santhosh validator), unknown fields rejected | `eeba89c` |
+| 2 | `internal/resource` | Store with generations, revisions, soft delete/revive; admission: schema → semantics → authz (allow-all) → policy → hook | `aaaa26e` |
+| 3 | `internal/expr` | Per-context CEL envs, `${{ }}` templates, 4 KiB / 100k cost limits, `now()`/`artifact()` as pure macros | `20fbccc` |
+| 4 | Workflow graph validator | §8.4 rules, all problems reported with spec paths | `120bdc2` |
+| 5 | `internal/policy` | 19 fields, 6 operators, merge/clamp/explain, 20 golden scenarios | `b2b4ea7` |
+| 6 | `ResourceService` + `AdminService` | Apply (dry run), Get, List, Delete, ListRevisions, ExplainPolicy, ExportSchema, AuditVerify; `ErrorDetail` per problem | `f62d41d` |
+| 7 | CLI | `apply`, `get`, `delete`, `policy explain`, `schema export`, `audit verify`; `examples/` | `93c98ca` |
+| 8 | Audit hash chain | Per-org chain with advisory lock, `audit verify` names the first broken entry | `e8689f2` |
+| 9 | ADRs | 0004 (layered policy), 0005 (CEL) | |
+
+Design decisions recorded while implementing (DESIGN updated in en + vi):
+- §8.1/§8.3: `has(feedback)` and `artifacts.exists('x')` are not valid CEL; the examples now use `feedback != ""` and `'x' in artifacts` (ADR 0005).
+- §8.4: precise cycle rule (every cycle passes a bounded edge), terminal-node and per-type field rules.
+- §6.2 / §10: one Policy per scope, layer names, admission rejects only violations raised by the layers the applied resource brings (ADR 0004); unchanged apply is a no-op; soft delete + revive; delete refuses containers with live children; one Organization; global project names.
+- §24: `ErrorDetail` gains `message`; one detail per problem.
+- Deferred items are in `docs/BACKLOG.md` (policy `rules[]`, `--prune`, Idempotency-Key table, ...).
+
+### DoD check
+
+All four items run with the real binary (`make build`, `bloomery dev`, then the CLI) and are
+automated in `cmd/bloomery/resource_cli_integration_test.go` (`TestResourceCLI`).
+
+**1. `bloomery apply -f examples/` creates a sample org, unit, project, policy and workflow.** ✅
+```
+$ bloomery apply -f examples/
+Organization acme created
+Unit org/dev-center created
+Unit unit/dev-center/team-a created
+Project unit/dev-center/team-a/core-gl created
+Policy org/org-baseline created
+Policy project/core-gl/core-gl created
+Policy unit/dev-center/center-baseline created
+SandboxTemplate org/java-integration created
+DataPlan project/core-gl/core-gl-seed created
+AgentProfile unit/dev-center/ba-writer created
+AgentProfile unit/dev-center/sa-designer created
+AgentProfile unit/dev-center/team-a/dev-java created
+Workflow project/core-gl/feature-delivery created
+```
+Re-applying prints `unchanged` for every resource.
+
+**2. A project policy raising `agent.maxTurns` above the unit is rejected, naming the field and layer.** ✅
+```
+$ bloomery apply -f examples/negative/project-loosens-max-turns.yaml
+error: apply Policy project/core-gl/core-gl: failed_precondition
+  - [POLICY_VIOLATION] agent.maxTurns: project/core-gl sets 60, looser than 40 set by unit/dev-center (ceiling)
+```
+Also `TestProjectPolicyLooseningIsRejected` (service level). Removing the policy check makes it fail.
+
+**3. `bloomery policy explain` prints the correct source of each field.** ✅
+```
+$ bloomery policy explain --project core-gl --workflow feature-delivery
+FIELD                        VALUE                                  SOURCE                     MANDATORY                              MANDATORY SOURCE
+agent.allowedHarnesses       ["claude-code","mock"]                 org                        ["claude-code","mock"]                 org
+agent.maxTurns               30                                     project/core-gl            40                                     unit/dev-center
+approval.separationOfDuties  true                                   project/core-gl            true                                   project/core-gl
+budget.runUsdMax             50                                     unit/dev-center            50                                     unit/dev-center
+evidence.required            true                                   org                        true                                   org
+sandbox.egressAllow          ["gateway","git","registry.internal"]  unit/dev-center            ["gateway","git","registry.internal"]  unit/dev-center
+sandbox.minIsolation         "container"                            org                        "container"                            org
+task.timeoutMinutes          45                                     workflow/feature-delivery  -                                      -
+verify.maxFixRounds          3                                      unit/dev-center            -                                      -
+```
+Each source matches `examples/getting-started.yaml` (e.g. maxTurns: default 30 from the project,
+ceiling 40 from dev-center, which tightened the org's 50). Merge semantics: 20 golden scenarios in
+`internal/policy/testdata/merge`.
+
+**4. A workflow with an unbounded cycle is rejected.** ✅
+```
+$ bloomery apply -f examples/negative/unbounded-cycle.yaml
+error: apply Workflow project/core-gl/endless-review: invalid_argument
+  - [INVALID] spec.nodes: unbounded cycle check → write → check: add maxVisits to a gate or onReject.maxRejects to a human node in the cycle
+```
+
+Audit after the run: `audit chain ok: 13 entries`. Tampering with an entry is detected at that entry
+(`TestAppendAndVerify`); concurrent applies keep one valid chain (`TestConcurrentAppliesAreSerialized`).
+
+**Plan conventions:** tests for every new behavior ✅ · policy golden files ✅ · design changes in
+DESIGN (en + vi) and ADRs ✅ · no TODOs in code ✅ · every resource write has audit + outbox in the
+same transaction ✅
+
+Final run, clean test cache:
+```
+make lint              PASS
+make test              PASS
+make test-integration  PASS   (cmd/bloomery, internal/{api,audit,devenv,expr,policy,resource,server,store}, pkg/resource)
+make build             PASS
+make generate-check    PASS
+```
+Coverage (with integration tests): policy 88.8%, expr 90.7%, resource 84.2%, pkg/resource 84.5%,
+api 84.9% (counting the CLI tests that drive it), audit 77.4% (the gap is DB error branches).
+
+### Not verified locally
+- GitHub Actions has still not run (no remote).
 
 ---
 

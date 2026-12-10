@@ -12,7 +12,7 @@ Bloomery là framework mã nguồn mở điều phối quy trình phát triển 
 
 **Tài liệu song ngữ:** `docs/en/` là bản gốc, `docs/vi/` là bản dịch tiếng Việt cùng cấu trúc. Sửa DESIGN hoặc IMPLEMENTATION_PLAN thì phải sửa **cả hai bản trong cùng một commit**; nếu hai bản lệch nhau, bản tiếng Anh thắng. ADR và `docs/PROGRESS.md` chỉ viết bằng tiếng Anh, không có bản dịch.
 
-**Trạng thái hiện tại:** xem `docs/PROGRESS.md` (M0 xong; tiếp theo là M1).
+**Trạng thái hiện tại:** xem `docs/PROGRESS.md` (M0, M1 xong; tiếp theo là M2). Việc hoãn lại ghi ở `docs/BACKLOG.md`.
 
 ## Cách làm việc
 
@@ -33,6 +33,9 @@ make test-integration  # thêm build tag `integration`: Postgres nhúng
 make lint              # golangci-lint + buf lint
 make generate-check    # fail nếu code sinh ra bị cũ (CI dùng)
 ./bin/bloomery dev     # chạy cục bộ: Postgres nhúng ở ./.bloomery/pg, server ở 127.0.0.1:8080
+./bin/bloomery apply -f examples/                                      # nạp dữ liệu mẫu (--server hoặc BLOOMERY_SERVER)
+./bin/bloomery policy explain --project core-gl --workflow feature-delivery
+go test ./internal/policy -run TestMergeGolden -update                 # ghi lại golden file của policy
 ```
 
 Chạy một test đơn lẻ:
