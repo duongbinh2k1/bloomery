@@ -32,7 +32,7 @@ func Run(t *testing.T, p sandbox.Provider) {
 	require.NotEmpty(t, info.Name, "Info().Name")
 	require.Positive(t, info.Isolation.Rank(), "Info().Isolation must be a known level")
 
-	t.Run("exec", func(t *testing.T) { testExec(t, p) })
+	t.Run("exec", func(t *testing.T) { testExec(t, p, info.Isolation.AtLeast(sandbox.IsolationContainer)) })
 	t.Run("env is clean", func(t *testing.T) { testCleanEnv(t, p) })
 	t.Run("files", func(t *testing.T) { testFiles(t, p) })
 	t.Run("workspace mount", func(t *testing.T) { testMount(t, p) })
@@ -71,13 +71,17 @@ func sh(t *testing.T, sb sandbox.Sandbox, script string, env map[string]string) 
 	return out.String(), errOut.String(), res
 }
 
-func testExec(t *testing.T, p sandbox.Provider) {
+// realPaths: commands see sandbox paths (container and above). A process
+// sandbox has no path namespace, so commands see host paths there.
+func testExec(t *testing.T, p sandbox.Provider, realPaths bool) {
 	sb, _ := create(t, p)
 	out, errOut, res := sh(t, sb, `echo hello; echo oops >&2; pwd`, nil)
 	require.Equal(t, 0, res.ExitCode)
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	require.Equal(t, "hello", lines[0])
-	require.Equal(t, Workdir, lines[len(lines)-1], "commands start in Spec.Workdir")
+	if realPaths {
+		require.Equal(t, Workdir, lines[len(lines)-1], "commands start in Spec.Workdir")
+	}
 	require.Equal(t, "oops\n", errOut)
 
 	_, _, res = sh(t, sb, `exit 7`, nil)

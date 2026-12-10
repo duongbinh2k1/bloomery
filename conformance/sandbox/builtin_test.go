@@ -1,0 +1,34 @@
+package sandbox
+
+import (
+	"flag"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/duongbinh/bloomery/pkg/plugin/sandbox"
+	_ "github.com/duongbinh/bloomery/plugins/builtin"
+)
+
+var provider = flag.String("provider", "", "run the suite against this provider only (default: every builtin that runs without Docker)")
+
+// needsDocker lists builtins the default run skips; run them with -provider.
+var needsDocker = map[string]bool{"docker": true}
+
+func TestBuiltinProviders(t *testing.T) {
+	names := sandbox.Builtins.Names()
+	if *provider != "" {
+		names = []string{*provider}
+	}
+	require.NotEmpty(t, names)
+	for _, name := range names {
+		if *provider == "" && needsDocker[name] {
+			continue
+		}
+		t.Run(name, func(t *testing.T) {
+			p, err := sandbox.Builtins.New(name, nil)
+			require.NoError(t, err)
+			Run(t, p)
+		})
+	}
+}

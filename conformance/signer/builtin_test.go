@@ -1,0 +1,32 @@
+package signer
+
+import (
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/duongbinh/bloomery/pkg/plugin"
+	"github.com/duongbinh/bloomery/pkg/plugin/signer"
+	_ "github.com/duongbinh/bloomery/plugins/builtin"
+)
+
+// configs gives each builtin a working configuration.
+func configs(t *testing.T) map[string]plugin.Config {
+	return map[string]plugin.Config{
+		"file": {"path": filepath.Join(t.TempDir(), "k.pem"), "create": true},
+	}
+}
+
+func TestBuiltinSigners(t *testing.T) {
+	cfgs := configs(t)
+	for _, name := range signer.Builtins.Names() {
+		t.Run(name, func(t *testing.T) {
+			cfg, ok := cfgs[name]
+			require.True(t, ok, "add a conformance config for builtin signer %q", name)
+			s, err := signer.Builtins.New(name, cfg)
+			require.NoError(t, err)
+			Run(t, s)
+		})
+	}
+}

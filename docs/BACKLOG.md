@@ -18,3 +18,4 @@ or to an issue.
 | Separation of duties uses `triggered_by` of the previous node | DESIGN §11.3, M2 | Agent nodes record who ran them from M3 (`runBy`); revisit then. |
 | Error branches (`onError`) instead of failing the run | M2 | A failed node fails the run in v0.1. |
 | Node policy violation at task creation fails the node | DESIGN §10.3, M2 | DESIGN says `blocked(policy)` until unblocked; not implemented. |
+| `process` sandbox applies no rlimits and no read-only mounts | DESIGN §13.2, M3 | Dev/test only and recorded as `isolation: process`; DESIGN lists rlimits. Add `ulimit` wrapping or drop the claim. |

@@ -69,7 +69,9 @@ type Provider interface {
 }
 
 // Sandbox is one isolated environment. Paths given to its methods are paths
-// inside the sandbox; relative paths are relative to Spec.Workdir.
+// inside the sandbox; relative paths are relative to Spec.Workdir. Callers
+// should pass relative paths to commands: below `container` isolation there
+// is no path namespace and commands see host paths.
 type Sandbox interface {
 	ID() string
 	// Exec runs a command and streams its output to the request's writers.
