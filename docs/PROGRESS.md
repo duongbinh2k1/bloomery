@@ -6,7 +6,7 @@ Milestone status for `docs/en/IMPLEMENTATION_PLAN.md`. English only.
 |---|---|
 | M0 — Project skeleton | ✅ Done (2026-12-10) |
 | M1 — Resource store, admission, policy | ✅ Done (2026-12-10) |
-| M2 — Core engine | Not started |
+| M2 — Core engine | ✅ Done (2026-12-10) |
 | M3 — Runner, process sandbox, mock harness, local SCM | Not started |
 | M4 — Verification loop, Claude Code harness, Docker sandbox, egress | Not started |
 | M5 — Evidence and verification | Not started |
@@ -14,6 +14,86 @@ Milestone status for `docs/en/IMPLEMENTATION_PLAN.md`. English only.
 | M7 — Foreach, branch integration, wait/CI, GitLab | Not started |
 | M8 — UI and OIDC | Not started |
 | M9 — v0.1 finishing | Not started |
+
+---
+
+## M2 — Core engine
+
+### Work items
+
+| # | Item | Result | Commit |
+|---|---|---|---|
+| 1 | Migrations | `0003_runtime.sql`: runs, node_instances, tasks, approvals, signals, run_wakeups, artifacts, attestations, idempotency_keys; `version` columns; `UNIQUE NULLS NOT DISTINCT` activation key (PostgreSQL ≥ 15) | `d3c8a04` |
+| 2 | Pure `Reconcile` | gate (then/else, maxVisits), human (count, minApprovers, reject → onReject.goto with feedback, `retro-<node>.md`, maxRejects), wait (signal, match, timeout via WakeAt), agent/script/action (idempotent task + payload with rendered templates and node-layer policy), run start/complete/cancel/fail | `c7e4280` |
+| 3 | Applier, worker, timers, sweeper | One transaction per run: claim wakeup (SKIP LOCKED) → try run lock → DB clock → reconcile → apply (state + outbox + audit) → reschedule; LISTEN + 1 s poll; poison runs fail with `engine_error`; sweeper requeues expired leases, `failed(lost)` after MaxLeaseCount | `dd05415` |
+| 4 | Snapshot | `resource.RunInputs`: workflow revision + effective policy to the Workflow layer, read in the StartRun transaction; violations reject the run; `baseCommit` empty until M3 | `b3176fc` |
+| 5 | RunService, InboxService | StartRun (Idempotency-Key), GetRun, ListRuns, CancelRun, SendSignal (Idempotency-Key), WatchRun; ListInbox, Approve, Reject with job roles (pack role mapping) and separation of duties; CLI `run …`, `inbox …` | `b3176fc` |
+| 6 | Authz | Static users + bearer tokens, `bloomery dev` generates `.bloomery/users.yaml`; RBAC from Organization/Unit admins and Project owners/members/viewers/jobRoles; admins cannot run or approve without a project role | `c10281a` |
+| 7 | Tests | 44 reconciler table cases + 2 rapid properties; crash at every apply (before and after commit); 4 engines × 200 runs; sweeper; poison run; frozen snapshot; concurrent idempotent StartRun; CLI DoD test | all |
+| 8 | ADRs | 0002 (implementation notes), 0010 (wakeup claim and rescheduling), 0011 (static users and RBAC) | |
+
+Design decisions recorded while implementing (DESIGN updated in en + vi):
+- §7.3: timers are `run_wakeups` rows; `artifacts.content` for small server-made files; `idempotency_keys`; PostgreSQL ≥ 15.
+- §9.2: one transaction per run, every writer takes the run lock first, rescheduling rules, DB clock, poison runs (ADR 0010).
+- §11.1, §11.2, §27.1: users file, where role bindings live, default rules, `auth.usersFile` / `auth.disabled` (ADR 0011).
+- Deferred: Pause/Resume/RaiseBudget/SubmitForm, input type checks, `blocked(policy)`, error branches, idempotency key TTL (`docs/BACKLOG.md`).
+
+Bugs the tests found and fixed: a node left `running` without a task when a later node failed the
+run in the same decision (table test); NUL byte in the idempotency lock key and busy runs logged as
+errors (CLI DoD test).
+
+Coverage: engine 83.5%, runs 81.0%, authz 98.4%, authn 92.4%, api 85.4% (with the CLI tests).
+
+### DoD check
+
+Items 1 and 2 were run with the real binary (`make build`, `bloomery dev --dir <tmp>`, then the
+CLI) and are automated in `cmd/bloomery/run_cli_integration_test.go` (`TestRunCLI`).
+
+**1. A workflow with only gate/human/wait nodes runs to completion via the CLI.** ✅
+```
+$ bloomery apply -f examples/getting-started.yaml --as admin      # … release-approval created
+$ bloomery run start --project core-gl --workflow release-approval --input version=1.4.0 --as alice
+$ bloomery inbox list --as bob
+RUN                                   PROJECT  WORKFLOW          NODE    VISIT  ROLE  APPROVALS  WAITING SINCE
+9de19e97-7ee3-4332-939e-52f6bc75d3dd  core-gl  release-approval  review  1      SA    0/1        2026-12-10 22:48:53
+$ bloomery inbox approve 9de19e97-… review --as alice
+error: approve: permission_denied
+  - [FORBIDDEN] node_key: alice does not hold job role "SA" required to decide review
+$ bloomery inbox approve 9de19e97-… review --comment lgtm --as bob
+$ bloomery run signal 9de19e97-… deployed --payload '{"version":"1.4.0"}' --as dave
+$ bloomery run get 9de19e97-… --as alice
+Run 9de19e97-…  core-gl/release-approval (gen 1)  SUCCEEDED
+NODE    VISIT  TYPE   STATUS     DETAIL
+triage  1      gate   succeeded
+review  1      human  succeeded
+deploy  1      wait   succeeded
+```
+
+**2. A rejection returns to the correct node with `feedback`; exceeding `maxRejects` fails the run.** ✅
+```
+$ bloomery inbox reject a3b83878-… review --comment "missing changelog" --as bob
+  triage 2 succeeded 'missing changelog'      # onReject.goto target gets the feedback
+  review 2 waiting_approval
+$ … two more rejections (carol, bob)
+Run a3b83878-…  core-gl/release-approval (gen 1)  FAILED
+Error: [max_rejects_exceeded] "review" was rejected 3 times; maxRejects is 2 (node review)
+```
+`bloomery audit verify` afterwards: `audit chain ok: 38 entries`.
+
+**3. Crash and concurrency tests pass with `-count=50`.** ✅ (locally; nightly CI job added)
+```
+$ make test-stress
+go test -race -tags integration -count=50 -run 'TestEngineCrashAtEveryStep|TestEngineConcurrentReplicas|TestStartRunIdempotentUnderConcurrency' ./internal/engine/ ./internal/runs/
+ok  	github.com/duongbinh/bloomery/internal/engine	268.236s
+ok  	github.com/duongbinh/bloomery/internal/runs	80.543s
+go test -race -count=1 -run 'TestReconcileProperties|TestReconcileDecisionInvariants' ./internal/engine/ -rapid.checks=20000
+--- PASS: TestReconcileProperties (21.40s)
+--- PASS: TestReconcileDecisionInvariants (3.23s)
+```
+The same target runs in `.github/workflows/nightly.yml`.
+
+### Not verified locally
+- The GitHub Actions workflows (`ci.yml`, new `nightly.yml`) have not run yet (no remote).
 
 ---
 

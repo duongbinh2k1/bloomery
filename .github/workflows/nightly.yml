@@ -1,0 +1,33 @@
+name: nightly
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GO_CACHE_DEPS: |
+    go.sum
+    tools/*/go.sum
+
+jobs:
+  engine-stress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: ${{ env.GO_CACHE_DEPS }}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.embedded-postgres-go
+            ~/.cache/bloomery/postgres
+          key: embedded-postgres-${{ runner.os }}-${{ hashFiles('go.sum') }}
+      # Crash and concurrency tests with -count=50 (M2 DoD); never skipped.
+      - run: make test-stress

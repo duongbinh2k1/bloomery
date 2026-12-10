@@ -28,3 +28,15 @@ not implemented in v0.1.
 ## Alternatives considered
 - Temporal: proven durability, but a second stateful system and determinism constraints.
 - A queue (Kafka/NATS) plus workers: extra infrastructure and still needs a state store.
+
+## Implementation notes (M2)
+- `Reconcile` lives in `internal/engine/reconcile*.go`. It is checked with table tests and two
+  rapid properties: a random-environment simulation that must always finish, and invariants
+  on arbitrary multi-node states.
+- The claim, locking, rescheduling and poison-run rules that §9.2 left open are in ADR 0010.
+- `Apply` writes state, tasks (idempotency key = node instance id + attempt), artifacts,
+  outbox events and one audit entry per decision in the worker's transaction.
+- Crash safety is tested by panicking at every apply of a run, before and after commit, and
+  comparing with a clean run. Concurrency is tested with 4 engines × 200 runs. Both run with
+  `-count=50` nightly (`make test-stress`).
+- The `ExecutionBackend` interface is still not implemented; nothing in M2 needed it.

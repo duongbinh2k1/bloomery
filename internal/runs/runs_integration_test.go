@@ -275,3 +275,33 @@ func TestPackRoleMapping(t *testing.T) {
 	_, err = f.svc.roleHolders(t.Context(), "ghost", "Lead")
 	require.ErrorIs(t, err, resource.ErrNotFound)
 }
+
+// TestSnapshotIsFrozen: changing the workflow after a run starts does not
+// change the run (DESIGN §6, §9.3).
+func TestSnapshotIsFrozen(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	v, err := f.svc.StartRun(ctx, "olga", "", "other", "w", nil)
+	require.NoError(t, err)
+	f.settle(t)
+
+	obj, err := api.Parse(map[string]any{"apiVersion": api.APIVersion, "kind": "Workflow",
+		"metadata": map[string]any{"name": "w", "scope": "project/other"},
+		"spec": map[string]any{"start": "hold", "nodes": map[string]any{
+			"hold": map[string]any{"type": "wait", "signal": "other-signal"}}}})
+	require.NoError(t, err)
+	_, err = f.svc.resources.Apply(ctx, "bootstrap", obj, false)
+	require.NoError(t, err)
+
+	_, err = f.svc.SendSignal(ctx, "olga", "", v.State.Run.ID, "go", nil)
+	require.NoError(t, err)
+	f.settle(t)
+	got, err := f.svc.GetRun(ctx, "olga", v.State.Run.ID)
+	require.NoError(t, err)
+	require.Equal(t, engine.RunSucceeded, got.State.Run.Status, "the run still waits for the original signal")
+	require.Equal(t, int64(1), got.Snap.WorkflowGeneration)
+
+	next, err := f.svc.StartRun(ctx, "olga", "", "other", "w", nil)
+	require.NoError(t, err)
+	require.Equal(t, int64(2), next.Snap.WorkflowGeneration, "new runs use the new generation")
+}

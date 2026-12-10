@@ -15,7 +15,7 @@ tool_pkg_protoc-gen-connect-go := connectrpc.com/connect/cmd/protoc-gen-connect-
 tool_pkg_sqlc                  := github.com/sqlc-dev/sqlc/cmd/sqlc
 tool_pkg_golangci-lint         := github.com/golangci/golangci-lint/v2/cmd/golangci-lint
 
-.PHONY: all build test test-integration lint generate generate-check web e2e tools clean
+.PHONY: all build test test-integration test-stress lint generate generate-check web e2e tools clean
 
 all: lint test build
 
@@ -27,6 +27,14 @@ test:
 
 test-integration:
 	$(GO) test -race -tags integration ./...
+
+# Engine crash and concurrency tests, repeated (nightly CI; DESIGN §9.3).
+STRESS_COUNT ?= 50
+test-stress:
+	$(GO) test -race -tags integration -count=$(STRESS_COUNT) -timeout 90m \
+		-run 'TestEngineCrashAtEveryStep|TestEngineConcurrentReplicas|TestStartRunIdempotentUnderConcurrency' \
+		./internal/engine/ ./internal/runs/
+	$(GO) test -race -count=1 -run 'TestReconcileProperties|TestReconcileDecisionInvariants' ./internal/engine/ -rapid.checks=20000
 
 lint: $(TOOLS_BIN)/golangci-lint $(TOOLS_BIN)/buf
 	$(TOOLS_BIN)/golangci-lint run ./...
