@@ -31,7 +31,7 @@ func newDevCmd() *cobra.Command {
 			defer stop()
 
 			log.InfoContext(ctx, "starting embedded postgres", "dir", filepath.Join(dir, "pg"))
-			pg, err := devenv.StartPostgres(devenv.PostgresOptions{Dir: filepath.Join(dir, "pg")})
+			pg, err := devenv.StartPostgres(ctx, devenv.PostgresOptions{Dir: filepath.Join(dir, "pg")})
 			if err != nil {
 				return err
 			}

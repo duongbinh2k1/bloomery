@@ -11,7 +11,7 @@ import (
 // It returns the connection URL.
 func Start(t testing.TB) string {
 	t.Helper()
-	pg, err := devenv.StartPostgres(devenv.PostgresOptions{Dir: t.TempDir()})
+	pg, err := devenv.StartPostgres(t.Context(), devenv.PostgresOptions{Dir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("start embedded postgres: %v", err)
 	}

@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -29,6 +30,8 @@ const (
 	pgUser         = "bloomery"
 	pgStartTimeout = 2 * time.Minute
 	passwordBytes  = 24
+	// pg_ctl status exit code meaning "no server running".
+	pgCtlNotRunning = 3
 )
 
 // PostgresOptions configures an embedded PostgreSQL instance.
@@ -45,15 +48,19 @@ type PostgresOptions struct {
 
 // Postgres is a running embedded PostgreSQL instance.
 type Postgres struct {
-	db   *embeddedpostgres.EmbeddedPostgres
-	url  string
-	log  *os.File
-	port int
+	db      *embeddedpostgres.EmbeddedPostgres
+	url     string
+	log     *os.File
+	port    int
+	dirLock *flock.Flock
 }
 
 // StartPostgres starts PostgreSQL 16 (the minimum supported version) under opts.Dir.
-// The password is generated on first start and stored in Dir/password (0600).
-func StartPostgres(opts PostgresOptions) (*Postgres, error) {
+//
+// Only one instance may use a Dir at a time; this is enforced with a lock that
+// the OS releases if the process dies. A server left running on Dir by a
+// process that died (e.g. kill -9) is stopped before starting.
+func StartPostgres(ctx context.Context, opts PostgresOptions) (*Postgres, error) {
 	if opts.Dir == "" {
 		return nil, errors.New("start postgres: Dir is required")
 	}
@@ -64,40 +71,62 @@ func StartPostgres(opts PostgresOptions) (*Postgres, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("start postgres: create dir: %w", err)
 	}
+	dirLock := flock.New(filepath.Join(dir, "instance.lock"))
+	locked, err := dirLock.TryLock()
+	if err != nil {
+		return nil, fmt.Errorf("start postgres: lock %s: %w", dir, err)
+	}
+	if !locked {
+		return nil, fmt.Errorf("start postgres: %s is in use by another bloomery process", dir)
+	}
+
+	pg, err := start(ctx, dir, opts)
+	if err != nil {
+		_ = dirLock.Unlock()
+		return nil, fmt.Errorf("start postgres: %w", err)
+	}
+	pg.dirLock = dirLock
+	return pg, nil
+}
+
+func start(ctx context.Context, dir string, opts PostgresOptions) (*Postgres, error) {
 	password, err := loadOrCreatePassword(filepath.Join(dir, "password"))
 	if err != nil {
-		return nil, fmt.Errorf("start postgres: %w", err)
+		return nil, err
 	}
 	port := opts.Port
 	if port == 0 {
-		if port, err = freePort(); err != nil {
-			return nil, fmt.Errorf("start postgres: %w", err)
+		if port, err = freePort(ctx); err != nil {
+			return nil, err
 		}
 	}
 	binDir, err := binariesDir(opts.BinariesDir)
 	if err != nil {
-		return nil, fmt.Errorf("start postgres: %w", err)
+		return nil, err
+	}
+	dataDir := filepath.Join(dir, "data")
+	if err := stopOrphan(ctx, binDir, dataDir); err != nil {
+		return nil, err
 	}
 	logFile, err := os.OpenFile(filepath.Join(dir, "postgres.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
-		return nil, fmt.Errorf("start postgres: open log: %w", err)
+		return nil, fmt.Errorf("open log: %w", err)
 	}
 
-	cfg := embeddedpostgres.DefaultConfig().
+	db := embeddedpostgres.NewDatabase(embeddedpostgres.DefaultConfig().
 		Version(pgVersion).
 		Port(uint32(port)). //nolint:gosec // port comes from freePort or the caller, always in range
 		Database(pgDatabase).
 		Username(pgUser).
 		Password(password).
-		DataPath(filepath.Join(dir, "data")).
+		DataPath(dataDir).
 		RuntimePath(filepath.Join(dir, "runtime")).
 		BinariesPath(binDir).
 		Logger(logFile).
-		StartTimeout(pgStartTimeout)
-	db := embeddedpostgres.NewDatabase(cfg)
-	if err := startLocked(db, binDir); err != nil {
+		StartTimeout(pgStartTimeout))
+	if err := startSerialized(db, binDir); err != nil {
 		_ = logFile.Close()
-		return nil, fmt.Errorf("start postgres (log: %s): %w", logFile.Name(), err)
+		return nil, fmt.Errorf("%w (log: %s)", err, logFile.Name())
 	}
 
 	u := url.URL{
@@ -116,23 +145,46 @@ func (p *Postgres) URL() string { return p.url }
 // Port returns the port PostgreSQL listens on.
 func (p *Postgres) Port() int { return p.port }
 
-// Stop shuts PostgreSQL down. Data in Dir is kept.
+// Stop shuts PostgreSQL down and releases Dir. Data in Dir is kept.
 func (p *Postgres) Stop() error {
-	stopErr := p.db.Stop()
-	closeErr := p.log.Close()
-	if stopErr != nil {
-		return fmt.Errorf("stop postgres: %w", stopErr)
+	var errs []error
+	if err := p.db.Stop(); err != nil {
+		errs = append(errs, fmt.Errorf("stop postgres: %w", err))
 	}
-	if closeErr != nil {
-		return fmt.Errorf("stop postgres: close log: %w", closeErr)
+	if err := p.log.Close(); err != nil {
+		errs = append(errs, fmt.Errorf("stop postgres: close log: %w", err))
+	}
+	if err := p.dirLock.Unlock(); err != nil {
+		errs = append(errs, fmt.Errorf("stop postgres: unlock dir: %w", err))
+	}
+	return errors.Join(errs...)
+}
+
+// stopOrphan stops a server still running on dataDir. The caller holds the
+// Dir lock, so such a server belongs to a process that died without stopping it.
+func stopOrphan(ctx context.Context, binDir, dataDir string) error {
+	if _, err := os.Stat(filepath.Join(dataDir, "postmaster.pid")); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	pgCtl := filepath.Join(binDir, "bin", "pg_ctl")
+	if err := exec.CommandContext(ctx, pgCtl, "status", "-D", dataDir).Run(); err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) && exitErr.ExitCode() == pgCtlNotRunning {
+			return nil // stale pid file only; postgres replaces it on start
+		}
+		return fmt.Errorf("check for orphaned postgres: %w", err)
+	}
+	out, err := exec.CommandContext(ctx, pgCtl, "stop", "-D", dataDir, "-m", "fast", "-w").CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("stop orphaned postgres: %w: %s", err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }
 
-// startLocked serializes starts across processes: the binaries are extracted
+// startSerialized serializes starts across processes: the binaries are extracted
 // into a shared directory on first use, and `go test` runs packages in
 // parallel processes that would otherwise extract into it concurrently.
-func startLocked(db *embeddedpostgres.EmbeddedPostgres, binDir string) error {
+func startSerialized(db *embeddedpostgres.EmbeddedPostgres, binDir string) error {
 	lock := flock.New(binDir + ".lock")
 	if err := lock.Lock(); err != nil {
 		return fmt.Errorf("lock binaries dir: %w", err)
@@ -159,7 +211,7 @@ func binariesDir(dir string) (string, error) {
 }
 
 func loadOrCreatePassword(path string) (string, error) {
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) //nolint:gosec // path is inside the dev data dir
 	if err == nil {
 		pw := strings.TrimSpace(string(b))
 		if pw == "" {
@@ -181,9 +233,9 @@ func loadOrCreatePassword(path string) (string, error) {
 	return pw, nil
 }
 
-func freePort() (int, error) {
+func freePort(ctx context.Context) (int, error) {
 	var lc net.ListenConfig
-	l, err := lc.Listen(context.Background(), "tcp", "127.0.0.1:0")
+	l, err := lc.Listen(ctx, "tcp", "127.0.0.1:0")
 	if err != nil {
 		return 0, fmt.Errorf("find free port: %w", err)
 	}
