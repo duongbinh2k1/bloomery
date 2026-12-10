@@ -12,7 +12,7 @@ Bloomery là framework mã nguồn mở điều phối quy trình phát triển 
 
 **Tài liệu song ngữ:** `docs/en/` là bản gốc, `docs/vi/` là bản dịch tiếng Việt cùng cấu trúc. Sửa DESIGN hoặc IMPLEMENTATION_PLAN thì phải sửa **cả hai bản trong cùng một commit**; nếu hai bản lệch nhau, bản tiếng Anh thắng. ADR và `docs/PROGRESS.md` chỉ viết bằng tiếng Anh, không có bản dịch.
 
-**Trạng thái hiện tại:** xem `docs/PROGRESS.md` (M0–M3 xong; tiếp theo là M4). Việc hoãn lại ghi ở `docs/BACKLOG.md`.
+**Trạng thái hiện tại:** xem `docs/PROGRESS.md` (M0–M4 xong; tiếp theo là M5). Việc hoãn lại ghi ở `docs/BACKLOG.md`.
 
 ## Cách làm việc
 

@@ -8,12 +8,74 @@ Milestone status for `docs/en/IMPLEMENTATION_PLAN.md`. English only.
 | M1 — Resource store, admission, policy | ✅ Done (2026-12-10) |
 | M2 — Core engine | ✅ Done (2026-12-10) |
 | M3 — Runner, process sandbox, mock harness, local SCM | ✅ Done (2026-12-10) |
-| M4 — Verification loop, Claude Code harness, Docker sandbox, egress | Not started |
+| M4 — Verification loop, Claude Code harness, Docker sandbox, egress | ✅ Done (2026-12-11) |
 | M5 — Evidence and verification | Not started |
 | M6 — Budget, model gateway, events and webhooks | Not started |
 | M7 — Foreach, branch integration, wait/CI, GitLab | Not started |
 | M8 — UI and OIDC | Not started |
 | M9 — v0.1 finishing | Not started |
+
+---
+
+## M4 — Verification loop, Claude Code harness, Docker sandbox, egress
+
+### Work items
+
+| # | Item | Result | Commit |
+|---|---|---|---|
+| 1 | Verify loop | Runner runs build → test → contract → requiredChecks after the agent; failures go back to the agent with `Harness.Resume` up to `maxFixRounds`; `verify-report.json` artifact (also for failed tasks); artifact contract (required headings, JSON Schema); protected paths checked every round, fail closed (`protected_path_modified`). `RunService.ListArtifacts/GetArtifact`. ADR 0013 | `bff4365` |
+| 2 | `claude-code` harness | `claude -p --output-format json` with prompt on stdin, `--resume`, per-sandbox `CLAUDE_CONFIG_DIR` under `.bloomery/harness`, allowed tools, MCP config; tested against a fake CLI (conformance) and a real one (tag `realagent`). ADR 0014 | `ad6aa8e` |
+| 3 | `docker` sandbox | docker/podman CLI; read-only root, cap-drop ALL, no-new-privileges, non-root uid, tmpfs, pids/nofile limits, env via 0600 env file, process-group kill on timeout. ADR 0015 | `70df1a6` |
+| 4 | Egress | `pkg/egress` CONNECT/HTTP proxy with host:port allowlist run by `bloomery egress-proxy` as a locked-down sidecar; per-sandbox `--internal` network; runner resolves `gateway`, `git`, `registry`. ADR 0016 | `4f6e2e9` |
+| 5 | SandboxTemplate | Optional `sandbox.TemplateBuilder`; docker bakes setup into `localhost/bloomery-template:<digest>` and reuses it. ADR 0017 | `4cfa037` |
+| 6 | DataProvider | `data.Provider` with `none`, `seed`; optional `sandbox.Attacher`; seed runs the DB on the sandbox network as `db`, loads fixtures via the init directory, waits until it listens; commands get connection env. ADR 0018 | `92c80f7` |
+| 7 | Demo | `bloomery demo` now runs verify on `implement`: first attempt fails the test, one fix round, report printed | `bff4365` |
+
+Design decisions (DESIGN updated in en + vi): §13.2–13.4, §14, §15.2, §17.1, §23 (Resume signature, `StateDir`, `TemplateBuilder`, `Attacher`), §27.2 (runner `sandbox`, `egressNames`, `harnessConfig`). Deferred to `docs/BACKLOG.md`: sandbox `diskMB`, non-HTTP egress, template pruning, skills/MCP delivery details.
+
+Bugs the tests found and fixed: a `Resume` error was shadowed and ignored by the verify loop (`TestVerifyResumeErrorFailsTask`); podman broke when `HOME` was forwarded by name (env file instead); the first exec could race container start (readiness wait); the egress proxy had no upstream DNS on podman's default network (user-defined outbound network, create → connect → start).
+
+Coverage (unit + integration + docker, conformance and demo included): runner 81.0%, sandbox-docker 78.1%, egress 74.6%, data-seed 93.2%, harness-claudecode 90.9%, harness-mock 90.2%; 81.6% of statements across these packages.
+
+### DoD check
+
+**1. Inside the docker sandbox, `curl https://example.com` is blocked and the allowlisted gateway answers (automated test).** ✅
+```
+$ go test -count=1 -tags docker ./plugins/sandbox-docker -run TestEgressAllowlist -v
+--- PASS: TestEgressAllowlist (13.87s)
+```
+The test checks: 403 from the proxy for `https://example.com`, no route for a direct connection, `200` from a fake gateway on the outbound network that is in the allowlist (podman 5.5, arm64).
+
+**2. An agent modifying a file in `protectedPaths` fails the task with `protected_path_modified`.** ✅
+```
+$ go test -count=1 -race ./runner -run TestProtectedPath -v
+--- PASS: TestProtectedPathModified (0.00s)
+```
+The mock agent edits a protected file; the task fails with reason `protected_path_modified` and nothing is pushed.
+
+**3. The demo shows `fixRounds = 1` in the report.** ✅
+```
+$ make build && ./bin/bloomery demo
+…
+✓ run ebe9644b-d49d-4e00-b378-f9ce2dfb7024 succeeded in 2.1s
+  branch bloomery/run-ebe9644bd49d at f2d57b511a0b9f37225c54a7110113297628e9c8
+  verify (implement) passed, fixRounds = 1: build skipped, test passed, contract passed
+  merge request !1 "Add farewell()": bloomery/run-ebe9644bd49d → main
+```
+`TestDemo` asserts `FixRounds == 1`.
+
+Final run:
+```
+make lint                                   PASS (0 issues)
+make test                                   PASS
+make test-integration                       PASS
+go test -tags docker ./plugins/... ./conformance/sandbox  PASS
+make generate-check                         PASS
+```
+
+### Not verified locally
+- Docker Engine (only podman 5.5 here); CI has no docker-tag job yet.
+- The real Claude Code CLI (`realagent` tag) was not run: no API key in this environment.
 
 ---
 
