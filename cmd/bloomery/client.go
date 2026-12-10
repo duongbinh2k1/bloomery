@@ -55,16 +55,21 @@ func serverFlag(cmd *cobra.Command) func() (clients, error) {
 			}
 			token = t
 		}
-		opts := []connect.ClientOption{}
-		if token != "" {
-			opts = append(opts, connect.WithInterceptors(bearer(token)))
-		}
-		return clients{
-			resources: bloomeryv1connect.NewResourceServiceClient(http.DefaultClient, url, opts...),
-			admin:     bloomeryv1connect.NewAdminServiceClient(http.DefaultClient, url, opts...),
-			runs:      bloomeryv1connect.NewRunServiceClient(http.DefaultClient, url, opts...),
-			inbox:     bloomeryv1connect.NewInboxServiceClient(http.DefaultClient, url, opts...),
-		}, nil
+		return clientsFor(url, token), nil
+	}
+}
+
+// clientsFor builds API clients for url, authenticated with token if set.
+func clientsFor(url, token string) clients {
+	opts := []connect.ClientOption{}
+	if token != "" {
+		opts = append(opts, connect.WithInterceptors(bearer(token)))
+	}
+	return clients{
+		resources: bloomeryv1connect.NewResourceServiceClient(http.DefaultClient, url, opts...),
+		admin:     bloomeryv1connect.NewAdminServiceClient(http.DefaultClient, url, opts...),
+		runs:      bloomeryv1connect.NewRunServiceClient(http.DefaultClient, url, opts...),
+		inbox:     bloomeryv1connect.NewInboxServiceClient(http.DefaultClient, url, opts...),
 	}
 }
 

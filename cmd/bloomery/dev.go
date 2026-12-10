@@ -1,18 +1,25 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
+
+	bloomeryv1 "github.com/duongbinh/bloomery/gen/go/bloomery/v1"
 
 	"github.com/duongbinh/bloomery/internal/authn"
 	"github.com/duongbinh/bloomery/internal/devenv"
 	"github.com/duongbinh/bloomery/internal/server"
 	"github.com/duongbinh/bloomery/internal/store"
+	bloomeryrunner "github.com/duongbinh/bloomery/runner"
 )
 
 const (
@@ -22,6 +29,7 @@ const (
 
 func newDevCmd() *cobra.Command {
 	var dir, listen string
+	var withRunner bool
 	cmd := &cobra.Command{
 		Use:   "dev",
 		Short: "Run everything locally with an embedded PostgreSQL",
@@ -57,13 +65,74 @@ func newDevCmd() *cobra.Command {
 			if created {
 				log.InfoContext(ctx, "created dev users with random tokens", "file", usersPath, "users", strings.Join(authn.DevUserIDs, ","))
 			}
+			runnerDone := make(chan struct{})
+			close(runnerDone)
+			defer func() { <-runnerDone }()
 			return runServer(ctx, serveConfig{Listen: listen, DatabaseURL: pg.URL(), Users: users,
 				ArtifactStore: server.PluginConfig{Plugin: "fs", Config: map[string]any{"dir": filepath.Join(dir, "artifacts")}}}, log, func(addr string) {
 				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Bloomery dev server: http://%s (Ctrl-C to stop)\n", addr)
+				if withRunner {
+					runnerDone = make(chan struct{})
+					go func() {
+						defer close(runnerDone)
+						devRunner(ctx, "http://"+addr, usersPath, filepath.Join(dir, "runner"), log)
+					}()
+				}
 			})
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", defaultDevDir, "directory for local data")
 	cmd.Flags().StringVar(&listen, "listen", defaultDevListen, "listen address")
+	cmd.Flags().BoolVar(&withRunner, "runner", true, "also run a runner (process sandbox, mock harness) with data in --dir/runner")
 	return cmd
+}
+
+// devRunnerRetry is how often the dev runner retries registration while
+// the installation has no Organization yet.
+const devRunnerRetry = 2 * time.Second
+
+// devRunner runs the embedded dev runner. On first start it registers with
+// a join token made as the dev admin, which needs an Organization: it
+// waits for one (bloomery apply -f examples/).
+func devRunner(ctx context.Context, url, usersFile, dir string, log *slog.Logger) {
+	cfg := bloomeryrunner.Config{
+		Server: url, Name: "dev-runner",
+		CredentialFile: filepath.Join(dir, "secrets", "credential"), KeyFile: filepath.Join(dir, "secrets", "runner.key"),
+		CacheDir: filepath.Join(dir, "cache"), WorkDir: filepath.Join(dir, "work"),
+	}
+	if _, err := os.Stat(cfg.CredentialFile); errors.Is(err, os.ErrNotExist) {
+		tok, err := authn.TokenFor(usersFile, "admin")
+		if err != nil {
+			log.ErrorContext(ctx, "dev runner", "error", err)
+			return
+		}
+		admin := clientsFor(url, tok)
+		waiting := false
+		for cfg.JoinToken == "" {
+			resp, err := admin.admin.CreateJoinToken(ctx, connect.NewRequest(&bloomeryv1.CreateJoinTokenRequest{}))
+			switch {
+			case err == nil:
+				cfg.JoinToken = resp.Msg.GetToken()
+				continue
+			case ctx.Err() != nil:
+				return
+			case !waiting:
+				waiting = true
+				log.InfoContext(ctx, "dev runner waits for an Organization before registering (bloomery apply -f examples/ --as admin)", "detail", err.Error())
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(devRunnerRetry):
+			}
+		}
+	}
+	r, err := bloomeryrunner.New(ctx, cfg, log)
+	if err != nil {
+		log.ErrorContext(ctx, "dev runner", "error", err)
+		return
+	}
+	if err := r.Run(ctx); err != nil {
+		log.ErrorContext(ctx, "dev runner", "error", err)
+	}
 }

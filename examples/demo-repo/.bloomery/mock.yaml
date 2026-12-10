@@ -1,0 +1,43 @@
+# Scripts the mock harness (plugins/harness-mock): what the "agent" writes
+# for each workflow node. {{prompt}} and {{node}} are substituted.
+nodes:
+  implement:
+    files:
+      - path: greet/__init__.py
+        content: |
+          """Greetings."""
+
+
+          def greet(name: str) -> str:
+              """Return a greeting for name."""
+              return f"Hello, {name}!"
+
+
+          def farewell(name: str) -> str:
+              """Return a farewell for name."""
+              return f"Goodbye, {name}!"
+      - path: tests/test_farewell.py
+        content: |
+          import unittest
+
+          from greet import farewell
+
+
+          class FarewellTest(unittest.TestCase):
+              def test_farewell(self):
+                  self.assertEqual(farewell("Ada"), "Goodbye, Ada!")
+
+
+          if __name__ == "__main__":
+              unittest.main()
+      - path: docs/notes.md
+        content: |
+          # Implementation notes
+
+          Task: {{prompt}}
+
+          Added `farewell(name)` next to `greet(name)`, with a unit test.
+    outputs:
+      summary: Added farewell() with a unit test
+      readyForReview: true
+    costUsd: 0.01
