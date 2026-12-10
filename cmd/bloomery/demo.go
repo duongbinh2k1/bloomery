@@ -23,6 +23,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/devenv"
 	"github.com/duongbinh2k1/bloomery/internal/server"
 	"github.com/duongbinh2k1/bloomery/internal/store"
+	"github.com/duongbinh2k1/bloomery/pkg/evidence"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 	scmlocal "github.com/duongbinh2k1/bloomery/plugins/scm-local"
@@ -45,6 +46,9 @@ type demoResult struct {
 	Verify                        *demoVerify
 	Repo                          string
 	Elapsed                       time.Duration
+	// Bundle is the exported evidence bundle file; Evidence its report.
+	Bundle   string
+	Evidence *evidence.Report
 }
 
 // demoVerify is the part of the implement node's verify-report.json the
@@ -213,6 +217,9 @@ func runDemo(ctx context.Context, dir string, out io.Writer, log *slog.Logger) (
 		if res.Verify, err = verifyReport(ctx, trigger, res.RunID, "implement"); err != nil {
 			return res, err
 		}
+		if res.Bundle, res.Evidence, err = exportDemoEvidence(ctx, trigger, res.RunID, dir); err != nil {
+			return res, err
+		}
 	}
 	if res.Status == "succeeded" {
 		if res.Commit, err = gitOut(ctx, repo, "rev-parse", res.Branch); err != nil {
@@ -372,6 +379,28 @@ func demoRun(ctx context.Context, as func(string) (clients, error), out io.Write
 	}
 }
 
+// exportDemoEvidence writes the run's evidence bundle to dir/evidence.json
+// and verifies it offline.
+func exportDemoEvidence(ctx context.Context, c clients, runID, dir string) (string, *evidence.Report, error) {
+	resp, err := c.evidence.ExportBundle(ctx, connect.NewRequest(&bloomeryv1.ExportBundleRequest{RunId: runID}))
+	if err != nil {
+		return "", nil, rpcError("export evidence", err)
+	}
+	path := filepath.Join(dir, "evidence.json")
+	if err := os.WriteFile(path, append(resp.Msg.GetBundle(), '\n'), 0o644); err != nil { //nolint:gosec // a public bundle
+		return "", nil, fmt.Errorf("write evidence: %w", err)
+	}
+	rep := evidence.VerifyJSON(resp.Msg.GetBundle(), evidence.Options{})
+	server, err := c.evidence.VerifyRun(ctx, connect.NewRequest(&bloomeryv1.VerifyRunRequest{RunId: runID}))
+	if err != nil {
+		return "", nil, rpcError("verify run", err)
+	}
+	if server.Msg.GetValid() != rep.Valid {
+		return "", nil, fmt.Errorf("evidence: the server says valid=%v, the offline check %v", server.Msg.GetValid(), rep.Valid)
+	}
+	return path, &rep, nil
+}
+
 func printDemoResult(out io.Writer, r demoResult) {
 	mark := "✓"
 	if r.Status != "succeeded" {
@@ -390,5 +419,18 @@ func printDemoResult(out io.Writer, r demoResult) {
 	}
 	if mr := r.MergeRequest; mr != nil {
 		_, _ = fmt.Fprintf(out, "  merge request !%d %q: %s → %s\n", mr.Number, mr.Title, mr.SourceBranch, mr.TargetBranch)
+	}
+	if e := r.Evidence; e != nil {
+		state, low := "valid", 0
+		if !e.Valid {
+			state = "INVALID"
+		}
+		for _, x := range e.Entries {
+			if x.LowAssurance {
+				low++
+			}
+		}
+		_, _ = fmt.Fprintf(out, "  evidence %s: %d attestations, %d task low-assurance (process sandbox): bloomery verify %s\n",
+			state, len(e.Entries), low, r.Bundle)
 	}
 }

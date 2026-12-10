@@ -22,6 +22,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/duongbinh2k1/bloomery/internal/attest"
 	"github.com/duongbinh2k1/bloomery/internal/audit"
 	"github.com/duongbinh2k1/bloomery/internal/authz"
 	"github.com/duongbinh2k1/bloomery/internal/devenv/pgtest"
@@ -160,9 +161,9 @@ func (k keySigner) Sign(_ context.Context, p []byte) ([]byte, error) {
 	return ed25519.Sign(k.key, p), nil
 }
 
-// attest signs res as runner `by` would, for the task leased in l; edit
+// signResult signs res as runner `by` would, for the task leased in l; edit
 // changes the predicate first.
-func attest(t *testing.T, by Runner, l *Lease, res Result, edit func(*evidence.TaskPredicate)) Result {
+func signResult(t *testing.T, by Runner, l *Lease, res Result, edit func(*evidence.TaskPredicate)) Result {
 	t.Helper()
 	var subj []evidence.Subject
 	if res.Commit != "" {
@@ -316,20 +317,20 @@ func TestLeaseCompleteAndOpenMergeRequest(t *testing.T) {
 	// The task attestation is required and must match lease and result.
 	for name, bad := range map[string]Result{
 		"missing":         res,
-		"other key":       func() Result { a := attest(t, r2, l, res, nil); return a }(),
-		"other runner id": attest(t, r1, l, res, func(p *evidence.TaskPredicate) { p.RunnerID = audit.UUIDString(r2.ID) }),
-		"wrong digest":    attest(t, r1, l, res, func(p *evidence.TaskPredicate) { p.JobSpecDigest = "00" }),
-		"wrong outcome":   attest(t, r1, l, res, func(p *evidence.TaskPredicate) { p.Succeeded = false }),
+		"other key":       func() Result { a := signResult(t, r2, l, res, nil); return a }(),
+		"other runner id": signResult(t, r1, l, res, func(p *evidence.TaskPredicate) { p.RunnerID = audit.UUIDString(r2.ID) }),
+		"wrong digest":    signResult(t, r1, l, res, func(p *evidence.TaskPredicate) { p.JobSpecDigest = "00" }),
+		"wrong outcome":   signResult(t, r1, l, res, func(p *evidence.TaskPredicate) { p.Succeeded = false }),
 		"other commit": func() Result {
 			other := res
 			other.Commit = "0000000000000000000000000000000000000000"
-			a := attest(t, r1, l, other, nil)
+			a := signResult(t, r1, l, other, nil)
 			res2 := res
 			res2.Attestation = a.Attestation
 			return res2
 		}(),
 		"tampered": func() Result {
-			a := attest(t, r1, l, res, nil)
+			a := signResult(t, r1, l, res, nil)
 			a.Attestation = []byte(strings.Replace(string(a.Attestation), `"payload":"ey`, `"payload":"ez`, 1))
 			return a
 		}(),
@@ -337,7 +338,7 @@ func TestLeaseCompleteAndOpenMergeRequest(t *testing.T) {
 		_, err = f.svc.Complete(ctx, r1, tid, l.LeaseID, "k1", l.JobSpecHash, bad)
 		require.Equal(t, resource.ReasonInvalid, reason(err), name)
 	}
-	res = attest(t, r1, l, res, nil)
+	res = signResult(t, r1, l, res, nil)
 	status, err := f.svc.Complete(ctx, r1, tid, l.LeaseID, "k1", l.JobSpecHash, res)
 	require.NoError(t, err)
 	require.Equal(t, "succeeded", status)
@@ -350,7 +351,7 @@ func TestLeaseCompleteAndOpenMergeRequest(t *testing.T) {
 	atts, err := f.st.Queries().ListRunAttestations(ctx, l.Task.RunID)
 	require.NoError(t, err)
 	require.Len(t, atts, 1, "stored once despite the retry")
-	require.Equal(t, SubjectKindTask, atts[0].SubjectKind)
+	require.Equal(t, attest.SubjectKindTask, atts[0].SubjectKind)
 	require.Equal(t, r1.KeyID, atts[0].KeyID)
 
 	q := f.st.Queries()
@@ -405,10 +406,10 @@ func TestExpiredLeaseIsReleasedToAnotherRunner(t *testing.T) {
 	tid := audit.UUIDString(l1.Task.ID)
 	_, err = f.svc.Heartbeat(ctx, r1, tid, l1.LeaseID)
 	require.ErrorIs(t, err, ErrLeaseLost)
-	_, err = f.svc.Complete(ctx, r1, tid, l1.LeaseID, "k", l1.JobSpecHash, attest(t, r1, l1, Result{Succeeded: true}, nil))
+	_, err = f.svc.Complete(ctx, r1, tid, l1.LeaseID, "k", l1.JobSpecHash, signResult(t, r1, l1, Result{Succeeded: true}, nil))
 	require.ErrorIs(t, err, ErrLeaseLost)
 	status, err := f.svc.Complete(ctx, r2, tid, l2.LeaseID, "k", l2.JobSpecHash,
-		attest(t, r2, l2, Result{Succeeded: false, ErrorMessage: "boom"}, nil))
+		signResult(t, r2, l2, Result{Succeeded: false, ErrorMessage: "boom"}, nil))
 	require.NoError(t, err)
 	require.Equal(t, "failed", status)
 

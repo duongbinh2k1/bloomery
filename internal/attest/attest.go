@@ -17,10 +17,16 @@ import (
 
 	"github.com/duongbinh2k1/bloomery/internal/audit"
 	"github.com/duongbinh2k1/bloomery/internal/engine"
-	"github.com/duongbinh2k1/bloomery/internal/runnerapi"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
 	"github.com/duongbinh2k1/bloomery/pkg/evidence"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/signer"
+)
+
+// Attestation subject kinds in the attestations table.
+const (
+	SubjectKindTask = "task"
+	SubjectKindNode = "node"
+	SubjectKindRun  = "run"
 )
 
 // Attester signs node attestations when nodes finish and the run
@@ -121,7 +127,7 @@ func (a *Attester) node(ctx context.Context, q *db.Queries, run db.Run, n db.Nod
 	}
 	var subjects []evidence.Subject
 	for _, at := range atts {
-		if at.SubjectKind == runnerapi.SubjectKindTask && ofNode[at.SubjectID] {
+		if at.SubjectKind == SubjectKindTask && ofNode[at.SubjectID] {
 			subjects = append(subjects, evidence.Subject{Name: evidence.SubjectTask + audit.UUIDString(at.SubjectID),
 				Digest: map[string]string{"sha256": hex.EncodeToString(at.Digest)}})
 		}
@@ -140,7 +146,7 @@ func (a *Attester) node(ctx context.Context, q *db.Queries, run db.Run, n db.Nod
 	if p.EffectivePolicyDigest, err = policyDigest(run.Snapshot); err != nil {
 		return err
 	}
-	return a.sign(ctx, q, run, runnerapi.SubjectKindNode, n.ID, evidence.NodePredicateType, subjects, p, now)
+	return a.sign(ctx, q, run, SubjectKindNode, n.ID, evidence.NodePredicateType, subjects, p, now)
 }
 
 // run signs the run attestation: node attestations, the final commit and
@@ -156,7 +162,7 @@ func (a *Attester) run(ctx context.Context, q *db.Queries, run db.Run, nodes []d
 	}
 	var subjects []evidence.Subject
 	for _, at := range atts {
-		if n, ok := byID[at.SubjectID]; ok && at.SubjectKind == runnerapi.SubjectKindNode {
+		if n, ok := byID[at.SubjectID]; ok && at.SubjectKind == SubjectKindNode {
 			subjects = append(subjects, evidence.Subject{Name: evidence.SubjectNode + evidence.NodeID(n.NodeKey, int(n.Visit)),
 				Digest: map[string]string{"sha256": hex.EncodeToString(at.Digest)}})
 		}
@@ -189,7 +195,7 @@ func (a *Attester) run(ctx context.Context, q *db.Queries, run db.Run, nodes []d
 	p := evidence.RunPredicate{RunID: audit.UUIDString(run.ID), Workflow: snap.Workflow,
 		WorkflowRevision: audit.UUIDString(run.WorkflowRevID), SnapshotDigest: digest, Outcome: run.Status,
 		CostUSD: float(run.CostUsd), FinishedAt: now.UTC()}
-	return a.sign(ctx, q, run, runnerapi.SubjectKindRun, run.ID, evidence.RunPredicateType, subjects, p, now)
+	return a.sign(ctx, q, run, SubjectKindRun, run.ID, evidence.RunPredicateType, subjects, p, now)
 }
 
 // finalCommit is the newest commit a succeeded task of the run produced.

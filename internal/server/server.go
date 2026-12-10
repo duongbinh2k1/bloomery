@@ -64,6 +64,7 @@ func Listen(ctx context.Context, listen string, deps Deps) (*Server, error) {
 		h := api.NewRunHandler(deps.Runs, deps.Log)
 		mux.Handle(bloomeryv1connect.NewRunServiceHandler(h))
 		mux.Handle(bloomeryv1connect.NewInboxServiceHandler(h))
+		mux.Handle(bloomeryv1connect.NewEvidenceServiceHandler(api.NewEvidenceHandler(deps.Runs, deps.Log)))
 	}
 
 	public := []string{"/" + bloomeryv1connect.HealthServiceName + "/"}

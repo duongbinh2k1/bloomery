@@ -18,13 +18,6 @@ import (
 	"github.com/duongbinh2k1/bloomery/pkg/evidence"
 )
 
-// Attestation subject kinds in the attestations table.
-const (
-	SubjectKindTask = "task"
-	SubjectKindNode = "node"
-	SubjectKindRun  = "run"
-)
-
 // taskAttestation is a verified attestation ready to store.
 type taskAttestation struct {
 	envelope []byte // canonical JSON of the envelope

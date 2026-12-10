@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/duongbinh2k1/bloomery/internal/attest"
 	"github.com/duongbinh2k1/bloomery/internal/audit"
 	"github.com/duongbinh2k1/bloomery/internal/engine"
 	"github.com/duongbinh2k1/bloomery/internal/resource"
@@ -272,7 +273,7 @@ func (s *Service) record(ctx context.Context, q *db.Queries, r *Runner, t db.Tas
 		}
 	}
 	if att != nil {
-		if err := storeAttestation(ctx, q, row.RunID, SubjectKindTask, row.ID, evidence.TaskPredicateType,
+		if err := storeAttestation(ctx, q, row.RunID, attest.SubjectKindTask, row.ID, evidence.TaskPredicateType,
 			att.envelope, att.digest, att.keyID, now); err != nil {
 			return "", err
 		}

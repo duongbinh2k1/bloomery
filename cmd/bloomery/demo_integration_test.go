@@ -4,12 +4,18 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
+	"encoding/json"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/duongbinh2k1/bloomery/pkg/evidence"
 )
 
 // M3 DoD 1: `bloomery demo` finishes in under 60s, the run succeeds, the run
@@ -37,4 +43,47 @@ func TestDemo(t *testing.T) {
 	require.Equal(t, "main", res.MergeRequest.TargetBranch)
 	require.Equal(t, res.Commit, res.MergeRequest.SourceSHA)
 	require.True(t, strings.Contains(out.String(), "approved by bob"), out.String())
+
+	// M5 DoD 1: the bundle verifies; one changed byte in any envelope is
+	// reported on exactly that envelope.
+	require.NotNil(t, res.Evidence)
+	require.True(t, res.Evidence.Valid, "%+v", res.Evidence)
+	kinds := map[string]int{}
+	for _, e := range res.Evidence.Entries {
+		kinds[e.Kind]++
+	}
+	require.Equal(t, map[string]int{"task": 2, "node": 5, "run": 1}, kinds, "implement and test tasks; open-mr runs on the server")
+	var cli bytes.Buffer
+	verify := newVerifyCmd()
+	verify.SetOut(&cli)
+	verify.SetArgs([]string{res.Bundle, "--repo", res.Repo})
+	require.NoError(t, verify.ExecuteContext(t.Context()), cli.String())
+	require.Contains(t, cli.String(), "✓ evidence valid")
+
+	raw, err := os.ReadFile(res.Bundle)
+	require.NoError(t, err)
+	var b evidence.Bundle
+	require.NoError(t, json.Unmarshal(raw, &b))
+	for i, a := range b.Attestations {
+		b64 := base64.StdEncoding.EncodeToString(a.Envelope.Payload)
+		at := bytes.Index(raw, []byte(b64)) + len(b64)/2
+		mut := bytes.Clone(raw)
+		mut[at] = map[bool]byte{true: 'B', false: 'A'}[mut[at] == 'A']
+		rep := evidence.VerifyJSON(mut, evidence.Options{})
+		bad := rep.Invalid()
+		require.Len(t, bad, 1, "entry %d", i)
+		require.Equal(t, i, bad[0].Index)
+	}
+	tampered := filepath.Join(t.TempDir(), "tampered.json")
+	mut := bytes.Clone(raw)
+	at := bytes.Index(raw, []byte(base64.StdEncoding.EncodeToString(b.Attestations[2].Envelope.Payload))) + 10
+	mut[at] = map[bool]byte{true: 'B', false: 'A'}[mut[at] == 'A']
+	require.NoError(t, os.WriteFile(tampered, mut, 0o600))
+	cli.Reset()
+	verify = newVerifyCmd()
+	verify.SetOut(&cli)
+	verify.SilenceErrors, verify.SilenceUsage = true, true
+	verify.SetArgs([]string{tampered})
+	require.ErrorIs(t, verify.ExecuteContext(t.Context()), errInvalidBundle)
+	require.Contains(t, cli.String(), "attestations[2] ("+b.Attestations[2].Kind+" "+b.Attestations[2].ID+"): signature")
 }

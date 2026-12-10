@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+package bloomery.v1;
+
+// EvidenceService exposes a run's attestations (DESIGN §19). Bundles and
+// reports are JSON in the formats of pkg/evidence, so they verify offline
+// with `bloomery verify`.
+service EvidenceService {
+  rpc GetAttestations(GetAttestationsRequest) returns (GetAttestationsResponse);
+  rpc ExportBundle(ExportBundleRequest) returns (ExportBundleResponse);
+  rpc VerifyRun(VerifyRunRequest) returns (VerifyRunResponse);
+}
+
+message Attestation {
+  // task, node or run.
+  string kind = 1;
+  // Task id, "<nodeKey>#<visit>", or run id.
+  string id = 2;
+  string predicate_type = 3;
+  // DSSE envelope as JSON.
+  bytes envelope = 4;
+}
+
+message GetAttestationsRequest {
+  string run_id = 1;
+}
+
+message GetAttestationsResponse {
+  repeated Attestation attestations = 1;
+}
+
+message ExportBundleRequest {
+  string run_id = 1;
+}
+
+message ExportBundleResponse {
+  // The bundle as JSON (bloomery.dev/evidence/v0.1).
+  bytes bundle = 1;
+}
+
+message VerifyRunRequest {
+  string run_id = 1;
+}
+
+message VerifyRunResponse {
+  bool valid = 1;
+  // The verification report as JSON.
+  bytes report = 2;
+}
