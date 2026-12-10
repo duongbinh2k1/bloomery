@@ -12,7 +12,7 @@ Bloomery là framework mã nguồn mở điều phối quy trình phát triển 
 
 **Tài liệu song ngữ:** `docs/en/` là bản gốc, `docs/vi/` là bản dịch tiếng Việt cùng cấu trúc. Sửa DESIGN hoặc IMPLEMENTATION_PLAN thì phải sửa **cả hai bản trong cùng một commit**; nếu hai bản lệch nhau, bản tiếng Anh thắng. ADR và `docs/PROGRESS.md` chỉ viết bằng tiếng Anh, không có bản dịch.
 
-**Trạng thái hiện tại:** xem `docs/PROGRESS.md` (M0, M1, M2 xong; tiếp theo là M3). Việc hoãn lại ghi ở `docs/BACKLOG.md`.
+**Trạng thái hiện tại:** xem `docs/PROGRESS.md` (M0–M3 xong; tiếp theo là M4). Việc hoãn lại ghi ở `docs/BACKLOG.md`.
 
 ## Cách làm việc
 
@@ -33,7 +33,9 @@ make test-integration  # thêm build tag `integration`: Postgres nhúng
 make test-stress       # crash + concurrency của engine với -count=50 (CI nightly), ~10 phút
 make lint              # golangci-lint + buf lint
 make generate-check    # fail nếu code sinh ra bị cũ (CI dùng)
-./bin/bloomery dev     # chạy cục bộ: Postgres nhúng ở ./.bloomery/pg, server ở 127.0.0.1:8080
+./bin/bloomery dev     # chạy cục bộ: Postgres nhúng ở ./.bloomery/pg, server ở 127.0.0.1:8080, kèm một runner (đăng ký khi đã có Organization)
+./bin/bloomery demo    # chạy trọn workflow mẫu (agent → gate → review → test → MR) trong thư mục tạm, ~3s
+./bin/bloomery runner --config runner.yaml                             # runner riêng; lần đầu cần join token (bloomery runner-token create)
 ./bin/bloomery apply -f examples/ --as admin                           # nạp dữ liệu mẫu; --as đọc token từ .bloomery/users.yaml (bloomery dev tự sinh)
 ./bin/bloomery policy explain --project core-gl --workflow feature-delivery --as admin
 go test ./internal/policy -run TestMergeGolden -update                 # ghi lại golden file của policy

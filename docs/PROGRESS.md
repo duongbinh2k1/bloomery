@@ -7,13 +7,123 @@ Milestone status for `docs/en/IMPLEMENTATION_PLAN.md`. English only.
 | M0 — Project skeleton | ✅ Done (2026-12-10) |
 | M1 — Resource store, admission, policy | ✅ Done (2026-12-10) |
 | M2 — Core engine | ✅ Done (2026-12-10) |
-| M3 — Runner, process sandbox, mock harness, local SCM | Not started |
+| M3 — Runner, process sandbox, mock harness, local SCM | ✅ Done (2026-12-10) |
 | M4 — Verification loop, Claude Code harness, Docker sandbox, egress | Not started |
 | M5 — Evidence and verification | Not started |
 | M6 — Budget, model gateway, events and webhooks | Not started |
 | M7 — Foreach, branch integration, wait/CI, GitLab | Not started |
 | M8 — UI and OIDC | Not started |
 | M9 — v0.1 finishing | Not started |
+
+---
+
+## M3 — Runner, process sandbox, mock harness, local SCM
+
+### Work items
+
+| # | Item | Result | Commit |
+|---|---|---|---|
+| 1 | Plugin interfaces | `pkg/plugin/{sandbox,harness,scm,signer,artifact,action}` with a typed builtin registry (`plugin.Registry[T]`, strict config decode); conformance suites in `conformance/` run every builtin | `531c769` |
+| 2 | Builtin plugins | `sandbox-process` (temp root, clean env, process-group kill, path escape checks), `harness-mock` (script from `.bloomery/mock.yaml`), `scm-local` (bare repos, MR records under the git dir), `signer-file` (Ed25519, 0600), `artifact-fs`, `action-scm` (`scm.openMergeRequest`, `scm.comment`) | `b614789`, `8c7fe47` |
+| 3 | RunnerService | Register (single-use join token → `blr_` credential, both stored as sha256), LeaseTask (long-poll ≤ 30 s, harness/isolation matching, run lock taken without waiting, fresh lease id, canonical JobSpec, SCM token at lease), Heartbeat, StreamLogs (4 MiB cap), UploadArtifact (8 MiB), CompleteTask (lease, digest and artifact checks; idempotent per lease and key). AdminService CreateJoinToken/ListRunners/RevokeRunner (org-admin), CLI `runner-token create`, `runners list|revoke` | `8c7fe47` |
+| 4 | JobSpec | Built by the reconciler from the frozen snapshot (repo, profiles, templates, data plans, pack artifact types); profiles meet policy at task creation; task id inside the digest, credentials outside (ADR 0012) | `b3a8ac3`, `9c9e772` |
+| 5 | `runner/` | Lease loop with capacity, heartbeats that cancel on a lost lease, repo mirror + `--reference` clone with the git dir outside the sandbox mount and hooks disabled, reuse of a pushed commit carrying the task trailer, setup → harness or script → commit (`Bloomery-Task` trailer, outputs file excluded) → non-forced push → artifacts → CompleteTask with retries; `bloomery runner --config` | `d40f178` |
+| 6 | Run branch | `bloomery/run-<12 hex>` from `baseCommit` (frozen when the workflow touches the repo); sequential nodes start from the branch tip | `b3a8ac3`, `d40f178` |
+| 7 | Action `scm.openMergeRequest` | Runs on the server's action worker (never leased to runners), idempotent per task, recorded in `merge_requests` | `8c7fe47` |
+| 8 | Demo assets | `examples/demo-repo` (Python library with unittest, `.bloomery/mock.yaml`), `examples/workflows/demo.yaml` | `2b18a9d` |
+| 9 | `bloomery demo` | Embedded PostgreSQL + server + runner, implement → check → review (approved via API) → test (unittest in the sandbox) → open-mr; `bloomery dev` now runs a runner too | `2b18a9d` |
+
+Design decisions recorded while implementing (DESIGN updated in en + vi):
+- ADR 0012 (runner protocol and run workspace): JobSpec from the snapshot, profile/policy meeting, run branch, server-side actions, join tokens, lease ids, trailer-based reuse, unary logs/artifacts, `produces` resolution.
+- §3, §12.1–12.4, §17.3, §18.1, §23, §27.1 (`scm`, `artifactStore`), §27.2 (runner config, key outside mounts).
+- Deferred to `docs/BACKLOG.md`: labels and pools, skills/MCP/AGENTS.md delivery (M4), verify (runner refuses rather than skips), mirror pruning, presigned uploads, process sandbox rlimits.
+
+Bugs the tests found and fixed: the JobSpec read back from `jsonb` no longer matched its digest
+(lease now re-canonicalizes with JCS and checks it); `produces: [spec]` (a pack artifact type) was
+treated as a file path.
+
+Coverage (unit + integration, conformance included): runnerapi 83.6%, runner 78.5%, action-scm
+97.9%, artifact-fs 79.9%, harness-mock 95.3%, sandbox-process 88.6%, scm-local 87.2%, signer-file
+86.3%; 80.0% of statements across these packages.
+
+### DoD check
+
+**1. `bloomery demo` finishes in < 60 s, the run is `succeeded`, the run branch has the agent's commit, and a local MR record exists.** ✅
+```
+$ make build && time ./bin/bloomery demo
+▸ embedded PostgreSQL ready (700ms)
+▸ sample repository /var/folders/…/bloomery-demo-3171268305/demo-repo.git
+▸ server listening on http://127.0.0.1:56273
+▸ applied 6 resources from examples/workflows/demo.yaml
+▸ runner registered (process sandbox, mock harness)
+▸ run b8818866-8f2a-4101-98fc-2b920ca778d2 started by alice on branch bloomery/run-b88188668f2a
+    implement running
+    implement succeeded
+    check     succeeded
+    review    waiting_approval
+    review    approved by bob (automatically)
+    review    succeeded
+    test      running
+    test      succeeded
+    open-mr   running
+    open-mr   succeeded
+✓ run b8818866-8f2a-4101-98fc-2b920ca778d2 succeeded in 1.9s
+  branch bloomery/run-b88188668f2a at 7dc4b93a4cb1aed3d992cec6b45a737c00e2b421
+  merge request !1 "Add farewell()": bloomery/run-b88188668f2a → main
+./bin/bloomery demo  0.61s user 0.69s system 51% cpu 2.541 total
+```
+The agent's commit on the run branch (from a `--keep` run):
+```
+$ git -C …/demo-repo.git log --stat main..bloomery/run-685e54e62942
+Author: Bloomery Runner <runner@bloomery.invalid>
+    bloomery: implement
+
+    Bloomery-Task: b759069e-14ea-4fcc-a826-7696761d1f45
+    Bloomery-Run: 685e54e6-2942-4634-bf36-74c528ddcf7f
+    Bloomery-Node: implement
+    Bloomery-Outputs: eyJyZWFkeUZvclJldmlldyI6dHJ1ZSwic3VtbWFyeSI6IkFkZGVkIGZhcmV3ZWxsKCkgd2l0aCBhIHVuaXQgdGVzdCJ9
+ docs/notes.md          |  5 +++++
+ greet/__init__.py      |  5 +++++
+ tests/test_farewell.py | 12 ++++++++++++
+```
+Automated in `cmd/bloomery/demo_integration_test.go` (`TestDemo`: succeeded, < 60 s, one trailer
+commit, `farewell` on the branch, MR source SHA = branch tip).
+
+**2. Killing the runner mid-task: the task is re-leased and completes. No duplicate commits.** ✅
+```
+$ go test -race -tags integration ./cmd/bloomery/ -run 'TestDemo|TestRunnerCrashReleasesTask|TestRunnerEndToEnd|TestRunnerRegistrationOverHTTP' -v
+--- PASS: TestDemo (2.56s)
+--- PASS: TestRunnerRegistrationOverHTTP (1.04s)
+--- PASS: TestRunnerEndToEnd (1.75s)
+--- PASS: TestRunnerCrashReleasesTask (9.60s)
+ok  	github.com/duongbinh/bloomery/cmd/bloomery	16.434s
+```
+`TestRunnerCrashReleasesTask`: runner A is stopped while the mock harness sleeps inside the task;
+the lease (2 s in the test) expires, the sweeper requeues it, runner B leases it with a new lease id
+and the run succeeds with exactly one `Bloomery-Task` commit on the run branch. The other half of
+"no duplicates" (a lease that pushed and then died before `CompleteTask`) is covered by
+`TestWorkspaceCommitPushAndReuse` (the next lease finds the trailer at the branch tip and reuses the
+commit and its outputs) and by `TestExpiredLeaseIsReleasedToAnotherRunner` in `internal/runnerapi`
+(the old lease's heartbeat and completion are refused).
+
+Security rule from CLAUDE.md (runner key never inside a sandbox mount), checked by a test:
+```
+$ go test -race ./runner/ -run 'TestKeyNeverInsideSandboxMounts|TestWorkspaceCommitPushAndReuse' -v
+--- PASS: TestKeyNeverInsideSandboxMounts (0.01s)
+--- PASS: TestWorkspaceCommitPushAndReuse (0.54s)
+```
+It covers the key or credential under `workDir`/`cacheDir`, `..` paths and symlinked directories at
+config time, and the per-sandbox mount check at creation.
+
+Full suite before the last commit: `make lint` (0 issues), `make test`, `make test-integration`,
+`make generate-check` all green.
+
+### Not verified locally
+- First-ever `bloomery demo` on a machine without the PostgreSQL binaries downloads them (needs the
+  network); the 2.5 s above is with them cached.
+- The process sandbox is low assurance (no rlimits, no egress blocking); egress and container
+  isolation are M4.
+- GitHub Actions workflows still have not run (no remote).
 
 ---
 
