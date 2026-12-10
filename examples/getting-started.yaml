@@ -1,0 +1,170 @@
+# Getting started: one organization, a two-level unit tree, a project, layered
+# policies, the agent profiles and sandbox the workflow needs, and the
+# feature-delivery workflow from DESIGN §8.1.
+#
+#   bloomery dev                      # in one terminal
+#   bloomery apply -f examples/       # in another
+#   bloomery policy explain --project core-gl --workflow feature-delivery
+#
+# examples/negative/ holds resources that admission must reject.
+apiVersion: bloomery.dev/v1alpha1
+kind: Organization
+metadata: {name: acme}
+spec: {displayName: ACME Software}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Unit
+metadata: {name: dev-center, scope: org}
+spec: {displayName: Development Center}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Unit
+metadata: {name: team-a, scope: unit/dev-center}
+spec: {displayName: Team A}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Project
+metadata: {name: core-gl, scope: unit/dev-center/team-a}
+spec:
+  displayName: Core General Ledger
+  repo: {provider: local, url: ./examples/demo-repo}
+  defaultBranch: main
+  owners: [alice]
+  jobRoles:
+    BA: [alice]
+    SA: [bob, carol]
+    Dev: [dave]
+    QA: [erin]
+---
+# Organization baseline: limits every layer below may only tighten.
+apiVersion: bloomery.dev/v1alpha1
+kind: Policy
+metadata: {name: org-baseline, scope: org}
+spec:
+  mandatory:
+    agent: {allowedHarnesses: [claude-code, mock], maxTurns: 50}
+    evidence: {required: true}
+    sandbox: {minIsolation: container}
+    budget: {runUsdMax: 100}
+  defaults:
+    task: {timeoutMinutes: 30}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Policy
+metadata: {name: center-baseline, scope: unit/dev-center}
+spec:
+  mandatory:
+    agent: {maxTurns: 40}
+    sandbox: {egressAllow: [gateway, git, registry.internal]}
+    budget: {runUsdMax: 50}
+  defaults:
+    verify: {maxFixRounds: 3}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Policy
+metadata: {name: core-gl, scope: project/core-gl}
+spec:
+  mandatory:
+    approval: {separationOfDuties: true}
+  defaults:
+    agent: {maxTurns: 30}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: AgentProfile
+metadata: {name: ba-writer, scope: unit/dev-center}
+spec: {harness: mock}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: AgentProfile
+metadata: {name: sa-designer, scope: unit/dev-center}
+spec: {harness: mock}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: AgentProfile
+metadata: {name: dev-java, scope: unit/dev-center/team-a}
+spec: {harness: mock}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: SandboxTemplate
+metadata: {name: java-integration, scope: org}
+spec: {image: "maven:3.9-eclipse-temurin-21"}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: DataPlan
+metadata: {name: core-gl-seed, scope: project/core-gl}
+spec: {mode: seed}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Workflow
+metadata: {name: feature-delivery, scope: project/core-gl}
+spec:
+  inputs:
+    requirement: {type: string, required: true}
+    stories: {type: array, items: {type: object}}
+  policy:                         # Workflow policy layer
+    defaults: {task: {timeoutMinutes: 45}}
+  start: spec
+  nodes:
+    spec:
+      type: agent
+      runBy: BA                   # job role allowed to trigger/re-run
+      agent: ba-writer            # AgentProfile
+      prompt: |
+        Write a specification for the requirement: ${{ inputs.requirement }}
+        ${{ feedback != "" ? "Previous feedback: " + feedback : "" }}
+      produces: [spec]            # artifact type from the pack
+      next: check-spec
+
+    check-spec:
+      type: gate
+      when: "'spec' in nodes['spec'].artifacts && nodes['spec'].outputs.openQuestions == 0"
+      then: design
+      else: spec
+      maxVisits: 3                # exceeded → gate node failed → run failed
+
+    design:
+      type: agent
+      runBy: SA
+      agent: sa-designer
+      prompt: "Design based on ${{ artifact('spec').path }}"
+      produces: [design]
+      next: review-design
+
+    review-design:
+      type: human
+      approvers: {role: SA, count: 2}
+      separationOfDuties: true    # whoever triggered the previous node may not approve
+      onReject: {goto: design, maxRejects: 2}
+      next: build
+
+    build:
+      type: foreach
+      items: "inputs.stories"
+      maxParallel: 3
+      integrate: {strategy: sequential, onConflict: fail}   # section 18
+      template:
+        type: agent
+        runBy: Dev
+        agent: dev-java
+        prompt: "Implement story ${{ item.id }}: ${{ item.title }}"
+        verify: true              # enable the self-verification loop (section 17)
+      next: integration-test
+
+    integration-test:
+      type: script
+      run: "make integration-test"
+      sandbox: java-integration
+      dataPlan: core-gl-seed
+      next: wait-ci
+
+    wait-ci:
+      type: wait
+      signal: ci.pipeline.succeeded
+      match: "signal.payload.ref == run.branch"
+      timeout: 2h
+      next: open-mr
+
+    open-mr:
+      type: action
+      action: scm.openMergeRequest
+      with: {title: "${{ inputs.requirement }}", target: main}

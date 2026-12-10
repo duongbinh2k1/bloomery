@@ -1,0 +1,21 @@
+# Rejected: check → write → check loops forever. Add maxVisits to the gate
+# (or onReject.maxRejects to a human node) to bound the cycle.
+apiVersion: bloomery.dev/v1alpha1
+kind: Workflow
+metadata: {name: endless-review, scope: project/core-gl}
+spec:
+  start: write
+  nodes:
+    write:
+      type: agent
+      agent: ba-writer
+      prompt: "Write a spec"
+      next: check
+    check:
+      type: gate
+      when: "nodes['write'].outputs.approved == true"
+      then: done
+      else: write
+    done:
+      type: action
+      action: notify.slack

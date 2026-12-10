@@ -1,0 +1,9 @@
+# Rejected: the project raises agent.maxTurns above dev-center's ceiling of 40.
+# Expected error names the field and both layers:
+#   agent.maxTurns: project/core-gl sets 60, looser than 40 set by unit/dev-center (ceiling)
+apiVersion: bloomery.dev/v1alpha1
+kind: Policy
+metadata: {name: core-gl, scope: project/core-gl}
+spec:
+  mandatory:
+    agent: {maxTurns: 60}
