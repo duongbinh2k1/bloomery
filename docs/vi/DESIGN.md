@@ -912,6 +912,7 @@ type Signer interface {
 - Định kỳ (mặc định mỗi giờ) server ký **checkpoint** `{org, lastId, lastHash}` và lưu kèm. Plugin EventSink có thể đẩy checkpoint ra lưu trữ WORM.
 - Quyền DB: role ứng dụng không có quyền `UPDATE/DELETE` trên `audit_log` (thiết lập trong migration).
 - `bloomery audit verify` kiểm chuỗi hash và chữ ký checkpoint.
+- Cách hiện thực (ADR 0006): checkpoint là một DSSE envelope (`application/vnd.bloomery.audit-checkpoint+json`) trên `{orgId, lastId, lastHash, at}`, ký bằng signer của server, lưu trong `audit_checkpoints`; server ký mỗi org một checkpoint lúc khởi động và mỗi `audit.checkpointInterval` (mặc định 1h) nếu đầu chuỗi đã đổi. Khi kiểm, server tính lại chuỗi, rồi kiểm chữ ký từng checkpoint với `server_keys` và chuỗi vẫn còn entry đã checkpoint với đúng hash đó, nên phần đuôi bị viết lại (tính lại hash) hoặc bị cắt đều bị phát hiện tại checkpoint. Migration 0006 thu hồi `UPDATE, DELETE, TRUNCATE` trên `audit_log` và `audit_checkpoints` khỏi `PUBLIC` và role chạy migration, và thêm trigger từ chối các lệnh đó kể cả với owner; chỉ superuser vượt qua được cả hai (`session_replication_role = replica`), và khi đó chuỗi sẽ lộ ra. Trên production, chạy server bằng role không phải superuser cũng không phải owner của bảng.
 
 ---
 
@@ -1140,6 +1141,7 @@ auth:
   # disabled: true                      # chỉ để thử cục bộ; bắt buộc có một trong hai
   oidc: {issuer: "...", clientId: "...", clientSecretEnv: OIDC_SECRET}   # dự kiến
 signer: {plugin: file, config: {path: /var/lib/bloomery/server.key}}   # mặc định: {plugin: file, config: {path: .bloomery/server-key.pem, create: true}}
+audit: {checkpointInterval: 1h}          # mặc định 1h (DESIGN §20)
 engine: {workers: 8, pollInterval: 1s}
 telemetry: {otlpEndpoint: "otel-collector:4317"}
 plugins: {dir: /var/lib/bloomery/plugins, trustPolicy: ./trust.yaml}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -32,6 +33,14 @@ type Config struct {
 	// means the file signer with a key at ./.bloomery/server-key.pem,
 	// created on first start.
 	Signer PluginConfig `yaml:"signer"`
+	Audit  AuditConfig  `yaml:"audit"`
+}
+
+// AuditConfig configures the audit log (DESIGN §20).
+type AuditConfig struct {
+	// CheckpointInterval is how often the server signs a checkpoint of each
+	// org's chain head. Zero means one hour.
+	CheckpointInterval time.Duration `yaml:"checkpointInterval"`
 }
 
 // PluginConfig selects a builtin plugin and its configuration (DESIGN §27.1).

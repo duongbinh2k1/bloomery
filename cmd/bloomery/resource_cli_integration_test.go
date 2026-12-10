@@ -52,7 +52,8 @@ func startServerWith(t *testing.T, adjust func(*serveConfig)) (string, string) {
 	addrs := make(chan string, 1)
 	done := make(chan error, 1)
 	sc := serveConfig{Listen: "127.0.0.1:0", DatabaseURL: url, Users: users,
-		ArtifactStore: server.PluginConfig{Plugin: "fs", Config: map[string]any{"dir": t.TempDir()}}}
+		ArtifactStore: server.PluginConfig{Plugin: "fs", Config: map[string]any{"dir": t.TempDir()}},
+		Signer:        server.DefaultSigner(filepath.Join(t.TempDir(), "server-key.pem"))}
 	if adjust != nil {
 		adjust(&sc)
 	}

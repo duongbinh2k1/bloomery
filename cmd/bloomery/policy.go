@@ -85,7 +85,7 @@ func newAuditCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "audit", Short: "Inspect the audit log"}
 	verify := &cobra.Command{
 		Use:   "verify",
-		Short: "Recompute the audit hash chain and report the first broken entry",
+		Short: "Recompute the audit hash chain, check signed checkpoints, and report the first broken entry",
 		Args:  cobra.NoArgs,
 	}
 	newClients := serverFlag(verify)
@@ -105,7 +105,7 @@ func newAuditCmd() *cobra.Command {
 		if asJSON {
 			raw, err := json.MarshalIndent(map[string]any{
 				"ok": m.GetOk(), "entries": m.GetEntries(), "lastId": m.GetLastId(), "lastHash": m.GetLastHash(),
-				"brokenId": m.GetBrokenId(), "brokenReason": m.GetBrokenReason(),
+				"brokenId": m.GetBrokenId(), "brokenReason": m.GetBrokenReason(), "checkpoints": m.GetCheckpoints(),
 			}, "", "  ")
 			if err != nil {
 				return fmt.Errorf("encode json: %w", err)
@@ -114,8 +114,8 @@ func newAuditCmd() *cobra.Command {
 				return err
 			}
 		} else if m.GetOk() {
-			if _, err := fmt.Fprintf(w, "audit chain ok: %d entries, last id %d, last hash %s\n",
-				m.GetEntries(), m.GetLastId(), m.GetLastHash()); err != nil {
+			if _, err := fmt.Fprintf(w, "audit chain ok: %d entries, %d signed checkpoints, last id %d, last hash %s\n",
+				m.GetEntries(), m.GetCheckpoints(), m.GetLastId(), m.GetLastHash()); err != nil {
 				return err
 			}
 		}

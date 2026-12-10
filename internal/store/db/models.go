@@ -45,6 +45,16 @@ type Attestation struct {
 	KeyID         string
 }
 
+type AuditCheckpoint struct {
+	ID        int64
+	OrgID     pgtype.UUID
+	LastID    int64
+	LastHash  []byte
+	KeyID     string
+	Envelope  []byte
+	CreatedAt pgtype.Timestamptz
+}
+
 type AuditLog struct {
 	ID       int64
 	OrgID    pgtype.UUID

@@ -71,4 +71,6 @@ message AuditVerifyResponse {
   // When not ok: the first entry that breaks the chain, and why.
   int64 broken_id = 5;
   string broken_reason = 6;
+  // Signed checkpoints that matched the chain (DESIGN §20).
+  int64 checkpoints = 7;
 }

@@ -12,3 +12,7 @@
 /web/node_modules/
 /web/dist/
 /bloomery
+
+# Keys generated at runtime (tests, dev) anywhere in the tree.
+*.pem
+**/.bloomery/server-key.pem

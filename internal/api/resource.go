@@ -178,7 +178,8 @@ func (h *ResourceHandler) ExportSchema(ctx context.Context, req *connect.Request
 // AuditVerify implements AdminService.AuditVerify.
 func (h *ResourceHandler) AuditVerify(ctx context.Context, _ *connect.Request[bloomeryv1.AuditVerifyRequest]) (*connect.Response[bloomeryv1.AuditVerifyResponse], error) {
 	res, err := h.svc.AuditVerify(ctx)
-	resp := &bloomeryv1.AuditVerifyResponse{Ok: err == nil, Entries: res.Entries, LastId: res.LastID, LastHash: hex.EncodeToString(res.LastHash)}
+	resp := &bloomeryv1.AuditVerifyResponse{Ok: err == nil, Entries: res.Entries, LastId: res.LastID, LastHash: hex.EncodeToString(res.LastHash),
+		Checkpoints: res.Checkpoints}
 	var ce *audit.ChainError
 	if errors.As(err, &ce) {
 		h.log.WarnContext(ctx, "audit chain is broken", "broken_id", ce.ID, "reason", ce.Reason)

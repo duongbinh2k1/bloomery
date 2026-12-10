@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"github.com/duongbinh2k1/bloomery/internal/attest"
+	"github.com/duongbinh2k1/bloomery/internal/audit"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
 	_ "github.com/duongbinh2k1/bloomery/plugins/builtin" // register builtin plugins
 	"log/slog"
@@ -39,6 +40,9 @@ type serveConfig struct {
 	// Signer signs attestations; zero means the file signer at
 	// ./.bloomery/server-key.pem.
 	Signer server.PluginConfig
+	// CheckpointInterval is how often audit checkpoints are signed; zero
+	// means audit.DefaultCheckpointInterval.
+	CheckpointInterval time.Duration
 	// RunnerLease overrides the lease duration (tests and demos).
 	RunnerLease time.Duration
 }
@@ -77,6 +81,10 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	if err != nil {
 		return err
 	}
+	cpCtx, stopCheckpoints := context.WithCancel(ctx)
+	cpDone := make(chan struct{})
+	go func() { audit.RunCheckpoints(cpCtx, st, sg, cfg.CheckpointInterval, log); close(cpDone) }()
+	defer func() { stopCheckpoints(); <-cpDone }()
 	if cfg.SCM == nil {
 		cfg.SCM = map[string]map[string]any{"local": {}}
 	}

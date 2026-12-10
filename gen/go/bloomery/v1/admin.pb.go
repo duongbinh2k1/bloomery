@@ -449,8 +449,10 @@ type AuditVerifyResponse struct {
 	// Hex sha256 of the last verified entry.
 	LastHash string `protobuf:"bytes,4,opt,name=last_hash,json=lastHash,proto3" json:"last_hash,omitempty"`
 	// When not ok: the first entry that breaks the chain, and why.
-	BrokenId      int64  `protobuf:"varint,5,opt,name=broken_id,json=brokenId,proto3" json:"broken_id,omitempty"`
-	BrokenReason  string `protobuf:"bytes,6,opt,name=broken_reason,json=brokenReason,proto3" json:"broken_reason,omitempty"`
+	BrokenId     int64  `protobuf:"varint,5,opt,name=broken_id,json=brokenId,proto3" json:"broken_id,omitempty"`
+	BrokenReason string `protobuf:"bytes,6,opt,name=broken_reason,json=brokenReason,proto3" json:"broken_reason,omitempty"`
+	// Signed checkpoints that matched the chain (DESIGN §20).
+	Checkpoints   int64 `protobuf:"varint,7,opt,name=checkpoints,proto3" json:"checkpoints,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -527,6 +529,13 @@ func (x *AuditVerifyResponse) GetBrokenReason() string {
 	return ""
 }
 
+func (x *AuditVerifyResponse) GetCheckpoints() int64 {
+	if x != nil {
+		return x.Checkpoints
+	}
+	return 0
+}
+
 var File_bloomery_v1_admin_proto protoreflect.FileDescriptor
 
 const file_bloomery_v1_admin_proto_rawDesc = "" +
@@ -560,14 +569,15 @@ const file_bloomery_v1_admin_proto_rawDesc = "" +
 	"\x13RevokeRunnerRequest\x12\x1b\n" +
 	"\trunner_id\x18\x01 \x01(\tR\brunnerId\"\x16\n" +
 	"\x14RevokeRunnerResponse\"\x14\n" +
-	"\x12AuditVerifyRequest\"\xb7\x01\n" +
+	"\x12AuditVerifyRequest\"\xd9\x01\n" +
 	"\x13AuditVerifyResponse\x12\x0e\n" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x18\n" +
 	"\aentries\x18\x02 \x01(\x03R\aentries\x12\x17\n" +
 	"\alast_id\x18\x03 \x01(\x03R\x06lastId\x12\x1b\n" +
 	"\tlast_hash\x18\x04 \x01(\tR\blastHash\x12\x1b\n" +
 	"\tbroken_id\x18\x05 \x01(\x03R\bbrokenId\x12#\n" +
-	"\rbroken_reason\x18\x06 \x01(\tR\fbrokenReason2\xef\x02\n" +
+	"\rbroken_reason\x18\x06 \x01(\tR\fbrokenReason\x12 \n" +
+	"\vcheckpoints\x18\a \x01(\x03R\vcheckpoints2\xef\x02\n" +
 	"\fAdminService\x12U\n" +
 	"\vAuditVerify\x12\x1f.bloomery.v1.AuditVerifyRequest\x1a .bloomery.v1.AuditVerifyResponse\"\x03\x90\x02\x01\x12\\\n" +
 	"\x0fCreateJoinToken\x12#.bloomery.v1.CreateJoinTokenRequest\x1a$.bloomery.v1.CreateJoinTokenResponse\x12U\n" +

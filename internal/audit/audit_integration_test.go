@@ -4,7 +4,11 @@ package audit
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/x509"
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -15,6 +19,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/devenv/pgtest"
 	"github.com/duongbinh2k1/bloomery/internal/store"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
+	"github.com/duongbinh2k1/bloomery/pkg/evidence"
 )
 
 func openStore(t *testing.T) (*store.Store, string) {
@@ -61,6 +66,12 @@ func TestAppendAndVerify(t *testing.T) {
 	}))
 	conn, err := pgx.Connect(ctx, url)
 	require.NoError(t, err)
+	// The append-only trigger stops even the owner; a superuser can switch
+	// triggers off for the session (M5 DoD 2: the chain still shows it).
+	_, err = conn.Exec(ctx, `UPDATE audit_log SET data = '{"i": 99}' WHERE id = $1`, victim)
+	require.ErrorContains(t, err, "audit_log is append-only")
+	_, err = conn.Exec(ctx, `SET session_replication_role = replica`)
+	require.NoError(t, err)
 	_, err = conn.Exec(ctx, `UPDATE audit_log SET data = '{"i": 99}' WHERE id = $1`, victim)
 	require.NoError(t, err)
 	require.NoError(t, conn.Close(ctx))
@@ -96,4 +107,114 @@ func TestConcurrentAppendsKeepOneChain(t *testing.T) {
 	res, err := Verify(ctx, st.Queries(), org)
 	require.NoError(t, err)
 	require.EqualValues(t, n, res.Entries)
+}
+
+type edSigner struct{ key ed25519.PrivateKey }
+
+func (s edSigner) KeyID() string {
+	id, _ := evidence.KeyID(s.key.Public())
+	return id
+}
+func (s edSigner) Sign(_ context.Context, p []byte) ([]byte, error) {
+	return ed25519.Sign(s.key, p), nil
+}
+
+func appendN(t *testing.T, st *store.Store, org pgtype.UUID, n int) {
+	t.Helper()
+	for i := range n {
+		require.NoError(t, st.InTx(context.Background(), func(q *db.Queries) error {
+			_, err := Append(context.Background(), q, Entry{OrgID: org, Time: time.Now(), Actor: "a", Action: "x", Target: "t",
+				Data: json.RawMessage(fmt.Sprintf(`{"i":%d}`, i))})
+			return err
+		}))
+	}
+}
+
+func TestCheckpointsCatchRewrittenAndTruncatedChains(t *testing.T) {
+	ctx := context.Background()
+	st, url := openStore(t)
+	org := pgtype.UUID{Bytes: [16]byte{7}, Valid: true}
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	sg := edSigner{key: key}
+	der, err := x509.MarshalPKIXPublicKey(key.Public())
+	require.NoError(t, err)
+	require.NoError(t, st.Queries().UpsertServerKey(ctx, db.UpsertServerKeyParams{KeyID: sg.KeyID(), PublicKey: der,
+		CreatedAt: pgtype.Timestamptz{Time: time.Now(), Valid: true}}))
+	checkpoint := func() bool {
+		var made bool
+		require.NoError(t, st.InTx(ctx, func(q *db.Queries) error {
+			var err error
+			made, err = Checkpoint(ctx, q, sg, org, time.Now())
+			return err
+		}))
+		return made
+	}
+
+	require.False(t, checkpoint(), "empty chain: nothing to sign")
+	appendN(t, st, org, 5)
+	require.True(t, checkpoint())
+	require.False(t, checkpoint(), "head already checkpointed")
+	appendN(t, st, org, 2)
+	res, err := Verify(ctx, st.Queries(), org)
+	require.NoError(t, err)
+	require.EqualValues(t, 7, res.Entries)
+	require.EqualValues(t, 1, res.Checkpoints)
+	cp, err := st.Queries().LastAuditCheckpoint(ctx, org)
+	require.NoError(t, err)
+
+	conn, err := pgx.Connect(ctx, url)
+	require.NoError(t, err)
+	defer func() { _ = conn.Close(ctx) }()
+	_, err = conn.Exec(ctx, `DELETE FROM audit_checkpoints`)
+	require.ErrorContains(t, err, "audit_checkpoints is append-only")
+	_, err = conn.Exec(ctx, `SET session_replication_role = replica`)
+	require.NoError(t, err)
+
+	// A superuser rewrites entries 3.. with recomputed hashes: the chain
+	// alone looks fine, the checkpoint does not.
+	rows, err := st.Queries().ListAudit(ctx, db.ListAuditParams{OrgID: org, ID: 0, Limit: 100})
+	require.NoError(t, err)
+	prev := rows[1].Hash
+	for _, r := range rows[2:] {
+		data := []byte(`{"rewritten":true}`)
+		h, err := computeHash(prev, r.OrgID, r.Ts.Time, r.Actor, r.Action, r.Target, data)
+		require.NoError(t, err)
+		_, err = conn.Exec(ctx, `UPDATE audit_log SET data = $1, prev_hash = $2, hash = $3 WHERE id = $4`, data, prev, h, r.ID)
+		require.NoError(t, err)
+		prev = h
+	}
+	_, err = Verify(ctx, st.Queries(), org)
+	var ce *ChainError
+	require.ErrorAs(t, err, &ce)
+	require.Equal(t, cp.LastID, ce.ID)
+	require.Contains(t, ce.Reason, "the chain was rewritten")
+
+	// Removing the tail behind a checkpoint is caught too.
+	org2 := pgtype.UUID{Bytes: [16]byte{8}, Valid: true}
+	appendN(t, st, org2, 4)
+	org = org2
+	require.True(t, checkpoint())
+	_, err = conn.Exec(ctx, `DELETE FROM audit_log WHERE org_id = $1 AND id > (SELECT min(id) + 1 FROM audit_log WHERE org_id = $1)`, org2)
+	require.NoError(t, err)
+	_, err = Verify(ctx, st.Queries(), org2)
+	require.ErrorAs(t, err, &ce)
+	require.Contains(t, ce.Reason, "entries were removed")
+}
+
+func TestAppendOnlyForTheApplication(t *testing.T) {
+	ctx := context.Background()
+	st, url := openStore(t)
+	org := pgtype.UUID{Bytes: [16]byte{9}, Valid: true}
+	appendN(t, st, org, 1)
+	conn, err := pgx.Connect(ctx, url)
+	require.NoError(t, err)
+	defer func() { _ = conn.Close(ctx) }()
+	for _, stmt := range []string{`DELETE FROM audit_log`, `UPDATE audit_log SET actor = 'x'`, `TRUNCATE audit_log`} {
+		_, err = conn.Exec(ctx, stmt)
+		require.ErrorContains(t, err, "audit_log is append-only", stmt)
+	}
+	res, err := Verify(ctx, st.Queries(), org)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, res.Entries)
 }

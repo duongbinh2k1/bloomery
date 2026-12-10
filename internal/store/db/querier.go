@@ -49,6 +49,7 @@ type Querier interface {
 	InsertArtifact(ctx context.Context, arg InsertArtifactParams) (pgtype.UUID, error)
 	InsertAttestation(ctx context.Context, arg InsertAttestationParams) error
 	InsertAudit(ctx context.Context, arg InsertAuditParams) (int64, error)
+	InsertAuditCheckpoint(ctx context.Context, arg InsertAuditCheckpointParams) error
 	InsertIdempotency(ctx context.Context, arg InsertIdempotencyParams) error
 	// Runners and the task lease protocol (DESIGN §12; ADR 0012).
 	InsertJoinToken(ctx context.Context, arg InsertJoinTokenParams) (JoinToken, error)
@@ -62,11 +63,15 @@ type Querier interface {
 	InsertSignal(ctx context.Context, arg InsertSignalParams) (Signal, error)
 	InsertTask(ctx context.Context, arg InsertTaskParams) (Task, error)
 	InsertTaskLog(ctx context.Context, arg InsertTaskLogParams) error
+	LastAudit(ctx context.Context, orgID pgtype.UUID) (LastAuditRow, error)
+	LastAuditCheckpoint(ctx context.Context, orgID pgtype.UUID) (AuditCheckpoint, error)
 	LastAuditHash(ctx context.Context, orgID pgtype.UUID) ([]byte, error)
 	LeaseTask(ctx context.Context, arg LeaseTaskParams) (Task, error)
 	ListApprovals(ctx context.Context, runID pgtype.UUID) ([]Approval, error)
 	ListArtifacts(ctx context.Context, runID pgtype.UUID) ([]ListArtifactsRow, error)
 	ListAudit(ctx context.Context, arg ListAuditParams) ([]AuditLog, error)
+	ListAuditCheckpoints(ctx context.Context, orgID pgtype.UUID) ([]AuditCheckpoint, error)
+	ListAuditOrgs(ctx context.Context) ([]pgtype.UUID, error)
 	ListExpiredLeaseIDs(ctx context.Context, arg ListExpiredLeaseIDsParams) ([]ListExpiredLeaseIDsRow, error)
 	// Human nodes waiting for approval, in active runs.
 	ListInboxNodes(ctx context.Context, project string) ([]ListInboxNodesRow, error)

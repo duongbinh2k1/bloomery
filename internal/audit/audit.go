@@ -113,14 +113,30 @@ type VerifyResult struct {
 	Entries  int64
 	LastID   int64
 	LastHash []byte
+	// Checkpoints is the number of signed checkpoints that matched.
+	Checkpoints int64
 }
 
 const verifyPageSize = 1000
 
-// Verify recomputes the org's whole chain. It returns a *ChainError for the
-// first entry whose prev_hash or hash does not match.
+// Verify recomputes the org's whole chain and checks its signed checkpoints.
+// It returns a *ChainError for the first entry whose prev_hash or hash does
+// not match, or the entry of the first checkpoint the chain no longer
+// agrees with (a rewritten or truncated tail).
 func Verify(ctx context.Context, q *db.Queries, org pgtype.UUID) (VerifyResult, error) {
 	var res VerifyResult
+	cps, err := q.ListAuditCheckpoints(ctx, org)
+	if err != nil {
+		return res, fmt.Errorf("verify audit chain: checkpoints: %w", err)
+	}
+	keys, err := serverKeys(ctx, q)
+	if err != nil {
+		return res, fmt.Errorf("verify audit chain: %w", err)
+	}
+	hashes := make(map[int64][]byte, len(cps))
+	for _, cp := range cps {
+		hashes[cp.LastID] = nil
+	}
 	var prev []byte
 	for {
 		rows, err := q.ListAudit(ctx, db.ListAuditParams{OrgID: org, ID: res.LastID, Limit: verifyPageSize})
@@ -138,12 +154,24 @@ func Verify(ctx context.Context, q *db.Queries, org pgtype.UUID) (VerifyResult, 
 			if !bytes.Equal(r.Hash, want) {
 				return res, &ChainError{ID: r.ID, Reason: "hash does not match the entry's content"}
 			}
+			if _, ok := hashes[r.ID]; ok {
+				hashes[r.ID] = r.Hash
+			}
 			prev = r.Hash
 			res.Entries++
 			res.LastID = r.ID
 			res.LastHash = r.Hash
 		}
 		if len(rows) < verifyPageSize {
+			for id, h := range hashes {
+				if h == nil {
+					delete(hashes, id)
+				}
+			}
+			if err := checkCheckpoints(cps, keys, org, hashes, res.LastID); err != nil {
+				return res, err
+			}
+			res.Checkpoints = int64(len(cps))
 			return res, nil
 		}
 	}

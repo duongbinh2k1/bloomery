@@ -44,6 +44,67 @@ func (q *Queries) InsertAudit(ctx context.Context, arg InsertAuditParams) (int64
 	return id, err
 }
 
+const insertAuditCheckpoint = `-- name: InsertAuditCheckpoint :exec
+INSERT INTO audit_checkpoints (org_id, last_id, last_hash, key_id, envelope, created_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertAuditCheckpointParams struct {
+	OrgID     pgtype.UUID
+	LastID    int64
+	LastHash  []byte
+	KeyID     string
+	Envelope  []byte
+	CreatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) InsertAuditCheckpoint(ctx context.Context, arg InsertAuditCheckpointParams) error {
+	_, err := q.db.Exec(ctx, insertAuditCheckpoint,
+		arg.OrgID,
+		arg.LastID,
+		arg.LastHash,
+		arg.KeyID,
+		arg.Envelope,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const lastAudit = `-- name: LastAudit :one
+SELECT id, hash FROM audit_log WHERE org_id = $1 ORDER BY id DESC LIMIT 1
+`
+
+type LastAuditRow struct {
+	ID   int64
+	Hash []byte
+}
+
+func (q *Queries) LastAudit(ctx context.Context, orgID pgtype.UUID) (LastAuditRow, error) {
+	row := q.db.QueryRow(ctx, lastAudit, orgID)
+	var i LastAuditRow
+	err := row.Scan(&i.ID, &i.Hash)
+	return i, err
+}
+
+const lastAuditCheckpoint = `-- name: LastAuditCheckpoint :one
+SELECT id, org_id, last_id, last_hash, key_id, envelope, created_at FROM audit_checkpoints WHERE org_id = $1 ORDER BY id DESC LIMIT 1
+`
+
+func (q *Queries) LastAuditCheckpoint(ctx context.Context, orgID pgtype.UUID) (AuditCheckpoint, error) {
+	row := q.db.QueryRow(ctx, lastAuditCheckpoint, orgID)
+	var i AuditCheckpoint
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.LastID,
+		&i.LastHash,
+		&i.KeyID,
+		&i.Envelope,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const lastAuditHash = `-- name: LastAuditHash :one
 SELECT hash FROM audit_log WHERE org_id = $1 ORDER BY id DESC LIMIT 1
 `
@@ -88,6 +149,62 @@ func (q *Queries) ListAudit(ctx context.Context, arg ListAuditParams) ([]AuditLo
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAuditCheckpoints = `-- name: ListAuditCheckpoints :many
+SELECT id, org_id, last_id, last_hash, key_id, envelope, created_at FROM audit_checkpoints WHERE org_id = $1 ORDER BY id
+`
+
+func (q *Queries) ListAuditCheckpoints(ctx context.Context, orgID pgtype.UUID) ([]AuditCheckpoint, error) {
+	rows, err := q.db.Query(ctx, listAuditCheckpoints, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AuditCheckpoint{}
+	for rows.Next() {
+		var i AuditCheckpoint
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.LastID,
+			&i.LastHash,
+			&i.KeyID,
+			&i.Envelope,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAuditOrgs = `-- name: ListAuditOrgs :many
+SELECT DISTINCT org_id FROM audit_log
+`
+
+func (q *Queries) ListAuditOrgs(ctx context.Context) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listAuditOrgs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var org_id pgtype.UUID
+		if err := rows.Scan(&org_id); err != nil {
+			return nil, err
+		}
+		items = append(items, org_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

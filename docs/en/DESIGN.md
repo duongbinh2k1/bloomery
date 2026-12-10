@@ -912,6 +912,7 @@ type Signer interface {
 - Periodically (hourly by default) the server signs a **checkpoint** `{org, lastId, lastHash}` and stores it alongside. An EventSink plugin can push checkpoints to WORM storage.
 - DB permissions: the application role has no `UPDATE/DELETE` on `audit_log` (set up in a migration).
 - `bloomery audit verify` checks the hash chain and checkpoint signatures.
+- As built (ADR 0006): a checkpoint is a DSSE envelope (`application/vnd.bloomery.audit-checkpoint+json`) over `{orgId, lastId, lastHash, at}` signed by the server signer, stored in `audit_checkpoints`; the server signs one per org at start and every `audit.checkpointInterval` (default 1h) when the head moved. Verification recomputes the chain, then checks each checkpoint's signature against `server_keys` and that the chain still holds the checkpointed entry with the same hash, so a rewritten (re-hashed) or truncated tail is caught at the checkpoint. Migration 0006 revokes `UPDATE, DELETE, TRUNCATE` on `audit_log` and `audit_checkpoints` from `PUBLIC` and the migrating role, and adds triggers refusing them even for the owner; only a superuser can bypass both (`session_replication_role = replica`), and the chain then shows it. Run the server with a role that is neither superuser nor table owner in production.
 
 ---
 
@@ -1140,6 +1141,7 @@ auth:
   # disabled: true                      # local testing only; one of the two is required
   oidc: {issuer: "...", clientId: "...", clientSecretEnv: OIDC_SECRET}   # planned
 signer: {plugin: file, config: {path: /var/lib/bloomery/server.key}}   # default: {plugin: file, config: {path: .bloomery/server-key.pem, create: true}}
+audit: {checkpointInterval: 1h}          # default 1h (DESIGN §20)
 engine: {workers: 8, pollInterval: 1s}
 telemetry: {otlpEndpoint: "otel-collector:4317"}
 plugins: {dir: /var/lib/bloomery/plugins, trustPolicy: ./trust.yaml}
