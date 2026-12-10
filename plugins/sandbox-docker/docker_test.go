@@ -70,3 +70,21 @@ func TestDefaultUserIsNotRoot(t *testing.T) {
 	require.NotEqual(t, "0:0", defaultUser())
 	require.False(t, strings.HasPrefix(defaultUser(), "0:"))
 }
+
+func TestTemplateKeyAndContainerfile(t *testing.T) {
+	a := sandbox.TemplateSpec{Name: "py", Image: "python:3.12", Setup: []string{"pip install -U pip", `echo "a b" > /x`}}
+	b := a
+	b.Setup = []string{`echo "a b" > /x`, "pip install -U pip"}
+	require.NotEqual(t, TemplateKey(a), TemplateKey(b), "step order matters")
+	c := a
+	c.Name = "other"
+	require.Equal(t, TemplateKey(a), TemplateKey(c), "the name is not part of the cache key")
+
+	f, err := Containerfile(a)
+	require.NoError(t, err)
+	require.Equal(t, "FROM python:3.12\nRUN [\"sh\",\"-c\",\"pip install -U pip\"]\nRUN [\"sh\",\"-c\",\"echo \\\"a b\\\" \\u003e /x\"]\n", f)
+
+	ref, err := New(Config{}).BuildTemplate(t.Context(), sandbox.TemplateSpec{Name: "plain", Image: "alpine:3"}, nil)
+	require.NoError(t, err)
+	require.Equal(t, sandbox.TemplateRef{Name: "plain", Image: "alpine:3"}, ref, "no setup: the base image as is")
+}

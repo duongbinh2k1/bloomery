@@ -96,6 +96,25 @@ type TemplateRef struct {
 	Digest string `json:"digest,omitempty"`
 }
 
+// TemplateSpec is a SandboxTemplate to prepare (DESIGN §13.4).
+type TemplateSpec struct {
+	Name  string
+	Image string
+	// Setup runs once when the template is built, as the image's default
+	// user, without the workspace: it installs dependencies, it must not
+	// depend on repository files.
+	Setup []string
+}
+
+// TemplateBuilder is implemented by providers that bake a template's setup
+// into an image and cache it by a digest of the spec. Providers without it
+// get the setup run inside every sandbox instead.
+type TemplateBuilder interface {
+	// BuildTemplate returns the ref to create sandboxes from, building it on
+	// first use. Build output goes to log (may be nil).
+	BuildTemplate(ctx context.Context, spec TemplateSpec, log io.Writer) (TemplateRef, error)
+}
+
 // EgressPolicy is a host:port allowlist. Empty blocks everything.
 type EgressPolicy struct {
 	Allow []string `json:"allow,omitempty"`

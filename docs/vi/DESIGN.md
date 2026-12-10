@@ -706,6 +706,7 @@ Provider `docker` (ADR 0015) gọi CLI `docker`, hoặc `podman` với cùng cá
 ### 13.4 Template và tốc độ
 
 - `SandboxTemplate` khai báo image cùng bước chuẩn bị (cài dependency). Runner build và cache theo digest.
+- Cách hiện thực (ADR 0017): provider nào hiện thực interface tùy chọn `sandbox.TemplateBuilder` thì đóng các bước vào image (mỗi bước một `RUN`, gắn tag `localhost/bloomery-template:<sha256 của image và các bước>`, dùng lại khi tag còn), nên setup chỉ chạy một lần lúc build, không có workspace. Provider khác (process) chạy các bước trong mỗi sandbox, ngay trong workspace. Vì vậy các bước setup không được phụ thuộc vào file của repository.
 - Cache dùng chung giữa các task: git object (reference repo, read-only), cache dependency (Maven/npm) mount read-only, mỗi task có một lớp ghi riêng.
 
 ---
@@ -981,7 +982,7 @@ Ngoài ra, mức không cần code là Pack, Workflow, Policy, Skill.
 
 - `conformance/<interface>/` là bộ test chạy được với mọi hiện thực: `go test ./conformance/sandbox -args -provider=docker` hoặc `-plugin=oci://…`.
 - Plugin builtin bắt buộc phải qua conformance trong CI.
-- Định nghĩa Go trong `pkg/plugin/<interface>/` là bản chuẩn; các phác thảo ở §13.1, §15.1, §18.2 và §19.3 chỉ tóm tắt. `harness.StateDir` (`.bloomery/harness`) là thư mục trong workspace mà harness được dùng cho file riêng của nó; runner không bao giờ commit thư mục này. Hai interface chưa có phác thảo ở chỗ khác:
+- Định nghĩa Go trong `pkg/plugin/<interface>/` là bản chuẩn; các phác thảo ở §13.1, §15.1, §18.2 và §19.3 chỉ tóm tắt. `harness.StateDir` (`.bloomery/harness`) là thư mục trong workspace mà harness được dùng cho file riêng của nó; runner không bao giờ commit thư mục này. `sandbox.TemplateBuilder` là interface tùy chọn cho provider đóng template vào image (§13.4); conformance kiểm tra nó khi provider có hiện thực. Hai interface chưa có phác thảo ở chỗ khác:
 
 ```go
 // pkg/plugin/artifact

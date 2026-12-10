@@ -43,6 +43,38 @@ func Run(t *testing.T, p sandbox.Provider) {
 	if info.Isolation.AtLeast(sandbox.IsolationContainer) {
 		t.Run("read-only mount", func(t *testing.T) { testReadOnly(t, p) })
 	}
+	if tb, ok := p.(sandbox.TemplateBuilder); ok {
+		t.Run("template build", func(t *testing.T) { testTemplate(t, p, tb) })
+	}
+}
+
+// TemplateImage is the base image the template test builds on; providers
+// that build templates must be able to pull it.
+var TemplateImage = "docker.io/library/alpine:3.20"
+
+func testTemplate(t *testing.T, p sandbox.Provider, tb sandbox.TemplateBuilder) {
+	spec := sandbox.TemplateSpec{Name: "conformance", Image: TemplateImage,
+		Setup: []string{"mkdir -p /opt/bloomery-conformance", "echo baked > /opt/bloomery-conformance/marker"}}
+	ref, err := tb.BuildTemplate(t.Context(), spec, nil)
+	require.NoError(t, err)
+	require.NotEmpty(t, ref.Image)
+	again, err := tb.BuildTemplate(t.Context(), spec, nil)
+	require.NoError(t, err)
+	require.Equal(t, ref, again, "the same spec yields the same cached ref")
+
+	sb, err := p.Create(t.Context(), sandbox.Spec{Template: ref, Workdir: Workdir,
+		Mounts: []sandbox.Mount{{Source: t.TempDir(), Target: Workdir}}, Timeout: time.Minute})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = sb.Destroy(context.Background()) })
+	out, _, _ := sh(t, sb, "cat /opt/bloomery-conformance/marker", nil)
+	require.Equal(t, "baked\n", out, "setup ran at build time")
+
+	other := spec
+	other.Setup = append([]string{}, spec.Setup...)
+	other.Setup[1] = "echo other > /opt/bloomery-conformance/marker"
+	ref2, err := tb.BuildTemplate(t.Context(), other, nil)
+	require.NoError(t, err)
+	require.NotEqual(t, ref.Image, ref2.Image, "different setup, different image")
 }
 
 func create(t *testing.T, p sandbox.Provider, mounts ...sandbox.Mount) (sandbox.Sandbox, string) {

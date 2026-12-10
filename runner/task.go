@@ -105,6 +105,8 @@ type execution struct {
 	changed func(ctx context.Context) ([]string, error)
 	// report is the verify report, set once checks have run.
 	report *verifyReport
+	// baked is true when the template's setup is part of the sandbox image.
+	baked bool
 }
 
 // outcome is what the pipeline produced.
@@ -190,6 +192,14 @@ func (x *execution) sandbox(ctx context.Context, wsDir string) (sandbox.Sandbox,
 	if s := x.spec.Sandbox; s != nil {
 		spec.CPU, spec.MemoryMB, spec.DiskMB = s.CPU, s.MemoryMB, s.DiskMB
 		spec.Template = sandbox.TemplateRef{Name: s.Template, Image: s.Image}
+		if tb, ok := x.r.sandbox.(sandbox.TemplateBuilder); ok && s.Image != "" {
+			x.system(ctx, "preparing sandbox template %s", s.Template)
+			ref, err := tb.BuildTemplate(ctx, sandbox.TemplateSpec{Name: s.Template, Image: s.Image, Setup: s.Setup}, x.logs.stream("stdout"))
+			if err != nil {
+				return nil, fmt.Errorf("template %s: %w", s.Template, err)
+			}
+			spec.Template, x.baked = ref, true
+		}
 		allow, dropped := resolveEgress(s.EgressAllow, x.r.cfg.EgressNames, x.spec.Repo.URL)
 		for _, d := range dropped {
 			x.system(ctx, "egress: %q has no address on this runner; left out of the allowlist", d)
@@ -205,7 +215,7 @@ func (x *execution) sandbox(ctx context.Context, wsDir string) (sandbox.Sandbox,
 // work runs setup and then the agent or the script inside the sandbox.
 func (x *execution) work(ctx context.Context, sb sandbox.Sandbox) (outcome, error) {
 	stdout, stderr := x.logs.stream("stdout"), x.logs.stream("stderr")
-	if s := x.spec.Sandbox; s != nil {
+	if s := x.spec.Sandbox; s != nil && !x.baked {
 		for _, c := range s.Setup {
 			res, err := sb.Exec(ctx, sandbox.ExecRequest{Cmd: []string{"sh", "-c", c}, Stdout: stdout, Stderr: stderr})
 			if err != nil {

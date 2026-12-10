@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"sync"
 	"testing"
@@ -139,4 +140,35 @@ func TestWorkAgentWithMockHarness(t *testing.T) {
 	require.Contains(t, string(files[0].Data), "hello")
 	res := x.result(out, nil)
 	require.True(t, res.GetSucceeded())
+}
+
+// builder wraps the process provider with a TemplateBuilder that records
+// what it was asked to build.
+type builder struct {
+	sandbox.Provider
+	built []sandbox.TemplateSpec
+}
+
+func (b *builder) BuildTemplate(_ context.Context, s sandbox.TemplateSpec, _ io.Writer) (sandbox.TemplateRef, error) {
+	b.built = append(b.built, s)
+	return sandbox.TemplateRef{Name: s.Name, Image: "baked:" + s.Name}, nil
+}
+
+func TestTemplateSetupIsBakedWhenTheProviderBuilds(t *testing.T) {
+	var spec jobSpec
+	spec.TaskID, spec.Kind = "t", kindScript
+	spec.Script = &struct {
+		Run string `json:"run"`
+	}{Run: "true"}
+	spec.Sandbox = &sandboxSection{Template: "py", Image: "python:3.12", Setup: []string{"exit 9"}}
+	x, _, _ := newExec(t, spec)
+	b := &builder{Provider: x.r.sandbox}
+	x.r.sandbox = b
+	sb, err := x.sandbox(t.Context(), t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = sb.Destroy(context.Background()) })
+	require.True(t, x.baked)
+	require.Equal(t, []sandbox.TemplateSpec{{Name: "py", Image: "python:3.12", Setup: []string{"exit 9"}}}, b.built)
+	_, err = x.work(t.Context(), sb)
+	require.NoError(t, err, "the failing setup step was baked into the image, not run again")
 }

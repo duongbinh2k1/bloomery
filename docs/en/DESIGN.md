@@ -706,6 +706,7 @@ The `docker` provider (ADR 0015) drives the `docker` CLI, or `podman` with the s
 ### 13.4 Templates and speed
 
 - A `SandboxTemplate` declares the image and preparation steps (installing dependencies). The runner builds and caches by digest.
+- As built (ADR 0017): providers that implement the optional `sandbox.TemplateBuilder` bake the steps into an image (one `RUN` per step, tagged `localhost/bloomery-template:<sha256 of image and steps>`, reused while the tag exists), so setup runs once, at build time, without the workspace. Other providers (process) run the steps in every sandbox, in the workspace. Setup steps must therefore not depend on repository files.
 - Caches shared between tasks: git objects (reference repo, read-only), dependency caches (Maven/npm) mounted read-only; each task gets its own writable layer.
 
 ---
@@ -981,7 +982,7 @@ Beyond that, the no-code level is Packs, Workflows, Policies and Skills.
 
 - `conformance/<interface>/` is a test suite that runs against any implementation: `go test ./conformance/sandbox -args -provider=docker` or `-plugin=oci://…`.
 - Builtin plugins must pass conformance in CI.
-- The Go definitions in `pkg/plugin/<interface>/` are authoritative; the sketches in §13.1, §15.1, §18.2 and §19.3 summarize them. `harness.StateDir` (`.bloomery/harness`) is the workspace directory a harness may use for its own files; the runner never commits it. Two interfaces have no sketch elsewhere:
+- The Go definitions in `pkg/plugin/<interface>/` are authoritative; the sketches in §13.1, §15.1, §18.2 and §19.3 summarize them. `harness.StateDir` (`.bloomery/harness`) is the workspace directory a harness may use for its own files; the runner never commits it. `sandbox.TemplateBuilder` is an optional interface for providers that bake templates into images (§13.4); conformance tests it when implemented. Two interfaces have no sketch elsewhere:
 
 ```go
 // pkg/plugin/artifact
