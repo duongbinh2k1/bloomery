@@ -14,6 +14,7 @@ import (
 
 	bloomeryv1 "github.com/duongbinh/bloomery/gen/go/bloomery/v1"
 	"github.com/duongbinh/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
+	"github.com/duongbinh/bloomery/internal/authz"
 	"github.com/duongbinh/bloomery/internal/devenv/pgtest"
 	"github.com/duongbinh/bloomery/internal/resource"
 	"github.com/duongbinh/bloomery/internal/store"
@@ -106,7 +107,7 @@ func TestResourceAPI(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, revs.Msg.GetRevisions(), 2)
 	require.Equal(t, "A", revs.Msg.GetRevisions()[0].GetSpec().AsMap()["displayName"])
-	require.Equal(t, anonymousActor, revs.Msg.GetRevisions()[0].GetCreatedBy())
+	require.Equal(t, authz.Anonymous.ID, revs.Msg.GetRevisions()[0].GetCreatedBy())
 	_, err = rc.ListRevisions(ctx, connect.NewRequest(&bloomeryv1.ListRevisionsRequest{Kind: api.KindUnit, Scope: "org", Name: "zz"}))
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 

@@ -6,11 +6,15 @@ package resource
 // OrganizationSpec is the root of the tree. One per installation.
 type OrganizationSpec struct {
 	DisplayName string `json:"displayName,omitempty"`
+	// Admins hold org-admin (DESIGN §11.2).
+	Admins []string `json:"admins,omitempty"`
 }
 
 // UnitSpec is a node of the org tree (center, department, team).
 type UnitSpec struct {
 	DisplayName string `json:"displayName,omitempty"`
+	// Admins hold unit-admin over this unit and its subtree (DESIGN §11.2).
+	Admins []string `json:"admins,omitempty"`
 }
 
 // ProjectSpec binds a repo to owners, job roles, packs and verification config.
@@ -20,6 +24,7 @@ type ProjectSpec struct {
 	DefaultBranch string   `json:"defaultBranch,omitempty" jsonschema:"default=main"`
 	Owners        []string `json:"owners,omitempty"`
 	Members       []string `json:"members,omitempty"`
+	Viewers       []string `json:"viewers,omitempty"`
 	// JobRoles maps a job role (BA, SA, Dev, QA…) to the users holding it.
 	// Workflows in this project may only use these roles in runBy/approvers.
 	JobRoles map[string][]string `json:"jobRoles,omitempty"`

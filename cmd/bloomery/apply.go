@@ -42,7 +42,10 @@ come first, and applies them one by one. It stops at the first rejection.`,
 			return err
 		}
 		api.SortForApply(objs)
-		c := newClients()
+		c, err := newClients()
+		if err != nil {
+			return err
+		}
 		out := cmd.OutOrStdout()
 		for _, o := range objs {
 			res, err := applyOne(cmd, c, o, dryRun)

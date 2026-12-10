@@ -98,7 +98,8 @@ func (s *Service) Apply(ctx context.Context, actor string, obj api.Object, dryRu
 	if err != nil {
 		return ApplyResult{}, err
 	}
-	if err := s.authorize(ctx, actor, authz.ActionResourceApply, obj.Ref()); err != nil {
+	if err := s.authorize(ctx, actor, authz.ActionResourceApply, obj.Ref(),
+		authz.Target{Kind: obj.Kind, Scope: obj.Metadata.Scope, Name: obj.Metadata.Name}); err != nil {
 		return ApplyResult{}, err
 	}
 	spec, labels, err := canonical(obj)
@@ -166,7 +167,7 @@ func (s *Service) Apply(ctx context.Context, actor string, obj api.Object, dryRu
 // still contain live resources cannot be deleted.
 func (s *Service) Delete(ctx context.Context, actor, kind, scope, name string) (Stored, error) {
 	ref := api.Object{Kind: kind, Metadata: api.Metadata{Scope: scope, Name: name}}.Ref()
-	if err := s.authorize(ctx, actor, authz.ActionResourceDelete, ref); err != nil {
+	if err := s.authorize(ctx, actor, authz.ActionResourceDelete, ref, authz.Target{Kind: kind, Scope: scope, Name: name}); err != nil {
 		return Stored{}, err
 	}
 	var out Stored
@@ -250,8 +251,8 @@ func (s *Service) record(ctx context.Context, q *db.Queries, row db.Resource, ac
 	return outbox.Enqueue(ctx, q, outbox.Event{Type: eventType, Subject: ref, Data: data, Time: now})
 }
 
-func (s *Service) authorize(ctx context.Context, actor string, action authz.Action, ref string) error {
-	d, err := s.authz.Authorize(ctx, authz.Subject{ID: actor}, action, ref)
+func (s *Service) authorize(ctx context.Context, actor string, action authz.Action, ref string, target authz.Target) error {
+	d, err := s.authz.Authorize(ctx, authz.Subject{ID: actor}, action, target)
 	if err != nil {
 		return fmt.Errorf("authorize %s on %s: %w", action, ref, err)
 	}

@@ -1,23 +1,65 @@
 // Package authz implements scoped RBAC and job-role authorization (DESIGN §11.2).
 package authz
 
-import "context"
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	api "github.com/duongbinh/bloomery/pkg/resource"
+)
 
 // Subject is who is acting.
 type Subject struct {
-	// ID is the user or service account id; "anonymous" in dev without auth.
+	// ID is the user or service account id; "anonymous" when auth is disabled.
 	ID string
 }
 
-// Action names what the subject wants to do, e.g. "resource.apply".
+// Anonymous is the subject when authentication is disabled.
+var Anonymous = Subject{ID: "anonymous"}
+
+// Action names what the subject wants to do.
 type Action string
 
-// Resource actions checked at admission.
+// Actions.
 const (
 	ActionResourceApply  Action = "resource.apply"
 	ActionResourceDelete Action = "resource.delete"
 	ActionResourceRead   Action = "resource.read"
+	ActionRunStart       Action = "run.start"
+	ActionRunRead        Action = "run.read"
+	ActionRunCancel      Action = "run.cancel"
+	ActionRunSignal      Action = "run.signal"
+	ActionRunDecide      Action = "run.decide" // approve/reject; the job role is checked by the run service
 )
+
+// System roles (DESIGN §11.2).
+const (
+	RoleOrgAdmin      = "org-admin"
+	RoleUnitAdmin     = "unit-admin"
+	RoleProjectOwner  = "project-owner"
+	RoleProjectMember = "project-member"
+	RoleViewer        = "viewer"
+)
+
+// Target is what an action applies to. Scope is a metadata.scope string
+// ("", "org", "unit/<path>", "project/<name>"). For a Project resource the
+// scope is its unit and Name its name.
+type Target struct {
+	Kind  string
+	Scope string
+	Name  string
+	// Owner is the user who owns the target, e.g. who triggered a run.
+	Owner string
+}
+
+func (t Target) String() string {
+	if t.Scope == "" {
+		return strings.TrimSpace(t.Kind + " " + t.Name)
+	}
+	return strings.TrimSpace(fmt.Sprintf("%s %s/%s", t.Kind, t.Scope, t.Name))
+}
 
 // Decision is the result of an authorization check.
 type Decision struct {
@@ -25,16 +67,172 @@ type Decision struct {
 	Reason  string
 }
 
-// Authorizer decides whether subject may perform action on target
-// (a resource reference such as "Workflow project/core-gl/feature-delivery").
+// Authorizer decides whether subject may perform action on target.
 type Authorizer interface {
-	Authorize(ctx context.Context, subject Subject, action Action, target string) (Decision, error)
+	Authorize(ctx context.Context, subject Subject, action Action, target Target) (Decision, error)
 }
 
-// AllowAll allows everything. It is the dev default until RBAC lands (M5).
+// AllowAll allows everything. Used only when authentication is disabled.
 type AllowAll struct{}
 
 // Authorize implements Authorizer.
-func (AllowAll) Authorize(context.Context, Subject, Action, string) (Decision, error) {
-	return Decision{Allowed: true, Reason: "allow-all authorizer (dev)"}, nil
+func (AllowAll) Authorize(context.Context, Subject, Action, Target) (Decision, error) {
+	return Decision{Allowed: true, Reason: "authentication disabled"}, nil
+}
+
+// Directory is the role data the RBAC authorizer reads from resources.
+type Directory struct {
+	OrgAdmins []string
+	// UnitAdmins maps a unit path ("dev-center/team-a") to its admins.
+	UnitAdmins map[string][]string
+	Projects   map[string]ProjectRoles
+}
+
+// ProjectRoles are a project's bindings.
+type ProjectRoles struct {
+	UnitPath []string
+	Owners   []string
+	Members  []string
+	Viewers  []string
+	JobRoles map[string][]string
+}
+
+// IsMember reports whether user is an owner, member or job-role holder.
+func (p ProjectRoles) IsMember(user string) bool {
+	if slices.Contains(p.Owners, user) || slices.Contains(p.Members, user) {
+		return true
+	}
+	for _, users := range p.JobRoles {
+		if slices.Contains(users, user) {
+			return true
+		}
+	}
+	return false
+}
+
+// DirectorySource loads the current Directory.
+type DirectorySource interface {
+	Directory(ctx context.Context) (Directory, error)
+}
+
+// RBAC is the default scoped-RBAC authorizer.
+type RBAC struct {
+	Source DirectorySource
+	// OrgAdmins are bootstrap org-admins from outside resources (the static
+	// users file), so an empty installation can be configured.
+	OrgAdmins []string
+}
+
+// Authorize implements Authorizer.
+func (r RBAC) Authorize(ctx context.Context, sub Subject, action Action, target Target) (Decision, error) {
+	dir, err := r.Source.Directory(ctx)
+	if err != nil {
+		return Decision{}, fmt.Errorf("load role bindings: %w", err)
+	}
+	dir.OrgAdmins = append(slices.Clone(dir.OrgAdmins), r.OrgAdmins...)
+	return Evaluate(dir, sub, action, target), nil
+}
+
+// Evaluate is the pure RBAC decision.
+func Evaluate(dir Directory, sub Subject, action Action, t Target) Decision {
+	scope, err := api.ParseScope(t.Scope)
+	if err != nil && t.Scope != "" {
+		return deny("invalid scope %q", t.Scope)
+	}
+	units, project := scopeChain(dir, t, scope)
+	admin := adminOf(dir, sub, units)
+
+	switch action {
+	case ActionResourceRead:
+		return allow("authenticated users may read configuration")
+	case ActionResourceApply, ActionResourceDelete:
+		if admin != "" {
+			return allow("%s", admin)
+		}
+		if project != nil && t.Kind != api.KindProject && slices.Contains(project.Owners, sub.ID) {
+			return allow("project-owner")
+		}
+		return deny("needs an admin role over %s%s", scopeName(t.Scope), ownerHint(project, t))
+	}
+
+	// Run actions need a project.
+	if project == nil {
+		return deny("project %q not found", t.Scope)
+	}
+	member := project.IsMember(sub.ID)
+	switch action {
+	case ActionRunRead:
+		if admin != "" || member || slices.Contains(project.Viewers, sub.ID) {
+			return allow("can view the project")
+		}
+	case ActionRunStart, ActionRunSignal, ActionRunDecide:
+		// Admins may not run or approve without being in the project (DESIGN §11.2).
+		if member {
+			return allow("project member")
+		}
+	case ActionRunCancel:
+		if admin != "" || slices.Contains(project.Owners, sub.ID) || (t.Owner != "" && t.Owner == sub.ID) {
+			return allow("admin, project owner or the run's trigger")
+		}
+	default:
+		return deny("unknown action %s", action)
+	}
+	return deny("%s has no role allowing %s in project %s", sub.ID, action, strings.TrimPrefix(t.Scope, "project/"))
+}
+
+// scopeChain returns the unit path covering the target and its project, if any.
+func scopeChain(dir Directory, t Target, scope api.Scope) ([]string, *ProjectRoles) {
+	switch {
+	case t.Kind == api.KindProject:
+		p, ok := dir.Projects[t.Name]
+		if ok {
+			return p.UnitPath, &p
+		}
+		return scope.UnitPath, nil // a new project: its unit's admins decide
+	case scope.Type == api.ScopeProject:
+		if p, ok := dir.Projects[scope.Project]; ok {
+			return p.UnitPath, &p
+		}
+		return nil, nil
+	case scope.Type == api.ScopeUnit:
+		// A Unit's scope is its parent, so a unit is administered from above.
+		return scope.UnitPath, nil
+	default:
+		return nil, nil
+	}
+}
+
+// adminOf returns the role making sub an admin over units, or "".
+func adminOf(dir Directory, sub Subject, units []string) string {
+	if slices.Contains(dir.OrgAdmins, sub.ID) {
+		return RoleOrgAdmin
+	}
+	for i := len(units); i > 0; i-- {
+		if slices.Contains(dir.UnitAdmins[strings.Join(units[:i], "/")], sub.ID) {
+			return RoleUnitAdmin
+		}
+	}
+	return ""
+}
+
+func scopeName(scope string) string {
+	if scope == "" {
+		return "the organization"
+	}
+	return scope
+}
+
+func ownerHint(p *ProjectRoles, t Target) string {
+	if p != nil && t.Kind != api.KindProject {
+		return " or project-owner"
+	}
+	return ""
+}
+
+func allow(format string, args ...any) Decision {
+	return Decision{Allowed: true, Reason: fmt.Sprintf(format, args...)}
+}
+
+func deny(format string, args ...any) Decision {
+	return Decision{Allowed: false, Reason: fmt.Sprintf(format, args...)}
 }

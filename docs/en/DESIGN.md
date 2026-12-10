@@ -554,6 +554,7 @@ for field in effective.mandatory:
 
 - Users sign in with **OIDC** (required in production). The dev profile has static users and tokens.
 - Personal API tokens and service account tokens are both scoped and expiring.
+- **v0.1 (ADR 0011):** a users file holds static users with bearer tokens (`Authorization: Bearer`); `bloomery dev` generates one with random tokens in `.bloomery/users.yaml`. Users marked `org-admin` there bootstrap an empty installation. `bloomery server` refuses to start unless a users file is set or authentication is explicitly disabled.
 - Runners use a **runner-specific credential**, obtained with a single-use join token. The credential is bound to the runner's Ed25519 public key.
 
 ### 11.2 Authorization: two layers
@@ -565,6 +566,8 @@ for field in effective.mandatory:
 
 Rules:
 - Admins can see everything in their scope but **may not run or approve nodes** without the matching job role.
+- **Where bindings live (v0.1):** `Organization.spec.admins`, `Unit.spec.admins` (covers the subtree), `Project.spec.owners/members/viewers`; anyone in `Project.spec.jobRoles` counts as a member.
+- **Default rules:** authenticated users may read configuration. Applying needs an admin role over the scope, or project-owner for project-scoped resources (a Project itself is managed by its unit's admins). Starting runs, sending signals and deciding approvals need project membership. Cancelling needs an admin role, project-owner, or being the run's trigger.
 - The authz engine is a function `Authorize(subject, action, resource) (bool, reason)`. The default implementation is in code. The interface allows swapping in OpenFGA or Cedar via plugin (v0.2).
 
 ### 11.3 Approvals and the Inbox
@@ -1087,7 +1090,9 @@ publicURL: "https://bloomery.example.com"
 database: {url: "postgres://...", maxConns: 30}
 artifactStore: {plugin: s3, config: {bucket: bloomery, endpoint: ...}}
 auth:
-  oidc: {issuer: "...", clientId: "...", clientSecretEnv: OIDC_SECRET}
+  usersFile: /etc/bloomery/users.yaml   # v0.1: static users + bearer tokens (ADR 0011)
+  # disabled: true                      # local testing only; one of the two is required
+  oidc: {issuer: "...", clientId: "...", clientSecretEnv: OIDC_SECRET}   # planned
 signer: {plugin: file, config: {path: /var/lib/bloomery/server.key}}
 engine: {workers: 8, pollInterval: 1s}
 telemetry: {otlpEndpoint: "otel-collector:4317"}

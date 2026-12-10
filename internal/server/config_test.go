@@ -29,26 +29,27 @@ func TestResolveConfig(t *testing.T) {
 	}{
 		{
 			name: "file only, default listen",
-			file: "database: {url: postgres://file}\n",
-			want: Config{Listen: DefaultListen, Database: DatabaseConfig{URL: "postgres://file"}},
+			file: "database: {url: postgres://file}\nauth: {usersFile: /etc/u.yaml}\n",
+			want: Config{Listen: DefaultListen, Database: DatabaseConfig{URL: "postgres://file"}, Auth: AuthConfig{UsersFile: "/etc/u.yaml"}},
 		},
 		{
 			name: "env overrides file",
-			file: "listen: ':9000'\ndatabase: {url: postgres://file}\n",
+			file: "listen: ':9000'\ndatabase: {url: postgres://file}\nauth: {disabled: true}\n",
 			env:  map[string]string{EnvDatabaseURL: "postgres://env"},
-			want: Config{Listen: ":9000", Database: DatabaseConfig{URL: "postgres://env"}},
+			want: Config{Listen: ":9000", Database: DatabaseConfig{URL: "postgres://env"}, Auth: AuthConfig{Disabled: true}},
 		},
 		{
 			name:  "flags override env and file",
 			file:  "listen: ':9000'\ndatabase: {url: postgres://file}\n",
 			env:   map[string]string{EnvDatabaseURL: "postgres://env"},
-			flags: Overrides{Listen: "127.0.0.1:1", DatabaseURL: "postgres://flag"},
-			want:  Config{Listen: "127.0.0.1:1", Database: DatabaseConfig{URL: "postgres://flag"}},
+			flags: Overrides{Listen: "127.0.0.1:1", DatabaseURL: "postgres://flag", UsersFile: "u.yaml"},
+			want:  Config{Listen: "127.0.0.1:1", Database: DatabaseConfig{URL: "postgres://flag"}, Auth: AuthConfig{UsersFile: "u.yaml"}},
 		},
 		{
-			name: "no file, env only",
-			env:  map[string]string{EnvDatabaseURL: "postgres://env"},
-			want: Config{Listen: DefaultListen, Database: DatabaseConfig{URL: "postgres://env"}},
+			name:  "no file, env only",
+			env:   map[string]string{EnvDatabaseURL: "postgres://env"},
+			flags: Overrides{NoAuth: true},
+			want:  Config{Listen: DefaultListen, Database: DatabaseConfig{URL: "postgres://env"}, Auth: AuthConfig{Disabled: true}},
 		},
 		{
 			name:    "missing database url",
@@ -61,10 +62,16 @@ func TestResolveConfig(t *testing.T) {
 			wantErr: "field signer not found",
 		},
 		{
-			name: "empty file",
-			file: "\n",
-			env:  map[string]string{EnvDatabaseURL: "postgres://env"},
-			want: Config{Listen: DefaultListen, Database: DatabaseConfig{URL: "postgres://env"}},
+			name:    "auth must be configured",
+			file:    "\n",
+			env:     map[string]string{EnvDatabaseURL: "postgres://env"},
+			wantErr: "authentication is not configured",
+		},
+		{
+			name:    "auth file and disabled conflict",
+			env:     map[string]string{EnvDatabaseURL: "postgres://env"},
+			flags:   Overrides{UsersFile: "u.yaml", NoAuth: true},
+			wantErr: "mutually exclusive",
 		},
 	}
 	for _, tt := range tests {

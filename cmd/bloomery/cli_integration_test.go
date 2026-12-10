@@ -103,7 +103,7 @@ func TestMigrateUpAndStatusWithEnvURL(t *testing.T) {
 func TestServerRefusesOutdatedSchema(t *testing.T) {
 	url := pgtest.Start(t)
 	cmd := newRootCmd()
-	cmd.SetArgs([]string{"server", "--database-url", url, "--listen", "127.0.0.1:0"})
+	cmd.SetArgs([]string{"server", "--database-url", url, "--listen", "127.0.0.1:0", "--insecure-no-auth"})
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
 

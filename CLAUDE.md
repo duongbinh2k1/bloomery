@@ -33,8 +33,8 @@ make test-integration  # thêm build tag `integration`: Postgres nhúng
 make lint              # golangci-lint + buf lint
 make generate-check    # fail nếu code sinh ra bị cũ (CI dùng)
 ./bin/bloomery dev     # chạy cục bộ: Postgres nhúng ở ./.bloomery/pg, server ở 127.0.0.1:8080
-./bin/bloomery apply -f examples/                                      # nạp dữ liệu mẫu (--server hoặc BLOOMERY_SERVER)
-./bin/bloomery policy explain --project core-gl --workflow feature-delivery
+./bin/bloomery apply -f examples/ --as admin                           # nạp dữ liệu mẫu; --as đọc token từ .bloomery/users.yaml (bloomery dev tự sinh)
+./bin/bloomery policy explain --project core-gl --workflow feature-delivery --as admin
 go test ./internal/policy -run TestMergeGolden -update                 # ghi lại golden file của policy
 ```
 

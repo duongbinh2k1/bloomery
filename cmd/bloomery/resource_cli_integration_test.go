@@ -17,21 +17,36 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/duongbinh/bloomery/internal/authn"
 	"github.com/duongbinh/bloomery/internal/devenv/pgtest"
 	"github.com/duongbinh/bloomery/internal/store"
 )
 
 // startServer runs a migrated server in-process and returns its URL.
+// startServer serves with fresh dev users and sets BLOOMERY_TOKEN to the
+// admin's token. It returns the URL and the users file path.
 func startServer(t *testing.T) string {
+	url, _ := startServerWithUsers(t)
+	return url
+}
+
+func startServerWithUsers(t *testing.T) (string, string) {
 	t.Helper()
+	usersFile := filepath.Join(t.TempDir(), "users.yaml")
+	users, _, err := authn.EnsureDevUsers(usersFile, authn.DevUserIDs)
+	require.NoError(t, err)
+	admin, err := authn.TokenFor(usersFile, "admin")
+	require.NoError(t, err)
+	t.Setenv(envToken, admin)
 	ctx, cancel := context.WithCancel(t.Context())
 	url := pgtest.Start(t)
-	_, err := store.MigrateUp(ctx, url)
+	_, err = store.MigrateUp(ctx, url)
 	require.NoError(t, err)
 	addrs := make(chan string, 1)
 	done := make(chan error, 1)
 	go func() {
-		done <- runServer(ctx, "127.0.0.1:0", url, slog.New(slog.DiscardHandler), func(a string) { addrs <- a })
+		done <- runServer(ctx, serveConfig{Listen: "127.0.0.1:0", DatabaseURL: url, Users: users},
+			slog.New(slog.DiscardHandler), func(a string) { addrs <- a })
 	}()
 	t.Cleanup(func() {
 		cancel()
@@ -39,13 +54,13 @@ func startServer(t *testing.T) string {
 	})
 	select {
 	case a := <-addrs:
-		return "http://" + a
+		return "http://" + a, usersFile
 	case err := <-done:
 		t.Fatalf("server exited: %v", err)
 	case <-time.After(time.Minute):
 		t.Fatal("server did not start")
 	}
-	return ""
+	return "", ""
 }
 
 func runCLI(t *testing.T, args ...string) (string, error) {
@@ -172,4 +187,40 @@ func TestApplyRejectsBadFilesLocally(t *testing.T) {
 		"apiVersion: bloomery.dev/v1alpha1\nkind: Unit\nmetadata: {name: x, scope: org}\nspec: {}\n")
 	_, err = runCLI(t, "apply", "-f", dup, "--server", "http://127.0.0.1:1")
 	require.ErrorContains(t, err, "Unit org/x is also defined in")
+}
+
+// TestCLIAuthentication covers tokens and RBAC end to end (DESIGN §11).
+func TestCLIAuthentication(t *testing.T) {
+	server, users := startServerWithUsers(t)
+	org := filepath.Join(t.TempDir(), "org.yaml")
+	require.NoError(t, os.WriteFile(org, []byte(`apiVersion: bloomery.dev/v1alpha1
+kind: Organization
+metadata: {name: acme}
+spec: {admins: [carol]}
+`), 0o600))
+	unit := filepath.Join(t.TempDir(), "unit.yaml")
+	require.NoError(t, os.WriteFile(unit, []byte(`apiVersion: bloomery.dev/v1alpha1
+kind: Unit
+metadata: {name: team-a, scope: org}
+spec: {admins: [dave]}
+`), 0o600))
+
+	t.Setenv(envToken, "")
+	_, err := runCLI(t, "apply", "-f", org, "--server", server)
+	require.ErrorContains(t, err, "unauthenticated")
+	_, err = runCLI(t, "apply", "-f", org, "--server", server, "--token", "bly_wrong-token-of-enough-length")
+	require.ErrorContains(t, err, "unauthenticated")
+
+	_, err = runCLI(t, "apply", "-f", org, "--server", server, "--as", "alice", "--users-file", users)
+	require.ErrorContains(t, err, "permission_denied")
+	_, err = runCLI(t, "apply", "-f", org, "--server", server, "--as", "admin", "--users-file", users)
+	require.NoError(t, err)
+	// carol became org-admin through the Organization resource.
+	_, err = runCLI(t, "apply", "-f", unit, "--server", server, "--as", "carol", "--users-file", users)
+	require.NoError(t, err)
+	out, err := runCLI(t, "get", "units", "--server", server, "--as", "erin", "--users-file", users)
+	require.NoError(t, err, "authenticated users may read configuration")
+	require.Contains(t, out, "team-a")
+	_, err = runCLI(t, "apply", "-f", org, "--server", server, "--as", "nobody", "--users-file", users)
+	require.ErrorContains(t, err, `user "nobody" not found`)
 }

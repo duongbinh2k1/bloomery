@@ -12,6 +12,7 @@ import (
 
 	"github.com/duongbinh/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
 	"github.com/duongbinh/bloomery/internal/api"
+	"github.com/duongbinh/bloomery/internal/authn"
 	"github.com/duongbinh/bloomery/internal/resource"
 )
 
@@ -27,6 +28,8 @@ type Deps struct {
 	Log     *slog.Logger
 	// Resources serves ResourceService and AdminService; nil leaves them unmounted.
 	Resources *resource.Service
+	// Users authenticates bearer tokens; nil disables authentication.
+	Users *authn.Users
 }
 
 // Server serves the Connect API over HTTP/1.1 and cleartext HTTP/2 (for gRPC clients).
@@ -56,7 +59,7 @@ func Listen(ctx context.Context, listen string, deps Deps) (*Server, error) {
 	protocols.SetUnencryptedHTTP2(true)
 	return &Server{
 		http: &http.Server{
-			Handler:           mux,
+			Handler:           authn.Middleware(deps.Users, []string{"/" + bloomeryv1connect.HealthServiceName + "/"}, mux),
 			ReadHeaderTimeout: readHeaderTimeout,
 			Protocols:         protocols,
 			ErrorLog:          slog.NewLogLogger(deps.Log.Handler(), slog.LevelWarn),

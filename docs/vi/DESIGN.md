@@ -554,6 +554,7 @@ for field in effective.mandatory:
 
 - Người dùng đăng nhập bằng **OIDC** (bắt buộc ở production). Profile dev có user tĩnh và token.
 - Token API cá nhân và token service account đều có scope và hạn dùng.
+- **v0.1 (ADR 0011):** một users file chứa user tĩnh kèm bearer token (`Authorization: Bearer`); `bloomery dev` tự sinh file này với token ngẫu nhiên ở `.bloomery/users.yaml`. User được đánh dấu `org-admin` trong file dùng để khởi tạo một bản cài đặt trống. `bloomery server` không chạy nếu chưa có users file hoặc chưa tắt xác thực một cách tường minh.
 - Runner dùng **credential riêng của runner**, lấy được bằng join token dùng một lần. Credential gắn với public key Ed25519 của runner.
 
 ### 11.2 Phân quyền: hai lớp
@@ -565,6 +566,8 @@ for field in effective.mandatory:
 
 Quy tắc:
 - Admin xem được mọi thứ trong scope nhưng **không được chạy hay duyệt node** nếu không có job role tương ứng.
+- **Nơi lưu gán quyền (v0.1):** `Organization.spec.admins`, `Unit.spec.admins` (áp cho cả cây con), `Project.spec.owners/members/viewers`; ai có tên trong `Project.spec.jobRoles` được tính là member.
+- **Luật mặc định:** user đã xác thực được đọc cấu hình. Apply cần quyền admin trên scope đó, hoặc project-owner với resource thuộc project (bản thân Project do admin của unit quản lý). Khởi chạy run, gửi signal và quyết định duyệt cần là member của project. Hủy run cần quyền admin, project-owner, hoặc là người khởi chạy run.
 - Engine authz dạng hàm `Authorize(subject, action, resource) (bool, reason)`. Hiện thực mặc định viết trong code. Interface cho phép thay bằng OpenFGA hoặc Cedar qua plugin (v0.2).
 
 ### 11.3 Phê duyệt và Hộp việc
@@ -1087,7 +1090,9 @@ publicURL: "https://bloomery.example.com"
 database: {url: "postgres://...", maxConns: 30}
 artifactStore: {plugin: s3, config: {bucket: bloomery, endpoint: ...}}
 auth:
-  oidc: {issuer: "...", clientId: "...", clientSecretEnv: OIDC_SECRET}
+  usersFile: /etc/bloomery/users.yaml   # v0.1: user tĩnh + bearer token (ADR 0011)
+  # disabled: true                      # chỉ để thử cục bộ; bắt buộc có một trong hai
+  oidc: {issuer: "...", clientId: "...", clientSecretEnv: OIDC_SECRET}   # dự kiến
 signer: {plugin: file, config: {path: /var/lib/bloomery/server.key}}
 engine: {workers: 8, pollInterval: 1s}
 telemetry: {otlpEndpoint: "otel-collector:4317"}

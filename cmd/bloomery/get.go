@@ -36,7 +36,10 @@ func newGetCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		c := newClients()
+		c, err := newClients()
+		if err != nil {
+			return err
+		}
 		if len(args) == 2 {
 			resp, err := c.resources.Get(cmd.Context(), connect.NewRequest(&bloomeryv1.GetRequest{Kind: kind, Scope: scope, Name: args[1]}))
 			if err != nil {
@@ -75,7 +78,11 @@ func newDeleteCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		resp, err := newClients().resources.Delete(cmd.Context(), connect.NewRequest(&bloomeryv1.DeleteRequest{Kind: kind, Scope: scope, Name: args[1]}))
+		c, err := newClients()
+		if err != nil {
+			return err
+		}
+		resp, err := c.resources.Delete(cmd.Context(), connect.NewRequest(&bloomeryv1.DeleteRequest{Kind: kind, Scope: scope, Name: args[1]}))
 		if err != nil {
 			return rpcError("delete", err)
 		}

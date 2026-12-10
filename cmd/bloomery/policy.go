@@ -27,7 +27,11 @@ func newPolicyCmd() *cobra.Command {
 	explain.Flags().StringVarP(&output, "output", "o", "table", "output format: table or json")
 	_ = explain.MarkFlagRequired("project")
 	explain.RunE = func(cmd *cobra.Command, _ []string) error {
-		resp, err := newClients().resources.ExplainPolicy(cmd.Context(), connect.NewRequest(&bloomeryv1.ExplainPolicyRequest{
+		c, err := newClients()
+		if err != nil {
+			return err
+		}
+		resp, err := c.resources.ExplainPolicy(cmd.Context(), connect.NewRequest(&bloomeryv1.ExplainPolicyRequest{
 			Project: project, Workflow: workflow, Node: node,
 		}))
 		if err != nil {
@@ -88,7 +92,11 @@ func newAuditCmd() *cobra.Command {
 	var asJSON bool
 	verify.Flags().BoolVar(&asJSON, "json", false, "print the result as JSON")
 	verify.RunE = func(cmd *cobra.Command, _ []string) error {
-		resp, err := newClients().admin.AuditVerify(cmd.Context(), connect.NewRequest(&bloomeryv1.AuditVerifyRequest{}))
+		c, err := newClients()
+		if err != nil {
+			return err
+		}
+		resp, err := c.admin.AuditVerify(cmd.Context(), connect.NewRequest(&bloomeryv1.AuditVerifyRequest{}))
 		if err != nil {
 			return rpcError("audit verify", err)
 		}

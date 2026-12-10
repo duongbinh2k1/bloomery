@@ -18,13 +18,11 @@ import (
 	bloomeryv1 "github.com/duongbinh/bloomery/gen/go/bloomery/v1"
 	"github.com/duongbinh/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
 	"github.com/duongbinh/bloomery/internal/audit"
+	"github.com/duongbinh/bloomery/internal/authn"
 	"github.com/duongbinh/bloomery/internal/policy"
 	"github.com/duongbinh/bloomery/internal/resource"
 	api "github.com/duongbinh/bloomery/pkg/resource"
 )
-
-// anonymousActor is recorded until authentication lands (M5).
-const anonymousActor = "anonymous"
 
 // ResourceHandler implements bloomery.v1.ResourceService and AdminService.
 type ResourceHandler struct {
@@ -42,7 +40,8 @@ func NewResourceHandler(svc *resource.Service, log *slog.Logger) *ResourceHandle
 	return &ResourceHandler{svc: svc, log: log}
 }
 
-func actor(context.Context) string { return anonymousActor }
+// actor is the authenticated caller (authn middleware), or anonymous.
+func actor(ctx context.Context) string { return authn.SubjectFrom(ctx).ID }
 
 // Apply implements ResourceService.Apply.
 func (h *ResourceHandler) Apply(ctx context.Context, req *connect.Request[bloomeryv1.ApplyRequest]) (*connect.Response[bloomeryv1.ApplyResponse], error) {

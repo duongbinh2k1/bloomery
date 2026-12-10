@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/duongbinh/bloomery/internal/authn"
 	"github.com/duongbinh/bloomery/internal/server"
 	"github.com/duongbinh/bloomery/internal/store"
 )
@@ -39,11 +40,19 @@ func newServerCmd() *cobra.Command {
 			if pending {
 				return errors.New("database schema is out of date: run 'bloomery migrate up'")
 			}
-			return runServer(ctx, cfg.Listen, cfg.Database.URL, log, nil)
+			sc := serveConfig{Listen: cfg.Listen, DatabaseURL: cfg.Database.URL}
+			if cfg.Auth.UsersFile != "" {
+				if sc.Users, err = authn.Load(cfg.Auth.UsersFile); err != nil {
+					return err
+				}
+			}
+			return runServer(ctx, sc, log, nil)
 		},
 	}
 	cmd.Flags().StringVar(&configPath, "config", "", "path to server.yaml")
 	cmd.Flags().StringVar(&flags.Listen, "listen", "", fmt.Sprintf("listen address (default %q)", server.DefaultListen))
 	cmd.Flags().StringVar(&flags.DatabaseURL, "database-url", "", "PostgreSQL URL (overrides "+server.EnvDatabaseURL+")")
+	cmd.Flags().StringVar(&flags.UsersFile, "users-file", "", "static users and bearer tokens (overrides auth.usersFile)")
+	cmd.Flags().BoolVar(&flags.NoAuth, "insecure-no-auth", false, "disable authentication and authorization (local testing only)")
 	return cmd
 }

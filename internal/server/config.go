@@ -21,6 +21,16 @@ const EnvDatabaseURL = "BLOOMERY_DATABASE_URL"
 type Config struct {
 	Listen   string         `yaml:"listen"`
 	Database DatabaseConfig `yaml:"database"`
+	Auth     AuthConfig     `yaml:"auth"`
+}
+
+// AuthConfig configures authentication (DESIGN §11.1). One of UsersFile or
+// Disabled is required, so a server never runs open by accident.
+type AuthConfig struct {
+	// UsersFile holds static users and their bearer tokens.
+	UsersFile string `yaml:"usersFile"`
+	// Disabled turns authentication and authorization off (local testing only).
+	Disabled bool `yaml:"disabled"`
 }
 
 // DatabaseConfig configures the PostgreSQL connection.
@@ -33,6 +43,8 @@ type DatabaseConfig struct {
 type Overrides struct {
 	Listen      string
 	DatabaseURL string
+	UsersFile   string
+	NoAuth      bool
 }
 
 // ResolveConfig builds the effective config with precedence
@@ -59,11 +71,23 @@ func ResolveConfig(path string, getenv func(string) string, flags Overrides) (Co
 	if flags.DatabaseURL != "" {
 		cfg.Database.URL = flags.DatabaseURL
 	}
+	if flags.UsersFile != "" {
+		cfg.Auth.UsersFile = flags.UsersFile
+	}
+	if flags.NoAuth {
+		cfg.Auth.Disabled = true
+	}
 	if cfg.Listen == "" {
 		cfg.Listen = DefaultListen
 	}
 	if cfg.Database.URL == "" {
 		return Config{}, fmt.Errorf("database url is required: set database.url, %s or --database-url", EnvDatabaseURL)
+	}
+	if cfg.Auth.UsersFile == "" && !cfg.Auth.Disabled {
+		return Config{}, errors.New("authentication is not configured: set auth.usersFile (or --users-file), or auth.disabled / --insecure-no-auth for local testing")
+	}
+	if cfg.Auth.UsersFile != "" && cfg.Auth.Disabled {
+		return Config{}, errors.New("auth.usersFile and auth.disabled are mutually exclusive")
 	}
 	return cfg, nil
 }

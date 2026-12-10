@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/duongbinh/bloomery/internal/authn"
 	"github.com/duongbinh/bloomery/internal/devenv"
 	"github.com/duongbinh/bloomery/internal/store"
 )
@@ -46,7 +48,15 @@ func newDevCmd() *cobra.Command {
 			}
 			log.InfoContext(ctx, "migrations applied", "count", len(applied))
 
-			return runServer(ctx, listen, pg.URL(), log, func(addr string) {
+			usersPath := filepath.Join(dir, devUsersFile)
+			users, created, err := authn.EnsureDevUsers(usersPath, authn.DevUserIDs)
+			if err != nil {
+				return err
+			}
+			if created {
+				log.InfoContext(ctx, "created dev users with random tokens", "file", usersPath, "users", strings.Join(authn.DevUserIDs, ","))
+			}
+			return runServer(ctx, serveConfig{Listen: listen, DatabaseURL: pg.URL(), Users: users}, log, func(addr string) {
 				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Bloomery dev server: http://%s (Ctrl-C to stop)\n", addr)
 			})
 		},

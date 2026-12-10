@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"connectrpc.com/connect"
@@ -14,19 +16,27 @@ import (
 
 	bloomeryv1 "github.com/duongbinh/bloomery/gen/go/bloomery/v1"
 	"github.com/duongbinh/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
+	"github.com/duongbinh/bloomery/internal/authn"
 	api "github.com/duongbinh/bloomery/pkg/resource"
 )
 
 const (
 	envServer     = "BLOOMERY_SERVER"
+	envToken      = "BLOOMERY_TOKEN"
 	defaultServer = "http://127.0.0.1:8080"
+	// devUsersFile is created by `bloomery dev` inside --dir.
+	devUsersFile = "users.yaml"
 )
 
-// serverFlag adds --server to cmd and returns a function that builds clients.
-func serverFlag(cmd *cobra.Command) func() clients {
-	var server string
+// serverFlag adds --server, --token and --as to cmd and returns a function
+// that builds clients.
+func serverFlag(cmd *cobra.Command) func() (clients, error) {
+	var server, token, as, usersFile string
 	cmd.Flags().StringVar(&server, "server", "", "Bloomery server URL (default $"+envServer+" or "+defaultServer+")")
-	return func() clients {
+	cmd.Flags().StringVar(&token, "token", "", "bearer token (default $"+envToken+")")
+	cmd.Flags().StringVar(&as, "as", "", "dev only: act as this user, reading its token from --users-file")
+	cmd.Flags().StringVar(&usersFile, "users-file", filepath.Join(defaultDevDir, devUsersFile), "users file read by --as")
+	return func() (clients, error) {
 		url := server
 		if url == "" {
 			url = os.Getenv(envServer)
@@ -35,11 +45,49 @@ func serverFlag(cmd *cobra.Command) func() clients {
 			url = defaultServer
 		}
 		url = strings.TrimRight(url, "/")
-		return clients{
-			resources: bloomeryv1connect.NewResourceServiceClient(http.DefaultClient, url),
-			admin:     bloomeryv1connect.NewAdminServiceClient(http.DefaultClient, url),
+		if token == "" {
+			token = os.Getenv(envToken)
 		}
+		if as != "" {
+			t, err := authn.TokenFor(usersFile, as)
+			if err != nil {
+				return clients{}, err
+			}
+			token = t
+		}
+		opts := []connect.ClientOption{}
+		if token != "" {
+			opts = append(opts, connect.WithInterceptors(bearer(token)))
+		}
+		return clients{
+			resources: bloomeryv1connect.NewResourceServiceClient(http.DefaultClient, url, opts...),
+			admin:     bloomeryv1connect.NewAdminServiceClient(http.DefaultClient, url, opts...),
+		}, nil
 	}
+}
+
+// bearer adds the Authorization header to every request, unary and streaming.
+func bearer(token string) connect.Interceptor { return bearerInterceptor{"Bearer " + token} }
+
+type bearerInterceptor struct{ value string }
+
+func (b bearerInterceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
+	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
+		req.Header().Set("Authorization", b.value)
+		return next(ctx, req)
+	}
+}
+
+func (b bearerInterceptor) WrapStreamingClient(next connect.StreamingClientFunc) connect.StreamingClientFunc {
+	return func(ctx context.Context, spec connect.Spec) connect.StreamingClientConn {
+		conn := next(ctx, spec)
+		conn.RequestHeader().Set("Authorization", b.value)
+		return conn
+	}
+}
+
+func (b bearerInterceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
+	return next
 }
 
 type clients struct {

@@ -1,0 +1,86 @@
+package resource
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/duongbinh/bloomery/internal/authz"
+	api "github.com/duongbinh/bloomery/pkg/resource"
+)
+
+// Directory reads role bindings from the live Organization, Units and
+// Projects (DESIGN §11.2). It implements authz.DirectorySource.
+func (s *Service) Directory(ctx context.Context) (authz.Directory, error) {
+	q := s.store.Queries()
+	dir := authz.Directory{UnitAdmins: map[string][]string{}, Projects: map[string]authz.ProjectRoles{}}
+
+	org, err := q.GetLiveOrganization(ctx)
+	switch {
+	case err == nil:
+		spec, err := api.DecodeSpec[api.OrganizationSpec](toObject(org))
+		if err != nil {
+			return dir, fmt.Errorf("decode organization: %w", err)
+		}
+		dir.OrgAdmins = spec.Admins
+	case !errors.Is(err, pgx.ErrNoRows):
+		return dir, fmt.Errorf("load organization: %w", err)
+	}
+
+	units, err := s.listLive(ctx, api.KindUnit)
+	if err != nil {
+		return dir, err
+	}
+	for _, u := range units {
+		spec, err := api.DecodeSpec[api.UnitSpec](u)
+		if err != nil {
+			return dir, fmt.Errorf("decode unit %s: %w", u.Metadata.Name, err)
+		}
+		scope, err := api.ParseScope(u.Metadata.Scope)
+		if err != nil {
+			return dir, err
+		}
+		dir.UnitAdmins[strings.Join(append(scope.UnitPath, u.Metadata.Name), "/")] = spec.Admins
+	}
+
+	projects, err := s.listLive(ctx, api.KindProject)
+	if err != nil {
+		return dir, err
+	}
+	for _, p := range projects {
+		spec, err := api.DecodeSpec[api.ProjectSpec](p)
+		if err != nil {
+			return dir, fmt.Errorf("decode project %s: %w", p.Metadata.Name, err)
+		}
+		scope, err := api.ParseScope(p.Metadata.Scope)
+		if err != nil {
+			return dir, err
+		}
+		dir.Projects[p.Metadata.Name] = authz.ProjectRoles{UnitPath: scope.UnitPath, Owners: spec.Owners,
+			Members: spec.Members, Viewers: spec.Viewers, JobRoles: spec.JobRoles}
+	}
+	return dir, nil
+}
+
+// listLive returns every live resource of kind, in all scopes.
+func (s *Service) listLive(ctx context.Context, kind string) ([]api.Object, error) {
+	var out []api.Object
+	var after [3]string
+	for {
+		items, more, err := s.List(ctx, ListQuery{Kind: kind, After: after, PageSize: MaxPageSize})
+		if err != nil {
+			return nil, fmt.Errorf("list %s: %w", kind, err)
+		}
+		for _, st := range items {
+			out = append(out, st.Object)
+		}
+		if !more || len(items) == 0 {
+			return out, nil
+		}
+		last := items[len(items)-1].Object
+		after = [3]string{last.Kind, last.Metadata.Scope, last.Metadata.Name}
+	}
+}
