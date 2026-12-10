@@ -714,10 +714,11 @@ The `docker` provider (ADR 0015) drives the `docker` CLI, or `podman` with the s
 ## 14. Sandbox data (DataProvider)
 
 ```go
-type DataProvider interface {
-    Info() DataProviderInfo
-    Provision(ctx context.Context, plan DataPlanSpec, sb sandbox.Sandbox) (DataHandle, error) // returns connection info
-    Release(ctx context.Context, h DataHandle) error
+// pkg/plugin/data
+type Provider interface {
+    Info() Info
+    Provision(ctx context.Context, plan Plan, sb sandbox.Sandbox) (Handle, error) // returns connection info
+    Release(ctx context.Context, sb sandbox.Sandbox, h Handle) error
 }
 ```
 
@@ -727,6 +728,8 @@ type DataProvider interface {
 | `seed` | ✅ | Runs a DB container on the sandbox network, loads fixtures (SQL or dump). Dies with the sandbox |
 | `branch` | v0.2 | Copy-on-write branch from a golden snapshot (Postgres: Neon/Xata/overlay plugin) |
 | `sharedReadOnly` | v0.2 | Connects to a shared replica with a read-only account; the host is added to egress |
+
+As built (ADR 0018): `seed` needs a sandbox implementing the optional `sandbox.Attacher` (docker). Every docker sandbox has its own `--internal` network; the database runs on it as host `db`, with fixtures (workspace paths) mounted read-only into `/docker-entrypoint-initdb.d/NN-<name>` in order, and `Provision` returns once the port listens. Port and password are guessed for postgres, mysql, mariadb, mongo and redis images (`seed.port`, `seed.env` override). Every command in the sandbox gets `BLOOMERY_DATA_HOST`, `BLOOMERY_DATA_PORT`, the seed env and, for postgres, `PG*` variables. A runner without the mode, or a sandbox that cannot attach, fails the task (`unsupported`, `data_failed`).
 
 Rule: **production data never enters a sandbox**. Golden snapshots must go through a data-masking pipeline (outside Bloomery's scope; Bloomery only references masked snapshots).
 
@@ -982,7 +985,7 @@ Beyond that, the no-code level is Packs, Workflows, Policies and Skills.
 
 - `conformance/<interface>/` is a test suite that runs against any implementation: `go test ./conformance/sandbox -args -provider=docker` or `-plugin=oci://…`.
 - Builtin plugins must pass conformance in CI.
-- The Go definitions in `pkg/plugin/<interface>/` are authoritative; the sketches in §13.1, §15.1, §18.2 and §19.3 summarize them. `harness.StateDir` (`.bloomery/harness`) is the workspace directory a harness may use for its own files; the runner never commits it. `sandbox.TemplateBuilder` is an optional interface for providers that bake templates into images (§13.4); conformance tests it when implemented. Two interfaces have no sketch elsewhere:
+- The Go definitions in `pkg/plugin/<interface>/` are authoritative; the sketches in §13.1, §15.1, §18.2 and §19.3 summarize them. `harness.StateDir` (`.bloomery/harness`) is the workspace directory a harness may use for its own files; the runner never commits it. `sandbox.TemplateBuilder` is an optional interface for providers that bake templates into images (§13.4); conformance tests it when implemented. `sandbox.Attacher` is an optional interface for sandboxes that run helper services on their private network (§14). Two interfaces have no sketch elsewhere:
 
 ```go
 // pkg/plugin/artifact

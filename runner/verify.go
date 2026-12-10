@@ -213,6 +213,7 @@ func (x *execution) command(ctx context.Context, sb sandbox.Sandbox, name, cmd s
 	tail := &tailBuffer{max: maxCheckTail}
 	res, err := sb.Exec(ctx, sandbox.ExecRequest{
 		Cmd:    []string{"sh", "-c", cmd},
+		Env:    x.dataEnv,
 		Stdout: io.MultiWriter(x.logs.stream("stdout"), tail),
 		Stderr: io.MultiWriter(x.logs.stream("stderr"), tail),
 	})

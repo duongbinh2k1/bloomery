@@ -216,8 +216,10 @@ type DataPlanSpec struct {
 
 // SeedData is the `seed` data mode.
 type SeedData struct {
-	Image    string   `json:"image" jsonschema:"required"`
-	Fixtures []string `json:"fixtures,omitempty"`
+	Image    string            `json:"image" jsonschema:"required"`
+	Fixtures []string          `json:"fixtures,omitempty" jsonschema:"description=workspace paths loaded in order through the image's init directory"`
+	Env      map[string]string `json:"env,omitempty" jsonschema:"description=database container environment; also passed to sandbox commands"`
+	Port     int               `json:"port,omitempty" jsonschema:"minimum=1,maximum=65535,description=default: guessed from well-known images"`
 }
 
 // RunnerPoolSpec groups runners and says who may use them.

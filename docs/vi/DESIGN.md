@@ -714,10 +714,11 @@ Provider `docker` (ADR 0015) gọi CLI `docker`, hoặc `podman` với cùng cá
 ## 14. Dữ liệu cho sandbox (DataProvider)
 
 ```go
-type DataProvider interface {
-    Info() DataProviderInfo
-    Provision(ctx context.Context, plan DataPlanSpec, sb sandbox.Sandbox) (DataHandle, error) // trả connection info
-    Release(ctx context.Context, h DataHandle) error
+// pkg/plugin/data
+type Provider interface {
+    Info() Info
+    Provision(ctx context.Context, plan Plan, sb sandbox.Sandbox) (Handle, error) // trả connection info
+    Release(ctx context.Context, sb sandbox.Sandbox, h Handle) error
 }
 ```
 
@@ -727,6 +728,8 @@ type DataProvider interface {
 | `seed` | ✅ | Chạy một container DB trong cùng mạng sandbox, nạp fixture (SQL hoặc dump). Chết theo sandbox |
 | `branch` | v0.2 | Nhánh copy-on-write từ snapshot chuẩn (Postgres: plugin Neon/Xata/overlay) |
 | `sharedReadOnly` | v0.2 | Kết nối replica dùng chung bằng tài khoản read-only, thêm host vào egress |
+
+Cách hiện thực (ADR 0018): `seed` cần sandbox hiện thực interface tùy chọn `sandbox.Attacher` (docker). Mỗi sandbox docker có mạng `--internal` riêng; database chạy trên mạng đó với host `db`, fixture (đường dẫn trong workspace) được mount read-only vào `/docker-entrypoint-initdb.d/NN-<tên>` theo thứ tự, và `Provision` chỉ trả về khi cổng đã lắng nghe. Cổng và mật khẩu được đoán cho image postgres, mysql, mariadb, mongo, redis (ghi đè bằng `seed.port`, `seed.env`). Mọi lệnh trong sandbox nhận `BLOOMERY_DATA_HOST`, `BLOOMERY_DATA_PORT`, env của seed và, với postgres, các biến `PG*`. Runner không hỗ trợ mode, hoặc sandbox không gắn được service, làm task thất bại (`unsupported`, `data_failed`).
 
 Quy tắc: **dữ liệu production không bao giờ đi vào sandbox**. Snapshot chuẩn phải đi qua pipeline che dữ liệu (nằm ngoài phạm vi Bloomery, Bloomery chỉ tham chiếu snapshot đã che).
 
@@ -982,7 +985,7 @@ Ngoài ra, mức không cần code là Pack, Workflow, Policy, Skill.
 
 - `conformance/<interface>/` là bộ test chạy được với mọi hiện thực: `go test ./conformance/sandbox -args -provider=docker` hoặc `-plugin=oci://…`.
 - Plugin builtin bắt buộc phải qua conformance trong CI.
-- Định nghĩa Go trong `pkg/plugin/<interface>/` là bản chuẩn; các phác thảo ở §13.1, §15.1, §18.2 và §19.3 chỉ tóm tắt. `harness.StateDir` (`.bloomery/harness`) là thư mục trong workspace mà harness được dùng cho file riêng của nó; runner không bao giờ commit thư mục này. `sandbox.TemplateBuilder` là interface tùy chọn cho provider đóng template vào image (§13.4); conformance kiểm tra nó khi provider có hiện thực. Hai interface chưa có phác thảo ở chỗ khác:
+- Định nghĩa Go trong `pkg/plugin/<interface>/` là bản chuẩn; các phác thảo ở §13.1, §15.1, §18.2 và §19.3 chỉ tóm tắt. `harness.StateDir` (`.bloomery/harness`) là thư mục trong workspace mà harness được dùng cho file riêng của nó; runner không bao giờ commit thư mục này. `sandbox.TemplateBuilder` là interface tùy chọn cho provider đóng template vào image (§13.4); conformance kiểm tra nó khi provider có hiện thực. `sandbox.Attacher` là interface tùy chọn cho sandbox chạy service phụ trên mạng riêng của nó (§14). Hai interface chưa có phác thảo ở chỗ khác:
 
 ```go
 // pkg/plugin/artifact

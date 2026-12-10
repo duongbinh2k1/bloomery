@@ -5,6 +5,7 @@ package builtin
 import (
 	_ "github.com/duongbinh2k1/bloomery/plugins/action-scm"         // actions: scm.openMergeRequest, scm.comment
 	_ "github.com/duongbinh2k1/bloomery/plugins/artifact-fs"        // artifact: fs
+	_ "github.com/duongbinh2k1/bloomery/plugins/data-seed"          // data: none, seed
 	_ "github.com/duongbinh2k1/bloomery/plugins/harness-claudecode" // harness: claude-code
 	_ "github.com/duongbinh2k1/bloomery/plugins/harness-mock"       // harness: mock
 	_ "github.com/duongbinh2k1/bloomery/plugins/sandbox-docker"     // sandbox: docker

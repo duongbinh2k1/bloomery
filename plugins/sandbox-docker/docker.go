@@ -87,14 +87,13 @@ func init() {
 	})
 }
 
-// networker attaches sandboxes to a network that only reaches the egress
-// proxy (DESIGN §13.3). Without one, only specs with an empty allowlist can
-// be created.
+// networker puts an egress proxy on a sandbox's internal network (DESIGN
+// §13.3). Without one, only specs with an empty allowlist can be created.
 type networker interface {
-	// Network returns the network to attach a sandbox with this allowlist
-	// to, the environment that points its tools at the proxy, and a release
+	// Start runs the proxy for this allowlist on network and returns the
+	// environment that points the sandbox's tools at it, and a release
 	// function called on Destroy.
-	Network(ctx context.Context, bin, sandboxID string, allow []string) (network string, env map[string]string, release func(), err error)
+	Start(ctx context.Context, bin, sandboxID, network string, allow []string) (env map[string]string, release func(), err error)
 }
 
 // Provider is the docker sandbox provider.
@@ -180,38 +179,44 @@ func (p *Provider) Create(ctx context.Context, spec sandbox.Spec) (sandbox.Sandb
 	for k, v := range spec.Env {
 		b.env[k] = v
 	}
-	network := "none"
+	if len(spec.Egress.Allow) > 0 && p.net == nil {
+		return nil, errors.New("docker sandbox: the spec allows egress but no egress proxy is configured")
+	}
+	// Every sandbox gets its own internal network: no route out, reachable
+	// only by the egress sidecar and attached services.
+	b.network = "bloomery-sb-" + id
+	if _, err := b.cli(ctx, nil, "network", "create", "--internal", "--label", LabelSandbox+"="+id, b.network); err != nil {
+		return nil, fmt.Errorf("docker sandbox: network: %w", err)
+	}
+	b.onDestroy(func(ctx context.Context) { _, _ = b.cli(ctx, nil, "network", "rm", "-f", b.network) })
+	fail := func(err error) (sandbox.Sandbox, error) {
+		_ = b.Destroy(context.WithoutCancel(ctx))
+		return nil, err
+	}
 	if len(spec.Egress.Allow) > 0 {
-		if p.net == nil {
-			return nil, errors.New("docker sandbox: the spec allows egress but no egress proxy is configured")
-		}
-		n, env, release, err := p.net.Network(ctx, bin, id, spec.Egress.Allow)
+		env, release, err := p.net.Start(ctx, bin, id, b.network, spec.Egress.Allow)
 		if err != nil {
-			return nil, fmt.Errorf("docker sandbox: egress: %w", err)
+			return fail(fmt.Errorf("docker sandbox: egress: %w", err))
 		}
-		network, b.release = n, release
+		b.onDestroy(func(context.Context) { release() })
 		for k, v := range env {
 			b.env[k] = v
 		}
 	}
-	args, err := p.runArgs(b, spec, network)
+	args, err := p.runArgs(b, spec, b.network)
 	if err != nil {
-		b.releaseNet()
-		return nil, err
+		return fail(err)
 	}
 	ef, cleanup, err := envFile(b.env)
 	if err != nil {
-		b.releaseNet()
-		return nil, err
+		return fail(err)
 	}
 	// The env file goes right after `run`, before the image.
 	args = append(append([]string{args[0]}, ef...), args[1:]...)
 	_, err = b.cli(ctx, nil, args...)
 	cleanup()
 	if err != nil {
-		b.releaseNet()
-		_, _ = b.cli(context.WithoutCancel(ctx), nil, "rm", "-f", b.name)
-		return nil, fmt.Errorf("docker sandbox: create: %w", err)
+		return fail(fmt.Errorf("docker sandbox: create: %w", err))
 	}
 	if err := b.ready(ctx); err != nil {
 		_ = b.Destroy(context.WithoutCancel(ctx))
@@ -335,13 +340,21 @@ func newID() (string, error) {
 // box is one container.
 type box struct {
 	bin, id, name, workdir string
+	network                string
 	env                    map[string]string
 	timer                  *time.Timer
-	release                func()
 	seq                    atomic.Int64
 
 	mu        sync.Mutex
 	destroyed bool
+	cleanups  []func(context.Context) // run in reverse after the container is removed
+	services  map[string]string       // service name -> container
+}
+
+func (b *box) onDestroy(f func(context.Context)) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.cleanups = append(b.cleanups, f)
 }
 
 func (b *box) ID() string { return b.id }
@@ -353,13 +366,6 @@ func (b *box) alive() error {
 		return errors.New("docker sandbox: destroyed")
 	}
 	return nil
-}
-
-func (b *box) releaseNet() {
-	if b.release != nil {
-		b.release()
-		b.release = nil
-	}
 }
 
 // cli runs the docker CLI with the host environment it needs.
@@ -583,12 +589,21 @@ func (b *box) Destroy(ctx context.Context) error {
 		return nil
 	}
 	b.destroyed = true
+	cleanups := b.cleanups
+	services := make([]string, 0, len(b.services))
+	for _, c := range b.services {
+		services = append(services, c)
+	}
 	b.mu.Unlock()
 	if b.timer != nil {
 		b.timer.Stop()
 	}
-	defer b.releaseNet()
-	if _, err := b.cli(context.WithoutCancel(ctx), nil, "rm", "-f", "-v", b.name); err != nil {
+	bg := context.WithoutCancel(ctx)
+	_, err := b.cli(bg, nil, append([]string{"rm", "-f", "-v", b.name}, services...)...)
+	for i := len(cleanups) - 1; i >= 0; i-- {
+		cleanups[i](bg)
+	}
+	if err != nil {
 		return fmt.Errorf("docker sandbox: destroy: %w", err)
 	}
 	return nil

@@ -42,8 +42,8 @@ func TestContainerIsLockedDown(t *testing.T) {
 	require.Equal(t, 0, code, "workspace, /tmp and HOME are writable")
 	out, code = run(t, sb, "wget -q -T 3 -O- http://example.com 2>&1 || nc -w 3 1.1.1.1 80 </dev/null 2>&1")
 	require.NotEqual(t, 0, code, "no network without an egress allowlist: %s", out)
-	out, _ = run(t, sb, "ls /sys/class/net")
-	require.Equal(t, "lo\n", out, "only loopback")
+	out, _ = run(t, sb, "awk 'NR>1 && $2==\"00000000\"' /proc/net/route")
+	require.Empty(t, out, "the sandbox's private network has no default route")
 }
 
 func TestSandboxTimeoutDestroysContainer(t *testing.T) {

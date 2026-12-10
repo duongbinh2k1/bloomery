@@ -16,54 +16,45 @@ const (
 	proxyMount = "/bloomery-egress"
 )
 
-// proxyNet gives each sandbox its own internal network (no route out) with
-// one sidecar container on it running `bloomery egress-proxy` with the
-// sandbox's allowlist. The sidecar is also on the shared outbound network,
+// proxyNet puts one sidecar container on a sandbox's internal network (no
+// route out) running `bloomery egress-proxy` with the sandbox's allowlist. The sidecar is also on the shared outbound network,
 // so it alone can reach allowed hosts (DESIGN §13.3, ADR 0016).
 type proxyNet struct {
 	cfg Config
 }
 
-// Network implements networker.
-func (n *proxyNet) Network(ctx context.Context, bin, id string, allow []string) (string, map[string]string, func(), error) {
+// Start implements networker.
+func (n *proxyNet) Start(ctx context.Context, bin, id, network string, allow []string) (map[string]string, func(), error) {
 	if err := n.outbound(ctx, bin); err != nil {
-		return "", nil, nil, err
+		return nil, nil, err
 	}
-	internal, proxy := "bloomery-sb-"+id, "bloomery-egress-"+id
-	label := LabelSandbox + "=" + id
+	proxy := "bloomery-egress-" + id
 	release := func() {
 		bg, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		_, _ = runCLI(bg, bin, nil, "rm", "-f", proxy)
-		_, _ = runCLI(bg, bin, nil, "network", "rm", "-f", internal)
-	}
-	if _, err := runCLI(ctx, bin, nil, "network", "create", "--internal", "--label", label, internal); err != nil {
-		return "", nil, nil, err
-	}
-	if _, err := runCLI(ctx, bin, nil, n.proxyArgs(proxy, label, allow)...); err != nil {
-		release()
-		return "", nil, nil, err
 	}
 	steps := [][]string{
-		{"network", "connect", "--alias", ProxyAlias, internal, proxy},
+		n.proxyArgs(proxy, LabelSandbox+"="+id, allow),
+		{"network", "connect", "--alias", ProxyAlias, network, proxy},
 		{"start", proxy},
 	}
 	for _, args := range steps {
 		if _, err := runCLI(ctx, bin, nil, args...); err != nil {
 			release()
-			return "", nil, nil, err
+			return nil, nil, err
 		}
 	}
 	if err := n.ready(ctx, bin, proxy); err != nil {
 		release()
-		return "", nil, nil, err
+		return nil, nil, err
 	}
 	url := fmt.Sprintf("http://%s:%d", ProxyAlias, ProxyPort)
 	env := map[string]string{
 		"HTTP_PROXY": url, "HTTPS_PROXY": url, "http_proxy": url, "https_proxy": url,
 		"NO_PROXY": "localhost,127.0.0.1", "no_proxy": "localhost,127.0.0.1",
 	}
-	return internal, env, release, nil
+	return env, release, nil
 }
 
 // proxyArgs creates the sidecar, locked down like a sandbox. It joins the

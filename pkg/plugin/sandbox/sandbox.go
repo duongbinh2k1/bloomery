@@ -115,6 +115,30 @@ type TemplateBuilder interface {
 	BuildTemplate(ctx context.Context, spec TemplateSpec, log io.Writer) (TemplateRef, error)
 }
 
+// Service is a helper container attached to a sandbox, such as a seeded
+// database (DESIGN §14). It shares the sandbox's private network and no
+// other, and is removed with the sandbox.
+type Service struct {
+	// Name is the host name the sandbox reaches the service by.
+	Name  string
+	Image string
+	Env   map[string]string
+	// Files are placed in the service before it starts (for example
+	// fixtures in an image's init directory). Paths are absolute.
+	Files []File
+	// Port is where the service listens; Attach returns once it accepts
+	// connections there.
+	Port int
+}
+
+// Attacher is implemented by sandboxes that can run services next to them.
+type Attacher interface {
+	// Attach starts svc and waits until it listens on svc.Port.
+	Attach(ctx context.Context, svc Service) error
+	// Detach removes a service started by Attach.
+	Detach(ctx context.Context, name string) error
+}
+
 // EgressPolicy is a host:port allowlist. Empty blocks everything.
 type EgressPolicy struct {
 	Allow []string `json:"allow,omitempty"`

@@ -20,6 +20,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/data"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
 )
@@ -62,6 +63,7 @@ type jobSpec struct {
 		Run string `json:"run"`
 	} `json:"script"`
 	Produces []produced `json:"produces"`
+	DataPlan *data.Plan `json:"dataPlan"`
 }
 
 // systemPrompt is what Bloomery adds to every agent's system prompt
@@ -107,6 +109,9 @@ type execution struct {
 	report *verifyReport
 	// baked is true when the template's setup is part of the sandbox image.
 	baked bool
+	// dataEnv reaches every command in the sandbox: connection details of
+	// the provisioned data (DESIGN §14).
+	dataEnv map[string]string
 }
 
 // outcome is what the pipeline produced.
@@ -155,6 +160,9 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 			x.log.WarnContext(ctx, "destroy sandbox", "error", err)
 		}
 	}()
+	if err := x.provisionData(ctx, sb); err != nil {
+		return outcome{}, err
+	}
 	out, err := x.work(ctx, sb)
 	if err != nil {
 		// Keep the verify report of a failed task (DESIGN §17.1).
@@ -212,12 +220,32 @@ func (x *execution) sandbox(ctx context.Context, wsDir string) (sandbox.Sandbox,
 	return x.r.sandbox.Create(ctx, spec)
 }
 
+// provisionData makes the JobSpec's data plan reachable from sb; the
+// sandbox's destruction removes it.
+func (x *execution) provisionData(ctx context.Context, sb sandbox.Sandbox) error {
+	p := x.spec.DataPlan
+	if p == nil || p.Mode == "" || p.Mode == "none" {
+		return nil
+	}
+	prov, err := data.Builtins.New(p.Mode, nil)
+	if err != nil {
+		return fail("unsupported", "data mode %q is not supported by this runner: %v", p.Mode, err)
+	}
+	x.system(ctx, "provisioning data plan %s (%s)", p.Name, p.Mode)
+	h, err := prov.Provision(ctx, *p, sb)
+	if err != nil {
+		return fail("data_failed", "%v", err)
+	}
+	x.dataEnv = h.Env
+	return nil
+}
+
 // work runs setup and then the agent or the script inside the sandbox.
 func (x *execution) work(ctx context.Context, sb sandbox.Sandbox) (outcome, error) {
 	stdout, stderr := x.logs.stream("stdout"), x.logs.stream("stderr")
 	if s := x.spec.Sandbox; s != nil && !x.baked {
 		for _, c := range s.Setup {
-			res, err := sb.Exec(ctx, sandbox.ExecRequest{Cmd: []string{"sh", "-c", c}, Stdout: stdout, Stderr: stderr})
+			res, err := sb.Exec(ctx, sandbox.ExecRequest{Cmd: []string{"sh", "-c", c}, Env: x.dataEnv, Stdout: stdout, Stderr: stderr})
 			if err != nil {
 				return outcome{}, fail("setup_failed", "%q: %v", c, err)
 			}
@@ -241,7 +269,7 @@ func (x *execution) work(ctx context.Context, sb sandbox.Sandbox) (outcome, erro
 			return out, fail("harness_failed", "prepare: %v", err)
 		}
 		res, err := x.agentLoop(ctx, sb, h, harness.RunRequest{Prompt: a.Prompt, SystemPrompt: systemPrompt,
-			TaskID: x.spec.TaskID, NodeKey: x.spec.NodeKey, Stdout: stdout, Stderr: stderr})
+			TaskID: x.spec.TaskID, NodeKey: x.spec.NodeKey, Env: x.dataEnv, Stdout: stdout, Stderr: stderr})
 		out.usage = res.Usage
 		if err != nil {
 			return out, err
@@ -251,7 +279,7 @@ func (x *execution) work(ctx context.Context, sb sandbox.Sandbox) (outcome, erro
 		if x.spec.Script == nil || x.spec.Script.Run == "" {
 			return out, fail("invalid_jobspec", "script task without script.run")
 		}
-		res, err := sb.Exec(ctx, sandbox.ExecRequest{Cmd: []string{"sh", "-c", x.spec.Script.Run}, Stdout: stdout, Stderr: stderr})
+		res, err := sb.Exec(ctx, sandbox.ExecRequest{Cmd: []string{"sh", "-c", x.spec.Script.Run}, Env: x.dataEnv, Stdout: stdout, Stderr: stderr})
 		if err != nil {
 			return out, fail("script_failed", "%v", err)
 		}

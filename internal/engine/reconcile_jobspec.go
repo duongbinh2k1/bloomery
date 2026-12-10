@@ -200,7 +200,12 @@ func (b *builder) workspaceSections(j job, spec api.Node, pv policyView) *Error 
 		}
 		data = map[string]any{"name": spec.DataPlan, "mode": dp.Mode}
 		if dp.Seed != nil {
-			data["seed"] = map[string]any{"image": dp.Seed.Image, "fixtures": toAny(nonNil(dp.Seed.Fixtures))}
+			env := map[string]any{}
+			for k, v := range dp.Seed.Env {
+				env[k] = v
+			}
+			data["seed"] = map[string]any{"image": dp.Seed.Image, "fixtures": toAny(nonNil(dp.Seed.Fixtures)),
+				"env": env, "port": int64(dp.Seed.Port)}
 		}
 	}
 	j.spec["dataPlan"] = data
