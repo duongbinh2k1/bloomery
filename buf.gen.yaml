@@ -1,0 +1,18 @@
+version: v2
+clean: true
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      value: github.com/duongbinh/bloomery/gen/go
+plugins:
+  - local: protoc-gen-go
+    out: gen/go
+    opt: paths=source_relative
+  - local: protoc-gen-connect-go
+    out: gen/go
+    opt: paths=source_relative
+  # TypeScript client for the web UI (Connect-ES v2 only needs protoc-gen-es).
+  - remote: buf.build/bufbuild/es:v2.17.0
+    out: gen/ts
+    opt: target=ts

@@ -28,8 +28,9 @@ test:
 test-integration:
 	$(GO) test -race -tags integration ./...
 
-lint: $(TOOLS_BIN)/golangci-lint
+lint: $(TOOLS_BIN)/golangci-lint $(TOOLS_BIN)/buf
 	$(TOOLS_BIN)/golangci-lint run ./...
+	$(TOOLS_BIN)/buf lint
 
 generate: $(addprefix $(TOOLS_BIN)/,buf protoc-gen-go protoc-gen-connect-go sqlc)
 	PATH="$(TOOLS_BIN):$$PATH" $(TOOLS_BIN)/buf generate

@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package bloomery.v1;
+
+// HealthService reports whether the control plane can serve requests.
+service HealthService {
+  // Check reports the server status, including database reachability.
+  rpc Check(CheckRequest) returns (CheckResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+message CheckRequest {}
+
+message CheckResponse {
+  enum Status {
+    STATUS_UNSPECIFIED = 0;
+    STATUS_SERVING = 1;
+    STATUS_NOT_SERVING = 2;
+  }
+  Status status = 1;
+  // Server build version.
+  string version = 2;
+}
