@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package bloomery.v1;
+
+// AdminService holds operator tasks.
+service AdminService {
+  // AuditVerify recomputes the organization's audit hash chain (DESIGN §20).
+  // A broken chain is reported in the response, not as an RPC error.
+  rpc AuditVerify(AuditVerifyRequest) returns (AuditVerifyResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+message AuditVerifyRequest {}
+
+message AuditVerifyResponse {
+  bool ok = 1;
+  // Entries verified before the first broken one (all of them when ok).
+  int64 entries = 2;
+  int64 last_id = 3;
+  // Hex sha256 of the last verified entry.
+  string last_hash = 4;
+  // When not ok: the first entry that breaks the chain, and why.
+  int64 broken_id = 5;
+  string broken_reason = 6;
+}

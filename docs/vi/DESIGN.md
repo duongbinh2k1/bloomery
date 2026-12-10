@@ -982,7 +982,7 @@ Connect RPC, định nghĩa trong `proto/bloomery/v1/`. Mọi RPC đều có b�
 | `MetricsService` | `ProcessMetrics` |
 
 Quy ước:
-- Lỗi dùng Connect error code kèm `ErrorDetail{reason, field, policyField, layer}`.
+- Lỗi dùng Connect error code kèm `ErrorDetail{reason, field, policyField, layer, message}`, mỗi vấn đề tìm thấy là một detail.
 - Phân trang bằng cursor.
 - Mọi RPC thay đổi trạng thái nhận header `Idempotency-Key`.
 

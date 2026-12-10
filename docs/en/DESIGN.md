@@ -982,7 +982,7 @@ Connect RPC, defined in `proto/bloomery/v1/`. Every RPC has a JSON/HTTP equivale
 | `MetricsService` | `ProcessMetrics` |
 
 Conventions:
-- Errors use Connect error codes with `ErrorDetail{reason, field, policyField, layer}`.
+- Errors use Connect error codes with `ErrorDetail{reason, field, policyField, layer, message}`, one detail per problem found.
 - Cursor-based pagination.
 - Every state-changing RPC accepts an `Idempotency-Key` header.
 

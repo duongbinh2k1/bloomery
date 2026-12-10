@@ -12,6 +12,7 @@ import (
 
 	"github.com/duongbinh/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
 	"github.com/duongbinh/bloomery/internal/api"
+	"github.com/duongbinh/bloomery/internal/resource"
 )
 
 const (
@@ -24,6 +25,8 @@ type Deps struct {
 	DB      api.Pinger
 	Version string
 	Log     *slog.Logger
+	// Resources serves ResourceService and AdminService; nil leaves them unmounted.
+	Resources *resource.Service
 }
 
 // Server serves the Connect API over HTTP/1.1 and cleartext HTTP/2 (for gRPC clients).
@@ -42,6 +45,11 @@ func Listen(ctx context.Context, listen string, deps Deps) (*Server, error) {
 	}
 	mux := http.NewServeMux()
 	mux.Handle(bloomeryv1connect.NewHealthServiceHandler(api.NewHealthHandler(deps.DB, deps.Version, deps.Log)))
+	if deps.Resources != nil {
+		rh := api.NewResourceHandler(deps.Resources, deps.Log)
+		mux.Handle(bloomeryv1connect.NewResourceServiceHandler(rh))
+		mux.Handle(bloomeryv1connect.NewAdminServiceHandler(rh))
+	}
 
 	protocols := new(http.Protocols)
 	protocols.SetHTTP1(true)

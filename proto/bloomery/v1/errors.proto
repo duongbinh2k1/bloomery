@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package bloomery.v1;
+
+// ErrorDetail is attached to Connect errors, one per problem found
+// (DESIGN §24).
+message ErrorDetail {
+  // Machine-readable reason: INVALID, POLICY_VIOLATION, REFERENCE_NOT_FOUND,
+  // CONFLICT, FORBIDDEN, NOT_FOUND.
+  string reason = 1;
+  // Path of the offending field in the request, e.g. spec.nodes.build.next.
+  string field = 2;
+  // For POLICY_VIOLATION: the policy field, e.g. agent.maxTurns.
+  string policy_field = 3;
+  // For POLICY_VIOLATION: the layer that loosened the field, e.g. project/core-gl.
+  string layer = 4;
+  // Human-readable description of this problem.
+  string message = 5;
+}

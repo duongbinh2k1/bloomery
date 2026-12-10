@@ -7,6 +7,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/duongbinh/bloomery/internal/resource"
 	"github.com/duongbinh/bloomery/internal/server"
 	"github.com/duongbinh/bloomery/internal/store"
 )
@@ -25,7 +26,8 @@ func runServer(ctx context.Context, listen, databaseURL string, log *slog.Logger
 	}
 	defer st.Close()
 
-	srv, err := server.Listen(ctx, listen, server.Deps{DB: st, Version: version, Log: log})
+	svc := resource.NewService(st, resource.Options{})
+	srv, err := server.Listen(ctx, listen, server.Deps{DB: st, Version: version, Log: log, Resources: svc})
 	if err != nil {
 		return err
 	}

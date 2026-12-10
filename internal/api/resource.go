@@ -1,0 +1,330 @@
+package api
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sort"
+
+	"connectrpc.com/connect"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/types/known/structpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	bloomeryv1 "github.com/duongbinh/bloomery/gen/go/bloomery/v1"
+	"github.com/duongbinh/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
+	"github.com/duongbinh/bloomery/internal/audit"
+	"github.com/duongbinh/bloomery/internal/policy"
+	"github.com/duongbinh/bloomery/internal/resource"
+	api "github.com/duongbinh/bloomery/pkg/resource"
+)
+
+// anonymousActor is recorded until authentication lands (M5).
+const anonymousActor = "anonymous"
+
+// ResourceHandler implements bloomery.v1.ResourceService and AdminService.
+type ResourceHandler struct {
+	svc *resource.Service
+	log *slog.Logger
+}
+
+var (
+	_ bloomeryv1connect.ResourceServiceHandler = (*ResourceHandler)(nil)
+	_ bloomeryv1connect.AdminServiceHandler    = (*ResourceHandler)(nil)
+)
+
+// NewResourceHandler returns the resource and admin API over svc.
+func NewResourceHandler(svc *resource.Service, log *slog.Logger) *ResourceHandler {
+	return &ResourceHandler{svc: svc, log: log}
+}
+
+func actor(context.Context) string { return anonymousActor }
+
+// Apply implements ResourceService.Apply.
+func (h *ResourceHandler) Apply(ctx context.Context, req *connect.Request[bloomeryv1.ApplyRequest]) (*connect.Response[bloomeryv1.ApplyResponse], error) {
+	if req.Msg.GetResource() == nil {
+		return nil, invalidArgument("resource", "is required")
+	}
+	obj, err := fromProto(req.Msg.GetResource())
+	if err != nil {
+		return nil, invalidArgument("resource", err.Error())
+	}
+	res, err := h.svc.Apply(ctx, actor(ctx), obj, req.Msg.GetDryRun())
+	if err != nil {
+		return nil, toConnectError(ctx, h.log, err)
+	}
+	out, err := toProto(res.Stored)
+	if err != nil {
+		return nil, toConnectError(ctx, h.log, err)
+	}
+	h.log.InfoContext(ctx, "resource applied", "ref", obj.Ref(), "operation", string(res.Operation), "dry_run", res.DryRun)
+	return connect.NewResponse(&bloomeryv1.ApplyResponse{Resource: out, Operation: operationProto(res.Operation), DryRun: res.DryRun}), nil
+}
+
+// Get implements ResourceService.Get.
+func (h *ResourceHandler) Get(ctx context.Context, req *connect.Request[bloomeryv1.GetRequest]) (*connect.Response[bloomeryv1.GetResponse], error) {
+	m := req.Msg
+	st, err := h.svc.Get(ctx, m.GetKind(), m.GetScope(), m.GetName())
+	if err != nil {
+		return nil, toConnectError(ctx, h.log, err)
+	}
+	out, err := toProto(st)
+	if err != nil {
+		return nil, toConnectError(ctx, h.log, err)
+	}
+	return connect.NewResponse(&bloomeryv1.GetResponse{Resource: out}), nil
+}
+
+// List implements ResourceService.List.
+func (h *ResourceHandler) List(ctx context.Context, req *connect.Request[bloomeryv1.ListRequest]) (*connect.Response[bloomeryv1.ListResponse], error) {
+	m := req.Msg
+	after, err := decodePageToken(m.GetPageToken())
+	if err != nil {
+		return nil, invalidArgument("page_token", "is not a token returned by List")
+	}
+	items, more, err := h.svc.List(ctx, resource.ListQuery{Kind: m.GetKind(), Scope: m.GetScope(), After: after, PageSize: int(m.GetPageSize())})
+	if err != nil {
+		return nil, toConnectError(ctx, h.log, err)
+	}
+	resp := &bloomeryv1.ListResponse{Resources: make([]*bloomeryv1.Resource, 0, len(items))}
+	for _, it := range items {
+		out, err := toProto(it)
+		if err != nil {
+			return nil, toConnectError(ctx, h.log, err)
+		}
+		resp.Resources = append(resp.Resources, out)
+	}
+	if more && len(items) > 0 {
+		last := items[len(items)-1].Object
+		resp.NextPageToken = encodePageToken([3]string{last.Kind, last.Metadata.Scope, last.Metadata.Name})
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// Delete implements ResourceService.Delete.
+func (h *ResourceHandler) Delete(ctx context.Context, req *connect.Request[bloomeryv1.DeleteRequest]) (*connect.Response[bloomeryv1.DeleteResponse], error) {
+	m := req.Msg
+	st, err := h.svc.Delete(ctx, actor(ctx), m.GetKind(), m.GetScope(), m.GetName())
+	if err != nil {
+		return nil, toConnectError(ctx, h.log, err)
+	}
+	out, err := toProto(st)
+	if err != nil {
+		return nil, toConnectError(ctx, h.log, err)
+	}
+	h.log.InfoContext(ctx, "resource deleted", "ref", st.Object.Ref())
+	return connect.NewResponse(&bloomeryv1.DeleteResponse{Resource: out}), nil
+}
+
+// ListRevisions implements ResourceService.ListRevisions.
+func (h *ResourceHandler) ListRevisions(ctx context.Context, req *connect.Request[bloomeryv1.ListRevisionsRequest]) (*connect.Response[bloomeryv1.ListRevisionsResponse], error) {
+	m := req.Msg
+	revs, err := h.svc.ListRevisions(ctx, m.GetKind(), m.GetScope(), m.GetName())
+	if err != nil {
+		return nil, toConnectError(ctx, h.log, err)
+	}
+	resp := &bloomeryv1.ListRevisionsResponse{}
+	for _, r := range revs {
+		spec, err := jsonToStruct(r.Spec)
+		if err != nil {
+			return nil, toConnectError(ctx, h.log, err)
+		}
+		resp.Revisions = append(resp.Revisions, &bloomeryv1.Revision{
+			Generation: r.Generation, Spec: spec, Labels: r.Labels,
+			CreatedBy: r.CreatedBy, CreateTime: timestamppb.New(r.CreatedAt),
+		})
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// ExplainPolicy implements ResourceService.ExplainPolicy.
+func (h *ResourceHandler) ExplainPolicy(ctx context.Context, req *connect.Request[bloomeryv1.ExplainPolicyRequest]) (*connect.Response[bloomeryv1.ExplainPolicyResponse], error) {
+	m := req.Msg
+	if m.GetProject() == "" {
+		return nil, invalidArgument("project", "is required")
+	}
+	eff, err := h.svc.ExplainPolicy(ctx, m.GetProject(), m.GetWorkflow(), m.GetNode())
+	if err != nil {
+		return nil, toConnectError(ctx, h.log, err)
+	}
+	resp, err := explainProto(eff)
+	if err != nil {
+		return nil, toConnectError(ctx, h.log, err)
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// ExportSchema implements ResourceService.ExportSchema.
+func (h *ResourceHandler) ExportSchema(ctx context.Context, req *connect.Request[bloomeryv1.ExportSchemaRequest]) (*connect.Response[bloomeryv1.ExportSchemaResponse], error) {
+	kinds := api.Kinds()
+	if k := req.Msg.GetKind(); k != "" {
+		if !api.IsKind(k) {
+			return nil, invalidArgument("kind", fmt.Sprintf("unknown kind %q", k))
+		}
+		kinds = []string{k}
+	}
+	resp := &bloomeryv1.ExportSchemaResponse{}
+	for _, k := range kinds {
+		raw, err := api.Schema(k)
+		if err != nil {
+			return nil, toConnectError(ctx, h.log, err)
+		}
+		resp.Schemas = append(resp.Schemas, &bloomeryv1.KindSchema{Kind: k, SchemaJson: string(raw)})
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// AuditVerify implements AdminService.AuditVerify.
+func (h *ResourceHandler) AuditVerify(ctx context.Context, _ *connect.Request[bloomeryv1.AuditVerifyRequest]) (*connect.Response[bloomeryv1.AuditVerifyResponse], error) {
+	res, err := h.svc.AuditVerify(ctx)
+	resp := &bloomeryv1.AuditVerifyResponse{Ok: err == nil, Entries: res.Entries, LastId: res.LastID, LastHash: hex.EncodeToString(res.LastHash)}
+	var ce *audit.ChainError
+	if errors.As(err, &ce) {
+		h.log.WarnContext(ctx, "audit chain is broken", "broken_id", ce.ID, "reason", ce.Reason)
+		resp.BrokenId, resp.BrokenReason = ce.ID, ce.Reason
+		return connect.NewResponse(resp), nil
+	}
+	if err != nil {
+		return nil, toConnectError(ctx, h.log, err)
+	}
+	return connect.NewResponse(resp), nil
+}
+
+func fromProto(r *bloomeryv1.Resource) (api.Object, error) {
+	spec := []byte("{}")
+	if r.GetSpec() != nil {
+		var err error
+		if spec, err = protojson.Marshal(r.GetSpec()); err != nil {
+			return api.Object{}, fmt.Errorf("encode spec: %w", err)
+		}
+	}
+	md := r.GetMetadata()
+	return api.Object{
+		APIVersion: r.GetApiVersion(),
+		Kind:       r.GetKind(),
+		Metadata:   api.Metadata{Name: md.GetName(), Scope: md.GetScope(), Labels: md.GetLabels()},
+		Spec:       spec,
+	}, nil
+}
+
+func toProto(st resource.Stored) (*bloomeryv1.Resource, error) {
+	spec, err := jsonToStruct(st.Object.Spec)
+	if err != nil {
+		return nil, err
+	}
+	o := st.Object
+	return &bloomeryv1.Resource{
+		ApiVersion: o.APIVersion,
+		Kind:       o.Kind,
+		Metadata:   &bloomeryv1.Metadata{Name: o.Metadata.Name, Scope: o.Metadata.Scope, Labels: o.Metadata.Labels},
+		Spec:       spec,
+		Status: &bloomeryv1.ResourceStatus{
+			Id: st.ID, Generation: st.Generation,
+			CreateTime: timestamppb.New(st.CreatedAt), UpdateTime: timestamppb.New(st.UpdatedAt),
+		},
+	}, nil
+}
+
+func jsonToStruct(raw json.RawMessage) (*structpb.Struct, error) {
+	s := &structpb.Struct{}
+	if err := protojson.Unmarshal(raw, s); err != nil {
+		return nil, fmt.Errorf("decode spec: %w", err)
+	}
+	return s, nil
+}
+
+func operationProto(op resource.Operation) bloomeryv1.ApplyResponse_Operation {
+	switch op {
+	case resource.OperationCreated:
+		return bloomeryv1.ApplyResponse_OPERATION_CREATED
+	case resource.OperationUpdated:
+		return bloomeryv1.ApplyResponse_OPERATION_UPDATED
+	case resource.OperationUnchanged:
+		return bloomeryv1.ApplyResponse_OPERATION_UNCHANGED
+	default:
+		return bloomeryv1.ApplyResponse_OPERATION_UNSPECIFIED
+	}
+}
+
+func explainProto(eff policy.Effective) (*bloomeryv1.ExplainPolicyResponse, error) {
+	resp := &bloomeryv1.ExplainPolicyResponse{}
+	fields := make([]string, 0, len(eff.Explain))
+	for f := range eff.Explain {
+		fields = append(fields, f)
+	}
+	sort.Strings(fields)
+	for _, f := range fields {
+		e := eff.Explain[f]
+		value, err := toValue(e.Value)
+		if err != nil {
+			return nil, err
+		}
+		pf := &bloomeryv1.PolicyField{Field: f, Value: value, ValueLayer: e.ValueLayer, MandatoryLayer: e.MandatoryLayer, Clamped: e.Clamped}
+		if e.Mandatory != nil {
+			if pf.Mandatory, err = toValue(e.Mandatory); err != nil {
+				return nil, err
+			}
+		}
+		resp.Fields = append(resp.Fields, pf)
+	}
+	for _, v := range eff.Violations {
+		value, err := toValue(v.Value)
+		if err != nil {
+			return nil, err
+		}
+		limit, err := toValue(v.Limit)
+		if err != nil {
+			return nil, err
+		}
+		resp.Violations = append(resp.Violations, &bloomeryv1.PolicyViolation{
+			Field: v.Field, Layer: v.Layer, Value: value, Limit: limit, LimitLayer: v.LimitLayer, Op: v.Op,
+		})
+	}
+	return resp, nil
+}
+
+// toValue converts a normalized policy value (int64, float64, bool, string, []string).
+func toValue(v any) (*structpb.Value, error) {
+	switch t := v.(type) {
+	case int64:
+		return structpb.NewNumberValue(float64(t)), nil
+	case []string:
+		items := make([]any, len(t))
+		for i, s := range t {
+			items[i] = s
+		}
+		l, err := structpb.NewList(items)
+		if err != nil {
+			return nil, fmt.Errorf("encode policy value: %w", err)
+		}
+		return structpb.NewListValue(l), nil
+	default:
+		val, err := structpb.NewValue(t)
+		if err != nil {
+			return nil, fmt.Errorf("encode policy value: %w", err)
+		}
+		return val, nil
+	}
+}
+
+func encodePageToken(after [3]string) string {
+	raw, _ := json.Marshal(after) // a [3]string always encodes
+	return base64.RawURLEncoding.EncodeToString(raw)
+}
+
+func decodePageToken(tok string) ([3]string, error) {
+	var after [3]string
+	if tok == "" {
+		return after, nil
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(tok)
+	if err != nil {
+		return after, err
+	}
+	err = json.Unmarshal(raw, &after)
+	return after, err
+}

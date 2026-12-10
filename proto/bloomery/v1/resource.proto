@@ -1,0 +1,189 @@
+syntax = "proto3";
+
+package bloomery.v1;
+
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+// ResourceService manages declarative resources (DESIGN §6). Writes go
+// through the admission pipeline; rejections carry ErrorDetail messages.
+service ResourceService {
+  // Apply creates or updates a resource. Re-applying the same content is a no-op.
+  rpc Apply(ApplyRequest) returns (ApplyResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // Get returns a live resource.
+  rpc Get(GetRequest) returns (GetResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // List returns live resources ordered by kind, scope and name.
+  rpc List(ListRequest) returns (ListResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // Delete soft-deletes a resource.
+  rpc Delete(DeleteRequest) returns (DeleteResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // ListRevisions returns a resource's revisions, newest first.
+  rpc ListRevisions(ListRevisionsRequest) returns (ListRevisionsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // ExplainPolicy returns the effective policy of a project, workflow or node
+  // and where each value comes from (DESIGN §10.3).
+  rpc ExplainPolicy(ExplainPolicyRequest) returns (ExplainPolicyResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // ExportSchema returns the JSON Schema of each kind.
+  rpc ExportSchema(ExportSchemaRequest) returns (ExportSchemaResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+message Resource {
+  string api_version = 1;
+  string kind = 2;
+  Metadata metadata = 3;
+  google.protobuf.Struct spec = 4;
+  // Set by the server; ignored on Apply.
+  ResourceStatus status = 5;
+}
+
+message Metadata {
+  string name = 1;
+  // org | unit/<path> | project/<name>; empty for an Organization.
+  string scope = 2;
+  map<string, string> labels = 3;
+}
+
+message ResourceStatus {
+  string id = 1;
+  int64 generation = 2;
+  google.protobuf.Timestamp create_time = 3;
+  google.protobuf.Timestamp update_time = 4;
+}
+
+message ApplyRequest {
+  Resource resource = 1;
+  // Run admission and report the outcome without writing anything.
+  bool dry_run = 2;
+}
+
+message ApplyResponse {
+  enum Operation {
+    OPERATION_UNSPECIFIED = 0;
+    OPERATION_CREATED = 1;
+    OPERATION_UPDATED = 2;
+    OPERATION_UNCHANGED = 3;
+  }
+  Resource resource = 1;
+  Operation operation = 2;
+  bool dry_run = 3;
+}
+
+message GetRequest {
+  string kind = 1;
+  string scope = 2;
+  string name = 3;
+}
+
+message GetResponse {
+  Resource resource = 1;
+}
+
+message ListRequest {
+  // Empty matches every kind.
+  string kind = 1;
+  // Exact scope; empty matches every scope.
+  string scope = 2;
+  // At most 500; 0 means 500.
+  int32 page_size = 3;
+  string page_token = 4;
+}
+
+message ListResponse {
+  repeated Resource resources = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}
+
+message DeleteRequest {
+  string kind = 1;
+  string scope = 2;
+  string name = 3;
+}
+
+message DeleteResponse {
+  Resource resource = 1;
+}
+
+message ListRevisionsRequest {
+  string kind = 1;
+  string scope = 2;
+  string name = 3;
+}
+
+message ListRevisionsResponse {
+  repeated Revision revisions = 1;
+}
+
+message Revision {
+  int64 generation = 1;
+  google.protobuf.Struct spec = 2;
+  map<string, string> labels = 3;
+  string created_by = 4;
+  google.protobuf.Timestamp create_time = 5;
+}
+
+message ExplainPolicyRequest {
+  string project = 1;
+  // Optional: add the workflow's policy layer.
+  string workflow = 2;
+  // Optional, needs workflow: add the node's policy layer.
+  string node = 3;
+}
+
+message ExplainPolicyResponse {
+  // Sorted by field.
+  repeated PolicyField fields = 1;
+  repeated PolicyViolation violations = 2;
+}
+
+message PolicyField {
+  // Dotted path, e.g. agent.maxTurns.
+  string field = 1;
+  google.protobuf.Value value = 2;
+  // Layer the value comes from, e.g. unit/dev-center.
+  string value_layer = 3;
+  // Combined mandatory constraint; unset when the field has none.
+  google.protobuf.Value mandatory = 4;
+  string mandatory_layer = 5;
+  // True when a default was tightened to fit the mandatory constraint.
+  bool clamped = 6;
+}
+
+message PolicyViolation {
+  string field = 1;
+  // Layer that tried to loosen the field.
+  string layer = 2;
+  google.protobuf.Value value = 3;
+  google.protobuf.Value limit = 4;
+  // Layer that set the limit.
+  string limit_layer = 5;
+  // Merge operator, e.g. ceiling.
+  string op = 6;
+}
+
+message ExportSchemaRequest {
+  // Empty exports every kind.
+  string kind = 1;
+}
+
+message ExportSchemaResponse {
+  repeated KindSchema schemas = 1;
+}
+
+message KindSchema {
+  string kind = 1;
+  // JSON Schema (draft 2020-12) as JSON text.
+  string schema_json = 2;
+}
