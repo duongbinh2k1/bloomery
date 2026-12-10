@@ -1,0 +1,289 @@
+package engine
+
+import (
+	"time"
+
+	"github.com/duongbinh/bloomery/internal/policy"
+	api "github.com/duongbinh/bloomery/pkg/resource"
+)
+
+// RunStatus is a run's lifecycle state (DESIGN §7.2).
+type RunStatus string
+
+// Run states.
+const (
+	RunPending   RunStatus = "pending"
+	RunRunning   RunStatus = "running"
+	RunSucceeded RunStatus = "succeeded"
+	RunFailed    RunStatus = "failed"
+	RunCanceled  RunStatus = "canceled"
+)
+
+// Terminal reports whether the run has finished.
+func (s RunStatus) Terminal() bool {
+	return s == RunSucceeded || s == RunFailed || s == RunCanceled
+}
+
+// NodeStatus is a NodeInstance's lifecycle state (DESIGN §7.2).
+type NodeStatus string
+
+// Node states.
+const (
+	NodePending         NodeStatus = "pending"
+	NodeReady           NodeStatus = "ready"
+	NodeRunning         NodeStatus = "running"
+	NodeSucceeded       NodeStatus = "succeeded"
+	NodeFailed          NodeStatus = "failed"
+	NodeRejected        NodeStatus = "rejected"
+	NodeWaitingApproval NodeStatus = "waiting_approval"
+	NodeWaitingSignal   NodeStatus = "waiting_signal"
+	NodeBlocked         NodeStatus = "blocked"
+	NodeCanceled        NodeStatus = "canceled"
+	NodeSkipped         NodeStatus = "skipped"
+)
+
+// Active reports whether the node still needs the engine's attention.
+func (s NodeStatus) Active() bool {
+	switch s {
+	case NodePending, NodeReady, NodeRunning, NodeWaitingApproval, NodeWaitingSignal, NodeBlocked:
+		return true
+	default:
+		return false
+	}
+}
+
+// TaskStatus is a task's lifecycle state (DESIGN §7.2).
+type TaskStatus string
+
+// Task states.
+const (
+	TaskQueued    TaskStatus = "queued"
+	TaskLeased    TaskStatus = "leased"
+	TaskRunning   TaskStatus = "running"
+	TaskSucceeded TaskStatus = "succeeded"
+	TaskFailed    TaskStatus = "failed"
+	TaskCanceled  TaskStatus = "canceled"
+)
+
+// Active reports whether the task has not finished.
+func (s TaskStatus) Active() bool { return s == TaskQueued || s == TaskLeased || s == TaskRunning }
+
+// Task kinds.
+const (
+	TaskKindAgent  = "agent"
+	TaskKindScript = "script"
+	TaskKindAction = "action"
+)
+
+// Approval decisions.
+const (
+	DecisionApprove = "approve"
+	DecisionReject  = "reject"
+)
+
+// Error codes recorded on failed nodes and runs.
+const (
+	ErrCodeMaxVisits    = "max_visits_exceeded"
+	ErrCodeMaxRejects   = "max_rejects_exceeded"
+	ErrCodeRejected     = "rejected"
+	ErrCodeTimeout      = "timeout"
+	ErrCodeExpression   = "expression_error"
+	ErrCodeTaskFailed   = "task_failed"
+	ErrCodeNodeFailed   = "node_failed"
+	ErrCodeTaskCanceled = "task_canceled"
+	ErrCodeUnsupported  = "unsupported_node"
+)
+
+// Error explains why a node or run failed.
+type Error struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	// Node is the node key that caused a run failure.
+	Node string `json:"node,omitempty"`
+}
+
+// Snapshot is frozen at run creation (DESIGN §6, §10.3): later changes to
+// the workflow or policy do not affect the run.
+type Snapshot struct {
+	Project            string           `json:"project"`
+	Workflow           string           `json:"workflow"`
+	WorkflowGeneration int64            `json:"workflowGeneration"`
+	Spec               api.WorkflowSpec `json:"spec"`
+	// PolicyLayers are the layers down to the Workflow; the Node layer is
+	// added at task creation.
+	PolicyLayers []policy.Layer `json:"policyLayers"`
+	// Policy is the effective policy down to the Workflow layer.
+	Policy PolicyValues `json:"policy"`
+	// BaseCommit is the repository commit the run starts from (set in M3).
+	BaseCommit string `json:"baseCommit"`
+}
+
+// PolicyValues is the stored part of an effective policy.
+type PolicyValues struct {
+	Values    map[string]any `json:"values"`
+	Mandatory map[string]any `json:"mandatory"`
+}
+
+// Run is the run row as the reconciler sees it.
+type Run struct {
+	ID              string
+	Status          RunStatus
+	Inputs          map[string]any
+	TriggeredBy     string
+	Branch          string
+	CancelRequested bool
+	CancelReason    string
+	Version         int64
+}
+
+// Node is one NodeInstance.
+type Node struct {
+	ID          string
+	Key         string
+	Visit       int
+	Type        string
+	Status      NodeStatus
+	Outputs     map[string]any
+	Error       *Error
+	Feedback    string
+	TriggeredBy string
+	ReadyAt     time.Time
+	StartedAt   *time.Time
+	FinishedAt  *time.Time
+	Version     int64
+}
+
+// Task is one attempt of runner or action work for a node.
+type Task struct {
+	ID      string
+	NodeID  string
+	Kind    string
+	Status  TaskStatus
+	Attempt int
+	// Outputs are the node outputs reported by a succeeded task.
+	Outputs map[string]any
+	Error   *Error
+}
+
+// Approval is one person's decision on a human node.
+type Approval struct {
+	NodeID    string
+	UserID    string
+	Decision  string
+	Comment   string
+	CreatedAt time.Time
+}
+
+// Signal is an external event sent to a run.
+type Signal struct {
+	ID        string
+	Name      string
+	Payload   map[string]any
+	Consumed  bool
+	CreatedAt time.Time
+}
+
+// Artifact is a file a node produced.
+type Artifact struct {
+	NodeID string
+	Name   string
+	Path   string
+	SHA256 string
+}
+
+// RunState is everything Reconcile reads about one run.
+type RunState struct {
+	Run       Run
+	Nodes     []Node
+	Tasks     []Task
+	Approvals []Approval
+	Signals   []Signal
+	Artifacts []Artifact
+}
+
+// NodeSpawn creates a new NodeInstance in state ready.
+type NodeSpawn struct {
+	Key         string
+	Visit       int
+	Type        string
+	Feedback    string
+	TriggeredBy string
+}
+
+// NodeTransition moves an existing node to a new state. Version is the
+// version read, for optimistic locking.
+type NodeTransition struct {
+	NodeID  string
+	Version int64
+	To      NodeStatus
+	Outputs map[string]any
+	Error   *Error
+	// Start sets started_at to now; Finish sets finished_at to now.
+	Start, Finish bool
+}
+
+// TaskSpec enqueues a task.
+type TaskSpec struct {
+	NodeID         string
+	Kind           string
+	Attempt        int
+	IdempotencyKey string
+	JobSpec        map[string]any
+}
+
+// SignalConsumption marks a signal as consumed by a node.
+type SignalConsumption struct {
+	SignalID string
+	NodeID   string
+}
+
+// ArtifactSpec stores a server-generated artifact.
+type ArtifactSpec struct {
+	NodeID    string
+	Name      string
+	Path      string
+	MediaType string
+	Content   []byte
+}
+
+// RunTransition moves the run to a new state.
+type RunTransition struct {
+	Version int64
+	To      RunStatus
+	Error   *Error
+}
+
+// Event is an outbox event (DESIGN §21).
+type Event struct {
+	Type    string
+	Subject string
+	Data    map[string]any
+}
+
+// Event types emitted by the engine.
+const (
+	EventRunStarted    = "dev.bloomery.run.started"
+	EventRunCompleted  = "dev.bloomery.run.completed"
+	EventNodeCompleted = "dev.bloomery.node.completed"
+)
+
+// Decision is what Reconcile wants applied, in one transaction (DESIGN §9.1).
+type Decision struct {
+	CreateNodes    []NodeSpawn
+	Transitions    []NodeTransition
+	EnqueueTasks   []TaskSpec
+	CancelTasks    []string
+	ConsumeSignals []SignalConsumption
+	Artifacts      []ArtifactSpec
+	RunTransition  *RunTransition
+	Events         []Event
+	// WakeAt asks for another reconcile at that time (e.g. a wait timeout).
+	WakeAt *time.Time
+}
+
+// Empty reports whether the decision changes nothing (WakeAt aside).
+func (d Decision) Empty() bool {
+	return len(d.CreateNodes) == 0 && len(d.Transitions) == 0 && len(d.EnqueueTasks) == 0 &&
+		len(d.CancelTasks) == 0 && len(d.ConsumeSignals) == 0 && len(d.Artifacts) == 0 &&
+		d.RunTransition == nil && len(d.Events) == 0
+}

@@ -1,0 +1,417 @@
+package engine
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/duongbinh/bloomery/internal/policy"
+	api "github.com/duongbinh/bloomery/pkg/resource"
+)
+
+var t0 = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+// testSnapshot is a workflow covering every v0.1 node type:
+//
+//	design(agent) → review(human, reject→design ×2) → deployed(wait 1h)
+//	→ check(gate size>3) → notify(action) | build(script, loop back to check ≤3)
+func testSnapshot() Snapshot {
+	return Snapshot{
+		Project: "core-gl", Workflow: "wf", WorkflowGeneration: 1,
+		Spec: api.WorkflowSpec{
+			Start: "design",
+			Nodes: map[string]api.Node{
+				"design": {Type: api.NodeAgent, Agent: "default", Prompt: "Build ${{ inputs.title }}. ${{ feedback }}", Next: "review"},
+				"review": {Type: api.NodeHuman, Approvers: &api.Approvers{Role: "lead", Count: 1},
+					OnReject: &api.OnReject{Goto: "design", MaxRejects: 2}, Next: "deployed"},
+				"deployed": {Type: api.NodeWait, Signal: "deployed", Match: `signal.payload.env == "prod"`, Timeout: "1h", Next: "check"},
+				"check":    {Type: api.NodeGate, When: "inputs.size > 3", Then: "notify", Else: "build", MaxVisits: 3},
+				"build":    {Type: api.NodeScript, Run: "make ${{ inputs.title }}", Next: "check"},
+				"notify":   {Type: api.NodeAction, Action: "chat.post", With: map[string]any{"text": "done ${{ run.id }}", "n": float64(1)}},
+				"fan":      {Type: api.NodeForeach},
+				"pair":     {Type: api.NodeHuman, Approvers: &api.Approvers{Role: "lead", Count: 2}},
+				"strict":   {Type: api.NodeHuman},
+				"open":     {Type: api.NodeWait, Signal: "go"},
+				"bad-gate": {Type: api.NodeGate, When: "inputs.missing > 1", Then: "notify", Else: "notify"},
+				"loose": {Type: api.NodeAgent, Prompt: "x",
+					Policy: &api.PolicyBody{Mandatory: map[string]any{"agent": map[string]any{"maxTurns": 100}}}},
+			},
+		},
+		PolicyLayers: []policy.Layer{{Name: "org", Body: api.PolicyBody{Mandatory: map[string]any{"agent": map[string]any{"maxTurns": 50}}}}},
+		Policy:       PolicyValues{Values: map[string]any{}},
+	}
+}
+
+func run(status RunStatus) Run {
+	return Run{ID: "r1", Status: status, Inputs: map[string]any{"title": "api", "size": int64(5)},
+		TriggeredBy: "alice", Branch: "run/r1", Version: 3}
+}
+
+func nd(id, key string, visit int, typ string, st NodeStatus) Node {
+	n := Node{ID: id, Key: key, Visit: visit, Type: typ, Status: st, TriggeredBy: "alice",
+		ReadyAt: t0.Add(time.Duration(visit) * time.Minute), Version: 2}
+	if st != NodeReady && st != NodePending {
+		started := n.ReadyAt
+		n.StartedAt = &started
+	}
+	return n
+}
+
+func reconcile(t *testing.T, snap Snapshot, st RunState, now time.Time) Decision {
+	t.Helper()
+	r, err := NewReconciler()
+	require.NoError(t, err)
+	d, err := r.Reconcile(snap, st, now)
+	require.NoError(t, err)
+	again, err := r.Reconcile(snap, st, now)
+	require.NoError(t, err)
+	require.Equal(t, d, again, "Reconcile must be deterministic")
+	return d
+}
+
+func onlyTransition(t *testing.T, d Decision, nodeID string, to NodeStatus) NodeTransition {
+	t.Helper()
+	for _, tr := range d.Transitions {
+		if tr.NodeID == nodeID {
+			require.Equal(t, to, tr.To)
+			return tr
+		}
+	}
+	t.Fatalf("no transition for node %s in %+v", nodeID, d.Transitions)
+	return NodeTransition{}
+}
+
+func runTo(t *testing.T, d Decision, to RunStatus) *Error {
+	t.Helper()
+	require.NotNil(t, d.RunTransition)
+	require.Equal(t, to, d.RunTransition.To)
+	require.Equal(t, int64(3), d.RunTransition.Version)
+	return d.RunTransition.Error
+}
+
+func spawned(t *testing.T, d Decision, key string, visit int) NodeSpawn {
+	t.Helper()
+	require.Len(t, d.CreateNodes, 1)
+	require.Equal(t, key, d.CreateNodes[0].Key)
+	require.Equal(t, visit, d.CreateNodes[0].Visit)
+	return d.CreateNodes[0]
+}
+
+type tcase struct {
+	name  string
+	snap  func(*Snapshot)
+	state RunState
+	now   time.Time
+	check func(t *testing.T, d Decision)
+}
+
+func TestReconcile(t *testing.T) {
+	agentRunning := nd("n1", "design", 1, api.NodeAgent, NodeRunning)
+	review := nd("n2", "review", 1, api.NodeHuman, NodeWaitingApproval)
+	wait := nd("n3", "deployed", 1, api.NodeWait, NodeWaitingSignal)
+	doneDesign := nd("n1", "design", 1, api.NodeAgent, NodeSucceeded)
+
+	cases := []tcase{
+		{name: "pending run starts and spawns start node", state: RunState{Run: run(RunPending)},
+			check: func(t *testing.T, d Decision) {
+				runTo(t, d, RunRunning)
+				s := spawned(t, d, "design", 1)
+				require.Equal(t, "alice", s.TriggeredBy)
+				require.Equal(t, api.NodeAgent, s.Type)
+				require.Equal(t, EventRunStarted, d.Events[0].Type)
+			}},
+		{name: "terminal run does nothing", state: RunState{Run: run(RunSucceeded), Nodes: []Node{doneDesign}},
+			check: func(t *testing.T, d Decision) { require.True(t, d.Empty()); require.Nil(t, d.WakeAt) }},
+		{name: "canceled run does nothing", state: RunState{Run: run(RunCanceled)},
+			check: func(t *testing.T, d Decision) { require.True(t, d.Empty()) }},
+		{name: "cancel request cancels nodes and tasks",
+			state: RunState{Run: func() Run { r := run(RunRunning); r.CancelRequested = true; r.CancelReason = "stop"; return r }(),
+				Nodes: []Node{agentRunning}, Tasks: []Task{{ID: "t1", NodeID: "n1", Status: TaskLeased, Attempt: 1}}},
+			check: func(t *testing.T, d Decision) {
+				e := runTo(t, d, RunCanceled)
+				require.Equal(t, "stop", e.Message)
+				onlyTransition(t, d, "n1", NodeCanceled)
+				require.Equal(t, []string{"t1"}, d.CancelTasks)
+			}},
+		{name: "running run without nodes respawns start", state: RunState{Run: run(RunRunning)},
+			check: func(t *testing.T, d Decision) { spawned(t, d, "design", 1); require.Nil(t, d.RunTransition) }},
+		{name: "no active nodes completes the run", state: RunState{Run: run(RunRunning), Nodes: []Node{doneDesign}},
+			check: func(t *testing.T, d Decision) {
+				require.Nil(t, runTo(t, d, RunSucceeded))
+				require.Equal(t, EventRunCompleted, d.Events[len(d.Events)-1].Type)
+			}},
+		{name: "agent ready enqueues a task", state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				tr := onlyTransition(t, d, "n1", NodeRunning)
+				require.True(t, tr.Start)
+				require.Equal(t, int64(2), tr.Version)
+				require.Len(t, d.EnqueueTasks, 1)
+				task := d.EnqueueTasks[0]
+				require.Equal(t, "r1/n1/1", task.IdempotencyKey)
+				require.Equal(t, TaskKindAgent, task.Kind)
+				agent := task.JobSpec["agent"].(map[string]any)
+				require.Equal(t, "Build api. ", agent["prompt"])
+				require.EqualValues(t, 50, task.JobSpec["policy"].(map[string]any)["agent.maxTurns"])
+			}},
+		{name: "agent prompt includes feedback on a revisit",
+			state: RunState{Run: run(RunRunning), Nodes: []Node{func() Node {
+				n := nd("n9", "design", 2, api.NodeAgent, NodeReady)
+				n.Feedback = "add tests"
+				return n
+			}()}},
+			check: func(t *testing.T, d Decision) {
+				require.Equal(t, "Build api. add tests", d.EnqueueTasks[0].JobSpec["agent"].(map[string]any)["prompt"])
+			}},
+		{name: "agent with queued task waits", state: RunState{Run: run(RunRunning), Nodes: []Node{agentRunning},
+			Tasks: []Task{{ID: "t1", NodeID: "n1", Status: TaskQueued, Attempt: 1}}},
+			check: func(t *testing.T, d Decision) { require.True(t, d.Empty()) }},
+		{name: "agent task succeeded advances", state: RunState{Run: run(RunRunning), Nodes: []Node{agentRunning},
+			Tasks: []Task{{ID: "t1", NodeID: "n1", Status: TaskSucceeded, Attempt: 1, Outputs: map[string]any{"pr": "1"}}}},
+			check: func(t *testing.T, d Decision) {
+				tr := onlyTransition(t, d, "n1", NodeSucceeded)
+				require.Equal(t, "1", tr.Outputs["pr"])
+				require.True(t, tr.Finish)
+				spawned(t, d, "review", 1)
+			}},
+		{name: "latest attempt decides", state: RunState{Run: run(RunRunning), Nodes: []Node{agentRunning},
+			Tasks: []Task{{ID: "t2", NodeID: "n1", Status: TaskSucceeded, Attempt: 2}, {ID: "t1", NodeID: "n1", Status: TaskFailed, Attempt: 1}}},
+			check: func(t *testing.T, d Decision) { onlyTransition(t, d, "n1", NodeSucceeded) }},
+		{name: "agent task failed fails the run", state: RunState{Run: run(RunRunning), Nodes: []Node{agentRunning},
+			Tasks: []Task{{ID: "t1", NodeID: "n1", Status: TaskFailed, Attempt: 1, Error: &Error{Message: "boom"}}}},
+			check: func(t *testing.T, d Decision) {
+				onlyTransition(t, d, "n1", NodeFailed)
+				e := runTo(t, d, RunFailed)
+				require.Equal(t, ErrCodeTaskFailed, e.Code)
+				require.Equal(t, "boom", e.Message)
+				require.Equal(t, "design", e.Node)
+			}},
+		{name: "agent task canceled fails the node", state: RunState{Run: run(RunRunning), Nodes: []Node{agentRunning},
+			Tasks: []Task{{ID: "t1", NodeID: "n1", Status: TaskCanceled, Attempt: 1}}},
+			check: func(t *testing.T, d Decision) {
+				require.Equal(t, ErrCodeTaskCanceled, onlyTransition(t, d, "n1", NodeFailed).Error.Code)
+			}},
+		{name: "prompt evaluation error fails the node",
+			snap: func(s *Snapshot) {
+				n := s.Spec.Nodes["design"]
+				n.Prompt = "${{ inputs.nope.deeper }}"
+				s.Spec.Nodes["design"] = n
+			},
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				tr := onlyTransition(t, d, "n1", NodeFailed)
+				require.Equal(t, ErrCodeExpression, tr.Error.Code)
+				require.True(t, tr.Start)
+				require.Empty(t, d.EnqueueTasks)
+			}},
+		{name: "node policy loosening mandatory fails the node",
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "loose", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				tr := onlyTransition(t, d, "n1", NodeFailed)
+				require.Contains(t, tr.Error.Message, "agent.maxTurns")
+			}},
+		{name: "script ready renders run command", state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n5", "build", 1, api.NodeScript, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				require.Equal(t, TaskKindScript, d.EnqueueTasks[0].Kind)
+				require.Equal(t, "make api", d.EnqueueTasks[0].JobSpec["script"].(map[string]any)["run"])
+			}},
+		{name: "action ready renders arguments", state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n6", "notify", 1, api.NodeAction, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				task := d.EnqueueTasks[0]
+				require.Equal(t, TaskKindAction, task.Kind)
+				action := task.JobSpec["action"].(map[string]any)
+				require.Equal(t, "chat.post", action["name"])
+				require.Equal(t, map[string]any{"text": "done r1", "n": float64(1)}, action["with"])
+			}},
+		{name: "human ready waits for approval", state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n2", "review", 1, api.NodeHuman, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				require.True(t, onlyTransition(t, d, "n2", NodeWaitingApproval).Start)
+				require.Len(t, d.Transitions, 1)
+			}},
+		{name: "human without decisions keeps waiting", state: RunState{Run: run(RunRunning), Nodes: []Node{review}},
+			check: func(t *testing.T, d Decision) { require.True(t, d.Empty()) }},
+		{name: "approval advances", state: RunState{Run: run(RunRunning), Nodes: []Node{review},
+			Approvals: []Approval{{NodeID: "n2", UserID: "bob", Decision: DecisionApprove}}},
+			check: func(t *testing.T, d Decision) {
+				tr := onlyTransition(t, d, "n2", NodeSucceeded)
+				require.Equal(t, []any{"bob"}, tr.Outputs["approvedBy"])
+				spawned(t, d, "deployed", 1)
+			}},
+		{name: "approvals for another node are ignored", state: RunState{Run: run(RunRunning), Nodes: []Node{review},
+			Approvals: []Approval{{NodeID: "old", UserID: "bob", Decision: DecisionReject}}},
+			check: func(t *testing.T, d Decision) { require.True(t, d.Empty()) }},
+		{name: "count 2 needs two people", state: RunState{Run: run(RunRunning), Nodes: []Node{nd("p", "pair", 1, api.NodeHuman, NodeWaitingApproval)},
+			Approvals: []Approval{{NodeID: "p", UserID: "bob", Decision: DecisionApprove}, {NodeID: "p", UserID: "bob", Decision: DecisionApprove}}},
+			check: func(t *testing.T, d Decision) { require.True(t, d.Empty()) }},
+		{name: "count 2 with two people succeeds", state: RunState{Run: run(RunRunning), Nodes: []Node{nd("p", "pair", 1, api.NodeHuman, NodeWaitingApproval)},
+			Approvals: []Approval{{NodeID: "p", UserID: "carol", Decision: DecisionApprove}, {NodeID: "p", UserID: "bob", Decision: DecisionApprove}}},
+			check: func(t *testing.T, d Decision) {
+				require.Equal(t, []any{"bob", "carol"}, onlyTransition(t, d, "p", NodeSucceeded).Outputs["approvedBy"])
+				require.Empty(t, d.CreateNodes) // pair has no next
+			}},
+		{name: "policy minApprovers raises the count",
+			snap:  func(s *Snapshot) { s.Policy.Values["approval.minApprovers"] = float64(2) },
+			state: RunState{Run: run(RunRunning), Nodes: []Node{review}, Approvals: []Approval{{NodeID: "n2", UserID: "bob", Decision: DecisionApprove}}},
+			check: func(t *testing.T, d Decision) { require.True(t, d.Empty()) }},
+		{name: "reject goes back with feedback and a retro", state: RunState{Run: run(RunRunning),
+			Nodes: []Node{doneDesign, review},
+			Approvals: []Approval{
+				{NodeID: "n2", UserID: "bob", Decision: DecisionReject, Comment: "add tests", CreatedAt: t0},
+				{NodeID: "n2", UserID: "carol", Decision: DecisionApprove, CreatedAt: t0},
+			}},
+			check: func(t *testing.T, d Decision) {
+				tr := onlyTransition(t, d, "n2", NodeRejected)
+				require.Equal(t, "add tests", tr.Outputs["feedback"])
+				s := spawned(t, d, "design", 2)
+				require.Equal(t, "add tests", s.Feedback)
+				require.Len(t, d.Artifacts, 1)
+				require.Equal(t, "retro-review.md", d.Artifacts[0].Name)
+				require.Contains(t, string(d.Artifacts[0].Content), "**bob**: add tests")
+				require.Nil(t, d.RunTransition)
+			}},
+		{name: "rejections above maxRejects fail the run", state: RunState{Run: run(RunRunning),
+			Nodes: []Node{
+				nd("a", "review", 1, api.NodeHuman, NodeRejected), nd("b", "review", 2, api.NodeHuman, NodeRejected),
+				nd("c", "review", 3, api.NodeHuman, NodeWaitingApproval),
+			},
+			Approvals: []Approval{{NodeID: "c", UserID: "bob", Decision: DecisionReject}}},
+			check: func(t *testing.T, d Decision) {
+				onlyTransition(t, d, "c", NodeRejected)
+				require.Equal(t, ErrCodeMaxRejects, runTo(t, d, RunFailed).Code)
+				require.Empty(t, d.CreateNodes)
+				require.Len(t, d.Artifacts, 1, "the retro is written even when the run fails")
+			}},
+		{name: "reject without onReject fails the run", state: RunState{Run: run(RunRunning),
+			Nodes:     []Node{nd("s", "strict", 1, api.NodeHuman, NodeWaitingApproval)},
+			Approvals: []Approval{{NodeID: "s", UserID: "bob", Decision: DecisionReject}}},
+			check: func(t *testing.T, d Decision) {
+				require.Equal(t, ErrCodeRejected, runTo(t, d, RunFailed).Code)
+				require.Contains(t, string(d.Artifacts[0].Content), "(no comment)")
+			}},
+		{name: "wait ready arms the timeout", state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n3", "deployed", 1, api.NodeWait, NodeReady)}}, now: t0,
+			check: func(t *testing.T, d Decision) {
+				onlyTransition(t, d, "n3", NodeWaitingSignal)
+				require.Equal(t, t0.Add(time.Hour), *d.WakeAt)
+			}},
+		{name: "matching signal is consumed", state: RunState{Run: run(RunRunning), Nodes: []Node{wait},
+			Signals: []Signal{{ID: "s1", Name: "deployed", Payload: map[string]any{"env": "prod"}}}}, now: t0,
+			check: func(t *testing.T, d Decision) {
+				tr := onlyTransition(t, d, "n3", NodeSucceeded)
+				require.Equal(t, "prod", tr.Outputs["signal"].(map[string]any)["payload"].(map[string]any)["env"])
+				require.Equal(t, []SignalConsumption{{SignalID: "s1", NodeID: "n3"}}, d.ConsumeSignals)
+				spawned(t, d, "check", 1)
+				require.Nil(t, d.WakeAt)
+			}},
+		{name: "non-matching signal re-arms the deadline", state: RunState{Run: run(RunRunning), Nodes: []Node{wait},
+			Signals: []Signal{{ID: "s1", Name: "deployed", Payload: map[string]any{"env": "dev"}}, {ID: "s2", Name: "deployed"}}}, now: t0.Add(10 * time.Minute),
+			check: func(t *testing.T, d Decision) {
+				require.True(t, d.Empty())
+				require.Equal(t, wait.StartedAt.Add(time.Hour), *d.WakeAt)
+			}},
+		{name: "consumed and other-name signals are ignored", state: RunState{Run: run(RunRunning), Nodes: []Node{wait},
+			Signals: []Signal{{ID: "s1", Name: "deployed", Payload: map[string]any{"env": "prod"}, Consumed: true},
+				{ID: "s2", Name: "other", Payload: map[string]any{"env": "prod"}}}}, now: t0,
+			check: func(t *testing.T, d Decision) { require.True(t, d.Empty()) }},
+		{name: "wait times out", state: RunState{Run: run(RunRunning), Nodes: []Node{wait}}, now: wait.StartedAt.Add(time.Hour),
+			check: func(t *testing.T, d Decision) {
+				require.Equal(t, ErrCodeTimeout, onlyTransition(t, d, "n3", NodeFailed).Error.Code)
+				runTo(t, d, RunFailed)
+				require.Nil(t, d.WakeAt)
+			}},
+		{name: "wait without timeout has no wakeup", state: RunState{Run: run(RunRunning), Nodes: []Node{nd("o", "open", 1, api.NodeWait, NodeWaitingSignal)}}, now: t0.Add(100 * time.Hour),
+			check: func(t *testing.T, d Decision) { require.True(t, d.Empty()); require.Nil(t, d.WakeAt) }},
+		{name: "one signal satisfies only one wait", state: RunState{Run: run(RunRunning),
+			Nodes:   []Node{nd("o1", "open", 1, api.NodeWait, NodeWaitingSignal), nd("o2", "open", 2, api.NodeWait, NodeWaitingSignal)},
+			Signals: []Signal{{ID: "s1", Name: "go"}}},
+			check: func(t *testing.T, d Decision) {
+				require.Len(t, d.ConsumeSignals, 1)
+				require.Equal(t, "o1", d.ConsumeSignals[0].NodeID)
+				require.Len(t, d.Transitions, 1)
+			}},
+		{name: "gate true takes then", state: RunState{Run: run(RunRunning), Nodes: []Node{nd("g", "check", 1, api.NodeGate, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				tr := onlyTransition(t, d, "g", NodeSucceeded)
+				require.Equal(t, true, tr.Outputs["result"])
+				spawned(t, d, "notify", 1)
+			}},
+		{name: "gate false takes else", state: RunState{Run: func() Run { r := run(RunRunning); r.Inputs["size"] = int64(1); return r }(),
+			Nodes: []Node{nd("g", "check", 1, api.NodeGate, NodeReady)}},
+			check: func(t *testing.T, d Decision) { spawned(t, d, "build", 1) }},
+		{name: "loop revisit numbers visits", state: RunState{Run: func() Run { r := run(RunRunning); r.Inputs["size"] = int64(1); return r }(),
+			Nodes: []Node{nd("g1", "check", 1, api.NodeGate, NodeSucceeded), nd("b1", "build", 1, api.NodeScript, NodeSucceeded),
+				nd("g2", "check", 2, api.NodeGate, NodeReady)}},
+			check: func(t *testing.T, d Decision) { spawned(t, d, "build", 2) }},
+		{name: "gate beyond maxVisits fails", state: RunState{Run: run(RunRunning), Nodes: []Node{nd("g", "check", 4, api.NodeGate, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				require.Equal(t, ErrCodeMaxVisits, onlyTransition(t, d, "g", NodeFailed).Error.Code)
+				require.Equal(t, ErrCodeMaxVisits, runTo(t, d, RunFailed).Code)
+			}},
+		{name: "gate evaluation error fails", state: RunState{Run: run(RunRunning), Nodes: []Node{nd("g", "bad-gate", 1, api.NodeGate, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				require.Equal(t, ErrCodeExpression, onlyTransition(t, d, "g", NodeFailed).Error.Code)
+			}},
+		{name: "gate sees previous node outputs",
+			snap: func(s *Snapshot) {
+				n := s.Spec.Nodes["check"]
+				n.When = `nodes.design.outputs.pr == "7" && nodes.design.visit == 1`
+				s.Spec.Nodes["check"] = n
+			},
+			state: RunState{Run: run(RunRunning), Nodes: []Node{
+				func() Node { n := doneDesign; n.Outputs = map[string]any{"pr": "7"}; return n }(),
+				nd("g", "check", 1, api.NodeGate, NodeReady)}},
+			check: func(t *testing.T, d Decision) { spawned(t, d, "notify", 1) }},
+		{name: "unsupported node type fails", state: RunState{Run: run(RunRunning), Nodes: []Node{nd("f", "fan", 1, api.NodeForeach, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				require.Equal(t, ErrCodeUnsupported, onlyTransition(t, d, "f", NodeFailed).Error.Code)
+			}},
+		{name: "a failure cancels sibling nodes and tasks", state: RunState{Run: run(RunRunning),
+			Nodes: []Node{nd("g", "check", 9, api.NodeGate, NodeReady), agentRunning},
+			Tasks: []Task{{ID: "t1", NodeID: "n1", Status: TaskRunning, Attempt: 1}}},
+			check: func(t *testing.T, d Decision) {
+				onlyTransition(t, d, "n1", NodeCanceled)
+				require.Equal(t, []string{"t1"}, d.CancelTasks)
+				runTo(t, d, RunFailed)
+			}},
+		{name: "failure stops processing later nodes", state: RunState{Run: run(RunRunning),
+			Nodes: []Node{nd("g", "check", 9, api.NodeGate, NodeReady), nd("x", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				onlyTransition(t, d, "x", NodeCanceled)
+				require.Empty(t, d.EnqueueTasks)
+				require.Len(t, d.Transitions, 2)
+			}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			snap := testSnapshot()
+			if tc.snap != nil {
+				tc.snap(&snap)
+			}
+			now := tc.now
+			if now.IsZero() {
+				now = t0
+			}
+			tc.check(t, reconcile(t, snap, tc.state, now))
+		})
+	}
+	require.GreaterOrEqual(t, len(cases), 30)
+}
+
+func TestReconcileErrors(t *testing.T) {
+	r, err := NewReconciler()
+	require.NoError(t, err)
+	_, err = r.Reconcile(testSnapshot(), RunState{Run: run(RunRunning), Nodes: []Node{nd("x", "ghost", 1, api.NodeGate, NodeReady)}}, t0)
+	require.ErrorContains(t, err, `"ghost" is not in the workflow snapshot`)
+	_, err = r.Reconcile(testSnapshot(), RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeRunning)}}, t0)
+	require.ErrorContains(t, err, "has no task")
+	snap := testSnapshot()
+	snap.Spec.Start = "ghost"
+	_, err = r.Reconcile(snap, RunState{Run: run(RunPending)}, t0)
+	require.Error(t, err)
+}
+
+func TestRetroMarkdownIndentsMultilineComments(t *testing.T) {
+	md := retroMarkdown(Node{Key: "review", Visit: 2}, []Approval{{UserID: "bob", Comment: "one\ntwo"}})
+	require.True(t, strings.HasPrefix(md, "# Retro: review (visit 2)"))
+	require.Contains(t, md, "- **bob**: one\n  two\n")
+}
