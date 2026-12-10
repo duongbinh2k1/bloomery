@@ -82,13 +82,7 @@ func TestWorkFailures(t *testing.T) {
 		"script without run": {func(s *jobSpec) { s.Kind = kindScript }, "invalid_jobspec"},
 		"setup fails": {func(s *jobSpec) {
 			s.Kind = kindScript
-			s.Sandbox = &struct {
-				Setup       []string `json:"setup"`
-				CPU         int      `json:"cpu"`
-				MemoryMB    int      `json:"memoryMB"`
-				DiskMB      int      `json:"diskMB"`
-				EgressAllow []string `json:"egressAllow"`
-			}{Setup: []string{"false"}}
+			s.Sandbox = &sandboxSection{Setup: []string{"false"}}
 		}, "setup_failed"},
 		"bad outputs file": {func(s *jobSpec) {
 			s.Kind = kindScript

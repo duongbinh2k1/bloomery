@@ -695,6 +695,8 @@ type Spec struct {
 | `kata` | `microvm` | v0.2 | Kata Containers (Firecracker/Cloud Hypervisor) via containerd or K8s RuntimeClass |
 | `e2b`, `opensandbox` | `microvm` | community | Via external plugins |
 
+The `docker` provider (ADR 0015) drives the `docker` CLI, or `podman` with the same flags: one container per sandbox (`--init`, `tail -f /dev/null`), tmpfs `/tmp` and `HOME`, `no-new-privileges`, pids/memory/cpu limits, `--network none` unless the egress proxy provides a network, uid:gid of the runner by default (65532 for a root runner). Environment values go through a 0600 `--env-file`, never the command line. Files are written and read from inside the container. A timeout or cancel kills the command's whole process group inside the container.
+
 ### 13.3 Egress
 
 - Each sandbox only sees an **egress proxy** controlled by the runner (an HTTP CONNECT proxy with a host:port allowlist taken from the JobSpec). All other connections are blocked at the network layer (internal Docker network + proxy container).

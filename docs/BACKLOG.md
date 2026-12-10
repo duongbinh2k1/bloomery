@@ -26,3 +26,4 @@ or to an issue.
 | Agent outputs validated against `outputsSchema` | DESIGN §15.3 | The runner reads `.bloomery/outputs.json` without a schema check. |
 | Repo mirror cache is never pruned | M3 | `cacheDir/repos` grows with each repository URL. |
 | Presigned artifact uploads and streamed logs | DESIGN §12.2, M3 | v0.1: unary `StreamLogs` (4 MiB per task), `UploadArtifact` up to 8 MiB inline. |
+| Docker sandbox ignores `diskMB` | DESIGN §13.2, M4 | tmpfs sizes are fixed per config; the workspace bind mount has no quota. |

@@ -56,15 +56,9 @@ type jobSpec struct {
 		AllowedTools []string `json:"allowedTools"`
 		Prompt       string   `json:"prompt"`
 	} `json:"agent"`
-	Verify  *verifySpec `json:"verify"`
-	Sandbox *struct {
-		Setup       []string `json:"setup"`
-		CPU         int      `json:"cpu"`
-		MemoryMB    int      `json:"memoryMB"`
-		DiskMB      int      `json:"diskMB"`
-		EgressAllow []string `json:"egressAllow"`
-	} `json:"sandbox"`
-	Script *struct {
+	Verify  *verifySpec     `json:"verify"`
+	Sandbox *sandboxSection `json:"sandbox"`
+	Script  *struct {
 		Run string `json:"run"`
 	} `json:"script"`
 	Produces []produced `json:"produces"`
@@ -75,6 +69,17 @@ type jobSpec struct {
 const systemPrompt = "You are running as a step of a Bloomery workflow, in a sandbox, without a human to answer questions. " +
 	"When the task asks for outputs (for example openQuestions or a summary), write them as one JSON object to " +
 	outputsPath + ". Do not modify files under " + harness.StateDir + ". Commits and pushes are made for you: do not run git commit or git push."
+
+// sandboxSection is the JobSpec's sandbox section.
+type sandboxSection struct {
+	Template    string   `json:"template"`
+	Image       string   `json:"image"`
+	Setup       []string `json:"setup"`
+	CPU         int      `json:"cpu"`
+	MemoryMB    int      `json:"memoryMB"`
+	DiskMB      int      `json:"diskMB"`
+	EgressAllow []string `json:"egressAllow"`
+}
 
 // taskError is a failure reported to the server, with a code.
 type taskError struct {
@@ -184,6 +189,7 @@ func (x *execution) sandbox(ctx context.Context, wsDir string) (sandbox.Sandbox,
 	}
 	if s := x.spec.Sandbox; s != nil {
 		spec.CPU, spec.MemoryMB, spec.DiskMB = s.CPU, s.MemoryMB, s.DiskMB
+		spec.Template = sandbox.TemplateRef{Name: s.Template, Image: s.Image}
 		spec.Egress = sandbox.EgressPolicy{Allow: s.EgressAllow}
 	}
 	if err := x.r.checkMounts(spec.Mounts); err != nil {

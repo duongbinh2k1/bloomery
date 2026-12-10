@@ -695,6 +695,8 @@ type Spec struct {
 | `kata` | `microvm` | v0.2 | Kata Containers (Firecracker/Cloud Hypervisor) qua containerd hoặc K8s RuntimeClass |
 | `e2b`, `opensandbox` | `microvm` | cộng đồng | Qua plugin ngoài |
 
+Provider `docker` (ADR 0015) gọi CLI `docker`, hoặc `podman` với cùng các cờ: mỗi sandbox một container (`--init`, `tail -f /dev/null`), `/tmp` và `HOME` là tmpfs, `no-new-privileges`, giới hạn pids/memory/cpu, `--network none` trừ khi egress proxy cấp mạng, mặc định chạy bằng uid:gid của runner (65532 nếu runner chạy bằng root). Biến môi trường đi qua một `--env-file` quyền 0600, không bao giờ nằm trên dòng lệnh. File được ghi và đọc từ bên trong container. Khi timeout hoặc bị hủy, cả nhóm tiến trình của lệnh trong container bị kill.
+
 ### 13.3 Egress
 
 - Mỗi sandbox chỉ thấy một **egress proxy** do runner điều khiển (HTTP CONNECT proxy kèm allowlist host:port lấy từ JobSpec). Mọi kết nối khác bị chặn ở tầng mạng (Docker network internal + proxy container).
