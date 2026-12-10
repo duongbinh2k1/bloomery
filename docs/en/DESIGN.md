@@ -313,13 +313,13 @@ spec:
       agent: ba-writer            # AgentProfile
       prompt: |
         Write a specification for the requirement: ${{ inputs.requirement }}
-        ${{ has(feedback) ? "Previous feedback: " + feedback : "" }}
+        ${{ feedback != "" ? "Previous feedback: " + feedback : "" }}
       produces: [spec]            # artifact type from the pack
       next: check-spec
 
     check-spec:
       type: gate
-      when: "nodes['spec'].artifacts.exists('spec') && nodes['spec'].outputs.openQuestions == 0"
+      when: "'spec' in nodes['spec'].artifacts && nodes['spec'].outputs.openQuestions == 0"
       then: design
       else: spec
       maxVisits: 3                # exceeded → gate node failed → run failed
@@ -397,7 +397,8 @@ New node types are registered through the `NodeType` plugin interface (section 2
   - `item`, `index` (inside foreach)
   - `feedback` (comments from a rejection)
   - `signal` (inside a wait's `match`)
-- Extension functions: `artifact(name)`, `artifacts.exists(name)`, `duration()`, `now()`. Plugins may register more.
+- Extension functions: `artifact(name)`, `now()` (plus CEL's built-in `duration()`). Plugins may register more. `now()` and `artifact()` read values passed into the evaluation, so evaluating an expression never does I/O.
+- Use CEL's own operators where they exist: `'spec' in nodes['spec'].artifacts` tests for an artifact, and `feedback` is always declared (`""` when there is no feedback), so test it with `feedback != ""`. (`has()` only accepts field selections, and a member `exists(name)` would clash with CEL's `exists` macro; see ADR 0005.)
 - Expressions are compiled and type-checked at admission. Evaluation has a cost limit (CEL cost limit) to guard against overly heavy expressions.
 
 ### 8.4 Graph validity rules (checked at admission)

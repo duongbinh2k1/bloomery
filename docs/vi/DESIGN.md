@@ -313,13 +313,13 @@ spec:
       agent: ba-writer            # AgentProfile
       prompt: |
         Viết đặc tả cho yêu cầu: ${{ inputs.requirement }}
-        ${{ has(feedback) ? "Góp ý lần trước: " + feedback : "" }}
+        ${{ feedback != "" ? "Góp ý lần trước: " + feedback : "" }}
       produces: [spec]            # artifact type từ pack
       next: check-spec
 
     check-spec:
       type: gate
-      when: "nodes['spec'].artifacts.exists('spec') && nodes['spec'].outputs.openQuestions == 0"
+      when: "'spec' in nodes['spec'].artifacts && nodes['spec'].outputs.openQuestions == 0"
       then: design
       else: spec
       maxVisits: 3                # vượt thì node gate failed → run failed
@@ -397,7 +397,8 @@ Node type mới được đăng ký qua plugin interface `NodeType` (mục 23).
   - `item`, `index` (trong foreach)
   - `feedback` (góp ý khi bị reject)
   - `signal` (trong `match` của wait)
-- Hàm mở rộng: `artifact(name)`, `artifacts.exists(name)`, `duration()`, `now()`. Plugin được đăng ký thêm hàm.
+- Hàm mở rộng: `artifact(name)`, `now()` (cùng hàm có sẵn `duration()` của CEL). Plugin được đăng ký thêm hàm. `now()` và `artifact()` đọc giá trị được truyền vào lúc đánh giá, nên đánh giá biểu thức không bao giờ có I/O.
+- Dùng toán tử có sẵn của CEL khi có: `'spec' in nodes['spec'].artifacts` để kiểm tra artifact; `feedback` luôn được khai báo (là `""` khi không có góp ý), nên kiểm tra bằng `feedback != ""`. (`has()` chỉ nhận truy cập trường, và hàm member `exists(name)` sẽ trùng với macro `exists` của CEL; xem ADR 0005.)
 - Biên dịch và kiểm tra kiểu biểu thức ngay lúc admission. Có giới hạn chi phí đánh giá (CEL cost limit) để chống biểu thức quá nặng.
 
 ### 8.4 Quy tắc hợp lệ của đồ thị (kiểm tra lúc admission)
