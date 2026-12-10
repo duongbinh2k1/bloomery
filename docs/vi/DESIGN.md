@@ -404,9 +404,11 @@ Node type mới được đăng ký qua plugin interface `NodeType` (mục 23).
 ### 8.4 Quy tắc hợp lệ của đồ thị (kiểm tra lúc admission)
 
 - `start` tồn tại. Mọi `next/then/else/goto` trỏ tới node có thật.
-- Node nằm trong chu trình bắt buộc phải có giới hạn: gate có `maxVisits` hoặc human có `maxRejects`.
-- Node kết thúc là node không có `next`. Phải tồn tại ít nhất một node kết thúc đi tới được từ `start`.
-- `runBy`/`approvers.role` phải là role có trong pack hoặc project.
+- Node nằm trong chu trình bắt buộc phải có giới hạn: gate có `maxVisits` hoặc human có `maxRejects`. Chính xác hơn: mọi chu trình phải đi qua ít nhất một cạnh có giới hạn, tức là `then`/`else` của gate có `maxVisits`, hoặc `onReject.goto` của human có `maxRejects`. Cạnh `next` của human không tính là có giới hạn.
+- Node kết thúc là node không có `next`. Phải tồn tại ít nhất một node kết thúc đi tới được từ `start`. Gate không bao giờ là node kết thúc: gate bắt buộc có cả `then` lẫn `else` và không có `next`.
+- `runBy`/`approvers.role` phải là role có trong pack hoặc project: `jobRoles` của project với workflow của project, `roles` của pack với workflow đi kèm pack.
+- Node chỉ được đặt các trường thuộc loại của nó (ví dụ `when` trên node agent sẽ bị từ chối). `template` của foreach là node `agent` hoặc `script` không có `next`; biểu thức trong đó được dùng `item`/`index`.
+- Mọi biểu thức và template được biên dịch trong ngữ cảnh của nó (mục 8.3); `when` của gate và `match` của wait phải ra `bool`. Tầng `policy` của node và workflow chỉ được dùng các trường policy đã đăng ký (mục 10.4).
 
 ---
 

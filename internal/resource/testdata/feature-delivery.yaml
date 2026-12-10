@@ -1,0 +1,74 @@
+apiVersion: bloomery.dev/v1alpha1
+kind: Workflow
+metadata: {name: feature-delivery, scope: project/core-gl}
+spec:
+  inputs:
+    requirement: {type: string, required: true}
+    stories: {type: array, items: {type: object}}
+  policy:                         # Workflow policy layer
+    defaults: {task: {timeoutMinutes: 45}}
+  start: spec
+  nodes:
+    spec:
+      type: agent
+      runBy: BA                   # job role allowed to trigger/re-run
+      agent: ba-writer            # AgentProfile
+      prompt: |
+        Write a specification for the requirement: ${{ inputs.requirement }}
+        ${{ feedback != "" ? "Previous feedback: " + feedback : "" }}
+      produces: [spec]            # artifact type from the pack
+      next: check-spec
+
+    check-spec:
+      type: gate
+      when: "'spec' in nodes['spec'].artifacts && nodes['spec'].outputs.openQuestions == 0"
+      then: design
+      else: spec
+      maxVisits: 3                # exceeded → gate node failed → run failed
+
+    design:
+      type: agent
+      runBy: SA
+      agent: sa-designer
+      prompt: "Design based on ${{ artifact('spec').path }}"
+      produces: [design]
+      next: review-design
+
+    review-design:
+      type: human
+      approvers: {role: SA, count: 2}
+      separationOfDuties: true    # whoever triggered the previous node may not approve
+      onReject: {goto: design, maxRejects: 2}
+      next: build
+
+    build:
+      type: foreach
+      items: "inputs.stories"
+      maxParallel: 3
+      integrate: {strategy: sequential, onConflict: fail}   # section 18
+      template:
+        type: agent
+        runBy: Dev
+        agent: dev-java
+        prompt: "Implement story ${{ item.id }}: ${{ item.title }}"
+        verify: true              # enable the self-verification loop (section 17)
+      next: integration-test
+
+    integration-test:
+      type: script
+      run: "make integration-test"
+      sandbox: java-integration
+      dataPlan: core-gl-seed
+      next: wait-ci
+
+    wait-ci:
+      type: wait
+      signal: ci.pipeline.succeeded
+      match: "signal.payload.ref == run.branch"
+      timeout: 2h
+      next: open-mr
+
+    open-mr:
+      type: action
+      action: scm.openMergeRequest
+      with: {title: "${{ inputs.requirement }}", target: main}

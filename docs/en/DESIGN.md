@@ -404,9 +404,11 @@ New node types are registered through the `NodeType` plugin interface (section 2
 ### 8.4 Graph validity rules (checked at admission)
 
 - `start` exists. Every `next/then/else/goto` points to an existing node.
-- A node inside a cycle must be bounded: a gate with `maxVisits` or a human with `maxRejects`.
-- Terminal nodes are nodes without `next`. At least one terminal node must be reachable from `start`.
-- `runBy`/`approvers.role` must be a role defined in the pack or project.
+- A node inside a cycle must be bounded: a gate with `maxVisits` or a human with `maxRejects`. Precisely: every cycle must pass through a bounded edge, which is a `then`/`else` of a gate with `maxVisits` or the `onReject.goto` of a human with `maxRejects`. A human's `next` is not bounded.
+- Terminal nodes are nodes without `next`. At least one terminal node must be reachable from `start`. A gate is never terminal: it needs both `then` and `else` and has no `next`.
+- `runBy`/`approvers.role` must be a role defined in the pack or project: the project's `jobRoles` for a project workflow, the pack's `roles` for a pack workflow.
+- A node may only set the fields of its type (e.g. `when` on an agent node is rejected). A foreach `template` is an `agent` or `script` node without `next`; its expressions may use `item`/`index`.
+- Every expression and template is compiled in its context (section 8.3); gate `when` and wait `match` must be `bool`. Node and workflow `policy` layers may only use registered policy fields (section 10.4).
 
 ---
 
