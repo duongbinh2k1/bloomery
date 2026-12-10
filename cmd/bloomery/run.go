@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	_ "github.com/duongbinh/bloomery/plugins/builtin" // register builtin plugins
 	"log/slog"
 	"os"
 	"os/signal"
@@ -11,6 +12,7 @@ import (
 	"github.com/duongbinh/bloomery/internal/authz"
 	"github.com/duongbinh/bloomery/internal/engine"
 	"github.com/duongbinh/bloomery/internal/resource"
+	"github.com/duongbinh/bloomery/internal/runnerapi"
 	"github.com/duongbinh/bloomery/internal/runs"
 	"github.com/duongbinh/bloomery/internal/server"
 	"github.com/duongbinh/bloomery/internal/store"
@@ -27,6 +29,10 @@ type serveConfig struct {
 	DatabaseURL string
 	// Users authenticates callers; nil disables authentication and authorization.
 	Users *authn.Users
+	// SCM and ArtifactStore configure plugins; zero values take the
+	// server defaults (local SCM, fs artifacts under ./.bloomery/artifacts).
+	SCM           map[string]map[string]any
+	ArtifactStore server.PluginConfig
 }
 
 // runServer opens the store and serves until ctx is canceled.
@@ -52,11 +58,30 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	if err != nil {
 		return err
 	}
-	srv, err := server.Listen(ctx, cfg.Listen, server.Deps{DB: st, Version: version, Log: log, Resources: svc, Users: cfg.Users,
-		Runs: runs.New(st, svc, az, nil)})
+	if cfg.SCM == nil {
+		cfg.SCM = map[string]map[string]any{"local": {}}
+	}
+	if cfg.ArtifactStore.Plugin == "" {
+		cfg.ArtifactStore = server.PluginConfig{Plugin: "fs", Config: map[string]any{"dir": server.DefaultArtifactDir}}
+	}
+	scmFor, err := server.NewSCMResolver(cfg.SCM)
 	if err != nil {
 		return err
 	}
+	arts, err := server.NewArtifactStore(cfg.ArtifactStore)
+	if err != nil {
+		return err
+	}
+	runners := runnerapi.New(st, az, arts, runnerapi.SCMResolver(scmFor), runnerapi.Options{}, log)
+	srv, err := server.Listen(ctx, cfg.Listen, server.Deps{DB: st, Version: version, Log: log, Resources: svc, Users: cfg.Users,
+		Runs: runs.New(st, svc, az, nil, runs.WithSCM(runs.SCMResolver(scmFor))), Runners: runners})
+	if err != nil {
+		return err
+	}
+	actionsCtx, stopActions := context.WithCancel(ctx)
+	actionsDone := make(chan struct{})
+	go func() { runners.RunActions(actionsCtx); close(actionsDone) }()
+	defer func() { stopActions(); <-actionsDone }()
 	engineCtx, stopEngine := context.WithCancel(ctx)
 	engineDone := make(chan error, 1)
 	go func() { engineDone <- eng.Run(engineCtx) }()

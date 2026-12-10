@@ -14,6 +14,7 @@ import (
 	"github.com/duongbinh/bloomery/internal/api"
 	"github.com/duongbinh/bloomery/internal/authn"
 	"github.com/duongbinh/bloomery/internal/resource"
+	"github.com/duongbinh/bloomery/internal/runnerapi"
 	"github.com/duongbinh/bloomery/internal/runs"
 )
 
@@ -33,6 +34,9 @@ type Deps struct {
 	Users *authn.Users
 	// Runs serves RunService and InboxService; nil leaves them unmounted.
 	Runs *runs.Service
+	// Runners serves RunnerService and the runner part of AdminService;
+	// nil leaves RunnerService unmounted.
+	Runners *runnerapi.Service
 }
 
 // Server serves the Connect API over HTTP/1.1 and cleartext HTTP/2 (for gRPC clients).
@@ -54,7 +58,7 @@ func Listen(ctx context.Context, listen string, deps Deps) (*Server, error) {
 	if deps.Resources != nil {
 		rh := api.NewResourceHandler(deps.Resources, deps.Log)
 		mux.Handle(bloomeryv1connect.NewResourceServiceHandler(rh))
-		mux.Handle(bloomeryv1connect.NewAdminServiceHandler(rh))
+		mux.Handle(bloomeryv1connect.NewAdminServiceHandler(api.NewAdminHandler(rh, deps.Runners)))
 	}
 	if deps.Runs != nil {
 		h := api.NewRunHandler(deps.Runs, deps.Log)
@@ -62,12 +66,20 @@ func Listen(ctx context.Context, listen string, deps Deps) (*Server, error) {
 		mux.Handle(bloomeryv1connect.NewInboxServiceHandler(h))
 	}
 
+	public := []string{"/" + bloomeryv1connect.HealthServiceName + "/"}
+	if deps.Runners != nil {
+		// Runners authenticate with their own credential, not a user token.
+		path, h := bloomeryv1connect.NewRunnerServiceHandler(api.NewRunnerHandler(deps.Runners, deps.Log))
+		mux.Handle(path, api.RunnerAuth(deps.Runners, h))
+		public = append(public, path)
+	}
+
 	protocols := new(http.Protocols)
 	protocols.SetHTTP1(true)
 	protocols.SetUnencryptedHTTP2(true)
 	return &Server{
 		http: &http.Server{
-			Handler:           authn.Middleware(deps.Users, []string{"/" + bloomeryv1connect.HealthServiceName + "/"}, mux),
+			Handler:           authn.Middleware(deps.Users, public, mux),
 			ReadHeaderTimeout: readHeaderTimeout,
 			Protocols:         protocols,
 			ErrorLog:          slog.NewLogLogger(deps.Log.Handler(), slog.LevelWarn),

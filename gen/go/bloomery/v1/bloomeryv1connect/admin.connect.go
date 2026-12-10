@@ -36,6 +36,15 @@ const (
 	// AdminServiceAuditVerifyProcedure is the fully-qualified name of the AdminService's AuditVerify
 	// RPC.
 	AdminServiceAuditVerifyProcedure = "/bloomery.v1.AdminService/AuditVerify"
+	// AdminServiceCreateJoinTokenProcedure is the fully-qualified name of the AdminService's
+	// CreateJoinToken RPC.
+	AdminServiceCreateJoinTokenProcedure = "/bloomery.v1.AdminService/CreateJoinToken"
+	// AdminServiceListRunnersProcedure is the fully-qualified name of the AdminService's ListRunners
+	// RPC.
+	AdminServiceListRunnersProcedure = "/bloomery.v1.AdminService/ListRunners"
+	// AdminServiceRevokeRunnerProcedure is the fully-qualified name of the AdminService's RevokeRunner
+	// RPC.
+	AdminServiceRevokeRunnerProcedure = "/bloomery.v1.AdminService/RevokeRunner"
 )
 
 // AdminServiceClient is a client for the bloomery.v1.AdminService service.
@@ -43,6 +52,13 @@ type AdminServiceClient interface {
 	// AuditVerify recomputes the organization's audit hash chain (DESIGN §20).
 	// A broken chain is reported in the response, not as an RPC error.
 	AuditVerify(context.Context, *connect.Request[v1.AuditVerifyRequest]) (*connect.Response[v1.AuditVerifyResponse], error)
+	// CreateJoinToken makes a single-use token a new runner registers with
+	// (DESIGN §12.1). Org-admin only. The token is shown once.
+	CreateJoinToken(context.Context, *connect.Request[v1.CreateJoinTokenRequest]) (*connect.Response[v1.CreateJoinTokenResponse], error)
+	// ListRunners lists registered runners. Org-admin only.
+	ListRunners(context.Context, *connect.Request[v1.ListRunnersRequest]) (*connect.Response[v1.ListRunnersResponse], error)
+	// RevokeRunner invalidates a runner's credential. Org-admin only.
+	RevokeRunner(context.Context, *connect.Request[v1.RevokeRunnerRequest]) (*connect.Response[v1.RevokeRunnerResponse], error)
 }
 
 // NewAdminServiceClient constructs a client for the bloomery.v1.AdminService service. By default,
@@ -63,12 +79,34 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		createJoinToken: connect.NewClient[v1.CreateJoinTokenRequest, v1.CreateJoinTokenResponse](
+			httpClient,
+			baseURL+AdminServiceCreateJoinTokenProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("CreateJoinToken")),
+			connect.WithClientOptions(opts...),
+		),
+		listRunners: connect.NewClient[v1.ListRunnersRequest, v1.ListRunnersResponse](
+			httpClient,
+			baseURL+AdminServiceListRunnersProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("ListRunners")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		revokeRunner: connect.NewClient[v1.RevokeRunnerRequest, v1.RevokeRunnerResponse](
+			httpClient,
+			baseURL+AdminServiceRevokeRunnerProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("RevokeRunner")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // adminServiceClient implements AdminServiceClient.
 type adminServiceClient struct {
-	auditVerify *connect.Client[v1.AuditVerifyRequest, v1.AuditVerifyResponse]
+	auditVerify     *connect.Client[v1.AuditVerifyRequest, v1.AuditVerifyResponse]
+	createJoinToken *connect.Client[v1.CreateJoinTokenRequest, v1.CreateJoinTokenResponse]
+	listRunners     *connect.Client[v1.ListRunnersRequest, v1.ListRunnersResponse]
+	revokeRunner    *connect.Client[v1.RevokeRunnerRequest, v1.RevokeRunnerResponse]
 }
 
 // AuditVerify calls bloomery.v1.AdminService.AuditVerify.
@@ -76,11 +114,33 @@ func (c *adminServiceClient) AuditVerify(ctx context.Context, req *connect.Reque
 	return c.auditVerify.CallUnary(ctx, req)
 }
 
+// CreateJoinToken calls bloomery.v1.AdminService.CreateJoinToken.
+func (c *adminServiceClient) CreateJoinToken(ctx context.Context, req *connect.Request[v1.CreateJoinTokenRequest]) (*connect.Response[v1.CreateJoinTokenResponse], error) {
+	return c.createJoinToken.CallUnary(ctx, req)
+}
+
+// ListRunners calls bloomery.v1.AdminService.ListRunners.
+func (c *adminServiceClient) ListRunners(ctx context.Context, req *connect.Request[v1.ListRunnersRequest]) (*connect.Response[v1.ListRunnersResponse], error) {
+	return c.listRunners.CallUnary(ctx, req)
+}
+
+// RevokeRunner calls bloomery.v1.AdminService.RevokeRunner.
+func (c *adminServiceClient) RevokeRunner(ctx context.Context, req *connect.Request[v1.RevokeRunnerRequest]) (*connect.Response[v1.RevokeRunnerResponse], error) {
+	return c.revokeRunner.CallUnary(ctx, req)
+}
+
 // AdminServiceHandler is an implementation of the bloomery.v1.AdminService service.
 type AdminServiceHandler interface {
 	// AuditVerify recomputes the organization's audit hash chain (DESIGN §20).
 	// A broken chain is reported in the response, not as an RPC error.
 	AuditVerify(context.Context, *connect.Request[v1.AuditVerifyRequest]) (*connect.Response[v1.AuditVerifyResponse], error)
+	// CreateJoinToken makes a single-use token a new runner registers with
+	// (DESIGN §12.1). Org-admin only. The token is shown once.
+	CreateJoinToken(context.Context, *connect.Request[v1.CreateJoinTokenRequest]) (*connect.Response[v1.CreateJoinTokenResponse], error)
+	// ListRunners lists registered runners. Org-admin only.
+	ListRunners(context.Context, *connect.Request[v1.ListRunnersRequest]) (*connect.Response[v1.ListRunnersResponse], error)
+	// RevokeRunner invalidates a runner's credential. Org-admin only.
+	RevokeRunner(context.Context, *connect.Request[v1.RevokeRunnerRequest]) (*connect.Response[v1.RevokeRunnerResponse], error)
 }
 
 // NewAdminServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -97,10 +157,35 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceCreateJoinTokenHandler := connect.NewUnaryHandler(
+		AdminServiceCreateJoinTokenProcedure,
+		svc.CreateJoinToken,
+		connect.WithSchema(adminServiceMethods.ByName("CreateJoinToken")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceListRunnersHandler := connect.NewUnaryHandler(
+		AdminServiceListRunnersProcedure,
+		svc.ListRunners,
+		connect.WithSchema(adminServiceMethods.ByName("ListRunners")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceRevokeRunnerHandler := connect.NewUnaryHandler(
+		AdminServiceRevokeRunnerProcedure,
+		svc.RevokeRunner,
+		connect.WithSchema(adminServiceMethods.ByName("RevokeRunner")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/bloomery.v1.AdminService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AdminServiceAuditVerifyProcedure:
 			adminServiceAuditVerifyHandler.ServeHTTP(w, r)
+		case AdminServiceCreateJoinTokenProcedure:
+			adminServiceCreateJoinTokenHandler.ServeHTTP(w, r)
+		case AdminServiceListRunnersProcedure:
+			adminServiceListRunnersHandler.ServeHTTP(w, r)
+		case AdminServiceRevokeRunnerProcedure:
+			adminServiceRevokeRunnerHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -112,4 +197,16 @@ type UnimplementedAdminServiceHandler struct{}
 
 func (UnimplementedAdminServiceHandler) AuditVerify(context.Context, *connect.Request[v1.AuditVerifyRequest]) (*connect.Response[v1.AuditVerifyResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.AdminService.AuditVerify is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) CreateJoinToken(context.Context, *connect.Request[v1.CreateJoinTokenRequest]) (*connect.Response[v1.CreateJoinTokenResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.AdminService.CreateJoinToken is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) ListRunners(context.Context, *connect.Request[v1.ListRunnersRequest]) (*connect.Response[v1.ListRunnersResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.AdminService.ListRunners is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) RevokeRunner(context.Context, *connect.Request[v1.RevokeRunnerRequest]) (*connect.Response[v1.RevokeRunnerResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.AdminService.RevokeRunner is not implemented"))
 }

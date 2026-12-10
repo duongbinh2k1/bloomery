@@ -11,7 +11,7 @@ func newRootCmd() *cobra.Command {
 	}
 	root.AddCommand(
 		newDevCmd(), newServerCmd(), newMigrateCmd(),
-		newApplyCmd(), newGetCmd(), newDeleteCmd(), newPolicyCmd(), newSchemaCmd(), newAuditCmd(),
+		newApplyCmd(), newGetCmd(), newDeleteCmd(), newPolicyCmd(), newSchemaCmd(), newAuditCmd(), newRunnerTokenCmd(), newRunnersCmd(),
 		newRunCmd(), newInboxCmd(),
 		newVersionCmd(),
 	)

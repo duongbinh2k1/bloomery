@@ -584,23 +584,27 @@ Rules:
 
 ### 12.1 Registration
 
-1. An admin creates a join token (single-use, expiring).
+1. An org-admin creates a join token (`AdminService.CreateJoinToken`, CLI `bloomery runner-token create`): single-use, valid 1 hour by default and at most 7 days. The server stores only its sha256.
 2. The runner generates an Ed25519 key pair and stores the private key **outside every directory mounted into a sandbox**, with file mode 0600.
-3. The runner calls `RegisterRunner(joinToken, publicKey, labels, capabilities)` and receives a runner credential.
+3. The runner calls `Register(joinToken, name, publicKey, labels, capabilities)` and receives a runner credential (`blr_…`, shown once, stored as sha256). Every other `RunnerService` call sends it as `Authorization: Bearer`; user tokens are not accepted there. `RevokeRunner` invalidates it.
 4. **Capabilities** include: available harnesses (and versions), sandbox providers with isolation levels, CPU architecture, free-form labels (`java`, `maven`, `gpu`…).
 
 ### 12.2 Lease (long-poll, outbound-only from the runner)
 
 ```
-LeaseTask(runnerId, capacity) ──(waits up to 30s)──▶ JobSpec | empty
-Heartbeat(taskId, progress)   every 10s, extends the lease by 60s
-StreamLogs(taskId, chunks)
-UploadArtifact(taskId, name, sha256, bytes|presigned)
-CompleteTask(taskId, result, attestation, idempotencyKey)
+LeaseTask(waitSeconds)                 ──(waits up to 30s)──▶ {taskId, leaseId, JobSpec, digest, credentials} | empty
+Heartbeat(taskId, leaseId, progress)   every 10s, extends the lease by 60s
+StreamLogs(taskId, leaseId, chunks)    batched chunks {seq, stream, data}
+UploadArtifact(taskId, leaseId, path, sha256, bytes)
+CompleteTask(taskId, leaseId, digest, result, attestation, idempotencyKey)
 ```
 
-- The server picks tasks with `FOR UPDATE SKIP LOCKED`, requiring that the runner's capabilities satisfy `task.requirements` (labels, harness, `minIsolation`) and that the runner belongs to a pool the project may use.
-- On `CompleteTask` the server re-checks everything: the task is held by this runner, the lease is valid, the digest matches the JobSpec.
+- The server picks tasks with `FOR UPDATE SKIP LOCKED`, requiring that the runner's capabilities satisfy `task.requirements` (harness, `minIsolation`; labels later) and that the runner belongs to the task's pool (v0.1: one implicit pool, `default`). It then takes the run lock **without waiting**; a run busy in a reconcile is skipped this round, so leasing never deadlocks with the engine (ADR 0010).
+- Every lease gets a fresh `leaseId`. `Heartbeat`, `StreamLogs`, `UploadArtifact` and `CompleteTask` must present it. When the lease is gone (expired and handed to another runner, task canceled) they fail with `FAILED_PRECONDITION` and the runner stops.
+- The JobSpec is sent as RFC 8785 canonical JSON, so the runner can check the digest. Short-lived credentials (the SCM token) are issued after the lease commits and are not part of the digest.
+- On `CompleteTask` the server re-checks everything: the task is held by this runner under this `leaseId`, the lease is live, the digest matches the JobSpec, every artifact named in the result was uploaded with the stated sha256 and size. A retry with the same `leaseId` and idempotency key returns the recorded status.
+- v0.1 limits: `StreamLogs` is unary (one batch per call) and a task's log is capped at 4 MiB; `UploadArtifact` takes at most 8 MiB inline. Presigned uploads and log streaming are planned.
+- `action` tasks (`scm.openMergeRequest`, `scm.comment`, …) are never leased to runners. The server's action worker leases them itself, with the same lease and completion rules, and runs the action plugin with the server's SCM credentials (ADR 0012).
 
 ### 12.3 JobSpec
 
@@ -1105,7 +1109,10 @@ Dependency rules:
 listen: ":8080"
 publicURL: "https://bloomery.example.com"
 database: {url: "postgres://...", maxConns: 30}
-artifactStore: {plugin: s3, config: {bucket: bloomery, endpoint: ...}}
+artifactStore: {plugin: s3, config: {bucket: bloomery, endpoint: ...}}   # default: {plugin: fs, config: {dir: .bloomery/artifacts}}
+scm:                                    # repo provider name → plugin config; default: {local: {}}
+  local: {baseDir: /srv/git}
+  # gitlab: {url: "https://gitlab.example.com", tokenEnv: GITLAB_TOKEN}   # M5
 auth:
   usersFile: /etc/bloomery/users.yaml   # v0.1: static users + bearer tokens (ADR 0011)
   # disabled: true                      # local testing only; one of the two is required

@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package bloomery.v1;
 
+import "google/protobuf/timestamp.proto";
+
 // AdminService holds operator tasks.
 service AdminService {
   // AuditVerify recomputes the organization's audit hash chain (DESIGN §20).
@@ -9,7 +11,53 @@ service AdminService {
   rpc AuditVerify(AuditVerifyRequest) returns (AuditVerifyResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
+  // CreateJoinToken makes a single-use token a new runner registers with
+  // (DESIGN §12.1). Org-admin only. The token is shown once.
+  rpc CreateJoinToken(CreateJoinTokenRequest) returns (CreateJoinTokenResponse);
+  // ListRunners lists registered runners. Org-admin only.
+  rpc ListRunners(ListRunnersRequest) returns (ListRunnersResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // RevokeRunner invalidates a runner's credential. Org-admin only.
+  rpc RevokeRunner(RevokeRunnerRequest) returns (RevokeRunnerResponse);
 }
+
+message CreateJoinTokenRequest {
+  // Empty means "default".
+  string pool = 1;
+  // Zero means one hour; at most 7 days.
+  int64 ttl_seconds = 2;
+}
+
+message CreateJoinTokenResponse {
+  string token = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+message ListRunnersRequest {}
+
+message Runner {
+  string id = 1;
+  string name = 2;
+  string pool = 3;
+  string key_id = 4;
+  repeated string labels = 5;
+  repeated string harnesses = 6;
+  string isolation = 7;
+  google.protobuf.Timestamp created_at = 8;
+  google.protobuf.Timestamp last_seen_at = 9;
+  bool revoked = 10;
+}
+
+message ListRunnersResponse {
+  repeated Runner runners = 1;
+}
+
+message RevokeRunnerRequest {
+  string runner_id = 1;
+}
+
+message RevokeRunnerResponse {}
 
 message AuditVerifyRequest {}
 

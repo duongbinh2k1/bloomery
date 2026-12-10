@@ -25,6 +25,9 @@ func TestEvaluate(t *testing.T) {
 		allow  bool
 	}{
 		{"anyone", ActionResourceRead, Target{Kind: "Policy", Scope: "org"}, true},
+		{"root", ActionRunnerAdmin, Target{Kind: "Runner", Scope: "org"}, true},
+		{"uadmin", ActionRunnerAdmin, Target{Kind: "Runner", Scope: "org"}, false},
+		{"owner", ActionRunnerAdmin, Target{Kind: "Runner", Scope: "org"}, false},
 		{"root", ActionResourceApply, Target{Kind: "Organization", Name: "acme"}, true},
 		{"uadmin", ActionResourceApply, Target{Kind: "Organization", Name: "acme"}, false},
 		{"uadmin", ActionResourceApply, Target{Kind: "Unit", Scope: "unit/dev", Name: "team-b"}, true},

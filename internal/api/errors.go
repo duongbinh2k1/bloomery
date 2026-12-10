@@ -9,6 +9,7 @@ import (
 
 	bloomeryv1 "github.com/duongbinh/bloomery/gen/go/bloomery/v1"
 	"github.com/duongbinh/bloomery/internal/resource"
+	"github.com/duongbinh/bloomery/internal/runnerapi"
 )
 
 // reasonNotFound is the ErrorDetail reason for resource.ErrNotFound.
@@ -35,6 +36,10 @@ func toConnectError(ctx context.Context, log *slog.Logger, err error) error {
 		cerr := connect.NewError(connect.CodeNotFound, err)
 		addDetail(cerr, &bloomeryv1.ErrorDetail{Reason: reasonNotFound, Message: err.Error()})
 		return cerr
+	case errors.Is(err, runnerapi.ErrLeaseLost):
+		return connect.NewError(connect.CodeFailedPrecondition, err)
+	case errors.Is(err, runnerapi.ErrUnauthenticated):
+		return connect.NewError(connect.CodeUnauthenticated, err)
 	case errors.Is(err, context.Canceled):
 		return connect.NewError(connect.CodeCanceled, err)
 	case errors.Is(err, context.DeadlineExceeded):
@@ -67,3 +72,5 @@ func invalidArgument(field, msg string) error {
 	addDetail(cerr, &bloomeryv1.ErrorDetail{Reason: string(resource.ReasonInvalid), Field: field, Message: msg})
 	return cerr
 }
+
+var errNoRunners = errors.New("this server has no runner service")

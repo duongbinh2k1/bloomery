@@ -584,23 +584,27 @@ Quy tắc:
 
 ### 12.1 Đăng ký
 
-1. Admin tạo join token (dùng một lần, có hạn).
+1. Org-admin tạo join token (`AdminService.CreateJoinToken`, CLI `bloomery runner-token create`): dùng một lần, mặc định có hạn 1 giờ, tối đa 7 ngày. Server chỉ lưu sha256 của token.
 2. Runner sinh cặp khóa Ed25519, lưu khóa bí mật **ngoài mọi thư mục sandbox mount vào**, quyền file 0600.
-3. Runner gọi `RegisterRunner(joinToken, publicKey, labels, capabilities)` và nhận về runner credential.
+3. Runner gọi `Register(joinToken, name, publicKey, labels, capabilities)` và nhận về runner credential (`blr_…`, chỉ hiện một lần, lưu dạng sha256). Mọi lời gọi `RunnerService` khác gửi credential này qua `Authorization: Bearer`; token của user không được chấp nhận ở đây. `RevokeRunner` vô hiệu hóa credential.
 4. **Capabilities** gồm: harness có sẵn (và phiên bản), sandbox provider cùng mức cách ly, kiến trúc CPU, nhãn tự do (`java`, `maven`, `gpu`…).
 
 ### 12.2 Lease (long-poll, chỉ kết nối từ runner ra)
 
 ```
-LeaseTask(runnerId, capacity) ──(chờ tối đa 30s)──▶ JobSpec | empty
-Heartbeat(taskId, progress)   mỗi 10s, gia hạn lease 60s
-StreamLogs(taskId, chunks)
-UploadArtifact(taskId, name, sha256, bytes|presigned)
-CompleteTask(taskId, result, attestation, idempotencyKey)
+LeaseTask(waitSeconds)                 ──(chờ tối đa 30s)──▶ {taskId, leaseId, JobSpec, digest, credentials} | empty
+Heartbeat(taskId, leaseId, progress)   mỗi 10s, gia hạn lease 60s
+StreamLogs(taskId, leaseId, chunks)    gửi theo lô {seq, stream, data}
+UploadArtifact(taskId, leaseId, path, sha256, bytes)
+CompleteTask(taskId, leaseId, digest, result, attestation, idempotencyKey)
 ```
 
-- Server chọn task bằng `FOR UPDATE SKIP LOCKED`, với điều kiện capabilities của runner thỏa `task.requirements` (nhãn, harness, `minIsolation`) và runner thuộc pool mà project được phép dùng.
-- Server kiểm tra lại mọi thứ khi nhận `CompleteTask`: task đang được runner này giữ, đúng lease, digest khớp với JobSpec.
+- Server chọn task bằng `FOR UPDATE SKIP LOCKED`, với điều kiện capabilities của runner thỏa `task.requirements` (harness, `minIsolation`; nhãn để sau) và runner thuộc pool của task (v0.1: một pool ngầm định là `default`). Sau đó server lấy khóa run **không chờ**; run đang bận reconcile thì bỏ qua lượt này, nên việc lease không bao giờ deadlock với engine (ADR 0010).
+- Mỗi lần lease có một `leaseId` mới. `Heartbeat`, `StreamLogs`, `UploadArtifact` và `CompleteTask` phải gửi kèm nó. Khi lease không còn (hết hạn và đã giao cho runner khác, hoặc task bị hủy), các lời gọi này trả `FAILED_PRECONDITION` và runner dừng lại.
+- JobSpec được gửi dưới dạng JSON chuẩn hóa RFC 8785 để runner tự kiểm digest. Credential ngắn hạn (token SCM) được cấp sau khi lease đã commit và không nằm trong digest.
+- Khi nhận `CompleteTask`, server kiểm tra lại mọi thứ: task đang được runner này giữ với đúng `leaseId`, lease còn hiệu lực, digest khớp với JobSpec, mọi artifact nêu trong kết quả đã được upload với đúng sha256 và kích thước. Gọi lại với cùng `leaseId` và idempotency key thì nhận lại trạng thái đã ghi.
+- Giới hạn v0.1: `StreamLogs` là unary (mỗi lời gọi một lô), log của một task tối đa 4 MiB; `UploadArtifact` nhận tối đa 8 MiB gửi trực tiếp. Upload qua presigned URL và stream log để sau.
+- Task `action` (`scm.openMergeRequest`, `scm.comment`, …) không bao giờ được giao cho runner. Action worker của server tự lease chúng theo cùng quy tắc lease và hoàn tất, rồi chạy plugin action bằng credential SCM của server (ADR 0012).
 
 ### 12.3 JobSpec
 
@@ -1105,7 +1109,10 @@ Quy tắc phụ thuộc:
 listen: ":8080"
 publicURL: "https://bloomery.example.com"
 database: {url: "postgres://...", maxConns: 30}
-artifactStore: {plugin: s3, config: {bucket: bloomery, endpoint: ...}}
+artifactStore: {plugin: s3, config: {bucket: bloomery, endpoint: ...}}   # mặc định: {plugin: fs, config: {dir: .bloomery/artifacts}}
+scm:                                    # tên provider của repo → config plugin; mặc định: {local: {}}
+  local: {baseDir: /srv/git}
+  # gitlab: {url: "https://gitlab.example.com", tokenEnv: GITLAB_TOKEN}   # M5
 auth:
   usersFile: /etc/bloomery/users.yaml   # v0.1: user tĩnh + bearer token (ADR 0011)
   # disabled: true                      # chỉ để thử cục bộ; bắt buộc có một trong hai

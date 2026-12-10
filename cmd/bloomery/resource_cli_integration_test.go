@@ -19,6 +19,7 @@ import (
 
 	"github.com/duongbinh/bloomery/internal/authn"
 	"github.com/duongbinh/bloomery/internal/devenv/pgtest"
+	"github.com/duongbinh/bloomery/internal/server"
 	"github.com/duongbinh/bloomery/internal/store"
 )
 
@@ -45,7 +46,8 @@ func startServerWithUsers(t *testing.T) (string, string) {
 	addrs := make(chan string, 1)
 	done := make(chan error, 1)
 	go func() {
-		done <- runServer(ctx, serveConfig{Listen: "127.0.0.1:0", DatabaseURL: url, Users: users},
+		done <- runServer(ctx, serveConfig{Listen: "127.0.0.1:0", DatabaseURL: url, Users: users,
+			ArtifactStore: server.PluginConfig{Plugin: "fs", Config: map[string]any{"dir": t.TempDir()}}},
 			slog.New(slog.DiscardHandler), func(a string) { addrs <- a })
 	}()
 	t.Cleanup(func() {

@@ -31,7 +31,8 @@ const (
 	ActionRunRead        Action = "run.read"
 	ActionRunCancel      Action = "run.cancel"
 	ActionRunSignal      Action = "run.signal"
-	ActionRunDecide      Action = "run.decide" // approve/reject; the job role is checked by the run service
+	ActionRunDecide      Action = "run.decide"   // approve/reject; the job role is checked by the run service
+	ActionRunnerAdmin    Action = "runner.admin" // join tokens, list and revoke runners (DESIGN §12.1)
 )
 
 // System roles (DESIGN §11.2).
@@ -153,6 +154,11 @@ func Evaluate(dir Directory, sub Subject, action Action, t Target) Decision {
 			return allow("project-owner")
 		}
 		return deny("needs an admin role over %s%s", scopeName(t.Scope), ownerHint(project, t))
+	case ActionRunnerAdmin:
+		if admin == RoleOrgAdmin {
+			return allow("%s", admin)
+		}
+		return deny("managing runners needs org-admin")
 	}
 
 	// Run actions need a project.

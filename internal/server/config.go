@@ -22,7 +22,22 @@ type Config struct {
 	Listen   string         `yaml:"listen"`
 	Database DatabaseConfig `yaml:"database"`
 	Auth     AuthConfig     `yaml:"auth"`
+	// SCM maps repository provider names (Project spec.repo.provider) to
+	// their plugin configs. Unset means {local: {}}.
+	SCM map[string]map[string]any `yaml:"scm"`
+	// ArtifactStore holds task artifacts. Unset means the fs plugin under
+	// ./.bloomery/artifacts.
+	ArtifactStore PluginConfig `yaml:"artifactStore"`
 }
+
+// PluginConfig selects a builtin plugin and its configuration (DESIGN §27.1).
+type PluginConfig struct {
+	Plugin string         `yaml:"plugin"`
+	Config map[string]any `yaml:"config"`
+}
+
+// Default artifact store location, relative to the working directory.
+const DefaultArtifactDir = ".bloomery/artifacts"
 
 // AuthConfig configures authentication (DESIGN §11.1). One of UsersFile or
 // Disabled is required, so a server never runs open by accident.
@@ -79,6 +94,12 @@ func ResolveConfig(path string, getenv func(string) string, flags Overrides) (Co
 	}
 	if cfg.Listen == "" {
 		cfg.Listen = DefaultListen
+	}
+	if cfg.SCM == nil {
+		cfg.SCM = map[string]map[string]any{"local": {}}
+	}
+	if cfg.ArtifactStore.Plugin == "" {
+		cfg.ArtifactStore = PluginConfig{Plugin: "fs", Config: map[string]any{"dir": DefaultArtifactDir}}
 	}
 	if cfg.Database.URL == "" {
 		return Config{}, fmt.Errorf("database url is required: set database.url, %s or --database-url", EnvDatabaseURL)

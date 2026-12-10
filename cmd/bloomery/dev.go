@@ -11,6 +11,7 @@ import (
 
 	"github.com/duongbinh/bloomery/internal/authn"
 	"github.com/duongbinh/bloomery/internal/devenv"
+	"github.com/duongbinh/bloomery/internal/server"
 	"github.com/duongbinh/bloomery/internal/store"
 )
 
@@ -56,7 +57,8 @@ func newDevCmd() *cobra.Command {
 			if created {
 				log.InfoContext(ctx, "created dev users with random tokens", "file", usersPath, "users", strings.Join(authn.DevUserIDs, ","))
 			}
-			return runServer(ctx, serveConfig{Listen: listen, DatabaseURL: pg.URL(), Users: users}, log, func(addr string) {
+			return runServer(ctx, serveConfig{Listen: listen, DatabaseURL: pg.URL(), Users: users,
+				ArtifactStore: server.PluginConfig{Plugin: "fs", Config: map[string]any{"dir": filepath.Join(dir, "artifacts")}}}, log, func(addr string) {
 				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Bloomery dev server: http://%s (Ctrl-C to stop)\n", addr)
 			})
 		},

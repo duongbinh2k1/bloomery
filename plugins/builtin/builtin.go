@@ -3,6 +3,7 @@
 package builtin
 
 import (
+	_ "github.com/duongbinh/bloomery/plugins/action-scm"      // actions: scm.openMergeRequest, scm.comment
 	_ "github.com/duongbinh/bloomery/plugins/artifact-fs"     // artifact: fs
 	_ "github.com/duongbinh/bloomery/plugins/harness-mock"    // harness: mock
 	_ "github.com/duongbinh/bloomery/plugins/sandbox-process" // sandbox: process

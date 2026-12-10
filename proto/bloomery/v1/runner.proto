@@ -1,0 +1,169 @@
+syntax = "proto3";
+
+package bloomery.v1;
+
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+// RunnerService is the protocol between runners and the server (DESIGN §12,
+// ADR 0012). Runners only connect out. Register authenticates with a join
+// token in the request; every other RPC with the runner credential as a
+// bearer token.
+service RunnerService {
+  // Register exchanges a single-use join token for a runner credential.
+  rpc Register(RegisterRequest) returns (RegisterResponse);
+  // LeaseTask waits up to wait_seconds (max 30) for a task the runner can
+  // run. An empty response means none arrived.
+  rpc LeaseTask(LeaseTaskRequest) returns (LeaseTaskResponse);
+  // Heartbeat extends a live lease. FAILED_PRECONDITION means the lease is
+  // gone (expired, re-leased or the task was canceled): stop working.
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
+  // StreamLogs appends a batch of log chunks to the task's log.
+  rpc StreamLogs(StreamLogsRequest) returns (StreamLogsResponse);
+  // UploadArtifact stores one artifact (at most 8 MiB) for the task.
+  rpc UploadArtifact(UploadArtifactRequest) returns (UploadArtifactResponse);
+  // CompleteTask records the result. Idempotent per lease and key.
+  rpc CompleteTask(CompleteTaskRequest) returns (CompleteTaskResponse);
+}
+
+message RunnerCapabilities {
+  repeated string harnesses = 1;
+  string sandbox_provider = 2;
+  // process, container or microvm.
+  string isolation = 3;
+  string os = 4;
+  string arch = 5;
+  string version = 6;
+}
+
+message RegisterRequest {
+  string join_token = 1;
+  string name = 2;
+  // Ed25519 public key, PKIX DER.
+  bytes public_key = 3;
+  repeated string labels = 4;
+  RunnerCapabilities capabilities = 5;
+}
+
+message RegisterResponse {
+  string runner_id = 1;
+  // Shown once; the server stores only its hash.
+  string credential = 2;
+  string pool = 3;
+}
+
+message LeaseTaskRequest {
+  int32 wait_seconds = 1;
+}
+
+message LeaseTaskResponse {
+  // Unset when no task arrived in time.
+  Lease lease = 1;
+}
+
+message Lease {
+  string task_id = 1;
+  string lease_id = 2;
+  // The JobSpec as RFC 8785 canonical JSON, without credentials.
+  bytes jobspec = 3;
+  // sha256 of jobspec; the runner checks it and signs it.
+  bytes jobspec_digest = 4;
+  google.protobuf.Timestamp lease_expires_at = 5;
+  Credentials credentials = 6;
+}
+
+message Credentials {
+  // Empty when the SCM needs no token (local).
+  string scm_token = 1;
+  google.protobuf.Timestamp scm_token_expires_at = 2;
+}
+
+message HeartbeatRequest {
+  string task_id = 1;
+  string lease_id = 2;
+  string progress = 3;
+}
+
+message HeartbeatResponse {
+  google.protobuf.Timestamp lease_expires_at = 1;
+}
+
+message LogChunk {
+  // Per task, increasing from 1; resending a chunk is a no-op.
+  int64 seq = 1;
+  // stdout, stderr or system.
+  string stream = 2;
+  bytes data = 3;
+}
+
+message StreamLogsRequest {
+  string task_id = 1;
+  string lease_id = 2;
+  repeated LogChunk chunks = 3;
+}
+
+message StreamLogsResponse {
+  // True once the task's log reached its size cap; later chunks are dropped.
+  bool truncated = 1;
+}
+
+message UploadArtifactRequest {
+  string task_id = 1;
+  string lease_id = 2;
+  // Workspace-relative path, e.g. docs/design.md.
+  string path = 3;
+  string media_type = 4;
+  bytes sha256 = 5;
+  bytes content = 6;
+}
+
+message UploadArtifactResponse {
+  string uri = 1;
+}
+
+message ArtifactRef {
+  string name = 1;
+  string path = 2;
+  bytes sha256 = 3;
+  int64 size = 4;
+  string media_type = 5;
+}
+
+message Usage {
+  int64 input_tokens = 1;
+  int64 output_tokens = 2;
+  double cost_usd = 3;
+}
+
+message TaskResult {
+  bool succeeded = 1;
+  string error_code = 2;
+  string error_message = 3;
+  // The commit the task produced (or found, when a previous lease already
+  // pushed it), and the branch it is on. Empty when nothing changed.
+  string commit_sha = 4;
+  string branch = 5;
+  google.protobuf.Struct outputs = 6;
+  // Artifacts uploaded with UploadArtifact.
+  repeated ArtifactRef artifacts = 7;
+  Usage usage = 8;
+  google.protobuf.Timestamp started_at = 9;
+  google.protobuf.Timestamp finished_at = 10;
+  // True when the work was skipped because the push branch already held
+  // this task's commit (ADR 0012).
+  bool reused_commit = 11;
+}
+
+message CompleteTaskRequest {
+  string task_id = 1;
+  string lease_id = 2;
+  string idempotency_key = 3;
+  // Must equal the lease's jobspec_digest.
+  bytes jobspec_digest = 4;
+  TaskResult result = 5;
+}
+
+message CompleteTaskResponse {
+  // succeeded or failed.
+  string status = 1;
+}

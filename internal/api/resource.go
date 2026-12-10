@@ -24,16 +24,14 @@ import (
 	api "github.com/duongbinh/bloomery/pkg/resource"
 )
 
-// ResourceHandler implements bloomery.v1.ResourceService and AdminService.
+// ResourceHandler implements bloomery.v1.ResourceService and the audit part
+// of AdminService (see AdminHandler).
 type ResourceHandler struct {
 	svc *resource.Service
 	log *slog.Logger
 }
 
-var (
-	_ bloomeryv1connect.ResourceServiceHandler = (*ResourceHandler)(nil)
-	_ bloomeryv1connect.AdminServiceHandler    = (*ResourceHandler)(nil)
-)
+var _ bloomeryv1connect.ResourceServiceHandler = (*ResourceHandler)(nil)
 
 // NewResourceHandler returns the resource and admin API over svc.
 func NewResourceHandler(svc *resource.Service, log *slog.Logger) *ResourceHandler {

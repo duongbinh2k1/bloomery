@@ -52,6 +52,13 @@ func TestResolveConfig(t *testing.T) {
 			want:  Config{Listen: DefaultListen, Database: DatabaseConfig{URL: "postgres://env"}, Auth: AuthConfig{Disabled: true}},
 		},
 		{
+			name: "plugin configs pass through",
+			file: "database: {url: postgres://file}\nauth: {disabled: true}\nscm: {local: {baseDir: /srv/git}}\nartifactStore: {plugin: fs, config: {dir: /var/a}}\n",
+			want: Config{Listen: DefaultListen, Database: DatabaseConfig{URL: "postgres://file"}, Auth: AuthConfig{Disabled: true},
+				SCM:           map[string]map[string]any{"local": {"baseDir": "/srv/git"}},
+				ArtifactStore: PluginConfig{Plugin: "fs", Config: map[string]any{"dir": "/var/a"}}},
+		},
+		{
 			name:    "missing database url",
 			file:    "listen: ':9000'\n",
 			wantErr: "database url is required",
@@ -88,7 +95,14 @@ func TestResolveConfig(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			require.Equal(t, tt.want, got)
+			want := tt.want
+			if want.SCM == nil {
+				want.SCM = map[string]map[string]any{"local": {}}
+			}
+			if want.ArtifactStore.Plugin == "" {
+				want.ArtifactStore = PluginConfig{Plugin: "fs", Config: map[string]any{"dir": DefaultArtifactDir}}
+			}
+			require.Equal(t, want, got)
 		})
 	}
 }

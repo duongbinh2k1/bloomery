@@ -1,0 +1,337 @@
+//go:build integration
+
+package runnerapi
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/json"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/duongbinh/bloomery/internal/audit"
+	"github.com/duongbinh/bloomery/internal/authz"
+	"github.com/duongbinh/bloomery/internal/devenv/pgtest"
+	"github.com/duongbinh/bloomery/internal/engine"
+	"github.com/duongbinh/bloomery/internal/resource"
+	"github.com/duongbinh/bloomery/internal/runs"
+	"github.com/duongbinh/bloomery/internal/store"
+	"github.com/duongbinh/bloomery/internal/store/db"
+	"github.com/duongbinh/bloomery/pkg/plugin/scm"
+	api "github.com/duongbinh/bloomery/pkg/resource"
+	_ "github.com/duongbinh/bloomery/plugins/action-scm"
+	artifactfs "github.com/duongbinh/bloomery/plugins/artifact-fs"
+	scmlocal "github.com/duongbinh/bloomery/plugins/scm-local"
+)
+
+type fx struct {
+	svc  *Service
+	runs *runs.Service
+	eng  *engine.Engine
+	st   *store.Store
+	bare string
+}
+
+func gitRun(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "git", args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com",
+		"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com", "GIT_CONFIG_GLOBAL=/dev/null")
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(out))
+	return strings.TrimSpace(string(out))
+}
+
+func localSCM(name string) (scm.Provider, error) {
+	if name != scmlocal.Name {
+		return nil, os.ErrNotExist
+	}
+	return scmlocal.New(scmlocal.Config{}), nil
+}
+
+func setup(t *testing.T, opts Options) fx {
+	t.Helper()
+	ctx := t.Context()
+	url := pgtest.Start(t)
+	_, err := store.MigrateUp(ctx, url)
+	require.NoError(t, err)
+	st, err := store.Open(ctx, url)
+	require.NoError(t, err)
+	t.Cleanup(st.Close)
+	rbac := &authz.RBAC{OrgAdmins: []string{"bootstrap"}}
+	res := resource.NewService(st, resource.Options{Authorizer: rbac})
+	rbac.Source = res
+
+	dir := t.TempDir()
+	bare := filepath.Join(dir, "code.git")
+	gitRun(t, dir, "init", "--bare", "-b", "main", bare)
+	work := filepath.Join(dir, "w")
+	gitRun(t, dir, "clone", bare, work)
+	require.NoError(t, os.WriteFile(filepath.Join(work, "README"), []byte("hi"), 0o600))
+	gitRun(t, work, "add", ".")
+	gitRun(t, work, "commit", "-m", "init")
+	gitRun(t, work, "push", "origin", "HEAD:main")
+
+	for _, doc := range []string{
+		`{"kind":"Organization","metadata":{"name":"acme"},"spec":{"admins":["root"]}}`,
+		`{"kind":"Unit","metadata":{"name":"dev","scope":"org"},"spec":{}}`,
+		`{"kind":"Project","metadata":{"name":"code","scope":"unit/dev"},
+		  "spec":{"repo":{"provider":"local","url":"` + bare + `"},"members":["cody"],"defaultBranch":"main"}}`,
+		`{"kind":"AgentProfile","metadata":{"name":"coder","scope":"unit/dev"},"spec":{"harness":"mock","maxTurns":7}}`,
+		`{"kind":"SandboxTemplate","metadata":{"name":"box","scope":"org"},"spec":{"image":"local","isolation":"process"}}`,
+		`{"kind":"Workflow","metadata":{"name":"build","scope":"project/code"},
+		  "spec":{"start":"impl","nodes":{
+		    "impl":{"type":"agent","agent":"coder","sandbox":"box","prompt":"go","next":"mr"},
+		    "mr":{"type":"action","action":"scm.openMergeRequest","with":{"title":"Demo"}}}}}`,
+	} {
+		var m map[string]any
+		require.NoError(t, json.Unmarshal([]byte(doc), &m))
+		m["apiVersion"] = api.APIVersion
+		obj, err := api.Parse(m)
+		require.NoError(t, err)
+		_, err = res.Apply(ctx, "bootstrap", obj, false)
+		require.NoError(t, err, obj.Ref())
+	}
+	eng, err := engine.New(st, engine.Options{})
+	require.NoError(t, err)
+	arts, err := artifactfs.New(artifactfs.Config{Dir: t.TempDir()})
+	require.NoError(t, err)
+	return fx{
+		svc:  New(st, rbac, arts, localSCM, opts, nil),
+		runs: runs.New(st, res, rbac, nil, runs.WithSCM(localSCM)),
+		eng:  eng, st: st, bare: bare,
+	}
+}
+
+func (f fx) settle(t *testing.T) {
+	t.Helper()
+	for range 200 {
+		did, err := f.eng.Step(t.Context())
+		require.NoError(t, err)
+		if !did {
+			return
+		}
+	}
+	t.Fatal("engine did not settle")
+}
+
+func (f fx) register(t *testing.T, name string) Runner {
+	t.Helper()
+	tok, _, err := f.svc.CreateJoinToken(t.Context(), "root", "", 0)
+	require.NoError(t, err)
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	der, err := x509.MarshalPKIXPublicKey(pub)
+	require.NoError(t, err)
+	reg, err := f.svc.Register(t.Context(), RegisterInput{JoinToken: tok, Name: name, PublicKey: der,
+		Harnesses: []string{"mock"}, Provider: "process", Isolation: "process"})
+	require.NoError(t, err)
+	r, err := f.svc.Authenticate(t.Context(), reg.Credential)
+	require.NoError(t, err)
+	return r
+}
+
+// pushRunBranch plays the runner's push: a commit on the run branch.
+func (f fx) pushRunBranch(t *testing.T, branch string) string {
+	t.Helper()
+	work := filepath.Join(t.TempDir(), "w")
+	gitRun(t, filepath.Dir(work), "clone", f.bare, work)
+	require.NoError(t, os.WriteFile(filepath.Join(work, "feature.txt"), []byte("x"), 0o600))
+	gitRun(t, work, "add", ".")
+	gitRun(t, work, "commit", "-m", "feature")
+	gitRun(t, work, "push", "origin", "HEAD:refs/heads/"+branch)
+	return gitRun(t, work, "rev-parse", "HEAD")
+}
+
+func reason(err error) resource.Reason {
+	var ae *resource.AdmissionError
+	if errors.As(err, &ae) {
+		return ae.Reason
+	}
+	return ""
+}
+
+func TestJoinTokens(t *testing.T) {
+	f := setup(t, Options{})
+	ctx := t.Context()
+
+	_, _, err := f.svc.CreateJoinToken(ctx, "cody", "", 0)
+	require.Equal(t, resource.ReasonForbidden, reason(err))
+	_, _, err = f.svc.CreateJoinToken(ctx, "root", "", 30*24*time.Hour)
+	require.Equal(t, resource.ReasonInvalid, reason(err))
+
+	tok, exp, err := f.svc.CreateJoinToken(ctx, "root", "", 0)
+	require.NoError(t, err)
+	require.True(t, strings.HasPrefix(tok, joinTokenPrefix))
+	require.WithinDuration(t, time.Now().Add(time.Hour), exp, time.Minute)
+
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	der, err := x509.MarshalPKIXPublicKey(pub)
+	require.NoError(t, err)
+	in := RegisterInput{JoinToken: "blj_wrong", Name: "r1", PublicKey: der, Harnesses: []string{"mock"}, Isolation: "process"}
+	_, err = f.svc.Register(ctx, in)
+	require.ErrorIs(t, err, ErrUnauthenticated)
+
+	in.JoinToken = tok
+	reg, err := f.svc.Register(ctx, in)
+	require.NoError(t, err)
+	require.Equal(t, DefaultPool, reg.Pool)
+	require.True(t, strings.HasPrefix(reg.Credential, credentialPrefix))
+
+	// Single use.
+	in.Name = "r2"
+	_, err = f.svc.Register(ctx, in)
+	require.ErrorIs(t, err, ErrUnauthenticated)
+
+	r, err := f.svc.Authenticate(ctx, reg.Credential)
+	require.NoError(t, err)
+	require.Equal(t, reg.RunnerID, audit.UUIDString(r.ID))
+	_, err = f.svc.Authenticate(ctx, reg.Credential+"x")
+	require.ErrorIs(t, err, ErrUnauthenticated)
+
+	list, err := f.svc.ListRunners(ctx, "root")
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	require.NotEmpty(t, list[0].KeyID)
+
+	require.NoError(t, f.svc.RevokeRunner(ctx, "root", reg.RunnerID))
+	_, err = f.svc.Authenticate(ctx, reg.Credential)
+	require.ErrorIs(t, err, ErrUnauthenticated)
+}
+
+func TestLeaseCompleteAndOpenMergeRequest(t *testing.T) {
+	f := setup(t, Options{PollInterval: 20 * time.Millisecond})
+	ctx := t.Context()
+	r1, r2 := f.register(t, "r1"), f.register(t, "r2")
+
+	v, err := f.runs.StartRun(ctx, "cody", "", "code", "build", nil)
+	require.NoError(t, err)
+	f.settle(t)
+
+	l, err := f.svc.Lease(ctx, r1, 0)
+	require.NoError(t, err)
+	require.NotNil(t, l)
+	sum := sha256.Sum256(l.JobSpec)
+	require.Equal(t, sum[:], l.JobSpecHash)
+	var spec map[string]any
+	require.NoError(t, json.Unmarshal(l.JobSpec, &spec))
+	require.Equal(t, audit.UUIDString(l.Task.ID), spec["taskId"])
+
+	// Nothing left for the second runner, and it waits at most its wait.
+	start := time.Now()
+	none, err := f.svc.Lease(ctx, r2, 100*time.Millisecond)
+	require.NoError(t, err)
+	require.Nil(t, none)
+	require.Less(t, time.Since(start), 2*time.Second)
+
+	tid := audit.UUIDString(l.Task.ID)
+	_, err = f.svc.Heartbeat(ctx, r1, tid, l.LeaseID)
+	require.NoError(t, err)
+	_, err = f.svc.Heartbeat(ctx, r2, tid, l.LeaseID)
+	require.ErrorIs(t, err, ErrLeaseLost)
+
+	truncated, err := f.svc.AppendLogs(ctx, r1, tid, l.LeaseID, []LogChunk{{Seq: 1, Stream: "stdout", Data: []byte("hello\n")}})
+	require.NoError(t, err)
+	require.False(t, truncated)
+	logs, err := f.svc.TaskLogs(ctx, l.Task.ID, 0, 10)
+	require.NoError(t, err)
+	require.Len(t, logs, 1)
+
+	content := []byte("# design\n")
+	csum := sha256.Sum256(content)
+	_, err = f.svc.UploadArtifact(ctx, r1, tid, l.LeaseID, "../escape", csum[:], content)
+	require.Equal(t, resource.ReasonInvalid, reason(err))
+	uri, err := f.svc.UploadArtifact(ctx, r1, tid, l.LeaseID, "docs/design.md", csum[:], content)
+	require.NoError(t, err)
+	require.NotEmpty(t, uri)
+
+	commit := f.pushRunBranch(t, v.Row.Branch)
+	res := Result{Succeeded: true, Commit: commit, Branch: v.Row.Branch, Outputs: map[string]any{"summary": "done"},
+		Artifacts: []ArtifactRef{{Path: "docs/design.md", SHA256: csum[:], Size: int64(len(content))}}, Usage: Usage{CostUSD: 0.25}}
+
+	_, err = f.svc.Complete(ctx, r1, tid, l.LeaseID, "k1", []byte("bad"), res)
+	require.Equal(t, resource.ReasonInvalid, reason(err))
+	status, err := f.svc.Complete(ctx, r1, tid, l.LeaseID, "k1", l.JobSpecHash, res)
+	require.NoError(t, err)
+	require.Equal(t, "succeeded", status)
+	// A retry is answered from the record; a different key is not.
+	status, err = f.svc.Complete(ctx, r1, tid, l.LeaseID, "k1", l.JobSpecHash, res)
+	require.NoError(t, err)
+	require.Equal(t, "succeeded", status)
+	_, err = f.svc.Complete(ctx, r1, tid, l.LeaseID, "k2", l.JobSpecHash, res)
+	require.ErrorIs(t, err, ErrLeaseLost)
+
+	q := f.st.Queries()
+	arts, err := q.ListTaskArtifacts(ctx, l.Task.ID)
+	require.NoError(t, err)
+	require.Len(t, arts, 1)
+
+	// The engine moves on to the action node; the server runs it.
+	f.settle(t)
+	did, err := f.svc.StepAction(ctx)
+	require.NoError(t, err)
+	require.True(t, did)
+	f.settle(t)
+
+	got, err := f.runs.GetRun(ctx, "cody", audit.UUIDString(v.Row.ID))
+	require.NoError(t, err)
+	require.Equal(t, engine.RunSucceeded, got.State.Run.Status)
+	mrs, err := q.ListMergeRequests(ctx, v.Row.ID)
+	require.NoError(t, err)
+	require.Len(t, mrs, 1)
+	require.Equal(t, commit, mrs[0].SourceSha)
+	require.Equal(t, "main", mrs[0].TargetBranch)
+	local, err := scmlocal.New(scmlocal.Config{}).ListMergeRequests(ctx, scm.RepoRef{Provider: "local", URL: f.bare})
+	require.NoError(t, err)
+	require.Len(t, local, 1)
+	require.Equal(t, "Demo", local[0].Title)
+}
+
+func TestExpiredLeaseIsReleasedToAnotherRunner(t *testing.T) {
+	f := setup(t, Options{Lease: 500 * time.Millisecond, PollInterval: 20 * time.Millisecond})
+	ctx := t.Context()
+	r1, r2 := f.register(t, "r1"), f.register(t, "r2")
+	_, err := f.runs.StartRun(ctx, "cody", "", "code", "build", nil)
+	require.NoError(t, err)
+	f.settle(t)
+
+	l1, err := f.svc.Lease(ctx, r1, 0)
+	require.NoError(t, err)
+	require.NotNil(t, l1)
+	time.Sleep(700 * time.Millisecond)
+	n, err := f.eng.Sweep(ctx)
+	require.NoError(t, err)
+	require.Equal(t, 1, n)
+	f.settle(t)
+
+	l2, err := f.svc.Lease(ctx, r2, time.Second)
+	require.NoError(t, err)
+	require.NotNil(t, l2)
+	require.Equal(t, l1.Task.ID, l2.Task.ID)
+	require.NotEqual(t, l1.LeaseID, l2.LeaseID)
+
+	tid := audit.UUIDString(l1.Task.ID)
+	_, err = f.svc.Heartbeat(ctx, r1, tid, l1.LeaseID)
+	require.ErrorIs(t, err, ErrLeaseLost)
+	_, err = f.svc.Complete(ctx, r1, tid, l1.LeaseID, "k", l1.JobSpecHash, Result{Succeeded: true})
+	require.ErrorIs(t, err, ErrLeaseLost)
+	status, err := f.svc.Complete(ctx, r2, tid, l2.LeaseID, "k", l2.JobSpecHash, Result{Succeeded: false, ErrorMessage: "boom"})
+	require.NoError(t, err)
+	require.Equal(t, "failed", status)
+
+	var row db.Task
+	row, err = f.st.Queries().GetTask(ctx, l1.Task.ID)
+	require.NoError(t, err)
+	require.Equal(t, int32(1), row.LeaseCount) // counts expiries (DESIGN §7.2)
+}
