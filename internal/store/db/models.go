@@ -8,6 +8,41 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Approval struct {
+	ID        pgtype.UUID
+	NodeID    pgtype.UUID
+	RunID     pgtype.UUID
+	UserID    string
+	Decision  string
+	Comment   string
+	CreatedAt pgtype.Timestamptz
+}
+
+type Artifact struct {
+	ID        pgtype.UUID
+	RunID     pgtype.UUID
+	NodeID    pgtype.UUID
+	TaskID    pgtype.UUID
+	Name      string
+	Path      string
+	Sha256    []byte
+	Size      int64
+	StoreUri  string
+	MediaType string
+	Content   []byte
+	CreatedAt pgtype.Timestamptz
+}
+
+type Attestation struct {
+	ID            pgtype.UUID
+	SubjectKind   string
+	SubjectID     pgtype.UUID
+	PredicateType string
+	Envelope      []byte
+	Digest        []byte
+	CreatedAt     pgtype.Timestamptz
+}
+
 type AuditLog struct {
 	ID       int64
 	OrgID    pgtype.UUID
@@ -18,6 +53,36 @@ type AuditLog struct {
 	Data     []byte
 	PrevHash []byte
 	Hash     []byte
+}
+
+type IdempotencyKey struct {
+	Actor       string
+	Method      string
+	Key         string
+	RequestHash []byte
+	Response    []byte
+	CreatedAt   pgtype.Timestamptz
+}
+
+type NodeInstance struct {
+	ID           pgtype.UUID
+	RunID        pgtype.UUID
+	NodeKey      string
+	Visit        int32
+	ItemIndex    pgtype.Int4
+	ParentNodeID pgtype.UUID
+	Type         string
+	Status       string
+	Outputs      []byte
+	Error        []byte
+	Feedback     string
+	TriggeredBy  string
+	CostUsd      pgtype.Numeric
+	BudgetUsd    pgtype.Numeric
+	ReadyAt      pgtype.Timestamptz
+	StartedAt    pgtype.Timestamptz
+	FinishedAt   pgtype.Timestamptz
+	Version      int64
 }
 
 type Outbox struct {
@@ -51,4 +116,66 @@ type ResourceRevision struct {
 	Labels     []byte
 	CreatedBy  string
 	CreatedAt  pgtype.Timestamptz
+}
+
+type Run struct {
+	ID                pgtype.UUID
+	OrgID             pgtype.UUID
+	ProjectID         pgtype.UUID
+	Project           string
+	Workflow          string
+	WorkflowRevID     pgtype.UUID
+	Snapshot          []byte
+	Status            string
+	Inputs            []byte
+	TriggeredBy       string
+	ParentRunID       pgtype.UUID
+	Depth             int32
+	Branch            string
+	BudgetUsd         pgtype.Numeric
+	CostUsd           pgtype.Numeric
+	Error             []byte
+	CancelRequestedBy pgtype.Text
+	CancelReason      pgtype.Text
+	CreatedAt         pgtype.Timestamptz
+	StartedAt         pgtype.Timestamptz
+	FinishedAt        pgtype.Timestamptz
+	Version           int64
+}
+
+type RunWakeup struct {
+	RunID pgtype.UUID
+	DueAt pgtype.Timestamptz
+}
+
+type Signal struct {
+	ID             pgtype.UUID
+	RunID          pgtype.UUID
+	Name           string
+	Payload        []byte
+	SentBy         string
+	ConsumedByNode pgtype.UUID
+	CreatedAt      pgtype.Timestamptz
+}
+
+type Task struct {
+	ID             pgtype.UUID
+	NodeID         pgtype.UUID
+	RunID          pgtype.UUID
+	Kind           string
+	Status         string
+	Jobspec        []byte
+	JobspecDigest  []byte
+	RunnerID       pgtype.UUID
+	LeaseExpiresAt pgtype.Timestamptz
+	LeaseCount     int32
+	Attempt        int32
+	IdempotencyKey string
+	Result         []byte
+	Error          []byte
+	CostUsd        pgtype.Numeric
+	CreatedAt      pgtype.Timestamptz
+	StartedAt      pgtype.Timestamptz
+	FinishedAt     pgtype.Timestamptz
+	Version        int64
 }

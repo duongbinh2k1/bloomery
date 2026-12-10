@@ -281,8 +281,9 @@ tasks(id, node_id, run_id, kind, status, jobspec jsonb, jobspec_digest,
      idempotency_key unique, result jsonb, cost_usd, created_at, finished_at)
 approvals(id, node_id, user_id, decision, comment, created_at, unique(node_id,user_id))
 signals(id, run_id, name, payload jsonb, consumed_by_node null, created_at)
-timers(id, run_id, node_id, fire_at, kind, fired bool)
-artifacts(id, run_id, node_id, task_id, name, path, sha256, size, store_uri, media_type)
+run_wakeups(run_id pk, due_at)          -- a timer is a wakeup with a future due_at (section 9.2)
+artifacts(id, run_id, node_id, task_id, name, path, sha256, size, store_uri, media_type, content bytea null)
+idempotency_keys(actor, method, key, request_hash, response jsonb, created_at, pk(actor,method,key))
 attestations(id, subject_kind, subject_id, predicate_type, envelope jsonb, digest, created_at)
 outbox(id bigserial, event_type, subject, payload jsonb, created_at, dispatched_at null)
 audit_log(id bigserial, org_id, ts, actor, action, target, data jsonb, prev_hash, hash)
@@ -291,6 +292,10 @@ runners(id, pool_id, name, public_key, labels jsonb, capabilities jsonb, version
 ```
 
 Every state table has a `version` column for optimistic locking.
+
+- `node_instances` uses `UNIQUE NULLS NOT DISTINCT (run_id, node_key, visit, item_index)`, so a NULL `item_index` cannot be duplicated. This requires **PostgreSQL ≥ 15**.
+- `artifacts.content` holds small artifacts the server generates itself (such as `retro-<node>.md`) until an `ArtifactStore` plugin exists.
+- There is no separate `timers` table: a timer is a `run_wakeups` row with a future `due_at`.
 
 ---
 

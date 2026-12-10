@@ -69,7 +69,11 @@ func TestInitSchemaTables(t *testing.T) {
 	t.Cleanup(s.Close)
 	require.NoError(t, s.Ping(ctx))
 
-	for _, table := range []string{"resources", "resource_revisions", "audit_log", "outbox"} {
+	for _, table := range []string{
+		"resources", "resource_revisions", "audit_log", "outbox",
+		"runs", "node_instances", "tasks", "approvals", "signals", "run_wakeups",
+		"artifacts", "attestations", "idempotency_keys",
+	} {
 		var exists bool
 		err := s.pool.QueryRow(ctx, "SELECT to_regclass('public.' || $1) IS NOT NULL", table).Scan(&exists)
 		require.NoError(t, err)
@@ -87,6 +91,23 @@ func TestInitSchemaTables(t *testing.T) {
 	_, err = s.pool.Exec(ctx, `INSERT INTO audit_log (org_id, actor, action, target, hash)
 		VALUES (gen_random_uuid(), 'a', 'apply', 't', '\x00')`)
 	require.ErrorContains(t, err, "audit_log_hash_check")
+
+	// A node activation (run, node, visit, item) is unique even when item_index
+	// is NULL (DESIGN §9.3: no duplicate execution).
+	var resID, revID string
+	require.NoError(t, s.pool.QueryRow(ctx, `SELECT id FROM resources LIMIT 1`).Scan(&resID))
+	require.NoError(t, s.pool.QueryRow(ctx, `INSERT INTO resource_revisions (resource_id, generation, spec, created_by)
+		VALUES ($1, 1, '{}', 't') RETURNING id`, resID).Scan(&revID))
+	var runID string
+	require.NoError(t, s.pool.QueryRow(ctx, `INSERT INTO runs (org_id, project_id, project, workflow, workflow_rev_id,
+		snapshot, status, triggered_by, branch, created_at)
+		VALUES (gen_random_uuid(), $1, 'p', 'w', $2, '{}', 'pending', 'a', 'b', now()) RETURNING id`, resID, revID).Scan(&runID))
+	node := `INSERT INTO node_instances (run_id, node_key, visit, type, status, triggered_by, ready_at)
+		VALUES ($1, 'a', 1, 'gate', 'ready', 'a', now())`
+	_, err = s.pool.Exec(ctx, node, runID)
+	require.NoError(t, err)
+	_, err = s.pool.Exec(ctx, node, runID)
+	require.ErrorContains(t, err, "node_instances_activation_key")
 }
 
 func TestOpenFailsOnUnreachableDatabase(t *testing.T) {
