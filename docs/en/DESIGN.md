@@ -894,6 +894,12 @@ type Signer interface {
 - The `VerifyRun(runId)` API does the same server-side. The UI shows the result.
 - Task attestations from runners with `isolation: process` are marked **low-assurance** in the verification report.
 
+### 19.5 Bundle and chain details (as built, ADR 0006)
+
+- The digest a parent names is `sha256` of the child envelope's **payload** (the statement bytes), lowercase hex, so re-signing does not change the chain. Subjects: `git+commit` (`{gitCommit: sha}`), `artifact:<name>` (`{sha256}`), `attestation:task/<taskId>` and `attestation:node/<nodeKey>` (`{sha256}`), `merge-request:<ref>`.
+- Bundle (`bloomery.dev/evidence/v0.1`): `{version, runId, attestations: [{kind, id, envelope}], keys: [{keyid, publicKey (PKIX DER), owner: server | runner:<id>, isolation}]}`. `kind`/`id` only locate an entry; checks use the signed payload.
+- Verification checks per entry: a signature by a trusted key, payload type and statement type, predicate type for the kind, `runId` of the bundle, signed id equal to the locator, signer role (task: the key of the runner named in the predicate; node and run: a server key), optional commit lookup. Chain: exactly one run; every attestation subject of the run and nodes exists with the same digest; every task and node is referenced. Errors are reported on the entry at fault; a damaged entry (bad signature, undecodable, JSON syntax error) is reported alone, without knock-on errors on its parent or children.
+
 ---
 
 ## 20. Audit log

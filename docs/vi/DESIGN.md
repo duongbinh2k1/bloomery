@@ -894,6 +894,12 @@ type Signer interface {
 - API `VerifyRun(runId)` làm việc tương tự ở phía server. UI hiển thị kết quả.
 - Task attestation đến từ runner có `isolation: process` được đánh dấu **low-assurance** trong báo cáo xác minh.
 
+### 19.5 Chi tiết bundle và chuỗi (cách hiện thực, ADR 0006)
+
+- Digest mà attestation cha ghi là `sha256` của **payload** envelope con (byte của statement), hex chữ thường, nên ký lại không làm đổi chuỗi. Subject: `git+commit` (`{gitCommit: sha}`), `artifact:<name>` (`{sha256}`), `attestation:task/<taskId>` và `attestation:node/<nodeKey>` (`{sha256}`), `merge-request:<ref>`.
+- Bundle (`bloomery.dev/evidence/v0.1`): `{version, runId, attestations: [{kind, id, envelope}], keys: [{keyid, publicKey (PKIX DER), owner: server | runner:<id>, isolation}]}`. `kind`/`id` chỉ để định vị entry; mọi kiểm tra dựa trên payload đã ký.
+- Xác minh từng entry: có chữ ký bằng khóa tin cậy, đúng payload type và statement type, predicate type khớp kind, `runId` khớp bundle, id đã ký khớp locator, đúng vai trò người ký (task: khóa của runner ghi trong predicate; node và run: khóa server), tùy chọn tra commit. Chuỗi: đúng một run; mọi subject attestation của run và node tồn tại với cùng digest; mọi task và node đều được tham chiếu. Lỗi được báo ở đúng entry gây ra; entry hỏng (chữ ký sai, không giải mã được, lỗi cú pháp JSON) được báo riêng, không kéo theo lỗi ở cha hay con.
+
 ---
 
 ## 20. Audit log

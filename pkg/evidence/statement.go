@@ -1,0 +1,134 @@
+package evidence
+
+import (
+	"encoding/json"
+	"fmt"
+	"time"
+)
+
+// StatementType is the in-toto Statement v1 type.
+const StatementType = "https://in-toto.io/Statement/v1"
+
+// Predicate types (DESIGN §19.2).
+const (
+	TaskPredicateType = "https://bloomery.dev/attestation/task/v0.1"
+	NodePredicateType = "https://bloomery.dev/attestation/node/v0.1"
+	RunPredicateType  = "https://bloomery.dev/attestation/run/v0.1"
+)
+
+// Subject names. Digests are lowercase hex keyed by algorithm.
+const (
+	SubjectCommit   = "git+commit" // digest {"gitCommit": sha}
+	SubjectArtifact = "artifact:"  // + name; digest {"sha256": ...}
+	SubjectTask     = "attestation:task/"
+	SubjectNode     = "attestation:node/"
+	SubjectMR       = "merge-request:" // + provider ref; digest {"gitCommit": head}
+)
+
+// Statement is an in-toto Statement v1.
+type Statement struct {
+	Type          string          `json:"_type"`
+	Subject       []Subject       `json:"subject"`
+	PredicateType string          `json:"predicateType"`
+	Predicate     json.RawMessage `json:"predicate"`
+}
+
+// Subject is one thing a statement is about.
+type Subject struct {
+	Name   string            `json:"name"`
+	Digest map[string]string `json:"digest"`
+}
+
+// NewStatement builds a statement with predicate p encoded as JSON.
+func NewStatement(predicateType string, subjects []Subject, p any) (Statement, error) {
+	raw, err := json.Marshal(p)
+	if err != nil {
+		return Statement{}, fmt.Errorf("encode predicate: %w", err)
+	}
+	if subjects == nil {
+		subjects = []Subject{}
+	}
+	return Statement{Type: StatementType, Subject: subjects, PredicateType: predicateType, Predicate: raw}, nil
+}
+
+// ParseStatement decodes an envelope's payload as a statement.
+func ParseStatement(e Envelope) (Statement, error) {
+	if e.PayloadType != PayloadType {
+		return Statement{}, fmt.Errorf("payload type %q, want %q", e.PayloadType, PayloadType)
+	}
+	var st Statement
+	if err := json.Unmarshal(e.Payload, &st); err != nil {
+		return Statement{}, fmt.Errorf("decode statement: %w", err)
+	}
+	if st.Type != StatementType {
+		return Statement{}, fmt.Errorf("statement type %q, want %q", st.Type, StatementType)
+	}
+	return st, nil
+}
+
+// TaskPredicate is signed by the runner that ran the task.
+type TaskPredicate struct {
+	RunID         string         `json:"runId"`
+	NodeKey       string         `json:"nodeKey"`
+	TaskID        string         `json:"taskId"`
+	JobSpecDigest string         `json:"jobspecDigest"` // hex sha256
+	RunnerID      string         `json:"runnerId"`
+	Isolation     string         `json:"isolation"`
+	Harness       string         `json:"harness,omitempty"`
+	HarnessVer    string         `json:"harnessVersion,omitempty"`
+	Model         string         `json:"model,omitempty"`
+	Attempts      int            `json:"attempts"`
+	Succeeded     bool           `json:"succeeded"`
+	ErrorCode     string         `json:"errorCode,omitempty"`
+	Verify        *VerifySummary `json:"verifyReport,omitempty"`
+	Usage         Usage          `json:"usage"`
+	StartedAt     time.Time      `json:"startedAt"`
+	FinishedAt    time.Time      `json:"finishedAt"`
+	// ProtectedPaths is "passed", "failed" or "" when none were configured.
+	ProtectedPaths string `json:"protectedPathsCheck,omitempty"`
+}
+
+// VerifySummary summarizes the verify report artifact.
+type VerifySummary struct {
+	Digest    string `json:"digest"` // hex sha256 of verify-report.json
+	Passed    bool   `json:"passed"`
+	FixRounds int    `json:"fixRounds"`
+}
+
+// Usage is model usage.
+type Usage struct {
+	InputTokens  int64   `json:"inputTokens"`
+	OutputTokens int64   `json:"outputTokens"`
+	CostUSD      float64 `json:"costUsd"`
+}
+
+// NodePredicate is signed by the server when a node finishes.
+type NodePredicate struct {
+	RunID                 string     `json:"runId"`
+	NodeKey               string     `json:"nodeKey"`
+	Visit                 int        `json:"visit"`
+	Status                string     `json:"status"`
+	Approvals             []Approval `json:"approvals"`
+	EffectivePolicyDigest string     `json:"effectivePolicyDigest"`
+	CostUSD               float64    `json:"costUsd"`
+	FinishedAt            time.Time  `json:"finishedAt"`
+}
+
+// Approval is one decision on a review node.
+type Approval struct {
+	User     string    `json:"user"`
+	Decision string    `json:"decision"`
+	At       time.Time `json:"at"`
+}
+
+// RunPredicate is signed by the server when a run finishes.
+type RunPredicate struct {
+	RunID            string    `json:"runId"`
+	Workflow         string    `json:"workflow"`
+	WorkflowRevision int64     `json:"workflowRevision"`
+	SnapshotDigest   string    `json:"snapshotDigest"`
+	Outcome          string    `json:"outcome"`
+	CIResult         string    `json:"ciResult,omitempty"`
+	CostUSD          float64   `json:"costUsd"`
+	FinishedAt       time.Time `json:"finishedAt"`
+}
