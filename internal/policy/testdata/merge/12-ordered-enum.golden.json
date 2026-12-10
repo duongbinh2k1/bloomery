@@ -1,0 +1,26 @@
+{
+  "values": {
+    "sandbox.minIsolation": "microvm"
+  },
+  "mandatory": {
+    "sandbox.minIsolation": "microvm"
+  },
+  "explain": {
+    "sandbox.minIsolation": {
+      "value": "microvm",
+      "valueLayer": "unit/dev-center",
+      "mandatory": "microvm",
+      "mandatoryLayer": "unit/dev-center"
+    }
+  },
+  "violations": [
+    {
+      "field": "sandbox.minIsolation",
+      "layer": "project/core-gl",
+      "value": "process",
+      "limit": "microvm",
+      "limitLayer": "unit/dev-center",
+      "op": "ordered"
+    }
+  ]
+}

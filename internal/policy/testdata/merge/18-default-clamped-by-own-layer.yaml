@@ -1,0 +1,5 @@
+# A layer's default above its own mandatory is clamped too.
+layers:
+  - name: org
+    mandatory: {budget: {nodeUsdMax: 10}}
+    defaults: {budget: {nodeUsdMax: 25}}

@@ -1,0 +1,13 @@
+{
+  "values": {
+    "verify.maxFixRounds": 5
+  },
+  "mandatory": {},
+  "explain": {
+    "verify.maxFixRounds": {
+      "value": 5,
+      "valueLayer": "project/core-gl"
+    }
+  },
+  "violations": []
+}

@@ -1,0 +1,6 @@
+# A default above the mandatory ceiling is clamped, not rejected.
+layers:
+  - name: org
+    mandatory: {task: {timeoutMinutes: 60}}
+  - name: project/core-gl
+    defaults: {task: {timeoutMinutes: 90}}

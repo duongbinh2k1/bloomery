@@ -1,0 +1,6 @@
+# A default list is intersected with the allowed list.
+layers:
+  - name: org
+    mandatory: {agent: {allowedTools: [Read, Edit, "Bash(mvn *)"]}}
+  - name: workflow/feature-delivery
+    defaults: {agent: {allowedTools: [Read, Write]}}

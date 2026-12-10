@@ -1,0 +1,5 @@
+layers:
+  - name: org
+    mandatory: {evidence: {required: true}}
+  - name: project/core-gl
+    mandatory: {evidence: {required: false}}

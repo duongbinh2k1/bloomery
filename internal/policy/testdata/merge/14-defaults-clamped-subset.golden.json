@@ -1,0 +1,30 @@
+{
+  "values": {
+    "agent.allowedTools": [
+      "Read"
+    ]
+  },
+  "mandatory": {
+    "agent.allowedTools": [
+      "Bash(mvn *)",
+      "Edit",
+      "Read"
+    ]
+  },
+  "explain": {
+    "agent.allowedTools": {
+      "value": [
+        "Read"
+      ],
+      "valueLayer": "workflow/feature-delivery",
+      "mandatory": [
+        "Bash(mvn *)",
+        "Edit",
+        "Read"
+      ],
+      "mandatoryLayer": "org",
+      "clamped": true
+    }
+  },
+  "violations": []
+}

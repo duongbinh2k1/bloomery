@@ -1,0 +1,17 @@
+{
+  "values": {
+    "agent.maxTurns": 40
+  },
+  "mandatory": {
+    "agent.maxTurns": 40
+  },
+  "explain": {
+    "agent.maxTurns": {
+      "value": 40,
+      "valueLayer": "org",
+      "mandatory": 40,
+      "mandatoryLayer": "org"
+    }
+  },
+  "violations": []
+}

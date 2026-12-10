@@ -1,0 +1,6 @@
+# Restating the same ceiling lower down is neither a violation nor a new source.
+layers:
+  - name: org
+    mandatory: {agent: {maxTurns: 40}}
+  - name: project/core-gl
+    mandatory: {agent: {maxTurns: 40}}

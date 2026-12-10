@@ -1,0 +1,6 @@
+# Superset lists only accumulate; listing fewer items is not a violation.
+layers:
+  - name: org
+    mandatory: {verify: {requiredChecks: [build, test]}}
+  - name: project/core-gl
+    mandatory: {verify: {requiredChecks: [contract]}}

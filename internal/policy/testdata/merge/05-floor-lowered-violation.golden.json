@@ -1,0 +1,26 @@
+{
+  "values": {
+    "approval.minApprovers": 2
+  },
+  "mandatory": {
+    "approval.minApprovers": 2
+  },
+  "explain": {
+    "approval.minApprovers": {
+      "value": 2,
+      "valueLayer": "org",
+      "mandatory": 2,
+      "mandatoryLayer": "org"
+    }
+  },
+  "violations": [
+    {
+      "field": "approval.minApprovers",
+      "layer": "project/core-gl",
+      "value": 1,
+      "limit": 2,
+      "limitLayer": "org",
+      "op": "floor"
+    }
+  ]
+}

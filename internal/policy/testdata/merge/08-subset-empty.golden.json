@@ -1,0 +1,17 @@
+{
+  "values": {
+    "sandbox.egressAllow": []
+  },
+  "mandatory": {
+    "sandbox.egressAllow": []
+  },
+  "explain": {
+    "sandbox.egressAllow": {
+      "value": [],
+      "valueLayer": "project/core-gl",
+      "mandatory": [],
+      "mandatoryLayer": "project/core-gl"
+    }
+  },
+  "violations": []
+}

@@ -1,0 +1,6 @@
+# Raising a floor is tightening.
+layers:
+  - name: org
+    mandatory: {approval: {minApprovers: 1}}
+  - name: project/core-gl
+    mandatory: {approval: {minApprovers: 2}}

@@ -1,0 +1,15 @@
+# Org → center → team → project → workflow → node: explain names the source of each field.
+layers:
+  - name: org
+    mandatory: {agent: {maxTurns: 50}, budget: {runUsdMax: 100}}
+    defaults: {task: {timeoutMinutes: 30}}
+  - name: unit/dev-center
+    mandatory: {budget: {runUsdMax: 50}}
+  - name: unit/dev-center/team-a
+    defaults: {verify: {maxFixRounds: 3}}
+  - name: project/core-gl
+    mandatory: {agent: {maxTurns: 30}}
+  - name: workflow/feature-delivery
+    defaults: {task: {timeoutMinutes: 45}}
+  - name: node/build
+    defaults: {verify: {maxFixRounds: 2}}

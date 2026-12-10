@@ -1,0 +1,6 @@
+# false at the top and true below is tightening.
+layers:
+  - name: org
+    mandatory: {approval: {separationOfDuties: false}}
+  - name: project/core-gl
+    mandatory: {approval: {separationOfDuties: true}}

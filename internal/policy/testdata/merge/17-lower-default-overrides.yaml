@@ -1,0 +1,6 @@
+# The lowest layer that sets a default wins, even if it is looser than a higher default.
+layers:
+  - name: org
+    defaults: {verify: {maxFixRounds: 2}}
+  - name: project/core-gl
+    defaults: {verify: {maxFixRounds: 5}}

@@ -1,0 +1,18 @@
+{
+  "values": {
+    "task.timeoutMinutes": 60
+  },
+  "mandatory": {
+    "task.timeoutMinutes": 60
+  },
+  "explain": {
+    "task.timeoutMinutes": {
+      "value": 60,
+      "valueLayer": "project/core-gl",
+      "mandatory": 60,
+      "mandatoryLayer": "org",
+      "clamped": true
+    }
+  },
+  "violations": []
+}

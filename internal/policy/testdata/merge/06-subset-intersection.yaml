@@ -1,0 +1,6 @@
+# A lower layer narrows the allowed harnesses to a subset.
+layers:
+  - name: org
+    mandatory: {agent: {allowedHarnesses: [claude-code, mock, codex]}}
+  - name: unit/dev-center
+    mandatory: {agent: {allowedHarnesses: [mock, claude-code]}}

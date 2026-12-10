@@ -1,0 +1,5 @@
+layers:
+  - name: org
+    mandatory: {approval: {minApprovers: 2}}
+  - name: project/core-gl
+    mandatory: {approval: {minApprovers: 1}}

@@ -1,0 +1,18 @@
+{
+  "values": {
+    "budget.nodeUsdMax": 10
+  },
+  "mandatory": {
+    "budget.nodeUsdMax": 10
+  },
+  "explain": {
+    "budget.nodeUsdMax": {
+      "value": 10,
+      "valueLayer": "org",
+      "mandatory": 10,
+      "mandatoryLayer": "org",
+      "clamped": true
+    }
+  },
+  "violations": []
+}

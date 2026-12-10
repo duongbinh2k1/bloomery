@@ -1,0 +1,33 @@
+{
+  "values": {
+    "verify.requiredChecks": [
+      "build",
+      "contract",
+      "test"
+    ]
+  },
+  "mandatory": {
+    "verify.requiredChecks": [
+      "build",
+      "contract",
+      "test"
+    ]
+  },
+  "explain": {
+    "verify.requiredChecks": {
+      "value": [
+        "build",
+        "contract",
+        "test"
+      ],
+      "valueLayer": "project/core-gl",
+      "mandatory": [
+        "build",
+        "contract",
+        "test"
+      ],
+      "mandatoryLayer": "project/core-gl"
+    }
+  },
+  "violations": []
+}

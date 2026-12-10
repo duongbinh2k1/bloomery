@@ -1,0 +1,6 @@
+# A lower layer lowers a ceiling: allowed, and the lower layer becomes the source.
+layers:
+  - name: org
+    mandatory: {agent: {maxTurns: 40}}
+  - name: unit/dev-center
+    mandatory: {agent: {maxTurns: 25}}

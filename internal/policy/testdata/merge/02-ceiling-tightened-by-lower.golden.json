@@ -1,0 +1,17 @@
+{
+  "values": {
+    "agent.maxTurns": 25
+  },
+  "mandatory": {
+    "agent.maxTurns": 25
+  },
+  "explain": {
+    "agent.maxTurns": {
+      "value": 25,
+      "valueLayer": "unit/dev-center",
+      "mandatory": 25,
+      "mandatoryLayer": "unit/dev-center"
+    }
+  },
+  "violations": []
+}

@@ -1,0 +1,4 @@
+# A mandatory field with no default takes the mandatory value.
+layers:
+  - name: org
+    mandatory: {agent: {maxTurns: 40}, evidence: {required: true}, sandbox: {minIsolation: container}}

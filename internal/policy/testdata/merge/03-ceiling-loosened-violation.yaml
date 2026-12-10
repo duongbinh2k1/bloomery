@@ -1,0 +1,9 @@
+# M1 DoD: a project raises agent.maxTurns above the unit's ceiling.
+# Violation names the field and both layers; the effective ceiling stays 40.
+layers:
+  - name: org
+    mandatory: {agent: {maxTurns: 50}}
+  - name: unit/dev-center
+    mandatory: {agent: {maxTurns: 40}}
+  - name: project/core-gl
+    mandatory: {agent: {maxTurns: 60}}

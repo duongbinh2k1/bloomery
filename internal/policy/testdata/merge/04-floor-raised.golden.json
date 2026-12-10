@@ -1,0 +1,17 @@
+{
+  "values": {
+    "approval.minApprovers": 2
+  },
+  "mandatory": {
+    "approval.minApprovers": 2
+  },
+  "explain": {
+    "approval.minApprovers": {
+      "value": 2,
+      "valueLayer": "project/core-gl",
+      "mandatory": 2,
+      "mandatoryLayer": "project/core-gl"
+    }
+  },
+  "violations": []
+}

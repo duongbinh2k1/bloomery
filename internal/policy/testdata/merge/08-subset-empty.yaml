@@ -1,0 +1,6 @@
+# An empty list is a valid subset: nothing is allowed.
+layers:
+  - name: org
+    mandatory: {sandbox: {egressAllow: [gateway, git]}}
+  - name: project/core-gl
+    mandatory: {sandbox: {egressAllow: []}}

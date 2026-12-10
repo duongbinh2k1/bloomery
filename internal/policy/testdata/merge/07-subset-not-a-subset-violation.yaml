@@ -1,0 +1,6 @@
+# A lower layer lists a harness the upper layer does not allow.
+layers:
+  - name: org
+    mandatory: {agent: {allowedHarnesses: [claude-code, mock]}}
+  - name: project/core-gl
+    mandatory: {agent: {allowedHarnesses: [mock, goose]}}

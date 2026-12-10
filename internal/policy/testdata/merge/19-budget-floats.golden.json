@@ -1,0 +1,22 @@
+{
+  "values": {
+    "budget.nodeUsdMax": 3.2,
+    "budget.runUsdMax": 12.25
+  },
+  "mandatory": {
+    "budget.runUsdMax": 12.25
+  },
+  "explain": {
+    "budget.nodeUsdMax": {
+      "value": 3.2,
+      "valueLayer": "project/core-gl"
+    },
+    "budget.runUsdMax": {
+      "value": 12.25,
+      "valueLayer": "project/core-gl",
+      "mandatory": 12.25,
+      "mandatoryLayer": "project/core-gl"
+    }
+  },
+  "violations": []
+}

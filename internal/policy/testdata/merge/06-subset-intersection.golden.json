@@ -1,0 +1,29 @@
+{
+  "values": {
+    "agent.allowedHarnesses": [
+      "claude-code",
+      "mock"
+    ]
+  },
+  "mandatory": {
+    "agent.allowedHarnesses": [
+      "claude-code",
+      "mock"
+    ]
+  },
+  "explain": {
+    "agent.allowedHarnesses": {
+      "value": [
+        "claude-code",
+        "mock"
+      ],
+      "valueLayer": "unit/dev-center",
+      "mandatory": [
+        "claude-code",
+        "mock"
+      ],
+      "mandatoryLayer": "unit/dev-center"
+    }
+  },
+  "violations": []
+}

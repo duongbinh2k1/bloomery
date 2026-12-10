@@ -1,0 +1,35 @@
+{
+  "values": {
+    "agent.maxTurns": 30,
+    "budget.runUsdMax": 50,
+    "task.timeoutMinutes": 45,
+    "verify.maxFixRounds": 2
+  },
+  "mandatory": {
+    "agent.maxTurns": 30,
+    "budget.runUsdMax": 50
+  },
+  "explain": {
+    "agent.maxTurns": {
+      "value": 30,
+      "valueLayer": "project/core-gl",
+      "mandatory": 30,
+      "mandatoryLayer": "project/core-gl"
+    },
+    "budget.runUsdMax": {
+      "value": 50,
+      "valueLayer": "unit/dev-center",
+      "mandatory": 50,
+      "mandatoryLayer": "unit/dev-center"
+    },
+    "task.timeoutMinutes": {
+      "value": 45,
+      "valueLayer": "workflow/feature-delivery"
+    },
+    "verify.maxFixRounds": {
+      "value": 2,
+      "valueLayer": "node/build"
+    }
+  },
+  "violations": []
+}

@@ -1,0 +1,8 @@
+# Isolation can only go up: unit raises to microvm, project tries to go back to process.
+layers:
+  - name: org
+    mandatory: {sandbox: {minIsolation: container}}
+  - name: unit/dev-center
+    mandatory: {sandbox: {minIsolation: microvm}}
+  - name: project/core-gl
+    mandatory: {sandbox: {minIsolation: process}}

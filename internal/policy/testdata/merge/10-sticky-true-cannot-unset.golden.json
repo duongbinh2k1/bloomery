@@ -1,0 +1,26 @@
+{
+  "values": {
+    "evidence.required": true
+  },
+  "mandatory": {
+    "evidence.required": true
+  },
+  "explain": {
+    "evidence.required": {
+      "value": true,
+      "valueLayer": "org",
+      "mandatory": true,
+      "mandatoryLayer": "org"
+    }
+  },
+  "violations": [
+    {
+      "field": "evidence.required",
+      "layer": "project/core-gl",
+      "value": false,
+      "limit": true,
+      "limitLayer": "org",
+      "op": "stickyTrue"
+    }
+  ]
+}

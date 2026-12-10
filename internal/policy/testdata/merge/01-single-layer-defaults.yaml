@@ -1,0 +1,4 @@
+# One layer with only defaults: values come straight from it.
+layers:
+  - name: org
+    defaults: {task: {timeoutMinutes: 30}, verify: {maxFixRounds: 3}}

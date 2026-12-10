@@ -1,0 +1,40 @@
+{
+  "values": {
+    "agent.allowedHarnesses": [
+      "mock"
+    ]
+  },
+  "mandatory": {
+    "agent.allowedHarnesses": [
+      "mock"
+    ]
+  },
+  "explain": {
+    "agent.allowedHarnesses": {
+      "value": [
+        "mock"
+      ],
+      "valueLayer": "project/core-gl",
+      "mandatory": [
+        "mock"
+      ],
+      "mandatoryLayer": "project/core-gl"
+    }
+  },
+  "violations": [
+    {
+      "field": "agent.allowedHarnesses",
+      "layer": "project/core-gl",
+      "value": [
+        "goose",
+        "mock"
+      ],
+      "limit": [
+        "claude-code",
+        "mock"
+      ],
+      "limitLayer": "org",
+      "op": "subset"
+    }
+  ]
+}

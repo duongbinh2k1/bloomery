@@ -1,0 +1,6 @@
+layers:
+  - name: org
+    mandatory: {budget: {runUsdMax: 50.5}}
+  - name: project/core-gl
+    mandatory: {budget: {runUsdMax: 12.25}}
+    defaults: {budget: {nodeUsdMax: 3.2}}

@@ -1,0 +1,17 @@
+{
+  "values": {
+    "approval.separationOfDuties": true
+  },
+  "mandatory": {
+    "approval.separationOfDuties": true
+  },
+  "explain": {
+    "approval.separationOfDuties": {
+      "value": true,
+      "valueLayer": "project/core-gl",
+      "mandatory": true,
+      "mandatoryLayer": "project/core-gl"
+    }
+  },
+  "violations": []
+}
