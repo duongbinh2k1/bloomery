@@ -1,0 +1,1187 @@
+# Bloomery — Tài liệu thiết kế kiến trúc
+
+> **Bản dịch tiếng Việt.** Bản gốc (nguồn sự thật): [`../en/DESIGN.md`](../en/DESIGN.md). Nếu hai bản khác nhau, bản tiếng Anh được ưu tiên. Mọi thay đổi phải cập nhật cả hai file trong cùng một commit.
+>
+> Phiên bản tài liệu: 0.1 (bản nháp để triển khai) · Ngày: 2026-12-10
+> Tên dự án: **Bloomery** (lò luyện sắt cổ: quặng thô vào, sắt rèn được ra). CLI `bloomery`, alias `blm`. API group `bloomery.dev`.
+
+## Mục lục
+
+1. Tổng quan và mục tiêu
+2. Giả định đã chốt và câu hỏi còn mở
+3. Nguyên tắc thiết kế
+4. Kiến trúc tổng thể
+5. Công nghệ
+6. Mô hình tài nguyên (Resource Model)
+7. Mô hình miền và vòng đời
+8. Workflow DSL
+9. Workflow engine (Postgres-native)
+10. Chính sách phân tầng
+11. Danh tính, phân quyền, phê duyệt
+12. Runner và giao thức thực thi
+13. Sandbox
+14. Dữ liệu cho sandbox (DataProvider)
+15. Agent harness
+16. Model gateway và ngân sách
+17. Kiểm chứng (verification)
+18. Chiến lược nhánh và tích hợp SCM
+19. Bằng chứng (evidence / attestation)
+20. Audit log
+21. Sự kiện và webhook
+22. Quan sát (observability) và chỉ số quy trình
+23. Hệ thống plugin
+24. API
+25. CLI
+26. Cấu trúc repository
+27. Cấu hình và các profile triển khai
+28. Mô hình đe dọa (threat model)
+29. Chiến lược kiểm thử
+30. Phạm vi v0.1 và ngoài phạm vi
+31. Danh sách ADR
+32. Thuật ngữ
+
+---
+
+## 1. Tổng quan và mục tiêu
+
+Bloomery là một **framework mã nguồn mở để điều phối quy trình phát triển phần mềm có AI tham gia, dưới sự kiểm soát của tổ chức**. Nó cho phép:
+
+- **Điều phối:** định nghĩa workflow nhiều bước gồm agent AI, script, con người, cổng điều kiện, vòng lặp, chạy song song và chờ sự kiện.
+- **Quản trị:** chính sách phân tầng theo cây tổ chức (tầng dưới chỉ được siết chặt hơn), phê duyệt theo vai trò công việc, trần ngân sách.
+- **Thực thi an toàn:** agent chạy trong sandbox cách ly, gần mã nguồn, mạng bị chặn mặc định, credential ngắn hạn.
+- **Chứng minh:** mọi kết quả đi kèm bằng chứng có chữ ký (in-toto/DSSE), audit log nối hash và chỉ số quy trình đo được.
+
+### Mục tiêu
+
+| ID | Mục tiêu |
+|---|---|
+| G1 | Lõi nhỏ, ổn định. Mọi tích hợp bên ngoài (agent, sandbox, SCM, model, ký số, lưu trữ) đều là plugin qua interface có phiên bản. |
+| G2 | Production chỉ bắt buộc **PostgreSQL**. Không phụ thuộc Temporal, Kafka hay K8s. |
+| G3 | `bloomery dev` chạy toàn bộ hệ thống trên laptop bằng một lệnh (Postgres nhúng). |
+| G4 | Ưu tiên chuẩn mở: MCP, Agent Skills, AGENTS.md, CloudEvents, CEL, OpenTelemetry, in-toto, SLSA, OCI. |
+| G5 | Engine bền vững: server crash hoặc restart không làm mất hay chạy trùng bước. Nhiều replica server chạy đồng thời an toàn. |
+| G6 | Không tin agent: kết quả "đáng tin" chỉ đến từ thành phần nằm ngoài tầm với của agent. |
+
+### Không phải mục tiêu (toàn dự án)
+
+- Không phải một agent AI. Bloomery điều phối các agent có sẵn.
+- Không thay thế CI/CD. Bloomery gọi và chờ CI, không tự làm pipeline build/deploy tổng quát.
+- Không phải IDE hay chat UI cho từng lập trình viên.
+
+---
+
+## 2. Giả định đã chốt và câu hỏi còn mở
+
+Các giả định dưới đây được chốt để có thể triển khai ngay. Muốn đổi thì phải cập nhật tài liệu này và ghi ADR.
+
+| # | Giả định | Ảnh hưởng nếu đổi |
+|---|---|---|
+| A1 | Người dùng đầu tiên là **đội platform ở doanh nghiệp tự host**. Mặc định nghiêng về an toàn và quản trị hơn sự tiện lợi. | Đổi các giá trị mặc định của chính sách và sandbox |
+| A2 | Ngôn ngữ lõi: **Go**. UI: **TypeScript + React**. SDK plugin: Go trước, TS/Python sau. | Toàn bộ codebase |
+| A3 | Runner chạy **Linux** ở v0.1. Windows/Hyper-V để sau. | SandboxProvider |
+| A4 | SCM tham chiếu: **local git** (dev/test) và **GitLab**. GitHub ở v0.2. | SCMProvider |
+| A5 | Agent tham chiếu: **mock** (deterministic, cho test) và **Claude Code**. Codex/goose ở v0.2. | AgentHarness |
+| A6 | Quy mô mục tiêu v0.1: tối đa ~500 người dùng, ~200 task chạy đồng thời, một cụm Postgres. | Thiết kế scheduler |
+
+Câu hỏi còn mở (không chặn v0.1):
+
+- Q1: Cần chứng nhận tuân thủ cụ thể nào (ISO 27001, SOC 2, quy định ngành) để ưu tiên tính năng audit?
+- Q2: Có cần chế độ air-gapped hoàn toàn ngay từ v0.2 không?
+- Q3: Giấy phép: đề xuất **Apache-2.0**.
+
+---
+
+## 3. Nguyên tắc thiết kế
+
+1. **Lõi giữ ngữ nghĩa, plugin giữ tích hợp.** Lõi định nghĩa run/node/task chạy thế nào, chính sách gộp ra sao, bằng chứng trông thế nào. Mọi thứ chạm vào hệ thống bên ngoài đều là plugin.
+2. **Khai báo trước, code sau.** Phần lớn người dùng chỉ viết YAML (workflow, policy, pack). Viết code chỉ cần khi làm plugin.
+3. **Snapshot bất biến.** Lúc tạo run, workflow, chính sách hiệu lực, pack và skill được "đóng băng". Sửa cấu hình sau đó không ảnh hưởng run đang chạy.
+4. **Không tin agent.** Agent chạy trong sandbox. Khóa ký, credential gốc và kết quả kiểm chứng có giá trị đều nằm ngoài sandbox.
+5. **Mọi chuyển trạng thái nằm trong transaction.** Đổi trạng thái, ghi outbox event và ghi audit cùng một transaction Postgres.
+6. **Idempotent ở mọi ranh giới.** Mọi lệnh từ runner và từ API đều có idempotency key.
+7. **Linh hoạt có chủ đích.** Chỉ mở rộng qua các điểm mở rộng đã định nghĩa (mục 23), không thêm "cấu hình hóa" tùy tiện.
+
+---
+
+## 4. Kiến trúc tổng thể
+
+```
+                     ┌───────────────────── CONTROL PLANE (bloomery server) ─────────────────────┐
+ Người dùng ──OIDC──▶│  Web UI ── Connect API (gRPC + JSON)                                   │
+ CLI / CI   ────────▶│     │                                                                  │
+                     │  Resource Store ── Admission (schema, policy, authz)                   │
+                     │  Engine: Reconciler + Scheduler + Timers                               │
+                     │  Policy Engine (merge + CEL)   AuthZ   Budget   Evidence   Audit       │
+                     │  Outbox Dispatcher (webhook, event sinks)                              │
+                     │  Plugin Host (builtin + go-plugin gRPC)                                │
+                     │  PostgreSQL  ·  ArtifactStore (fs / S3)                                │
+                     └──────────▲─────────────────────────────────────────┬───────────────────┘
+                                │ Runner API (Connect, chỉ kết nối ra từ runner)│ SCM API, webhook vào
+ ┌──────── EXECUTION PLANE (bloomery runner) ────────┐                       ▼
+ │ Runner daemon (giữ khóa ký, credential)        │               GitLab / local git / CI
+ │   └─▶ Sandbox dùng 1 lần (SandboxProvider)     │                       ▲
+ │        workspace git · agent harness           │──── push nhánh ───────┘
+ │        build/test · egress proxy allowlist     │
+ └───────────────────────┬────────────────────────┘
+                         ▼
+               MODEL GATEWAY (plugin: passthrough / LiteLLM)
+               virtual key theo task · trần ngân sách · usage
+                         ▼
+                 Nhà cung cấp LLM / model tự host
+```
+
+Có ba mặt phẳng với ba mô hình tin cậy khác nhau:
+
+| Mặt phẳng | Tin cậy | Giữ cái gì |
+|---|---|---|
+| Control plane | Tin cậy cao | Trạng thái, chính sách, khóa ký của server, audit |
+| Runner daemon | Tin cậy trung bình | Khóa ký runner, credential ngắn hạn. Không chạy code của agent |
+| Sandbox | **Không tin cậy** | Code của agent, mã nguồn được giao. Không có khóa, không có credential gốc |
+
+---
+
+## 5. Công nghệ
+
+| Mảng | Lựa chọn | Ghi chú |
+|---|---|---|
+| Ngôn ngữ | Go ≥ 1.25 | Một binary `bloomery` cho server, runner, CLI và dev |
+| API | Connect RPC (`connectrpc.com/connect`), protobuf quản lý bằng `buf` | Phục vụ được gRPC, gRPC-Web và JSON/HTTP từ cùng một định nghĩa |
+| HTTP | `net/http` stdlib | |
+| DB | PostgreSQL ≥ 16, driver `pgx/v5`, truy vấn sinh bằng `sqlc` | |
+| Migration | `pressly/goose` (nhúng vào binary), chỉ tiến (forward-only) | |
+| Postgres nhúng (dev/test) | `fergusstrange/embedded-postgres` | Dev và production dùng cùng một dialect |
+| Biểu thức | `google/cel-go` | Điều kiện gate, template, chính sách |
+| Plugin ngoài tiến trình | `hashicorp/go-plugin` (gRPC) | |
+| Ký số | `crypto/ed25519` (stdlib), DSSE tự cài theo spec | Sigstore là plugin Signer ở v0.2 |
+| Log | `log/slog` | JSON khi chạy production |
+| Tracing/metrics | OpenTelemetry Go SDK | |
+| CLI | `spf13/cobra` | |
+| Schema tài nguyên | Go struct → JSON Schema (`invopop/jsonschema`), validate bằng `santhosh-tekuri/jsonschema` | Schema được xuất ra để IDE tự gợi ý |
+| UI | React + TypeScript + Vite, client sinh từ proto (`@connectrpc/connect-web`) | UI build tĩnh và nhúng vào binary bằng `embed` |
+| Test | `testing` stdlib, `testify/require`, Postgres nhúng, `testcontainers-go` cho Docker sandbox | |
+
+---
+
+## 6. Mô hình tài nguyên (Resource Model)
+
+Mọi cấu hình là một **resource** khai báo, theo kiểu Kubernetes:
+
+```yaml
+apiVersion: bloomery.dev/v1alpha1
+kind: Workflow
+metadata:
+  name: feature-delivery
+  scope: project/core-gl        # org | unit/<path> | project/<name>
+  labels: {team: core}
+spec: { ... }
+```
+
+### 6.1 Danh sách kind ở v0.1
+
+| Kind | Scope | Mô tả |
+|---|---|---|
+| `Organization` | — | Gốc của cây. Mỗi cài đặt có một Organization |
+| `Unit` | org/unit | Nút trong cây tổ chức (trung tâm, phòng, team). Lồng nhau tùy ý |
+| `Project` | unit | Gắn với một repo. Có owner, member, job role, budget, cấu hình verify |
+| `Policy` | org/unit/project | Chính sách tại một tầng (mục 10) |
+| `Pack` | org/unit | Gói phương pháp luận: định nghĩa vai trò, kiểu artifact, workflow mẫu, chính sách, skill (mục 6.3) |
+| `Workflow` | project hoặc trong Pack | Định nghĩa đồ thị quy trình (mục 8) |
+| `AgentProfile` | org/unit/project | Harness + model + tool + MCP server + skill tham chiếu |
+| `SandboxTemplate` | org/unit/project | Image hoặc snapshot, tài nguyên, mức cách ly, cache |
+| `DataPlan` | project | Kế hoạch dữ liệu cho sandbox (mục 14) |
+| `RunnerPool` | org/unit | Nhóm runner, nhãn, ai được dùng |
+| `Skill` | org/unit/project | Tham chiếu tới một thư mục Agent Skills (SKILL.md) đóng gói OCI hoặc trong git |
+| `McpServer` | org/unit/project | Khai báo MCP server được phép dùng |
+| `Webhook` | org/unit/project | Đăng ký nhận event |
+| `PluginInstall` | org | Cài một plugin ngoài (OCI ref + digest + cấu hình) |
+
+### 6.2 Lưu trữ và phiên bản
+
+- Bảng `resources(id, kind, scope, name, generation, spec jsonb, status jsonb, labels jsonb, created_at, updated_at, deleted_at)`, unique `(kind, scope, name)`.
+- Mỗi lần đổi `spec` thì tăng `generation` và ghi một bản vào `resource_revisions` (bất biến). Run tham chiếu tới revision cụ thể.
+- `bloomery apply -f` thực hiện upsert. Có tùy chọn `--prune` để xóa những resource không còn trong tập file (GitOps).
+- **Admission pipeline** khi apply:
+  1. Validate JSON Schema của kind.
+  2. Validate ngữ nghĩa: đồ thị workflow hợp lệ, tham chiếu tồn tại, biểu thức CEL biên dịch được.
+  3. Kiểm tra quyền (authz).
+  4. Kiểm tra chính sách: một `Policy` tầng dưới không được nới lỏng mục `mandatory` của tầng trên. Vi phạm thì **từ chối**, không âm thầm kẹp giá trị.
+  5. Plugin admission hook (tùy chọn).
+- Schema của từng kind được xuất bằng `bloomery schema export` để tích hợp với IDE.
+
+### 6.3 Pack
+
+```yaml
+kind: Pack
+metadata: {name: speckit, scope: org}
+spec:
+  version: 1.2.0
+  roles: [PM, BA, Architect, Dev, QA]
+  artifactTypes:
+    - name: spec
+      path: docs/spec.md
+      schema: {requiredHeadings: ["Mục tiêu", "Tiêu chí chấp nhận"]}
+  workflows: [ {ref: ./workflows/feature.yaml} ]
+  agentProfiles: [ ... ]
+  skills: [ {ref: oci://registry/skills/api-standard@sha256:...} ]
+  policy: { mandatory: {...}, defaults: {...} }
+```
+
+- Project dùng pack bằng `spec.packs: [{name: speckit, version: "^1.2", roleMapping: {PM: BA, Dev: Dev}}]`.
+- Nâng cấp pack dùng 3-way merge: bản gốc cũ, bản mới, phần tùy chỉnh của project. Xung đột thì báo lỗi để người xử lý. (Hiện thực đầy đủ ở v0.2. v0.1 chỉ cần ghim phiên bản.)
+
+---
+
+## 7. Mô hình miền và vòng đời
+
+### 7.1 Thực thể chạy
+
+```
+Run 1───* NodeInstance 1───* Task (attempt) 1───1 TaskResult
+ │              │                                   │
+ │              └──* Approval                       └──1 TaskAttestation
+ └──1 RunSnapshot (workflow rev, policy hiệu lực, pack/skill digest)
+```
+
+- **Run:** một lần thực thi workflow.
+- **NodeInstance:** một lần một node được kích hoạt. Khóa duy nhất `(run_id, node_key, visit, item_index)`. `visit` tăng mỗi khi vòng lặp quay lại node đó, `item_index` dành cho foreach.
+- **Task:** đơn vị công việc gửi cho runner (node `agent`, `script`, và task hệ thống `integrate`). Một node có thể có nhiều task do retry.
+
+### 7.2 Trạng thái
+
+**Run:** `pending → running → succeeded | failed | canceled`. Trạng thái phụ: `paused` (khi bị chặn ngân sách hoặc do người dùng dừng).
+
+**NodeInstance:**
+
+```
+pending ─▶ ready ─▶ running ─┬─▶ succeeded
+                             ├─▶ failed
+                             ├─▶ waiting_approval ─▶ succeeded | rejected
+                             ├─▶ waiting_signal   ─▶ succeeded | failed(timeout)
+                             └─▶ blocked(budget|policy) ─▶ ready (khi gỡ chặn)
+bất kỳ ─▶ canceled · skipped (nhánh không được chọn)
+```
+
+**Task:** `queued → leased → running → succeeded | failed | canceled`. Lease hết hạn thì `→ queued` (tăng `lease_count`). Quá `maxLeaseCount` thì `failed(lost)`.
+
+### 7.3 Bảng chính (phác thảo)
+
+```sql
+runs(id uuid pk, project_id, workflow_rev_id, snapshot jsonb, status, inputs jsonb,
+     triggered_by, parent_run_id null, depth int, branch text,
+     budget_usd numeric, cost_usd numeric, created_at, started_at, finished_at, version int)
+node_instances(id, run_id, node_key, visit int, item_index int null, parent_node_id null,
+     type, status, outputs jsonb, error jsonb, cost_usd, budget_usd,
+     ready_at, started_at, finished_at, version int,
+     unique(run_id,node_key,visit,item_index))
+tasks(id, node_id, run_id, kind, status, jobspec jsonb, jobspec_digest,
+     runner_id null, lease_expires_at null, lease_count int, attempt int,
+     idempotency_key unique, result jsonb, cost_usd, created_at, finished_at)
+approvals(id, node_id, user_id, decision, comment, created_at, unique(node_id,user_id))
+signals(id, run_id, name, payload jsonb, consumed_by_node null, created_at)
+timers(id, run_id, node_id, fire_at, kind, fired bool)
+artifacts(id, run_id, node_id, task_id, name, path, sha256, size, store_uri, media_type)
+attestations(id, subject_kind, subject_id, predicate_type, envelope jsonb, digest, created_at)
+outbox(id bigserial, event_type, subject, payload jsonb, created_at, dispatched_at null)
+audit_log(id bigserial, org_id, ts, actor, action, target, data jsonb, prev_hash, hash)
+runners(id, pool_id, name, public_key, labels jsonb, capabilities jsonb, version,
+     last_seen_at, status, credential_hash)
+```
+
+Mọi bảng trạng thái có cột `version` để làm optimistic locking.
+
+---
+
+## 8. Workflow DSL
+
+### 8.1 Ví dụ đầy đủ
+
+```yaml
+apiVersion: bloomery.dev/v1alpha1
+kind: Workflow
+metadata: {name: feature-delivery, scope: project/core-gl}
+spec:
+  inputs:
+    requirement: {type: string, required: true}
+    stories: {type: array, items: {type: object}}
+  policy:                         # tầng chính sách Workflow
+    defaults: {task: {timeoutMinutes: 45}}
+  start: spec
+  nodes:
+    spec:
+      type: agent
+      runBy: BA                   # job role được quyền kích hoạt/chạy lại
+      agent: ba-writer            # AgentProfile
+      prompt: |
+        Viết đặc tả cho yêu cầu: ${{ inputs.requirement }}
+        ${{ has(feedback) ? "Góp ý lần trước: " + feedback : "" }}
+      produces: [spec]            # artifact type từ pack
+      next: check-spec
+
+    check-spec:
+      type: gate
+      when: "nodes['spec'].artifacts.exists('spec') && nodes['spec'].outputs.openQuestions == 0"
+      then: design
+      else: spec
+      maxVisits: 3                # vượt thì node gate failed → run failed
+
+    design:
+      type: agent
+      runBy: SA
+      agent: sa-designer
+      prompt: "Thiết kế dựa trên ${{ artifact('spec').path }}"
+      produces: [design]
+      next: review-design
+
+    review-design:
+      type: human
+      approvers: {role: SA, count: 2}
+      separationOfDuties: true    # người kích hoạt node trước không được duyệt
+      onReject: {goto: design, maxRejects: 2}
+      next: build
+
+    build:
+      type: foreach
+      items: "inputs.stories"
+      maxParallel: 3
+      integrate: {strategy: sequential, onConflict: fail}   # mục 18
+      template:
+        type: agent
+        runBy: Dev
+        agent: dev-java
+        prompt: "Hiện thực story ${{ item.id }}: ${{ item.title }}"
+        verify: true              # bật vòng tự kiểm chứng (mục 17)
+      next: integration-test
+
+    integration-test:
+      type: script
+      run: "make integration-test"
+      sandbox: java-integration
+      dataPlan: core-gl-seed
+      next: wait-ci
+
+    wait-ci:
+      type: wait
+      signal: ci.pipeline.succeeded
+      match: "signal.payload.ref == run.branch"
+      timeout: 2h
+      next: open-mr
+
+    open-mr:
+      type: action
+      action: scm.openMergeRequest
+      with: {title: "${{ inputs.requirement }}", target: main}
+```
+
+### 8.2 Node type ở v0.1
+
+| type | Thực thi ở | Ý nghĩa |
+|---|---|---|
+| `agent` | runner | Chạy agent harness trong sandbox. Tùy chọn `verify` |
+| `script` | runner | Chạy lệnh trong sandbox |
+| `gate` | server | Đánh giá CEL, rẽ nhánh `then`/`else` |
+| `human` | server | Chờ phê duyệt hoặc nhập liệu (`form` với JSON Schema) |
+| `wait` | server | Chờ signal (API hoặc webhook vào), có timeout |
+| `foreach` | server | Tạo NodeInstance con cho từng item, giới hạn song song, sau đó tích hợp |
+| `action` | server (plugin) | Gọi một hành động của plugin (`scm.openMergeRequest`, `notify.slack`…) |
+| `subflow` | server | **v0.2.** Gọi workflow khác, độ sâu tối đa 3 |
+
+Node type mới được đăng ký qua plugin interface `NodeType` (mục 23).
+
+### 8.3 Biểu thức
+
+- Mọi biểu thức là **CEL**. Chuỗi template dùng `${{ <cel> }}`.
+- Biến có sẵn:
+  - `inputs`
+  - `run` (id, branch, triggeredBy)
+  - `nodes['<key>']` (outputs, artifacts, status của **lần chạy gần nhất** của node đó)
+  - `item`, `index` (trong foreach)
+  - `feedback` (góp ý khi bị reject)
+  - `signal` (trong `match` của wait)
+- Hàm mở rộng: `artifact(name)`, `artifacts.exists(name)`, `duration()`, `now()`. Plugin được đăng ký thêm hàm.
+- Biên dịch và kiểm tra kiểu biểu thức ngay lúc admission. Có giới hạn chi phí đánh giá (CEL cost limit) để chống biểu thức quá nặng.
+
+### 8.4 Quy tắc hợp lệ của đồ thị (kiểm tra lúc admission)
+
+- `start` tồn tại. Mọi `next/then/else/goto` trỏ tới node có thật.
+- Node nằm trong chu trình bắt buộc phải có giới hạn: gate có `maxVisits` hoặc human có `maxRejects`.
+- Node kết thúc là node không có `next`. Phải tồn tại ít nhất một node kết thúc đi tới được từ `start`.
+- `runBy`/`approvers.role` phải là role có trong pack hoặc project.
+
+---
+
+## 9. Workflow engine (Postgres-native)
+
+### 9.1 Mô hình: reconciler
+
+Engine **không** chạy code workflow kiểu "durable function". Nó là một **reconciler**: với trạng thái hiện tại của một run (các NodeInstance, task, approval, signal, timer) và snapshot workflow, nó tính ra **tập hành động tiếp theo**, rồi áp chúng trong một transaction.
+
+```go
+// internal/engine
+type Decision struct {
+    CreateNodes   []NodeSpawn
+    Transitions   []NodeTransition
+    EnqueueTasks  []TaskSpec
+    Timers        []TimerSpec
+    RunTransition *RunTransition
+    Events        []Event
+}
+func Reconcile(snap Snapshot, state RunState, now time.Time) (Decision, error) // HÀM THUẦN
+```
+
+- `Reconcile` là **hàm thuần** (không I/O), nên dễ test bằng bảng và golden file. Chạy lại bao nhiêu lần trên cùng một trạng thái cũng ra cùng kết quả (idempotent).
+- Lớp `Applier` áp `Decision` trong một transaction: cập nhật trạng thái, chèn task, chèn outbox event, ghi audit.
+
+### 9.2 Kích hoạt reconcile
+
+- Có một hàng đợi trong bảng `run_wakeups(run_id, due_at)`. Mọi thay đổi liên quan đến run (task xong, approval, signal, timer, API) đều upsert một wakeup trong cùng transaction với thay đổi đó, kèm `NOTIFY bloomery_wakeup`.
+- Worker của engine (N goroutine mỗi replica):
+
+```sql
+SELECT run_id FROM run_wakeups WHERE due_at <= now()
+ORDER BY due_at LIMIT 32 FOR UPDATE SKIP LOCKED;
+```
+
+  Sau đó, với mỗi run: `pg_try_advisory_xact_lock(hash(run_id))` → load trạng thái → `Reconcile` → `Apply` → xóa wakeup.
+- Có `LISTEN bloomery_wakeup` để phản ứng gần như tức thì, cộng thêm vòng poll 1 giây để phòng mất notify.
+- Timer chỉ là wakeup có `due_at` ở tương lai.
+
+### 9.3 Bảo đảm
+
+| Bảo đảm | Cách làm |
+|---|---|
+| Không mất bước khi crash | Mọi trạng thái nằm trong DB. Wakeup chỉ bị xóa trong cùng transaction với Apply |
+| Không chạy trùng | Advisory lock theo run + `version` optimistic + unique `(run_id,node_key,visit,item_index)` + `tasks.idempotency_key` |
+| Nhiều replica | `SKIP LOCKED` + advisory lock. Không cần bầu leader |
+| Task không bị kẹt | Lease có hạn. Một sweeper đưa task hết lease về `queued` |
+| Run không bị đổi giữa chừng | Snapshot bất biến tại thời điểm tạo run |
+
+### 9.4 Interface backend (dự phòng)
+
+```go
+type ExecutionBackend interface { // pkg/engine
+    StartRun(ctx, RunRequest) (RunID, error)
+    Signal(ctx, RunID, Signal) error
+    Cancel(ctx, RunID, reason string) error
+}
+```
+
+v0.1 chỉ có backend `postgres`. Interface này tồn tại để có thể thêm backend Temporal sau mà không đổi API công khai. **Không** hiện thực Temporal ở v0.1.
+
+---
+
+## 10. Chính sách phân tầng
+
+### 10.1 Các tầng (theo thứ tự từ trên xuống)
+
+```
+Organization → Unit (lặp theo cây, từ gốc xuống) → Pack → Project → Workflow → Node
+```
+
+Mỗi tầng có một `Policy` gồm hai phần:
+
+```yaml
+kind: Policy
+metadata: {name: center-baseline, scope: unit/dev-center}
+spec:
+  mandatory:                 # tầng dưới chỉ được siết chặt hơn
+    agent: {allowedHarnesses: [claude-code, mock], maxTurns: 40}
+    sandbox: {minIsolation: container, egressAllow: ["gateway", "git", "registry.internal"]}
+    evidence: {required: true}
+    budget: {runUsdMax: 50}
+  defaults:                  # tầng dưới được ghi đè, nhưng vẫn bị kẹp bởi mandatory
+    task: {timeoutMinutes: 30}
+    verify: {maxFixRounds: 3}
+```
+
+### 10.2 Registry trường chính sách
+
+Mỗi trường chính sách được đăng ký kèm **toán tử gộp**. Plugin được đăng ký thêm trường.
+
+| Toán tử | Ý nghĩa với `mandatory` | Ví dụ trường |
+|---|---|---|
+| `ceiling` | Số: lấy giá trị nhỏ nhất. Tầng dưới đặt giá trị lớn hơn là vi phạm | `agent.maxTurns`, `budget.runUsdMax`, `task.timeoutMinutes` |
+| `floor` | Số: lấy giá trị lớn nhất | `approval.minApprovers` |
+| `subset` | Danh sách: lấy giao. Tầng dưới phải là tập con | `agent.allowedHarnesses`, `agent.allowedTools`, `sandbox.egressAllow`, `models.allowed` |
+| `superset` | Danh sách: lấy hợp | `artifacts.required`, `verify.requiredChecks` |
+| `stickyTrue` | Bool: đã `true` thì tầng dưới không đặt `false` được | `evidence.required`, `verify.required`, `approval.separationOfDuties` |
+| `ordered` | Enum có thứ tự: lấy mức cao nhất | `sandbox.minIsolation` (`process` < `container` < `microvm`) |
+
+### 10.3 Thuật toán
+
+```
+effective = {}
+explain   = {}
+for layer in layers (trên → dưới):
+    for field in layer.mandatory:
+        if effective.mandatory[field] tồn tại và layer giá trị lỏng hơn theo toán tử:
+            → vi phạm (bị chặn từ lúc admission; lúc runtime gặp thì node blocked(policy))
+        effective.mandatory[field] = op.combine(cũ, mới); explain[field] = layer
+for layer in layers (trên → dưới):
+    for field in layer.defaults:
+        effective.value[field] = layer.defaults[field]; explain[field] = layer
+for field in effective.mandatory:
+    effective.value[field] = op.clamp(effective.value[field], effective.mandatory[field])
+    (giá trị bị kẹp được ghi vào explain kèm cờ clamped)
+```
+
+- Kết quả `EffectivePolicy{Values, Mandatory, Explain, Violations}` được tính lúc **tạo run** (chỉ cho các tầng đến Workflow) và lúc **tạo task** (thêm tầng Node). Kết quả được lưu vào snapshot và JobSpec.
+- `bloomery policy explain --project X --workflow Y --node Z` in ra từng trường kèm giá trị và tầng nguồn.
+- Điều kiện chính sách phức tạp (ví dụ "chỉ cho Bash khi project có nhãn X") viết bằng CEL trong `spec.rules[]` và đánh giá lúc admission hoặc lúc tạo task.
+
+### 10.4 Trường chính sách v0.1
+
+`agent.allowedHarnesses`, `agent.allowedTools`, `agent.maxTurns`, `models.allowed`, `task.timeoutMinutes`, `verify.required`, `verify.maxFixRounds`, `verify.requiredChecks`, `budget.runUsdMax`, `budget.nodeUsdMax`, `approval.requiredForNodeTypes`, `approval.minApprovers`, `approval.separationOfDuties`, `sandbox.minIsolation`, `sandbox.egressAllow`, `evidence.required`, `artifacts.required`, `mcp.allowedServers`, `skills.allowed`.
+
+---
+
+## 11. Danh tính, phân quyền, phê duyệt
+
+### 11.1 Danh tính
+
+- Người dùng đăng nhập bằng **OIDC** (bắt buộc ở production). Profile dev có user tĩnh và token.
+- Token API cá nhân và token service account đều có scope và hạn dùng.
+- Runner dùng **credential riêng của runner**, lấy được bằng join token dùng một lần. Credential gắn với public key Ed25519 của runner.
+
+### 11.2 Phân quyền: hai lớp
+
+1. **Quyền hệ thống (RBAC theo scope):**
+   - `org-admin`, `unit-admin` (quản trị cây con: user, runner pool, template, policy, audit)
+   - `project-owner`, `project-member`, `viewer`
+2. **Job role theo project** (BA, SA, Dev, QA…, do pack hoặc project định nghĩa): quyết định ai được **chạy** (`runBy`) và **duyệt** (`approvers.role`) node nào.
+
+Quy tắc:
+- Admin xem được mọi thứ trong scope nhưng **không được chạy hay duyệt node** nếu không có job role tương ứng.
+- Engine authz dạng hàm `Authorize(subject, action, resource) (bool, reason)`. Hiện thực mặc định viết trong code. Interface cho phép thay bằng OpenFGA hoặc Cedar qua plugin (v0.2).
+
+### 11.3 Phê duyệt và Hộp việc
+
+- Node `human` tạo một mục **inbox** cho mọi người có role phù hợp.
+- Một người chỉ quyết định một lần trên mỗi node. Đủ `count` approve thì `succeeded`. Có một reject thì `rejected`.
+- Khi reject: nếu có `onReject.goto` thì tạo visit mới cho node đích, kèm `feedback` = các comment. Engine **tự sinh artifact `retro-<node>.md`** từ comment (không gọi LLM). Vượt `maxRejects` thì run `failed`.
+- `separationOfDuties: true` nghĩa là người kích hoạt run hoặc người chạy node trước không được duyệt.
+- Inbox gom bốn loại: phê duyệt, nhập liệu (form), gửi signal thủ công, gỡ chặn ngân sách.
+
+---
+
+## 12. Runner và giao thức thực thi
+
+### 12.1 Đăng ký
+
+1. Admin tạo join token (dùng một lần, có hạn).
+2. Runner sinh cặp khóa Ed25519, lưu khóa bí mật **ngoài mọi thư mục sandbox mount vào**, quyền file 0600.
+3. Runner gọi `RegisterRunner(joinToken, publicKey, labels, capabilities)` và nhận về runner credential.
+4. **Capabilities** gồm: harness có sẵn (và phiên bản), sandbox provider cùng mức cách ly, kiến trúc CPU, nhãn tự do (`java`, `maven`, `gpu`…).
+
+### 12.2 Lease (long-poll, chỉ kết nối từ runner ra)
+
+```
+LeaseTask(runnerId, capacity) ──(chờ tối đa 30s)──▶ JobSpec | empty
+Heartbeat(taskId, progress)   mỗi 10s, gia hạn lease 60s
+StreamLogs(taskId, chunks)
+UploadArtifact(taskId, name, sha256, bytes|presigned)
+CompleteTask(taskId, result, attestation, idempotencyKey)
+```
+
+- Server chọn task bằng `FOR UPDATE SKIP LOCKED`, với điều kiện capabilities của runner thỏa `task.requirements` (nhãn, harness, `minIsolation`) và runner thuộc pool mà project được phép dùng.
+- Server kiểm tra lại mọi thứ khi nhận `CompleteTask`: task đang được runner này giữ, đúng lease, digest khớp với JobSpec.
+
+### 12.3 JobSpec
+
+```json
+{
+  "taskId": "…", "runId": "…", "nodeKey": "build", "visit": 1, "itemIndex": 0, "attempt": 1,
+  "kind": "agent|script|integrate",
+  "repo": {"provider": "gitlab", "url": "…", "baseRef": "run/2417", "pushRef": "run/2417/build-0"},
+  "credentials": {"scm": {"token": "<ngắn hạn, scope 1 repo, push chỉ prefix run/2417>", "expiresAt": "…"}},
+  "sandbox": {"template": "java-17@sha256:…", "minIsolation": "container",
+              "egressAllow": ["gateway.internal:443", "gitlab.internal:443"]},
+  "dataPlan": {"mode": "seed", "ref": "…"},
+  "agent": {"harness": "claude-code", "model": "…", "maxTurns": 40,
+            "allowedTools": ["Read", "Edit", "Bash(mvn *)"],
+            "skills": [{"name": "api-standard", "digest": "sha256:…"}],
+            "mcpServers": [ … ], "prompt": "…"},
+  "gateway": {"baseUrl": "https://gateway.internal", "virtualKey": "<theo task, có trần>"},
+  "budget": {"remainingUsd": 3.2},
+  "verify": {"enabled": true, "maxFixRounds": 3, "checks": ["build", "test", "contract"],
+             "commands": {"build": "mvn -q package", "test": "mvn -q test"},
+             "contract": {"requiredArtifacts": ["docs/design.md"]}},
+  "timeouts": {"taskMinutes": 30},
+  "evidence": {"required": true}
+}
+```
+
+`jobspec_digest = sha256(JCS(JobSpec bỏ credentials))`, chuẩn hóa JSON theo RFC 8785. Digest này đi vào attestation.
+
+### 12.4 Pipeline thực thi trên runner
+
+```
+1. Chuẩn bị sandbox từ template (SandboxProvider.Create)
+2. Workspace: git clone --reference <cache> → checkout baseRef → tạo pushRef
+3. Nạp ngữ cảnh: AGENTS.md của repo, skill (giải nén vào vị trí harness đọc), cấu hình MCP
+4. Chuẩn bị dữ liệu (DataProvider.Provision) nếu có
+5. Chạy harness (agent) hoặc lệnh (script) TRONG sandbox
+6. Nếu verify: chạy vòng kiểm chứng (mục 17)
+7. Kiểm tra hợp đồng artifact
+8. Commit (tác giả: service identity, trailer `Bloomery-Task: <id>`) → push pushRef
+9. Thu artifact, tính sha256, upload
+10. Tạo TaskStatement → ký bằng khóa runner (NGOÀI sandbox) → CompleteTask
+11. Hủy sandbox và dữ liệu (luôn chạy, kể cả khi lỗi)
+```
+
+---
+
+## 13. Sandbox
+
+### 13.1 Interface
+
+```go
+// pkg/plugin/sandbox
+type Provider interface {
+    Info() ProviderInfo // name, isolation level, features (snapshot, pause, egressControl)
+    Create(ctx context.Context, spec Spec) (Sandbox, error)
+}
+type Sandbox interface {
+    ID() string
+    Exec(ctx context.Context, cmd ExecRequest) (ExecResult, error) // stream stdout/stderr
+    PutFiles(ctx context.Context, files []File) error
+    GetFiles(ctx context.Context, paths []string) ([]File, error)
+    Snapshot(ctx context.Context) (SnapshotRef, error)   // optional, báo qua features
+    Pause(ctx context.Context) error                      // optional
+    Resume(ctx context.Context) error                     // optional
+    Destroy(ctx context.Context) error
+}
+type Spec struct {
+    Template     TemplateRef
+    CPU, MemoryMB, DiskMB int
+    Egress       EgressPolicy   // allowlist host:port. Rỗng = chặn hết
+    Env          map[string]string
+    Mounts       []Mount        // chỉ workspace và cache read-only
+    Timeout      time.Duration
+}
+```
+
+### 13.2 Mức cách ly và provider
+
+| Provider | Mức | v0.1 | Ghi chú |
+|---|---|---|---|
+| `process` | `process` | ✅ | Chỉ cho dev/test. Thư mục tạm, env sạch, rlimit. Attestation ghi rõ `isolation: process` (độ tin thấp) |
+| `docker` | `container` | ✅ | `--network` riêng đi qua egress proxy, `--read-only` rootfs, user không phải root, cap-drop ALL, seccomp mặc định |
+| `kata` | `microvm` | v0.2 | Kata Containers (Firecracker/Cloud Hypervisor) qua containerd hoặc K8s RuntimeClass |
+| `e2b`, `opensandbox` | `microvm` | cộng đồng | Qua plugin ngoài |
+
+### 13.3 Egress
+
+- Mỗi sandbox chỉ thấy một **egress proxy** do runner điều khiển (HTTP CONNECT proxy kèm allowlist host:port lấy từ JobSpec). Mọi kết nối khác bị chặn ở tầng mạng (Docker network internal + proxy container).
+- Tên đặc biệt trong allowlist: `gateway` (model gateway), `git` (SCM của project), `registry` (registry gói nội bộ). Runner phân giải các tên này thành host thật.
+
+### 13.4 Template và tốc độ
+
+- `SandboxTemplate` khai báo image cùng bước chuẩn bị (cài dependency). Runner build và cache theo digest.
+- Cache dùng chung giữa các task: git object (reference repo, read-only), cache dependency (Maven/npm) mount read-only, mỗi task có một lớp ghi riêng.
+
+---
+
+## 14. Dữ liệu cho sandbox (DataProvider)
+
+```go
+type DataProvider interface {
+    Info() DataProviderInfo
+    Provision(ctx context.Context, plan DataPlanSpec, sb sandbox.Sandbox) (DataHandle, error) // trả connection info
+    Release(ctx context.Context, h DataHandle) error
+}
+```
+
+| Mode | v0.1 | Mô tả |
+|---|---|---|
+| `none` | ✅ | Không có dữ liệu |
+| `seed` | ✅ | Chạy một container DB trong cùng mạng sandbox, nạp fixture (SQL hoặc dump). Chết theo sandbox |
+| `branch` | v0.2 | Nhánh copy-on-write từ snapshot chuẩn (Postgres: plugin Neon/Xata/overlay) |
+| `sharedReadOnly` | v0.2 | Kết nối replica dùng chung bằng tài khoản read-only, thêm host vào egress |
+
+Quy tắc: **dữ liệu production không bao giờ đi vào sandbox**. Snapshot chuẩn phải đi qua pipeline che dữ liệu (nằm ngoài phạm vi Bloomery, Bloomery chỉ tham chiếu snapshot đã che).
+
+---
+
+## 15. Agent harness
+
+### 15.1 Interface
+
+```go
+// pkg/plugin/harness
+type Harness interface {
+    Info() HarnessInfo // name, version, supportsResume, supportsMCP, supportsSkills
+    Prepare(ctx context.Context, sb sandbox.Sandbox, cfg Config) error // ghi config, skills, MCP vào sandbox
+    Run(ctx context.Context, sb sandbox.Sandbox, req RunRequest) (RunResult, error)
+    Resume(ctx context.Context, sb sandbox.Sandbox, sessionID string, msg string) (RunResult, error)
+}
+type RunResult struct {
+    ExitCode     int
+    SessionID    string
+    Usage        Usage   // inputTokens, outputTokens, costUsd (harness tự báo)
+    Outputs      map[string]any // đọc từ .bloomery/outputs.json nếu agent ghi
+    TranscriptRef string
+}
+```
+
+### 15.2 Harness tham chiếu
+
+- **`mock`:** deterministic, đọc kịch bản từ cấu hình (danh sách thay đổi file cho từng lần chạy, cost giả). Bắt buộc có để e2e test chạy không cần mạng.
+- **`claude-code`:** gọi CLI ở chế độ không tương tác, xuất JSON. Tham số lấy từ JobSpec: max turns, allowed tools, model, base URL của gateway và virtual key qua biến môi trường. Resume bằng session id. Đọc `session_id` và chi phí từ output JSON. Skill đặt vào thư mục skill của project trong workspace, MCP ghi vào file cấu hình MCP của project.
+  - Lưu ý cho người hiện thực: xác minh lại tên cờ và cấu trúc output với phiên bản CLI đang dùng, và viết test với một CLI giả có cùng giao diện.
+
+### 15.3 Đầu ra có cấu trúc
+
+Agent được hướng dẫn (qua prompt hệ thống do Bloomery thêm) ghi `.bloomery/outputs.json` nếu workflow cần outputs, ví dụ `openQuestions`. Runner validate file này theo `node.outputsSchema` nếu node có khai báo.
+
+---
+
+## 16. Model gateway và ngân sách
+
+### 16.1 Gateway
+
+```go
+// pkg/plugin/gateway
+type Gateway interface {
+    IssueKey(ctx context.Context, req KeyRequest) (Key, error)  // theo task: maxBudgetUsd, allowedModels, ttl
+    Usage(ctx context.Context, keyID string) (Usage, error)
+    RevokeKey(ctx context.Context, keyID string) error
+}
+```
+
+- `passthrough` (v0.1): không có gateway thật. Runner dùng khóa nhà cung cấp cấu hình sẵn. Chi phí lấy từ harness. Chỉ dùng cho dev.
+- `litellm` (v0.1): dùng admin API của LiteLLM để tạo virtual key có trần ngân sách và danh sách model. Usage lấy từ gateway là **nguồn chi phí chính thức**.
+
+### 16.2 Ngân sách
+
+- Trần ở hai cấp: run (`budget.runUsdMax`) và node (`budget.nodeUsdMax`). Project có thể đặt thấp hơn trần.
+- Trước khi enqueue task: `remaining = min(nodeCap − nodeCost, runCap − runCost)`. Nếu `remaining ≤ 0` thì node chuyển `blocked(budget)` và phát event `budget.exceeded`.
+- Virtual key của task được tạo với `maxBudgetUsd = remaining`, nên **gateway chặn cứng** ngay cả khi agent chạy vượt.
+- Sau mỗi task: cộng chi phí (ưu tiên số của gateway) vào node, rồi cộng dồn lên run và run cha.
+- Gỡ chặn: project owner tăng ngân sách node hoặc run, nhưng vẫn ≤ trần `mandatory`. Hành động này được ghi audit và inbox. Node trở về `ready`.
+
+---
+
+## 17. Kiểm chứng (verification)
+
+### 17.1 Vòng tự sửa trên runner
+
+```
+agent.Run(prompt)
+round = 0
+loop:
+    kết quả = chạy checks theo thứ tự [build, test, contract, ...requiredChecks]
+    if tất cả pass: break
+    if round == maxFixRounds hoặc ngân sách hết: fail (giữ lại report)
+    agent.Resume(session, "Kiểm chứng thất bại:\n" + tóm tắt lỗi (cắt gọn, tối đa N KB))
+    round++
+→ verify-report.json {checks:[{name, status, durationMs, logRef}], fixRounds, result}
+```
+
+- Checks chạy **trong sandbox nhưng do runner điều khiển**: agent không chọn lệnh, lệnh lấy từ JobSpec.
+- **Chống agent sửa test:** `verify.protectedPaths` (glob) được kiểm sau khi agent chạy. Nếu agent sửa file trong danh sách này thì fail với lý do `protected_path_modified`, trừ khi chính sách cho phép.
+
+### 17.2 Kiểm chứng độc lập
+
+Kết quả của runner phục vụ **sửa nhanh**. Nguồn sự thật là **CI độc lập** (node `wait` chờ signal pipeline). Attestation của run ghi cả hai: kết quả runner và kết quả CI.
+
+### 17.3 Hợp đồng artifact
+
+- `produces: [spec]` cùng định nghĩa `artifactTypes` trong pack (đường dẫn, `requiredHeadings`, JSON Schema cho artifact dạng JSON/YAML).
+- Kiểm tra hợp đồng là một check tiêu chuẩn (`contract`), hiện thực trong runner, không gọi LLM.
+
+---
+
+## 18. Chiến lược nhánh và tích hợp SCM
+
+### 18.1 Nhánh
+
+- Mỗi run có nhánh tích hợp `bloomery/run-<shortid>`, tạo từ `project.defaultBranch` ở commit lúc tạo run (ghi vào snapshot là `baseCommit`).
+- Node agent hoặc script tuần tự: làm việc trực tiếp trên nhánh run (`baseRef = pushRef = nhánh run`).
+- Node con của foreach: mỗi con một nhánh `bloomery/run-<id>/<node>-<index>` tạo từ nhánh run.
+- Sau khi mọi con của foreach thành công, engine enqueue một **task hệ thống `integrate`**. Runner merge tuần tự các nhánh con vào nhánh run (`git merge --no-ff`, theo thứ tự index).
+  - Có xung đột: theo `integrate.onConflict`: `fail` (node failed, report các file xung đột) hoặc `agentFix` (v0.2: chạy agent sửa xung đột với prompt chuẩn).
+- **Phát hiện trôi nhánh:** trước khi integrate và trước khi mở MR, so sánh `defaultBranch` hiện tại với `baseCommit`. Khác nhau thì phát event `branch.moved` và áp `spec.onBaseMoved: ignore | rebase | fail` (mặc định `ignore`, MR sẽ tự báo xung đột).
+
+### 18.2 SCMProvider
+
+```go
+type SCMProvider interface {
+    Info() SCMInfo
+    IssueToken(ctx context.Context, repo RepoRef, scope TokenScope) (Token, error) // ngắn hạn, giới hạn prefix nhánh nếu SCM hỗ trợ
+    OpenMergeRequest(ctx context.Context, req MRRequest) (MR, error)
+    CommentMergeRequest(ctx context.Context, mr MRRef, body string) error
+    GetBranchHead(ctx context.Context, repo RepoRef, branch string) (string, error)
+    VerifyInboundWebhook(r *http.Request) (InboundEvent, error) // map thành signal
+}
+```
+
+- `local` (v0.1): repo bare trên đĩa, "MR" lưu thành bản ghi trong DB. Dùng cho e2e test.
+- `gitlab` (v0.1): project access token hoặc service account, MR API, xác minh webhook bằng `X-Gitlab-Token`, map pipeline event thành signal `ci.pipeline.succeeded|failed` với payload `{ref, sha, pipelineId}`.
+- Khi mở MR: kèm mô tả tự sinh (tóm tắt run, liên kết bằng chứng). Sau khi có run attestation thì comment kết quả xác minh.
+
+---
+
+## 19. Bằng chứng (evidence / attestation)
+
+### 19.1 Định dạng
+
+- Envelope **DSSE**: `payloadType = "application/vnd.in-toto+json"`, chữ ký trên `PAE(type, body)`, với `PAE = "DSSEv1" SP LEN(type) SP type SP LEN(body) SP body`.
+- Payload là **in-toto Statement v1** (`_type: https://in-toto.io/Statement/v1`).
+- `keyid` = `sha256` của public key (dạng hex, viết thường).
+
+### 19.2 Ba loại statement
+
+| Predicate type | Ký bởi | Subject | Predicate (tóm tắt) |
+|---|---|---|---|
+| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), các artifact (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness và phiên bản, model, `attempts`, `verifyReport` (digest + tóm tắt), `usage`, `startedAt/finishedAt`, `protectedPathsCheck` |
+| `https://bloomery.dev/attestation/node/v0.1` | Server | digest của các task attestation | `runId`, `nodeKey`, `visit`, `approvals[]` (user, quyết định, thời điểm), `effectivePolicyDigest`, `budget` |
+| `https://bloomery.dev/attestation/run/v0.1` | Server | digest của các node attestation, commit cuối, MR | `workflowRevision`, `snapshotDigest`, `ciResult`, `cost`, `outcome` |
+
+Chuỗi liên kết bằng digest: run → node → task → commit/artifact.
+
+### 19.3 Signer
+
+```go
+type Signer interface {
+    KeyID() string
+    PublicKey() crypto.PublicKey
+    Sign(ctx context.Context, payload []byte) ([]byte, error)
+}
+```
+
+- `file` (v0.1): khóa Ed25519 trên đĩa. Chỉ dùng cho dev, hoặc cho runner khi đã có sandbox container trở lên.
+- `kms` (v0.2), `sigstore` (v0.2, kèm Rekor tự host làm transparency log).
+
+### 19.4 Xác minh
+
+- `bloomery evidence export <runId> > bundle.json`: các envelope cùng public key của runner/server lúc đó (trust bundle).
+- `bloomery verify bundle.json [--trust keys.json]`: chạy offline. Kiểm chữ ký, chuỗi digest, khớp commit (nếu có repo cục bộ) và in báo cáo.
+- API `VerifyRun(runId)` làm việc tương tự ở phía server. UI hiển thị kết quả.
+- Task attestation đến từ runner có `isolation: process` được đánh dấu **low-assurance** trong báo cáo xác minh.
+
+---
+
+## 20. Audit log
+
+- Bảng append-only `audit_log`. Mỗi bản ghi có `hash = sha256(prev_hash || JCS(entry))`. Chuỗi hash tách theo org.
+- Ghi audit trong cùng transaction với hành động: apply resource, start/cancel run, approve/reject, tăng ngân sách, đăng ký hoặc thu hồi runner, đổi quyền, cài plugin.
+- Định kỳ (mặc định mỗi giờ) server ký **checkpoint** `{org, lastId, lastHash}` và lưu kèm. Plugin EventSink có thể đẩy checkpoint ra lưu trữ WORM.
+- Quyền DB: role ứng dụng không có quyền `UPDATE/DELETE` trên `audit_log` (thiết lập trong migration).
+- `bloomery audit verify` kiểm chuỗi hash và chữ ký checkpoint.
+
+---
+
+## 21. Sự kiện và webhook
+
+- Định dạng **CloudEvents 1.0**, `type = dev.bloomery.<domain>.<action>`, ví dụ:
+  - `dev.bloomery.run.started`, `dev.bloomery.run.completed`
+  - `dev.bloomery.node.completed`
+  - `dev.bloomery.approval.recorded`
+  - `dev.bloomery.artifact.created`
+  - `dev.bloomery.budget.exceeded`
+  - `dev.bloomery.branch.moved`
+  - `dev.bloomery.runner.unhealthy`
+- **Transactional outbox:** event được chèn vào `outbox` trong cùng transaction với thay đổi trạng thái. Dispatcher đọc bằng `SKIP LOCKED` rồi giao cho các sink.
+- **Webhook ra:** header `Bloomery-Signature: t=<unix>,v1=<hex(HMAC-SHA256(secret, t + "." + body))>` để chống giả mạo và replay (người nhận kiểm tra `t` trong ±5 phút). Retry với exponential backoff kèm jitter, tối đa 24 giờ. Có bảng `webhook_deliveries` để xem lại hoặc gửi lại.
+- **Hook vào:** `POST /hooks/<provider>/<webhookId>` → `SCMProvider.VerifyInboundWebhook` → tạo `signal` → wakeup các run có node `wait` khớp.
+- `EventSink` plugin: Kafka, NATS, Slack (cộng đồng).
+
+---
+
+## 22. Quan sát (observability) và chỉ số quy trình
+
+### 22.1 Kỹ thuật
+
+- Trace OpenTelemetry: span `run` → `node` → `task` → (trên runner) `sandbox.create`, `harness.run`, `verify.check`. Trace context được truyền qua JobSpec. Thuộc tính theo GenAI semantic conventions khi có (model, token).
+- Metrics: số task theo trạng thái, thời gian chờ lease, thời gian thực thi, tỉ lệ lỗi theo harness/provider, số runner khỏe.
+- Log có cấu trúc (slog), luôn kèm `run_id`, `node_key`, `task_id`.
+
+### 22.2 Chỉ số quy trình (SQL view, API `Metrics`)
+
+| Chỉ số | Định nghĩa |
+|---|---|
+| `firstPassRate` | Tỉ lệ NodeInstance agent thành công ngay ở visit 1 và không bị reject |
+| `reworkAvg` | Số visit trung bình trừ 1, tính trên các node có vòng lặp |
+| `approvalWait` | Trung vị thời gian từ `waiting_approval` đến lúc có quyết định |
+| `leadTime` | Trung vị thời gian từ tạo run đến khi run `succeeded` |
+| `costPerAccepted` | Tổng chi phí chia cho số run kết thúc với MR được merge (lấy từ signal SCM) |
+| `autoRate` | Tỉ lệ node hoàn thành không cần can thiệp của người (ngoài node human bắt buộc) |
+
+Chỉ số lọc được theo project, workflow, pack và khoảng thời gian.
+
+---
+
+## 23. Hệ thống plugin
+
+### 23.1 Các điểm mở rộng (interface trong `pkg/plugin/...`, có phiên bản)
+
+| Interface | Phiên bản | Builtin v0.1 |
+|---|---|---|
+| `sandbox.Provider` | v1alpha1 | `process`, `docker` |
+| `data.Provider` | v1alpha1 | `none`, `seed` |
+| `harness.Harness` | v1alpha1 | `mock`, `claude-code` |
+| `scm.Provider` | v1alpha1 | `local`, `gitlab` |
+| `gateway.Gateway` | v1alpha1 | `passthrough`, `litellm` |
+| `signer.Signer` | v1alpha1 | `file` |
+| `artifact.Store` | v1alpha1 | `fs`, `s3` |
+| `events.Sink` | v1alpha1 | `webhook` |
+| `nodetype.NodeType` | v1alpha1 | các node lõi được viết qua chính interface này |
+| `action.Action` | v1alpha1 | `scm.openMergeRequest`, `scm.comment` |
+| `policy.FieldSet` | v1alpha1 | các trường lõi |
+| `cel.Library` | v1alpha1 | `artifact()`, … |
+| `admission.Hook` | v1alpha1 | — |
+| `verify.Check` | v1alpha1 | `build`, `test`, `contract`, `protectedPaths` |
+
+### 23.2 Ba cách nạp plugin
+
+1. **Builtin:** biên dịch chung vào binary, tự đăng ký qua `plugin.Register(...)` trong `init()` của gói `plugins/...`. Dùng **đúng** interface công khai, không có đường tắt nội bộ.
+2. **Ngoài tiến trình (gRPC, go-plugin):** mỗi interface có một bản proto tương ứng trong `proto/bloomery/plugin/v1alpha1/`. Một gói adapter chuyển giữa Go interface và gRPC ở cả hai phía. Plugin chạy thành tiến trình con, giao tiếp qua handshake và mTLS do go-plugin cung cấp. Plugin crash thì lõi không chết, chỉ thao tác liên quan bị lỗi.
+3. **Container step:** node `script` hoặc check tùy chỉnh chạy một image bất kỳ trong sandbox. Không cần SDK.
+
+Ngoài ra, mức không cần code là Pack, Workflow, Policy, Skill.
+
+### 23.3 Phân phối
+
+- Plugin ngoài được đóng gói thành **OCI artifact** (binary đa nền tảng cùng `plugin.yaml` mô tả interface, phiên bản và cấu hình schema), có chữ ký cosign.
+- `PluginInstall` resource ghim theo digest. Server tải về, kiểm chữ ký theo trust policy, rồi khởi chạy.
+- Runner cũng nạp plugin (sandbox, harness, data) theo cùng cơ chế.
+
+### 23.4 Conformance
+
+- `conformance/<interface>/` là bộ test chạy được với mọi hiện thực: `go test ./conformance/sandbox -args -provider=docker` hoặc `-plugin=oci://…`.
+- Plugin builtin bắt buộc phải qua conformance trong CI.
+
+### 23.5 Quy tắc tương thích
+
+- `v1alpha1`: được phép phá vỡ tương thích giữa các bản minor, nhưng phải ghi changelog.
+- Từ `v1beta1` trở đi: chỉ thêm, không xóa hay đổi nghĩa. Thay đổi phá vỡ thì tạo phiên bản interface mới, host hỗ trợ song song hai phiên bản.
+
+---
+
+## 24. API
+
+Connect RPC, định nghĩa trong `proto/bloomery/v1/`. Mọi RPC đều có bản JSON/HTTP tương ứng: `POST /bloomery.v1.RunService/StartRun`.
+
+| Service | RPC chính |
+|---|---|
+| `ResourceService` | `Apply`, `Get`, `List`, `Delete`, `ListRevisions`, `ExplainPolicy`, `ExportSchema` |
+| `RunService` | `StartRun`, `GetRun`, `ListRuns`, `CancelRun`, `PauseRun`, `ResumeRun`, `SendSignal`, `RaiseBudget`, `WatchRun` (server stream) |
+| `InboxService` | `ListInbox`, `Approve`, `Reject`, `SubmitForm` |
+| `EvidenceService` | `GetAttestations`, `ExportBundle`, `VerifyRun` |
+| `ArtifactService` | `ListArtifacts`, `Download` (URL ký có hạn) |
+| `RunnerService` (cho runner) | `Register`, `LeaseTask`, `Heartbeat`, `StreamLogs`, `UploadArtifact`, `CompleteTask` |
+| `AdminService` | `CreateJoinToken`, `RevokeRunner`, `ListRunners`, `AuditQuery`, `AuditVerify` |
+| `MetricsService` | `ProcessMetrics` |
+
+Quy ước:
+- Lỗi dùng Connect error code kèm `ErrorDetail{reason, field, policyField, layer}`.
+- Phân trang bằng cursor.
+- Mọi RPC thay đổi trạng thái nhận header `Idempotency-Key`.
+
+---
+
+## 25. CLI
+
+Binary `bloomery`; cài thêm symlink `blm` làm alias ngắn.
+
+```
+bloomery dev                         # server + runner + Postgres nhúng + UI, dữ liệu trong ./.bloomery
+bloomery server   --config server.yaml
+bloomery runner   --config runner.yaml
+bloomery migrate  up|status
+bloomery apply    -f <file|dir> [--prune] [--dry-run]
+bloomery get      <kind> [name] [-o yaml|json]
+bloomery policy   explain --project P [--workflow W] [--node N]
+bloomery run      start <workflow> --project P --input k=v | -f inputs.yaml
+bloomery run      get|list|cancel|watch|signal <runId> ...
+bloomery inbox    list | approve <id> [-m ...] | reject <id> -m ...
+bloomery evidence export <runId>
+bloomery verify   <bundle.json> [--trust keys.json]
+bloomery audit    verify
+bloomery runner-token create --pool P
+bloomery plugin   install oci://... | list
+bloomery schema   export -o ./schemas
+bloomery demo                        # tạo repo mẫu, pack mẫu, chạy một run đầy đủ với harness mock
+```
+
+---
+
+## 26. Cấu trúc repository
+
+```
+bloomery/
+├── cmd/bloomery/                 # main: wiring các subcommand (cobra)
+├── proto/
+│   ├── bloomery/v1/              # API công khai
+│   └── bloomery/plugin/v1alpha1/ # proto cho plugin ngoài tiến trình
+├── gen/                       # code sinh từ proto (go + ts). Không sửa tay
+├── pkg/                       # PUBLIC, ổn định: dành cho tác giả plugin
+│   ├── plugin/{sandbox,data,harness,scm,gateway,signer,artifact,events,nodetype,action,verify,admission}/
+│   ├── plugin/grpcadapter/    # chuyển đổi interface <-> gRPC
+│   ├── resource/              # kiểu resource công khai (Go struct + schema)
+│   └── evidence/              # DSSE, in-toto, verify (dùng được độc lập)
+├── internal/                  # PRIVATE
+│   ├── server/                # khởi tạo server, HTTP mux, middleware
+│   ├── api/                   # handler Connect
+│   ├── resource/              # store, admission, revisions
+│   ├── engine/                # reconcile (thuần), apply, worker, timers, sweeper
+│   ├── policy/                # field registry, merge, explain, CEL rules
+│   ├── expr/                  # môi trường CEL, template ${{ }}
+│   ├── authz/
+│   ├── budget/
+│   ├── audit/
+│   ├── outbox/                # dispatcher, webhook out
+│   ├── runnerapi/             # lease, heartbeat, complete
+│   ├── pluginhost/            # registry, go-plugin, OCI install
+│   ├── store/                 # pgx pool, sqlc queries, migrations (goose, embed)
+│   └── devenv/                # embedded postgres cho `bloomery dev`
+├── runner/                    # runner daemon: client, pipeline, workspace, verify loop, egress proxy
+├── plugins/                   # plugin builtin
+│   ├── sandbox-process/  sandbox-docker/
+│   ├── data-seed/
+│   ├── harness-mock/  harness-claudecode/
+│   ├── scm-local/  scm-gitlab/
+│   ├── gateway-passthrough/  gateway-litellm/
+│   ├── signer-file/  artifact-fs/  artifact-s3/  events-webhook/
+├── conformance/               # bộ test cho từng interface
+├── web/                       # React UI (build → embed)
+├── examples/
+│   ├── packs/speckit-lite/
+│   ├── workflows/
+│   └── demo-repo/             # repo mẫu nhỏ có test, dùng cho `bloomery demo` và e2e
+├── test/e2e/
+├── deploy/                    # docker-compose, Helm chart (v0.2)
+├── docs/                      # tài liệu này (en/ là bản gốc, vi/ là bản dịch), ADR, hướng dẫn
+├── Makefile  buf.yaml  sqlc.yaml  go.mod
+```
+
+Quy tắc phụ thuộc:
+- `pkg/` không import `internal/`.
+- `plugins/` chỉ import `pkg/`.
+- `internal/engine/reconcile*.go` không import gì có I/O.
+
+---
+
+## 27. Cấu hình và các profile triển khai
+
+### 27.1 Server
+
+```yaml
+# server.yaml
+listen: ":8080"
+publicURL: "https://bloomery.example.com"
+database: {url: "postgres://...", maxConns: 30}
+artifactStore: {plugin: s3, config: {bucket: bloomery, endpoint: ...}}
+auth:
+  oidc: {issuer: "...", clientId: "...", clientSecretEnv: OIDC_SECRET}
+signer: {plugin: file, config: {path: /var/lib/bloomery/server.key}}
+engine: {workers: 8, pollInterval: 1s}
+telemetry: {otlpEndpoint: "otel-collector:4317"}
+plugins: {dir: /var/lib/bloomery/plugins, trustPolicy: ./trust.yaml}
+```
+
+### 27.2 Runner
+
+```yaml
+# runner.yaml
+server: "https://bloomery.example.com"
+credentialFile: /var/lib/bloomery-runner/credential
+keyFile: /var/lib/bloomery-runner/runner.key
+pools: [default]
+labels: [linux, java, maven]
+capacity: 4
+sandbox: {plugin: docker, config: {egressProxyImage: "...", network: bloomery-sbx}}
+harnesses: [claude-code, mock]
+cacheDir: /var/cache/bloomery
+```
+
+### 27.3 Profile
+
+| Profile | Thành phần | Dùng cho |
+|---|---|---|
+| `dev` | `bloomery dev`: Postgres nhúng, sandbox process (hoặc docker nếu có), harness mock + claude-code, scm local, signer file | Thử nghiệm, phát triển plugin |
+| `compose` | docker-compose: Postgres, server, 1 runner docker, LiteLLM, MinIO | PoC trong đội |
+| `production` | Postgres HA (bên ngoài), ≥2 server sau load balancer, runner pool trên VM hoặc K8s, LiteLLM, S3, OIDC, OTel | Doanh nghiệp |
+
+---
+
+## 28. Mô hình đe dọa (threat model)
+
+| Mối đe dọa | Kịch bản | Biện pháp |
+|---|---|---|
+| Prompt injection dẫn tới đẩy dữ liệu ra ngoài | Nội dung repo hay issue điều khiển agent gửi mã nguồn ra ngoài | Egress chặn mặc định + allowlist, gateway là lối ra LLM duy nhất, log prompt tại gateway |
+| Agent thoát sandbox | Lỗ hổng kernel | `minIsolation` theo chính sách, khuyến nghị microVM cho repo nhạy cảm |
+| Agent giả mạo bằng chứng | Agent sửa report hoặc đọc khóa ký | Khóa nằm ở runner daemon ngoài sandbox, report do runner tạo, checks do runner điều khiển, CI độc lập |
+| Agent sửa test để "pass" | Sửa hoặc xóa test | `protectedPaths`, CI độc lập, reviewer người |
+| Lộ credential SCM | Token bị agent đọc | Token ngắn hạn, scope một repo, push chỉ được vào prefix nhánh của run (nếu SCM hỗ trợ), thu hồi khi task xong |
+| Runner bị chiếm | Kẻ tấn công dùng credential của runner | Credential gắn khóa Ed25519, thu hồi được, server kiểm tra lease và digest |
+| Chi phí mất kiểm soát | Vòng lặp agent | Virtual key có trần ở gateway, `maxTurns`, `maxFixRounds`, `maxVisits` |
+| Leo thang quyền qua cấu hình | Project nới lỏng chính sách | Admission từ chối khi vi phạm `mandatory`, audit mọi lần apply |
+| Plugin độc hại | Plugin cộng đồng chứa mã xấu | Ghim digest, kiểm chữ ký theo trust policy, plugin chạy tiến trình riêng |
+| Sửa lịch sử audit | Xóa dấu vết | Hash chain + checkpoint ký + không có quyền UPDATE/DELETE + xuất ra WORM |
+| Webhook giả | Kích hoạt signal giả | Xác minh chữ ký hoặc token theo provider, chống replay |
+
+---
+
+## 29. Chiến lược kiểm thử
+
+| Tầng | Nội dung | Công cụ |
+|---|---|---|
+| Unit | Policy merge (bảng test và golden), CEL, DSSE/PAE (đối chiếu test vector của spec), hash chain | `go test` |
+| Reconciler | Bảng (trạng thái, sự kiện) → Decision kỳ vọng. Có property test: mọi chuỗi sự kiện hợp lệ đều kết thúc ở trạng thái cuối, không tạo node trùng | `go test`, `pgregory.net/rapid` |
+| Store/Engine | Postgres nhúng: concurrency (N worker), crash giữa Apply, lease hết hạn | Postgres nhúng |
+| Runner | Pipeline với sandbox `process` + harness `mock` + scm `local` | |
+| Conformance | Mỗi interface plugin | `conformance/` |
+| E2E | `bloomery demo`: workflow mẫu đi qua agent → gate → human approve → foreach 2 story (story 1 thất bại verify ở lần đầu, sửa ở vòng 1) → integrate → script → signal → MR local. Sau đó kiểm `bloomery verify` hợp lệ và `bloomery audit verify` hợp lệ | `test/e2e` |
+| Chaos | Kill server ngẫu nhiên khi e2e đang chạy, kết quả cuối phải giống hệt bản không bị kill | e2e + flag |
+| Docker | Sandbox docker và egress (chặn host ngoài allowlist) | `testcontainers-go`, chỉ chạy khi có Docker |
+
+---
+
+## 30. Phạm vi v0.1 và ngoài phạm vi
+
+**Trong v0.1:**
+- Toàn bộ mục 6–12 và 15–24 ở mức đã ghi "v0.1".
+- Sandbox `process` và `docker`. Data `none` và `seed`.
+- Harness `mock` và `claude-code`. SCM `local` và `gitlab`.
+- Gateway `passthrough` và `litellm`. Signer `file`. Artifact `fs` và `s3`. Webhook.
+- UI tối thiểu: danh sách run, chi tiết run (đồ thị node và trạng thái, log, artifact), inbox, bằng chứng, runner, chỉ số.
+- OIDC, docker-compose.
+
+**Ngoài v0.1 (v0.2+):** subflow, sandbox microVM (Kata), data `branch`/`sharedReadOnly`, Windows runner, GitHub SCM, Codex/goose harness, Sigstore/KMS signer, 3-way merge khi nâng cấp pack, OpenFGA/Cedar, Helm chart, A2A, giao diện chợ skill, tự cập nhật runner (canary/rollback), `agentFix` khi xung đột.
+
+---
+
+## 31. Danh sách ADR
+
+Ghi trong `docs/adr/NNNN-<tên>.md` theo mẫu: Context, Decision, Consequences, Alternatives considered. ADR chỉ viết bằng tiếng Anh.
+
+| # | Quyết định |
+|---|---|
+| 0001 | Go cho lõi, một binary duy nhất |
+| 0002 | Engine reconciler trên Postgres, không dùng Temporal ở v0.1 |
+| 0003 | Connect RPC cho API và runner protocol |
+| 0004 | Chính sách hai phần (mandatory/defaults) với toán tử gộp theo trường. Vi phạm bị từ chối lúc admission |
+| 0005 | CEL cho mọi biểu thức |
+| 0006 | DSSE + in-toto Statement v1 cho bằng chứng. Khóa ký luôn nằm ngoài sandbox |
+| 0007 | Plugin: builtin + go-plugin gRPC + container step. Phân phối qua OCI có chữ ký |
+| 0008 | Dùng Agent Skills, MCP và AGENTS.md thay vì định dạng riêng |
+| 0009 | Postgres nhúng cho dev thay vì SQLite (một dialect duy nhất) |
+| 0010 | Egress chặn mặc định, model gateway là lối ra LLM duy nhất ở production |
+
+---
+
+## 32. Thuật ngữ
+
+| Thuật ngữ | Nghĩa |
+|---|---|
+| Run | Một lần thực thi workflow |
+| NodeInstance | Một lần một node được kích hoạt trong run |
+| Task | Đơn vị công việc gửi cho runner |
+| Visit | Số lần một node được quay lại trong vòng lặp |
+| Snapshot | Bộ cấu hình bị đóng băng lúc tạo run |
+| Harness | Lớp chuyển đổi để điều khiển một agent CLI cụ thể |
+| Mandatory / Defaults | Phần chính sách bắt buộc (chỉ siết) và phần mặc định (được ghi đè) |
+| Pack | Gói phương pháp luận có phiên bản |
+| Attestation | Bằng chứng có chữ ký theo in-toto/DSSE |
+| Egress allowlist | Danh sách đích mạng sandbox được phép kết nối |

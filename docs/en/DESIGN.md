@@ -1,0 +1,1187 @@
+# Bloomery — Architecture Design
+
+> **Canonical version.** Vietnamese translation: [`../vi/DESIGN.md`](../vi/DESIGN.md). Any change must update both files in the same commit.
+>
+> Document version: 0.1 (implementation draft) · Date: 2026-12-10
+> Project name: **Bloomery** (an ancient iron furnace: raw ore goes in, workable iron comes out). CLI `bloomery`, alias `blm`. API group `bloomery.dev`.
+
+## Table of contents
+
+1. Overview and goals
+2. Settled assumptions and open questions
+3. Design principles
+4. Overall architecture
+5. Technology
+6. Resource model
+7. Domain model and lifecycle
+8. Workflow DSL
+9. Workflow engine (Postgres-native)
+10. Layered policy
+11. Identity, authorization, approval
+12. Runner and execution protocol
+13. Sandbox
+14. Sandbox data (DataProvider)
+15. Agent harness
+16. Model gateway and budget
+17. Verification
+18. Branching strategy and SCM integration
+19. Evidence (attestation)
+20. Audit log
+21. Events and webhooks
+22. Observability and process metrics
+23. Plugin system
+24. API
+25. CLI
+26. Repository layout
+27. Configuration and deployment profiles
+28. Threat model
+29. Testing strategy
+30. v0.1 scope and out of scope
+31. ADR list
+32. Glossary
+
+---
+
+## 1. Overview and goals
+
+Bloomery is an **open-source framework for orchestrating AI-assisted software development processes under organizational control**. It provides:
+
+- **Orchestration:** define multi-step workflows made of AI agents, scripts, humans, conditional gates, loops, parallel branches and waits on events.
+- **Governance:** layered policy following the org tree (lower layers may only tighten), approvals by job role, budget ceilings.
+- **Safe execution:** agents run in isolated sandboxes close to the source code, with network blocked by default and short-lived credentials.
+- **Proof:** every result comes with signed evidence (in-toto/DSSE), a hash-chained audit log and measurable process metrics.
+
+### Goals
+
+| ID | Goal |
+|---|---|
+| G1 | Small, stable core. Every external integration (agent, sandbox, SCM, model, signing, storage) is a plugin behind a versioned interface. |
+| G2 | Production requires only **PostgreSQL**. No dependency on Temporal, Kafka or K8s. |
+| G3 | `bloomery dev` runs the whole system on a laptop with one command (embedded Postgres). |
+| G4 | Prefer open standards: MCP, Agent Skills, AGENTS.md, CloudEvents, CEL, OpenTelemetry, in-toto, SLSA, OCI. |
+| G5 | Durable engine: a server crash or restart never loses or duplicates a step. Multiple server replicas run safely at the same time. |
+| G6 | Don't trust the agent: "trusted" results only come from components outside the agent's reach. |
+
+### Non-goals (whole project)
+
+- Not an AI agent. Bloomery orchestrates existing agents.
+- Not a CI/CD replacement. Bloomery calls and waits on CI; it does not build a general build/deploy pipeline.
+- Not an IDE or a per-developer chat UI.
+
+---
+
+## 2. Settled assumptions and open questions
+
+The assumptions below are settled so implementation can start right away. Changing one requires updating this document and recording an ADR.
+
+| # | Assumption | Impact if changed |
+|---|---|---|
+| A1 | First users are **platform teams at self-hosting enterprises**. Defaults lean towards safety and governance over convenience. | Changes policy and sandbox defaults |
+| A2 | Core language: **Go**. UI: **TypeScript + React**. Plugin SDK: Go first, TS/Python later. | Entire codebase |
+| A3 | Runners run on **Linux** in v0.1. Windows/Hyper-V later. | SandboxProvider |
+| A4 | Reference SCMs: **local git** (dev/test) and **GitLab**. GitHub in v0.2. | SCMProvider |
+| A5 | Reference agents: **mock** (deterministic, for tests) and **Claude Code**. Codex/goose in v0.2. | AgentHarness |
+| A6 | Target scale for v0.1: up to ~500 users, ~200 concurrent tasks, one Postgres cluster. | Scheduler design |
+
+Open questions (not blocking v0.1):
+
+- Q1: Which specific compliance certifications (ISO 27001, SOC 2, industry regulations) should drive audit feature priority?
+- Q2: Is a fully air-gapped mode needed as early as v0.2?
+- Q3: License: proposed **Apache-2.0**.
+
+---
+
+## 3. Design principles
+
+1. **The core owns semantics, plugins own integrations.** The core defines how runs/nodes/tasks execute, how policy merges, and what evidence looks like. Anything that touches an external system is a plugin.
+2. **Declaration first, code second.** Most users only write YAML (workflows, policies, packs). Code is only needed to build plugins.
+3. **Immutable snapshots.** When a run is created, its workflow, effective policy, packs and skills are "frozen". Later configuration changes do not affect running runs.
+4. **Don't trust the agent.** Agents run in a sandbox. Signing keys, root credentials and meaningful verification results all live outside the sandbox.
+5. **Every state transition is transactional.** State changes, outbox events and audit records are written in the same Postgres transaction.
+6. **Idempotent at every boundary.** Every command from runners and from the API carries an idempotency key.
+7. **Deliberate flexibility.** Extend only through the defined extension points (section 23); no ad-hoc "configurability".
+
+---
+
+## 4. Overall architecture
+
+```
+                     ┌───────────────────── CONTROL PLANE (bloomery server) ─────────────────────┐
+ Users      ──OIDC──▶│  Web UI ── Connect API (gRPC + JSON)                                   │
+ CLI / CI   ────────▶│     │                                                                  │
+                     │  Resource Store ── Admission (schema, policy, authz)                   │
+                     │  Engine: Reconciler + Scheduler + Timers                               │
+                     │  Policy Engine (merge + CEL)   AuthZ   Budget   Evidence   Audit       │
+                     │  Outbox Dispatcher (webhook, event sinks)                              │
+                     │  Plugin Host (builtin + go-plugin gRPC)                                │
+                     │  PostgreSQL  ·  ArtifactStore (fs / S3)                                │
+                     └──────────▲─────────────────────────────────────────┬───────────────────┘
+                                │ Runner API (Connect, outbound-only from runner)│ SCM API, inbound webhooks
+ ┌──────── EXECUTION PLANE (bloomery runner) ────────┐                       ▼
+ │ Runner daemon (holds signing key, credentials) │               GitLab / local git / CI
+ │   └─▶ Single-use sandbox (SandboxProvider)     │                       ▲
+ │        git workspace · agent harness           │──── push branch ──────┘
+ │        build/test · egress proxy allowlist     │
+ └───────────────────────┬────────────────────────┘
+                         ▼
+               MODEL GATEWAY (plugin: passthrough / LiteLLM)
+               per-task virtual key · budget ceiling · usage
+                         ▼
+                 LLM provider / self-hosted model
+```
+
+There are three planes with three different trust models:
+
+| Plane | Trust | Holds |
+|---|---|---|
+| Control plane | High | State, policy, server signing key, audit |
+| Runner daemon | Medium | Runner signing key, short-lived credentials. Never runs agent code |
+| Sandbox | **Untrusted** | Agent code, the assigned source code. No keys, no root credentials |
+
+---
+
+## 5. Technology
+
+| Area | Choice | Notes |
+|---|---|---|
+| Language | Go ≥ 1.25 | One `bloomery` binary for server, runner, CLI and dev |
+| API | Connect RPC (`connectrpc.com/connect`), protobuf managed with `buf` | Serves gRPC, gRPC-Web and JSON/HTTP from the same definitions |
+| HTTP | `net/http` stdlib | |
+| DB | PostgreSQL ≥ 16, `pgx/v5` driver, queries generated with `sqlc` | |
+| Migration | `pressly/goose` (embedded in the binary), forward-only | |
+| Embedded Postgres (dev/test) | `fergusstrange/embedded-postgres` | Dev and production use the same dialect |
+| Expressions | `google/cel-go` | Gate conditions, templates, policy |
+| Out-of-process plugins | `hashicorp/go-plugin` (gRPC) | |
+| Signing | `crypto/ed25519` (stdlib), DSSE implemented per spec | Sigstore is a Signer plugin in v0.2 |
+| Logging | `log/slog` | JSON in production |
+| Tracing/metrics | OpenTelemetry Go SDK | |
+| CLI | `spf13/cobra` | |
+| Resource schema | Go struct → JSON Schema (`invopop/jsonschema`), validated with `santhosh-tekuri/jsonschema` | Schemas are exported for IDE completion |
+| UI | React + TypeScript + Vite, client generated from proto (`@connectrpc/connect-web`) | UI is built statically and embedded in the binary via `embed` |
+| Test | `testing` stdlib, `testify/require`, embedded Postgres, `testcontainers-go` for the Docker sandbox | |
+
+---
+
+## 6. Resource model
+
+All configuration is a declarative **resource**, Kubernetes-style:
+
+```yaml
+apiVersion: bloomery.dev/v1alpha1
+kind: Workflow
+metadata:
+  name: feature-delivery
+  scope: project/core-gl        # org | unit/<path> | project/<name>
+  labels: {team: core}
+spec: { ... }
+```
+
+### 6.1 Kinds in v0.1
+
+| Kind | Scope | Description |
+|---|---|---|
+| `Organization` | — | Root of the tree. One Organization per installation |
+| `Unit` | org/unit | A node in the org tree (center, department, team). Arbitrarily nested |
+| `Project` | unit | Bound to one repo. Has owners, members, job roles, budget, verify configuration |
+| `Policy` | org/unit/project | Policy at one layer (section 10) |
+| `Pack` | org/unit | Methodology bundle: role definitions, artifact types, workflow templates, policy, skills (section 6.3) |
+| `Workflow` | project or inside a Pack | Process graph definition (section 8) |
+| `AgentProfile` | org/unit/project | Harness + model + tools + MCP servers + skill references |
+| `SandboxTemplate` | org/unit/project | Image or snapshot, resources, isolation level, caches |
+| `DataPlan` | project | Data plan for the sandbox (section 14) |
+| `RunnerPool` | org/unit | Group of runners, labels, who may use it |
+| `Skill` | org/unit/project | Reference to an Agent Skills directory (SKILL.md) packaged as OCI or in git |
+| `McpServer` | org/unit/project | Declares an allowed MCP server |
+| `Webhook` | org/unit/project | Event subscription |
+| `PluginInstall` | org | Installs an external plugin (OCI ref + digest + configuration) |
+
+### 6.2 Storage and versioning
+
+- Table `resources(id, kind, scope, name, generation, spec jsonb, status jsonb, labels jsonb, created_at, updated_at, deleted_at)`, unique `(kind, scope, name)`.
+- Every `spec` change increments `generation` and writes an (immutable) row to `resource_revisions`. Runs reference a specific revision.
+- `bloomery apply -f` performs an upsert. `--prune` deletes resources no longer present in the file set (GitOps).
+- **Admission pipeline** on apply:
+  1. Validate the kind's JSON Schema.
+  2. Semantic validation: workflow graph is valid, references exist, CEL expressions compile.
+  3. Authorization check (authz).
+  4. Policy check: a lower-layer `Policy` must not loosen the `mandatory` section of a higher layer. Violations are **rejected**, never silently clamped.
+  5. Plugin admission hook (optional).
+- Each kind's schema is exported with `bloomery schema export` for IDE integration.
+
+### 6.3 Pack
+
+```yaml
+kind: Pack
+metadata: {name: speckit, scope: org}
+spec:
+  version: 1.2.0
+  roles: [PM, BA, Architect, Dev, QA]
+  artifactTypes:
+    - name: spec
+      path: docs/spec.md
+      schema: {requiredHeadings: ["Goals", "Acceptance criteria"]}
+  workflows: [ {ref: ./workflows/feature.yaml} ]
+  agentProfiles: [ ... ]
+  skills: [ {ref: oci://registry/skills/api-standard@sha256:...} ]
+  policy: { mandatory: {...}, defaults: {...} }
+```
+
+- A project uses a pack via `spec.packs: [{name: speckit, version: "^1.2", roleMapping: {PM: BA, Dev: Dev}}]`.
+- Pack upgrades use a 3-way merge: old upstream, new upstream, and the project's customizations. Conflicts are reported for a human to resolve. (Full implementation in v0.2. v0.1 only needs version pinning.)
+
+---
+
+## 7. Domain model and lifecycle
+
+### 7.1 Runtime entities
+
+```
+Run 1───* NodeInstance 1───* Task (attempt) 1───1 TaskResult
+ │              │                                   │
+ │              └──* Approval                       └──1 TaskAttestation
+ └──1 RunSnapshot (workflow rev, effective policy, pack/skill digests)
+```
+
+- **Run:** one execution of a workflow.
+- **NodeInstance:** one activation of a node. Unique key `(run_id, node_key, visit, item_index)`. `visit` increments each time a loop returns to that node; `item_index` is for foreach.
+- **Task:** a unit of work sent to a runner (`agent` and `script` nodes, and the system task `integrate`). A node can have several tasks due to retries.
+
+### 7.2 States
+
+**Run:** `pending → running → succeeded | failed | canceled`. Sub-state: `paused` (when blocked by budget or paused by a user).
+
+**NodeInstance:**
+
+```
+pending ─▶ ready ─▶ running ─┬─▶ succeeded
+                             ├─▶ failed
+                             ├─▶ waiting_approval ─▶ succeeded | rejected
+                             ├─▶ waiting_signal   ─▶ succeeded | failed(timeout)
+                             └─▶ blocked(budget|policy) ─▶ ready (when unblocked)
+any ─▶ canceled · skipped (branch not taken)
+```
+
+**Task:** `queued → leased → running → succeeded | failed | canceled`. An expired lease goes back `→ queued` (incrementing `lease_count`). Exceeding `maxLeaseCount` gives `failed(lost)`.
+
+### 7.3 Main tables (sketch)
+
+```sql
+runs(id uuid pk, project_id, workflow_rev_id, snapshot jsonb, status, inputs jsonb,
+     triggered_by, parent_run_id null, depth int, branch text,
+     budget_usd numeric, cost_usd numeric, created_at, started_at, finished_at, version int)
+node_instances(id, run_id, node_key, visit int, item_index int null, parent_node_id null,
+     type, status, outputs jsonb, error jsonb, cost_usd, budget_usd,
+     ready_at, started_at, finished_at, version int,
+     unique(run_id,node_key,visit,item_index))
+tasks(id, node_id, run_id, kind, status, jobspec jsonb, jobspec_digest,
+     runner_id null, lease_expires_at null, lease_count int, attempt int,
+     idempotency_key unique, result jsonb, cost_usd, created_at, finished_at)
+approvals(id, node_id, user_id, decision, comment, created_at, unique(node_id,user_id))
+signals(id, run_id, name, payload jsonb, consumed_by_node null, created_at)
+timers(id, run_id, node_id, fire_at, kind, fired bool)
+artifacts(id, run_id, node_id, task_id, name, path, sha256, size, store_uri, media_type)
+attestations(id, subject_kind, subject_id, predicate_type, envelope jsonb, digest, created_at)
+outbox(id bigserial, event_type, subject, payload jsonb, created_at, dispatched_at null)
+audit_log(id bigserial, org_id, ts, actor, action, target, data jsonb, prev_hash, hash)
+runners(id, pool_id, name, public_key, labels jsonb, capabilities jsonb, version,
+     last_seen_at, status, credential_hash)
+```
+
+Every state table has a `version` column for optimistic locking.
+
+---
+
+## 8. Workflow DSL
+
+### 8.1 Full example
+
+```yaml
+apiVersion: bloomery.dev/v1alpha1
+kind: Workflow
+metadata: {name: feature-delivery, scope: project/core-gl}
+spec:
+  inputs:
+    requirement: {type: string, required: true}
+    stories: {type: array, items: {type: object}}
+  policy:                         # Workflow policy layer
+    defaults: {task: {timeoutMinutes: 45}}
+  start: spec
+  nodes:
+    spec:
+      type: agent
+      runBy: BA                   # job role allowed to trigger/re-run
+      agent: ba-writer            # AgentProfile
+      prompt: |
+        Write a specification for the requirement: ${{ inputs.requirement }}
+        ${{ has(feedback) ? "Previous feedback: " + feedback : "" }}
+      produces: [spec]            # artifact type from the pack
+      next: check-spec
+
+    check-spec:
+      type: gate
+      when: "nodes['spec'].artifacts.exists('spec') && nodes['spec'].outputs.openQuestions == 0"
+      then: design
+      else: spec
+      maxVisits: 3                # exceeded → gate node failed → run failed
+
+    design:
+      type: agent
+      runBy: SA
+      agent: sa-designer
+      prompt: "Design based on ${{ artifact('spec').path }}"
+      produces: [design]
+      next: review-design
+
+    review-design:
+      type: human
+      approvers: {role: SA, count: 2}
+      separationOfDuties: true    # whoever triggered the previous node may not approve
+      onReject: {goto: design, maxRejects: 2}
+      next: build
+
+    build:
+      type: foreach
+      items: "inputs.stories"
+      maxParallel: 3
+      integrate: {strategy: sequential, onConflict: fail}   # section 18
+      template:
+        type: agent
+        runBy: Dev
+        agent: dev-java
+        prompt: "Implement story ${{ item.id }}: ${{ item.title }}"
+        verify: true              # enable the self-verification loop (section 17)
+      next: integration-test
+
+    integration-test:
+      type: script
+      run: "make integration-test"
+      sandbox: java-integration
+      dataPlan: core-gl-seed
+      next: wait-ci
+
+    wait-ci:
+      type: wait
+      signal: ci.pipeline.succeeded
+      match: "signal.payload.ref == run.branch"
+      timeout: 2h
+      next: open-mr
+
+    open-mr:
+      type: action
+      action: scm.openMergeRequest
+      with: {title: "${{ inputs.requirement }}", target: main}
+```
+
+### 8.2 Node types in v0.1
+
+| type | Runs on | Meaning |
+|---|---|---|
+| `agent` | runner | Runs an agent harness in a sandbox. Optional `verify` |
+| `script` | runner | Runs a command in a sandbox |
+| `gate` | server | Evaluates CEL, branches to `then`/`else` |
+| `human` | server | Waits for approval or input (`form` with JSON Schema) |
+| `wait` | server | Waits for a signal (API or inbound webhook), with timeout |
+| `foreach` | server | Creates a child NodeInstance per item, bounded parallelism, then integrates |
+| `action` | server (plugin) | Calls a plugin action (`scm.openMergeRequest`, `notify.slack`…) |
+| `subflow` | server | **v0.2.** Calls another workflow, max depth 3 |
+
+New node types are registered through the `NodeType` plugin interface (section 23).
+
+### 8.3 Expressions
+
+- Every expression is **CEL**. Template strings use `${{ <cel> }}`.
+- Built-in variables:
+  - `inputs`
+  - `run` (id, branch, triggeredBy)
+  - `nodes['<key>']` (outputs, artifacts, status of the node's **most recent run**)
+  - `item`, `index` (inside foreach)
+  - `feedback` (comments from a rejection)
+  - `signal` (inside a wait's `match`)
+- Extension functions: `artifact(name)`, `artifacts.exists(name)`, `duration()`, `now()`. Plugins may register more.
+- Expressions are compiled and type-checked at admission. Evaluation has a cost limit (CEL cost limit) to guard against overly heavy expressions.
+
+### 8.4 Graph validity rules (checked at admission)
+
+- `start` exists. Every `next/then/else/goto` points to an existing node.
+- A node inside a cycle must be bounded: a gate with `maxVisits` or a human with `maxRejects`.
+- Terminal nodes are nodes without `next`. At least one terminal node must be reachable from `start`.
+- `runBy`/`approvers.role` must be a role defined in the pack or project.
+
+---
+
+## 9. Workflow engine (Postgres-native)
+
+### 9.1 Model: reconciler
+
+The engine does **not** run workflow code as a "durable function". It is a **reconciler**: given a run's current state (NodeInstances, tasks, approvals, signals, timers) and the workflow snapshot, it computes the **next set of actions**, then applies them in one transaction.
+
+```go
+// internal/engine
+type Decision struct {
+    CreateNodes   []NodeSpawn
+    Transitions   []NodeTransition
+    EnqueueTasks  []TaskSpec
+    Timers        []TimerSpec
+    RunTransition *RunTransition
+    Events        []Event
+}
+func Reconcile(snap Snapshot, state RunState, now time.Time) (Decision, error) // PURE FUNCTION
+```
+
+- `Reconcile` is a **pure function** (no I/O), so it is easy to test with tables and golden files. Running it any number of times on the same state yields the same result (idempotent).
+- The `Applier` layer applies a `Decision` in one transaction: update state, insert tasks, insert outbox events, write audit.
+
+### 9.2 Triggering reconcile
+
+- A queue lives in the `run_wakeups(run_id, due_at)` table. Every run-related change (task finished, approval, signal, timer, API) upserts a wakeup in the same transaction as the change, with `NOTIFY bloomery_wakeup`.
+- Engine workers (N goroutines per replica):
+
+```sql
+SELECT run_id FROM run_wakeups WHERE due_at <= now()
+ORDER BY due_at LIMIT 32 FOR UPDATE SKIP LOCKED;
+```
+
+  Then, for each run: `pg_try_advisory_xact_lock(hash(run_id))` → load state → `Reconcile` → `Apply` → delete the wakeup.
+- `LISTEN bloomery_wakeup` gives near-instant reaction, plus a 1-second poll loop in case a notify is lost.
+- A timer is just a wakeup with a future `due_at`.
+
+### 9.3 Guarantees
+
+| Guarantee | How |
+|---|---|
+| No lost steps on crash | All state is in the DB. A wakeup is only deleted in the same transaction as Apply |
+| No duplicate execution | Per-run advisory lock + optimistic `version` + unique `(run_id,node_key,visit,item_index)` + `tasks.idempotency_key` |
+| Multiple replicas | `SKIP LOCKED` + advisory lock. No leader election needed |
+| Tasks never get stuck | Leases expire. A sweeper returns expired tasks to `queued` |
+| Runs don't change mid-flight | Immutable snapshot taken at run creation |
+
+### 9.4 Backend interface (contingency)
+
+```go
+type ExecutionBackend interface { // pkg/engine
+    StartRun(ctx, RunRequest) (RunID, error)
+    Signal(ctx, RunID, Signal) error
+    Cancel(ctx, RunID, reason string) error
+}
+```
+
+v0.1 only has the `postgres` backend. This interface exists so a Temporal backend can be added later without changing the public API. Temporal is **not** implemented in v0.1.
+
+---
+
+## 10. Layered policy
+
+### 10.1 Layers (top to bottom)
+
+```
+Organization → Unit (repeated down the tree from the root) → Pack → Project → Workflow → Node
+```
+
+Each layer has one `Policy` with two parts:
+
+```yaml
+kind: Policy
+metadata: {name: center-baseline, scope: unit/dev-center}
+spec:
+  mandatory:                 # lower layers may only tighten
+    agent: {allowedHarnesses: [claude-code, mock], maxTurns: 40}
+    sandbox: {minIsolation: container, egressAllow: ["gateway", "git", "registry.internal"]}
+    evidence: {required: true}
+    budget: {runUsdMax: 50}
+  defaults:                  # lower layers may override, but are still clamped by mandatory
+    task: {timeoutMinutes: 30}
+    verify: {maxFixRounds: 3}
+```
+
+### 10.2 Policy field registry
+
+Each policy field is registered with a **merge operator**. Plugins may register additional fields.
+
+| Operator | Meaning for `mandatory` | Example fields |
+|---|---|---|
+| `ceiling` | Number: take the minimum. A lower layer setting a larger value is a violation | `agent.maxTurns`, `budget.runUsdMax`, `task.timeoutMinutes` |
+| `floor` | Number: take the maximum | `approval.minApprovers` |
+| `subset` | List: take the intersection. A lower layer must be a subset | `agent.allowedHarnesses`, `agent.allowedTools`, `sandbox.egressAllow`, `models.allowed` |
+| `superset` | List: take the union | `artifacts.required`, `verify.requiredChecks` |
+| `stickyTrue` | Bool: once `true`, lower layers cannot set `false` | `evidence.required`, `verify.required`, `approval.separationOfDuties` |
+| `ordered` | Ordered enum: take the highest level | `sandbox.minIsolation` (`process` < `container` < `microvm`) |
+
+### 10.3 Algorithm
+
+```
+effective = {}
+explain   = {}
+for layer in layers (top → bottom):
+    for field in layer.mandatory:
+        if effective.mandatory[field] exists and layer's value is looser per the operator:
+            → violation (blocked at admission; if hit at runtime, node becomes blocked(policy))
+        effective.mandatory[field] = op.combine(old, new); explain[field] = layer
+for layer in layers (top → bottom):
+    for field in layer.defaults:
+        effective.value[field] = layer.defaults[field]; explain[field] = layer
+for field in effective.mandatory:
+    effective.value[field] = op.clamp(effective.value[field], effective.mandatory[field])
+    (clamped values are recorded in explain with a clamped flag)
+```
+
+- The result `EffectivePolicy{Values, Mandatory, Explain, Violations}` is computed at **run creation** (layers down to Workflow only) and at **task creation** (adding the Node layer). It is stored in the snapshot and the JobSpec.
+- `bloomery policy explain --project X --workflow Y --node Z` prints each field with its value and source layer.
+- Complex policy conditions (e.g. "only allow Bash when the project has label X") are written in CEL under `spec.rules[]` and evaluated at admission or task creation.
+
+### 10.4 Policy fields in v0.1
+
+`agent.allowedHarnesses`, `agent.allowedTools`, `agent.maxTurns`, `models.allowed`, `task.timeoutMinutes`, `verify.required`, `verify.maxFixRounds`, `verify.requiredChecks`, `budget.runUsdMax`, `budget.nodeUsdMax`, `approval.requiredForNodeTypes`, `approval.minApprovers`, `approval.separationOfDuties`, `sandbox.minIsolation`, `sandbox.egressAllow`, `evidence.required`, `artifacts.required`, `mcp.allowedServers`, `skills.allowed`.
+
+---
+
+## 11. Identity, authorization, approval
+
+### 11.1 Identity
+
+- Users sign in with **OIDC** (required in production). The dev profile has static users and tokens.
+- Personal API tokens and service account tokens are both scoped and expiring.
+- Runners use a **runner-specific credential**, obtained with a single-use join token. The credential is bound to the runner's Ed25519 public key.
+
+### 11.2 Authorization: two layers
+
+1. **System permissions (scoped RBAC):**
+   - `org-admin`, `unit-admin` (administer a subtree: users, runner pools, templates, policy, audit)
+   - `project-owner`, `project-member`, `viewer`
+2. **Per-project job roles** (BA, SA, Dev, QA…, defined by the pack or project): decide who may **run** (`runBy`) and **approve** (`approvers.role`) which nodes.
+
+Rules:
+- Admins can see everything in their scope but **may not run or approve nodes** without the matching job role.
+- The authz engine is a function `Authorize(subject, action, resource) (bool, reason)`. The default implementation is in code. The interface allows swapping in OpenFGA or Cedar via plugin (v0.2).
+
+### 11.3 Approvals and the Inbox
+
+- A `human` node creates an **inbox** item for everyone with a matching role.
+- A person decides only once per node. Reaching `count` approvals gives `succeeded`. A single rejection gives `rejected`.
+- On rejection: if `onReject.goto` is set, a new visit of the target node is created with `feedback` = the comments. The engine **automatically generates a `retro-<node>.md` artifact** from the comments (no LLM call). Exceeding `maxRejects` fails the run.
+- `separationOfDuties: true` means whoever triggered the run or ran the previous node may not approve.
+- The inbox gathers four kinds of items: approvals, input (forms), manual signals, budget unblocks.
+
+---
+
+## 12. Runner and execution protocol
+
+### 12.1 Registration
+
+1. An admin creates a join token (single-use, expiring).
+2. The runner generates an Ed25519 key pair and stores the private key **outside every directory mounted into a sandbox**, with file mode 0600.
+3. The runner calls `RegisterRunner(joinToken, publicKey, labels, capabilities)` and receives a runner credential.
+4. **Capabilities** include: available harnesses (and versions), sandbox providers with isolation levels, CPU architecture, free-form labels (`java`, `maven`, `gpu`…).
+
+### 12.2 Lease (long-poll, outbound-only from the runner)
+
+```
+LeaseTask(runnerId, capacity) ──(waits up to 30s)──▶ JobSpec | empty
+Heartbeat(taskId, progress)   every 10s, extends the lease by 60s
+StreamLogs(taskId, chunks)
+UploadArtifact(taskId, name, sha256, bytes|presigned)
+CompleteTask(taskId, result, attestation, idempotencyKey)
+```
+
+- The server picks tasks with `FOR UPDATE SKIP LOCKED`, requiring that the runner's capabilities satisfy `task.requirements` (labels, harness, `minIsolation`) and that the runner belongs to a pool the project may use.
+- On `CompleteTask` the server re-checks everything: the task is held by this runner, the lease is valid, the digest matches the JobSpec.
+
+### 12.3 JobSpec
+
+```json
+{
+  "taskId": "…", "runId": "…", "nodeKey": "build", "visit": 1, "itemIndex": 0, "attempt": 1,
+  "kind": "agent|script|integrate",
+  "repo": {"provider": "gitlab", "url": "…", "baseRef": "run/2417", "pushRef": "run/2417/build-0"},
+  "credentials": {"scm": {"token": "<short-lived, scoped to 1 repo, push only to prefix run/2417>", "expiresAt": "…"}},
+  "sandbox": {"template": "java-17@sha256:…", "minIsolation": "container",
+              "egressAllow": ["gateway.internal:443", "gitlab.internal:443"]},
+  "dataPlan": {"mode": "seed", "ref": "…"},
+  "agent": {"harness": "claude-code", "model": "…", "maxTurns": 40,
+            "allowedTools": ["Read", "Edit", "Bash(mvn *)"],
+            "skills": [{"name": "api-standard", "digest": "sha256:…"}],
+            "mcpServers": [ … ], "prompt": "…"},
+  "gateway": {"baseUrl": "https://gateway.internal", "virtualKey": "<per task, capped>"},
+  "budget": {"remainingUsd": 3.2},
+  "verify": {"enabled": true, "maxFixRounds": 3, "checks": ["build", "test", "contract"],
+             "commands": {"build": "mvn -q package", "test": "mvn -q test"},
+             "contract": {"requiredArtifacts": ["docs/design.md"]}},
+  "timeouts": {"taskMinutes": 30},
+  "evidence": {"required": true}
+}
+```
+
+`jobspec_digest = sha256(JCS(JobSpec without credentials))`, with JSON canonicalized per RFC 8785. This digest goes into the attestation.
+
+### 12.4 Execution pipeline on the runner
+
+```
+1. Prepare the sandbox from the template (SandboxProvider.Create)
+2. Workspace: git clone --reference <cache> → checkout baseRef → create pushRef
+3. Load context: the repo's AGENTS.md, skills (unpacked where the harness reads them), MCP config
+4. Prepare data (DataProvider.Provision) if any
+5. Run the harness (agent) or the command (script) INSIDE the sandbox
+6. If verify: run the verification loop (section 17)
+7. Check the artifact contract
+8. Commit (author: service identity, trailer `Bloomery-Task: <id>`) → push pushRef
+9. Collect artifacts, compute sha256, upload
+10. Build the TaskStatement → sign with the runner key (OUTSIDE the sandbox) → CompleteTask
+11. Destroy the sandbox and data (always runs, even on error)
+```
+
+---
+
+## 13. Sandbox
+
+### 13.1 Interface
+
+```go
+// pkg/plugin/sandbox
+type Provider interface {
+    Info() ProviderInfo // name, isolation level, features (snapshot, pause, egressControl)
+    Create(ctx context.Context, spec Spec) (Sandbox, error)
+}
+type Sandbox interface {
+    ID() string
+    Exec(ctx context.Context, cmd ExecRequest) (ExecResult, error) // stream stdout/stderr
+    PutFiles(ctx context.Context, files []File) error
+    GetFiles(ctx context.Context, paths []string) ([]File, error)
+    Snapshot(ctx context.Context) (SnapshotRef, error)   // optional, advertised via features
+    Pause(ctx context.Context) error                      // optional
+    Resume(ctx context.Context) error                     // optional
+    Destroy(ctx context.Context) error
+}
+type Spec struct {
+    Template     TemplateRef
+    CPU, MemoryMB, DiskMB int
+    Egress       EgressPolicy   // host:port allowlist. Empty = block everything
+    Env          map[string]string
+    Mounts       []Mount        // only the workspace and read-only caches
+    Timeout      time.Duration
+}
+```
+
+### 13.2 Isolation levels and providers
+
+| Provider | Level | v0.1 | Notes |
+|---|---|---|---|
+| `process` | `process` | ✅ | Dev/test only. Temp directory, clean env, rlimits. Attestation explicitly records `isolation: process` (low assurance) |
+| `docker` | `container` | ✅ | Dedicated `--network` routed through the egress proxy, `--read-only` rootfs, non-root user, cap-drop ALL, default seccomp |
+| `kata` | `microvm` | v0.2 | Kata Containers (Firecracker/Cloud Hypervisor) via containerd or K8s RuntimeClass |
+| `e2b`, `opensandbox` | `microvm` | community | Via external plugins |
+
+### 13.3 Egress
+
+- Each sandbox only sees an **egress proxy** controlled by the runner (an HTTP CONNECT proxy with a host:port allowlist taken from the JobSpec). All other connections are blocked at the network layer (internal Docker network + proxy container).
+- Special names in the allowlist: `gateway` (model gateway), `git` (the project's SCM), `registry` (internal package registry). The runner resolves these names to real hosts.
+
+### 13.4 Templates and speed
+
+- A `SandboxTemplate` declares the image and preparation steps (installing dependencies). The runner builds and caches by digest.
+- Caches shared between tasks: git objects (reference repo, read-only), dependency caches (Maven/npm) mounted read-only; each task gets its own writable layer.
+
+---
+
+## 14. Sandbox data (DataProvider)
+
+```go
+type DataProvider interface {
+    Info() DataProviderInfo
+    Provision(ctx context.Context, plan DataPlanSpec, sb sandbox.Sandbox) (DataHandle, error) // returns connection info
+    Release(ctx context.Context, h DataHandle) error
+}
+```
+
+| Mode | v0.1 | Description |
+|---|---|---|
+| `none` | ✅ | No data |
+| `seed` | ✅ | Runs a DB container on the sandbox network, loads fixtures (SQL or dump). Dies with the sandbox |
+| `branch` | v0.2 | Copy-on-write branch from a golden snapshot (Postgres: Neon/Xata/overlay plugin) |
+| `sharedReadOnly` | v0.2 | Connects to a shared replica with a read-only account; the host is added to egress |
+
+Rule: **production data never enters a sandbox**. Golden snapshots must go through a data-masking pipeline (outside Bloomery's scope; Bloomery only references masked snapshots).
+
+---
+
+## 15. Agent harness
+
+### 15.1 Interface
+
+```go
+// pkg/plugin/harness
+type Harness interface {
+    Info() HarnessInfo // name, version, supportsResume, supportsMCP, supportsSkills
+    Prepare(ctx context.Context, sb sandbox.Sandbox, cfg Config) error // writes config, skills, MCP into the sandbox
+    Run(ctx context.Context, sb sandbox.Sandbox, req RunRequest) (RunResult, error)
+    Resume(ctx context.Context, sb sandbox.Sandbox, sessionID string, msg string) (RunResult, error)
+}
+type RunResult struct {
+    ExitCode     int
+    SessionID    string
+    Usage        Usage   // inputTokens, outputTokens, costUsd (self-reported by the harness)
+    Outputs      map[string]any // read from .bloomery/outputs.json if the agent wrote it
+    TranscriptRef string
+}
+```
+
+### 15.2 Reference harnesses
+
+- **`mock`:** deterministic, reads a script from configuration (a list of file changes per run, fake cost). Required so e2e tests run without network.
+- **`claude-code`:** invokes the CLI in non-interactive mode with JSON output. Parameters come from the JobSpec: max turns, allowed tools, model, gateway base URL and virtual key via environment variables. Resumes by session id. Reads `session_id` and cost from the JSON output. Skills are placed in the project's skill directory in the workspace; MCP is written to the project's MCP config file.
+  - Note for implementers: re-verify flag names and output structure against the CLI version in use, and write tests against a fake CLI with the same interface.
+
+### 15.3 Structured output
+
+The agent is instructed (via a system prompt added by Bloomery) to write `.bloomery/outputs.json` when the workflow needs outputs, e.g. `openQuestions`. The runner validates this file against `node.outputsSchema` if the node declares one.
+
+---
+
+## 16. Model gateway and budget
+
+### 16.1 Gateway
+
+```go
+// pkg/plugin/gateway
+type Gateway interface {
+    IssueKey(ctx context.Context, req KeyRequest) (Key, error)  // per task: maxBudgetUsd, allowedModels, ttl
+    Usage(ctx context.Context, keyID string) (Usage, error)
+    RevokeKey(ctx context.Context, keyID string) error
+}
+```
+
+- `passthrough` (v0.1): no real gateway. The runner uses a preconfigured provider key. Cost comes from the harness. Dev only.
+- `litellm` (v0.1): uses LiteLLM's admin API to create virtual keys with a budget ceiling and model list. Usage from the gateway is the **authoritative cost source**.
+
+### 16.2 Budget
+
+- Ceilings at two levels: run (`budget.runUsdMax`) and node (`budget.nodeUsdMax`). A project may set values below the ceiling.
+- Before enqueuing a task: `remaining = min(nodeCap − nodeCost, runCap − runCost)`. If `remaining ≤ 0`, the node goes to `blocked(budget)` and emits a `budget.exceeded` event.
+- The task's virtual key is created with `maxBudgetUsd = remaining`, so the **gateway enforces a hard stop** even if the agent overruns.
+- After each task: add the cost (gateway figures preferred) to the node, then roll up to the run and parent run.
+- Unblocking: a project owner raises the node or run budget, still ≤ the `mandatory` ceiling. This is recorded in audit and the inbox. The node returns to `ready`.
+
+---
+
+## 17. Verification
+
+### 17.1 Self-fix loop on the runner
+
+```
+agent.Run(prompt)
+round = 0
+loop:
+    results = run checks in order [build, test, contract, ...requiredChecks]
+    if all pass: break
+    if round == maxFixRounds or budget exhausted: fail (keep the report)
+    agent.Resume(session, "Verification failed:\n" + error summary (truncated, max N KB))
+    round++
+→ verify-report.json {checks:[{name, status, durationMs, logRef}], fixRounds, result}
+```
+
+- Checks run **inside the sandbox but are driven by the runner**: the agent does not choose the commands; they come from the JobSpec.
+- **Preventing agents from editing tests:** `verify.protectedPaths` (globs) are checked after the agent runs. If the agent modified a file in this list, it fails with reason `protected_path_modified`, unless policy allows it.
+
+### 17.2 Independent verification
+
+Runner results serve **fast fixing**. The source of truth is **independent CI** (a `wait` node waiting for a pipeline signal). The run attestation records both: the runner result and the CI result.
+
+### 17.3 Artifact contract
+
+- `produces: [spec]` together with the pack's `artifactTypes` definition (path, `requiredHeadings`, JSON Schema for JSON/YAML artifacts).
+- The contract check is a standard check (`contract`), implemented in the runner, with no LLM call.
+
+---
+
+## 18. Branching strategy and SCM integration
+
+### 18.1 Branches
+
+- Each run has an integration branch `bloomery/run-<shortid>`, created from `project.defaultBranch` at the commit current at run creation (recorded in the snapshot as `baseCommit`).
+- Sequential agent or script nodes work directly on the run branch (`baseRef = pushRef = run branch`).
+- Foreach children: each child gets a branch `bloomery/run-<id>/<node>-<index>` created from the run branch.
+- Once every foreach child succeeds, the engine enqueues a **system task `integrate`**. The runner merges the child branches into the run branch sequentially (`git merge --no-ff`, in index order).
+  - On conflict, per `integrate.onConflict`: `fail` (node failed, report conflicting files) or `agentFix` (v0.2: run an agent to fix conflicts with a standard prompt).
+- **Base drift detection:** before integrating and before opening an MR, compare the current `defaultBranch` with `baseCommit`. If they differ, emit a `branch.moved` event and apply `spec.onBaseMoved: ignore | rebase | fail` (default `ignore`; the MR will report conflicts itself).
+
+### 18.2 SCMProvider
+
+```go
+type SCMProvider interface {
+    Info() SCMInfo
+    IssueToken(ctx context.Context, repo RepoRef, scope TokenScope) (Token, error) // short-lived, branch-prefix restricted if the SCM supports it
+    OpenMergeRequest(ctx context.Context, req MRRequest) (MR, error)
+    CommentMergeRequest(ctx context.Context, mr MRRef, body string) error
+    GetBranchHead(ctx context.Context, repo RepoRef, branch string) (string, error)
+    VerifyInboundWebhook(r *http.Request) (InboundEvent, error) // mapped to a signal
+}
+```
+
+- `local` (v0.1): bare repos on disk; an "MR" is stored as a DB record. Used for e2e tests.
+- `gitlab` (v0.1): project access token or service account, MR API, webhook verification via `X-Gitlab-Token`, maps pipeline events to signals `ci.pipeline.succeeded|failed` with payload `{ref, sha, pipelineId}`.
+- When opening an MR: include an auto-generated description (run summary, evidence links). Once the run attestation exists, comment the verification result.
+
+---
+
+## 19. Evidence (attestation)
+
+### 19.1 Format
+
+- **DSSE** envelope: `payloadType = "application/vnd.in-toto+json"`, signature over `PAE(type, body)`, where `PAE = "DSSEv1" SP LEN(type) SP type SP LEN(body) SP body`.
+- The payload is an **in-toto Statement v1** (`_type: https://in-toto.io/Statement/v1`).
+- `keyid` = `sha256` of the public key (lowercase hex).
+
+### 19.2 Three statement types
+
+| Predicate type | Signed by | Subject | Predicate (summary) |
+|---|---|---|---|
+| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), artifacts (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness and version, model, `attempts`, `verifyReport` (digest + summary), `usage`, `startedAt/finishedAt`, `protectedPathsCheck` |
+| `https://bloomery.dev/attestation/node/v0.1` | Server | digests of task attestations | `runId`, `nodeKey`, `visit`, `approvals[]` (user, decision, time), `effectivePolicyDigest`, `budget` |
+| `https://bloomery.dev/attestation/run/v0.1` | Server | digests of node attestations, final commit, MR | `workflowRevision`, `snapshotDigest`, `ciResult`, `cost`, `outcome` |
+
+Digest chain: run → node → task → commit/artifact.
+
+### 19.3 Signer
+
+```go
+type Signer interface {
+    KeyID() string
+    PublicKey() crypto.PublicKey
+    Sign(ctx context.Context, payload []byte) ([]byte, error)
+}
+```
+
+- `file` (v0.1): Ed25519 key on disk. Only for dev, or for runners once they have container-or-better sandboxes.
+- `kms` (v0.2), `sigstore` (v0.2, with a self-hosted Rekor as transparency log).
+
+### 19.4 Verification
+
+- `bloomery evidence export <runId> > bundle.json`: the envelopes plus the runner/server public keys valid at the time (trust bundle).
+- `bloomery verify bundle.json [--trust keys.json]`: runs offline. Checks signatures, the digest chain, commit matching (if a local repo is available), and prints a report.
+- The `VerifyRun(runId)` API does the same server-side. The UI shows the result.
+- Task attestations from runners with `isolation: process` are marked **low-assurance** in the verification report.
+
+---
+
+## 20. Audit log
+
+- Append-only table `audit_log`. Each record has `hash = sha256(prev_hash || JCS(entry))`. Hash chains are per org.
+- Audit is written in the same transaction as the action: apply resource, start/cancel run, approve/reject, raise budget, register or revoke runner, change permissions, install plugin.
+- Periodically (hourly by default) the server signs a **checkpoint** `{org, lastId, lastHash}` and stores it alongside. An EventSink plugin can push checkpoints to WORM storage.
+- DB permissions: the application role has no `UPDATE/DELETE` on `audit_log` (set up in a migration).
+- `bloomery audit verify` checks the hash chain and checkpoint signatures.
+
+---
+
+## 21. Events and webhooks
+
+- Format: **CloudEvents 1.0**, `type = dev.bloomery.<domain>.<action>`, for example:
+  - `dev.bloomery.run.started`, `dev.bloomery.run.completed`
+  - `dev.bloomery.node.completed`
+  - `dev.bloomery.approval.recorded`
+  - `dev.bloomery.artifact.created`
+  - `dev.bloomery.budget.exceeded`
+  - `dev.bloomery.branch.moved`
+  - `dev.bloomery.runner.unhealthy`
+- **Transactional outbox:** events are inserted into `outbox` in the same transaction as the state change. The dispatcher reads with `SKIP LOCKED` and delivers to sinks.
+- **Outbound webhooks:** header `Bloomery-Signature: t=<unix>,v1=<hex(HMAC-SHA256(secret, t + "." + body))>` against forgery and replay (receivers check `t` within ±5 minutes). Retries with exponential backoff plus jitter, up to 24 hours. A `webhook_deliveries` table allows inspection and redelivery.
+- **Inbound hooks:** `POST /hooks/<provider>/<webhookId>` → `SCMProvider.VerifyInboundWebhook` → create a `signal` → wake up runs with a matching `wait` node.
+- `EventSink` plugins: Kafka, NATS, Slack (community).
+
+---
+
+## 22. Observability and process metrics
+
+### 22.1 Technical
+
+- OpenTelemetry traces: spans `run` → `node` → `task` → (on the runner) `sandbox.create`, `harness.run`, `verify.check`. Trace context is propagated via the JobSpec. Attributes follow the GenAI semantic conventions where applicable (model, tokens).
+- Metrics: task counts by state, lease wait time, execution time, error rate by harness/provider, healthy runner count.
+- Structured logs (slog), always including `run_id`, `node_key`, `task_id`.
+
+### 22.2 Process metrics (SQL views, `Metrics` API)
+
+| Metric | Definition |
+|---|---|
+| `firstPassRate` | Share of agent NodeInstances that succeed at visit 1 without being rejected |
+| `reworkAvg` | Average visit count minus 1, over nodes that looped |
+| `approvalWait` | Median time from `waiting_approval` to a decision |
+| `leadTime` | Median time from run creation to run `succeeded` |
+| `costPerAccepted` | Total cost divided by the number of runs that ended with a merged MR (from SCM signals) |
+| `autoRate` | Share of nodes completed without human intervention (excluding mandatory human nodes) |
+
+Metrics can be filtered by project, workflow, pack and time range.
+
+---
+
+## 23. Plugin system
+
+### 23.1 Extension points (interfaces in `pkg/plugin/...`, versioned)
+
+| Interface | Version | Builtin in v0.1 |
+|---|---|---|
+| `sandbox.Provider` | v1alpha1 | `process`, `docker` |
+| `data.Provider` | v1alpha1 | `none`, `seed` |
+| `harness.Harness` | v1alpha1 | `mock`, `claude-code` |
+| `scm.Provider` | v1alpha1 | `local`, `gitlab` |
+| `gateway.Gateway` | v1alpha1 | `passthrough`, `litellm` |
+| `signer.Signer` | v1alpha1 | `file` |
+| `artifact.Store` | v1alpha1 | `fs`, `s3` |
+| `events.Sink` | v1alpha1 | `webhook` |
+| `nodetype.NodeType` | v1alpha1 | the core nodes are written through this same interface |
+| `action.Action` | v1alpha1 | `scm.openMergeRequest`, `scm.comment` |
+| `policy.FieldSet` | v1alpha1 | the core fields |
+| `cel.Library` | v1alpha1 | `artifact()`, … |
+| `admission.Hook` | v1alpha1 | — |
+| `verify.Check` | v1alpha1 | `build`, `test`, `contract`, `protectedPaths` |
+
+### 23.2 Three ways to load plugins
+
+1. **Builtin:** compiled into the binary, self-registered via `plugin.Register(...)` in the `init()` of `plugins/...` packages. Uses **exactly** the public interface; no internal shortcuts.
+2. **Out-of-process (gRPC, go-plugin):** each interface has a matching proto in `proto/bloomery/plugin/v1alpha1/`. An adapter package converts between the Go interface and gRPC on both sides. Plugins run as child processes, communicating via the handshake and mTLS provided by go-plugin. A plugin crash does not kill the core; only the related operation fails.
+3. **Container step:** a `script` node or custom check runs an arbitrary image in the sandbox. No SDK needed.
+
+Beyond that, the no-code level is Packs, Workflows, Policies and Skills.
+
+### 23.3 Distribution
+
+- External plugins are packaged as **OCI artifacts** (multi-platform binary plus a `plugin.yaml` describing the interface, version and config schema), signed with cosign.
+- The `PluginInstall` resource pins by digest. The server downloads it, checks the signature against the trust policy, then starts it.
+- Runners load plugins (sandbox, harness, data) through the same mechanism.
+
+### 23.4 Conformance
+
+- `conformance/<interface>/` is a test suite that runs against any implementation: `go test ./conformance/sandbox -args -provider=docker` or `-plugin=oci://…`.
+- Builtin plugins must pass conformance in CI.
+
+### 23.5 Compatibility rules
+
+- `v1alpha1`: breaking changes are allowed between minor releases, but must be recorded in the changelog.
+- From `v1beta1` on: additive only, no removal or change of meaning. Breaking changes create a new interface version; the host supports both versions side by side.
+
+---
+
+## 24. API
+
+Connect RPC, defined in `proto/bloomery/v1/`. Every RPC has a JSON/HTTP equivalent: `POST /bloomery.v1.RunService/StartRun`.
+
+| Service | Main RPCs |
+|---|---|
+| `ResourceService` | `Apply`, `Get`, `List`, `Delete`, `ListRevisions`, `ExplainPolicy`, `ExportSchema` |
+| `RunService` | `StartRun`, `GetRun`, `ListRuns`, `CancelRun`, `PauseRun`, `ResumeRun`, `SendSignal`, `RaiseBudget`, `WatchRun` (server stream) |
+| `InboxService` | `ListInbox`, `Approve`, `Reject`, `SubmitForm` |
+| `EvidenceService` | `GetAttestations`, `ExportBundle`, `VerifyRun` |
+| `ArtifactService` | `ListArtifacts`, `Download` (expiring signed URL) |
+| `RunnerService` (for runners) | `Register`, `LeaseTask`, `Heartbeat`, `StreamLogs`, `UploadArtifact`, `CompleteTask` |
+| `AdminService` | `CreateJoinToken`, `RevokeRunner`, `ListRunners`, `AuditQuery`, `AuditVerify` |
+| `MetricsService` | `ProcessMetrics` |
+
+Conventions:
+- Errors use Connect error codes with `ErrorDetail{reason, field, policyField, layer}`.
+- Cursor-based pagination.
+- Every state-changing RPC accepts an `Idempotency-Key` header.
+
+---
+
+## 25. CLI
+
+Binary `bloomery`; a `blm` symlink is installed as a short alias.
+
+```
+bloomery dev                         # server + runner + embedded Postgres + UI, data in ./.bloomery
+bloomery server   --config server.yaml
+bloomery runner   --config runner.yaml
+bloomery migrate  up|status
+bloomery apply    -f <file|dir> [--prune] [--dry-run]
+bloomery get      <kind> [name] [-o yaml|json]
+bloomery policy   explain --project P [--workflow W] [--node N]
+bloomery run      start <workflow> --project P --input k=v | -f inputs.yaml
+bloomery run      get|list|cancel|watch|signal <runId> ...
+bloomery inbox    list | approve <id> [-m ...] | reject <id> -m ...
+bloomery evidence export <runId>
+bloomery verify   <bundle.json> [--trust keys.json]
+bloomery audit    verify
+bloomery runner-token create --pool P
+bloomery plugin   install oci://... | list
+bloomery schema   export -o ./schemas
+bloomery demo                        # creates a sample repo and pack, runs a full run with the mock harness
+```
+
+---
+
+## 26. Repository layout
+
+```
+bloomery/
+├── cmd/bloomery/                 # main: wires the subcommands (cobra)
+├── proto/
+│   ├── bloomery/v1/              # public API
+│   └── bloomery/plugin/v1alpha1/ # protos for out-of-process plugins
+├── gen/                       # code generated from proto (go + ts). Do not edit by hand
+├── pkg/                       # PUBLIC, stable: for plugin authors
+│   ├── plugin/{sandbox,data,harness,scm,gateway,signer,artifact,events,nodetype,action,verify,admission}/
+│   ├── plugin/grpcadapter/    # interface <-> gRPC conversion
+│   ├── resource/              # public resource types (Go structs + schema)
+│   └── evidence/              # DSSE, in-toto, verify (usable standalone)
+├── internal/                  # PRIVATE
+│   ├── server/                # server bootstrap, HTTP mux, middleware
+│   ├── api/                   # Connect handlers
+│   ├── resource/              # store, admission, revisions
+│   ├── engine/                # reconcile (pure), apply, worker, timers, sweeper
+│   ├── policy/                # field registry, merge, explain, CEL rules
+│   ├── expr/                  # CEL environment, ${{ }} templates
+│   ├── authz/
+│   ├── budget/
+│   ├── audit/
+│   ├── outbox/                # dispatcher, outbound webhooks
+│   ├── runnerapi/             # lease, heartbeat, complete
+│   ├── pluginhost/            # registry, go-plugin, OCI install
+│   ├── store/                 # pgx pool, sqlc queries, migrations (goose, embed)
+│   └── devenv/                # embedded postgres for `bloomery dev`
+├── runner/                    # runner daemon: client, pipeline, workspace, verify loop, egress proxy
+├── plugins/                   # builtin plugins
+│   ├── sandbox-process/  sandbox-docker/
+│   ├── data-seed/
+│   ├── harness-mock/  harness-claudecode/
+│   ├── scm-local/  scm-gitlab/
+│   ├── gateway-passthrough/  gateway-litellm/
+│   ├── signer-file/  artifact-fs/  artifact-s3/  events-webhook/
+├── conformance/               # test suite per interface
+├── web/                       # React UI (build → embed)
+├── examples/
+│   ├── packs/speckit-lite/
+│   ├── workflows/
+│   └── demo-repo/             # small sample repo with tests, used by `bloomery demo` and e2e
+├── test/e2e/
+├── deploy/                    # docker-compose, Helm chart (v0.2)
+├── docs/                      # this document (en/ canonical, vi/ translation), ADRs, guides
+├── Makefile  buf.yaml  sqlc.yaml  go.mod
+```
+
+Dependency rules:
+- `pkg/` does not import `internal/`.
+- `plugins/` only imports `pkg/`.
+- `internal/engine/reconcile*.go` imports nothing that does I/O.
+
+---
+
+## 27. Configuration and deployment profiles
+
+### 27.1 Server
+
+```yaml
+# server.yaml
+listen: ":8080"
+publicURL: "https://bloomery.example.com"
+database: {url: "postgres://...", maxConns: 30}
+artifactStore: {plugin: s3, config: {bucket: bloomery, endpoint: ...}}
+auth:
+  oidc: {issuer: "...", clientId: "...", clientSecretEnv: OIDC_SECRET}
+signer: {plugin: file, config: {path: /var/lib/bloomery/server.key}}
+engine: {workers: 8, pollInterval: 1s}
+telemetry: {otlpEndpoint: "otel-collector:4317"}
+plugins: {dir: /var/lib/bloomery/plugins, trustPolicy: ./trust.yaml}
+```
+
+### 27.2 Runner
+
+```yaml
+# runner.yaml
+server: "https://bloomery.example.com"
+credentialFile: /var/lib/bloomery-runner/credential
+keyFile: /var/lib/bloomery-runner/runner.key
+pools: [default]
+labels: [linux, java, maven]
+capacity: 4
+sandbox: {plugin: docker, config: {egressProxyImage: "...", network: bloomery-sbx}}
+harnesses: [claude-code, mock]
+cacheDir: /var/cache/bloomery
+```
+
+### 27.3 Profiles
+
+| Profile | Components | For |
+|---|---|---|
+| `dev` | `bloomery dev`: embedded Postgres, process sandbox (or docker if available), mock + claude-code harnesses, local scm, file signer | Experimentation, plugin development |
+| `compose` | docker-compose: Postgres, server, 1 docker runner, LiteLLM, MinIO | Team PoC |
+| `production` | HA Postgres (external), ≥2 servers behind a load balancer, runner pools on VMs or K8s, LiteLLM, S3, OIDC, OTel | Enterprise |
+
+---
+
+## 28. Threat model
+
+| Threat | Scenario | Mitigation |
+|---|---|---|
+| Prompt injection leading to exfiltration | Repo or issue content steers the agent into sending source code out | Egress blocked by default + allowlist, the gateway is the only LLM exit, prompts logged at the gateway |
+| Sandbox escape | Kernel vulnerability | Policy-driven `minIsolation`, microVMs recommended for sensitive repos |
+| Agent forges evidence | Agent edits the report or reads the signing key | Keys live in the runner daemon outside the sandbox, reports are produced by the runner, checks are runner-driven, independent CI |
+| Agent edits tests to "pass" | Modifies or deletes tests | `protectedPaths`, independent CI, human reviewers |
+| SCM credential leak | Agent reads the token | Short-lived token, scoped to one repo, push restricted to the run's branch prefix (if the SCM supports it), revoked when the task finishes |
+| Runner compromise | Attacker uses the runner's credential | Credential bound to an Ed25519 key, revocable, server checks lease and digest |
+| Runaway cost | Agent loops | Capped virtual keys at the gateway, `maxTurns`, `maxFixRounds`, `maxVisits` |
+| Privilege escalation through configuration | A project loosens policy | Admission rejects `mandatory` violations, every apply is audited |
+| Malicious plugin | Community plugin contains malicious code | Digest pinning, signature checks against trust policy, plugins run in separate processes |
+| Audit history tampering | Erasing traces | Hash chain + signed checkpoints + no UPDATE/DELETE permission + export to WORM |
+| Forged webhooks | Triggering fake signals | Per-provider signature or token verification, replay protection |
+
+---
+
+## 29. Testing strategy
+
+| Layer | Content | Tools |
+|---|---|---|
+| Unit | Policy merge (table tests and golden files), CEL, DSSE/PAE (against the spec's test vectors), hash chain | `go test` |
+| Reconciler | Table (state, event) → expected Decision. Property tests: every valid event sequence ends in a terminal state without duplicate nodes | `go test`, `pgregory.net/rapid` |
+| Store/Engine | Embedded Postgres: concurrency (N workers), crash mid-Apply, lease expiry | Embedded Postgres |
+| Runner | Pipeline with `process` sandbox + `mock` harness + `local` scm | |
+| Conformance | Every plugin interface | `conformance/` |
+| E2E | `bloomery demo`: sample workflow goes through agent → gate → human approve → foreach over 2 stories (story 1 fails verify on the first attempt, fixed in round 1) → integrate → script → signal → local MR. Then `bloomery verify` and `bloomery audit verify` must both pass | `test/e2e` |
+| Chaos | Randomly kill the server during e2e; the final result must be identical to an unkilled run | e2e + flag |
+| Docker | Docker sandbox and egress (hosts outside the allowlist are blocked) | `testcontainers-go`, only when Docker is available |
+
+---
+
+## 30. v0.1 scope and out of scope
+
+**In v0.1:**
+- All of sections 6–12 and 15–24 at the level marked "v0.1".
+- `process` and `docker` sandboxes. `none` and `seed` data.
+- `mock` and `claude-code` harnesses. `local` and `gitlab` SCMs.
+- `passthrough` and `litellm` gateways. `file` signer. `fs` and `s3` artifact stores. Webhooks.
+- Minimal UI: run list, run detail (node graph and states, logs, artifacts), inbox, evidence, runners, metrics.
+- OIDC, docker-compose.
+
+**Out of v0.1 (v0.2+):** subflow, microVM sandbox (Kata), `branch`/`sharedReadOnly` data, Windows runners, GitHub SCM, Codex/goose harnesses, Sigstore/KMS signers, 3-way merge on pack upgrade, OpenFGA/Cedar, Helm chart, A2A, skill marketplace UI, runner self-update (canary/rollback), `agentFix` on conflicts.
+
+---
+
+## 31. ADR list
+
+Recorded in `docs/adr/NNNN-<name>.md` using the template: Context, Decision, Consequences, Alternatives considered. ADRs are written in English only.
+
+| # | Decision |
+|---|---|
+| 0001 | Go for the core, a single binary |
+| 0002 | Reconciler engine on Postgres, no Temporal in v0.1 |
+| 0003 | Connect RPC for the API and runner protocol |
+| 0004 | Two-part policy (mandatory/defaults) with per-field merge operators. Violations rejected at admission |
+| 0005 | CEL for all expressions |
+| 0006 | DSSE + in-toto Statement v1 for evidence. Signing keys always outside the sandbox |
+| 0007 | Plugins: builtin + go-plugin gRPC + container step. Distributed via signed OCI |
+| 0008 | Use Agent Skills, MCP and AGENTS.md instead of custom formats |
+| 0009 | Embedded Postgres for dev instead of SQLite (single dialect) |
+| 0010 | Egress blocked by default; the model gateway is the only LLM exit in production |
+
+---
+
+## 32. Glossary
+
+| Term | Meaning |
+|---|---|
+| Run | One execution of a workflow |
+| NodeInstance | One activation of a node within a run |
+| Task | A unit of work sent to a runner |
+| Visit | How many times a node has been re-entered by a loop |
+| Snapshot | The configuration set frozen at run creation |
+| Harness | Adapter layer that drives a specific agent CLI |
+| Mandatory / Defaults | The policy part that is enforced (tighten only) and the part that is default (overridable) |
+| Pack | A versioned methodology bundle |
+| Attestation | Signed evidence per in-toto/DSSE |
+| Egress allowlist | List of network destinations a sandbox may connect to |

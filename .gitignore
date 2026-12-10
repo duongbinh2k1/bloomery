@@ -1,0 +1,13 @@
+# Local runtime data: embedded Postgres, dev keys, generated secrets
+/.bloomery/
+/bin/
+/coverage.out
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# UI build output
+/web/node_modules/
+/web/dist/
