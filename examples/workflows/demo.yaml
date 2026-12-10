@@ -3,6 +3,11 @@
 #
 # Flow: implement (agent) → check (gate) → review (human) → test (script)
 #       → open-mr (action).
+#
+# implement runs with verification on: the scripted agent's first attempt
+# fails the project's `test` check, the runner resumes it with the failure,
+# and the fix passes (verify-report.json: fixRounds = 1). tests/test_greet.py
+# is protected: an agent that edits it fails the task.
 apiVersion: bloomery.dev/v1alpha1
 kind: Organization
 metadata: {name: demo}
@@ -22,6 +27,9 @@ spec:
   owners: [admin]
   members: [alice]
   jobRoles: {Reviewer: [bob]}
+  verify:
+    commands: {test: "python3 -m unittest discover -s tests -t . -v"}
+    protectedPaths: [tests/test_greet.py]
 ---
 apiVersion: bloomery.dev/v1alpha1
 kind: AgentProfile
@@ -45,6 +53,8 @@ spec:
       sandbox: local-python
       prompt: "Add a farewell(name) function next to greet(name), with a unit test."
       produces: [docs/notes.md]
+      verify: true
+      policy: {defaults: {verify: {maxFixRounds: 2}}}
       next: check
     check:
       type: gate

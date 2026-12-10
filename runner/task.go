@@ -56,9 +56,7 @@ type jobSpec struct {
 		AllowedTools []string `json:"allowedTools"`
 		Prompt       string   `json:"prompt"`
 	} `json:"agent"`
-	Verify *struct {
-		Enabled bool `json:"enabled"`
-	} `json:"verify"`
+	Verify  *verifySpec `json:"verify"`
 	Sandbox *struct {
 		Setup       []string `json:"setup"`
 		CPU         int      `json:"cpu"`
@@ -69,10 +67,7 @@ type jobSpec struct {
 	Script *struct {
 		Run string `json:"run"`
 	} `json:"script"`
-	Produces []struct {
-		Type string `json:"type"`
-		Path string `json:"path"`
-	} `json:"produces"`
+	Produces []produced `json:"produces"`
 }
 
 // taskError is a failure reported to the server, with a code.
@@ -95,6 +90,10 @@ type execution struct {
 	log     *slog.Logger
 	logs    *logShipper
 	started time.Time
+	// changed lists workspace paths changed since the base commit.
+	changed func(ctx context.Context) ([]string, error)
+	// report is the verify report, set once checks have run.
+	report *verifyReport
 }
 
 // outcome is what the pipeline produced.
@@ -106,8 +105,8 @@ type outcome struct {
 	usage     harness.Usage
 }
 
-// run executes the pipeline (DESIGN §12.4; no verify loop or signing in
-// M3). The sandbox and workspace are always removed.
+// run executes the pipeline (DESIGN §12.4; no signing before M5). The
+// sandbox and workspace are always removed.
 func (x *execution) run(ctx context.Context) (outcome, error) {
 	root := filepath.Join(x.r.cfg.WorkDir, x.spec.TaskID)
 	defer func() {
@@ -115,9 +114,6 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 			x.log.WarnContext(ctx, "remove workspace", "error", err)
 		}
 	}()
-	if x.spec.Verify != nil && x.spec.Verify.Enabled {
-		return outcome{}, fail("unsupported", "verify is not supported by this runner yet (M4)")
-	}
 	git := newGit(x.r.cfg.GitAuthorName, x.r.cfg.GitAuthorEmail, x.lease.GetCredentials().GetScmToken())
 	mirror, err := git.mirror(ctx, x.r.cfg.CacheDir, x.spec.Repo.URL)
 	if err != nil {
@@ -136,6 +132,7 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 		return outcome{commit: sha, reused: true, outputs: outputs}, nil
 	}
 
+	x.changed = ws.changed
 	sb, err := x.sandbox(ctx, ws.Dir)
 	if err != nil {
 		return outcome{}, fail("sandbox_failed", "%v", err)
@@ -147,7 +144,8 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 	}()
 	out, err := x.work(ctx, sb)
 	if err != nil {
-		return outcome{}, err
+		// Keep the verify report of a failed task (DESIGN §17.1).
+		return outcome{artifacts: x.uploadReport(ctx)}, err
 	}
 	sha, changed, err := ws.commitAndPush(ctx, commitInfo{TaskID: x.spec.TaskID, RunID: x.spec.RunID, NodeKey: x.spec.NodeKey, Outputs: out.outputs})
 	if err != nil {
@@ -162,6 +160,7 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 	if out.artifacts, err = x.upload(ctx, ws.Dir); err != nil {
 		return outcome{}, err
 	}
+	out.artifacts = append(out.artifacts, x.uploadReport(ctx)...)
 	return out, nil
 }
 
@@ -215,14 +214,12 @@ func (x *execution) work(ctx context.Context, sb sandbox.Sandbox) (outcome, erro
 		if err := h.Prepare(ctx, sb, harness.Config{Model: a.Model, MaxTurns: a.MaxTurns, AllowedTools: a.AllowedTools}); err != nil {
 			return out, fail("harness_failed", "prepare: %v", err)
 		}
-		res, err := h.Run(ctx, sb, harness.RunRequest{Prompt: a.Prompt, TaskID: x.spec.TaskID, NodeKey: x.spec.NodeKey, Stdout: stdout, Stderr: stderr})
+		res, err := x.agentLoop(ctx, sb, h, harness.RunRequest{Prompt: a.Prompt, TaskID: x.spec.TaskID, NodeKey: x.spec.NodeKey, Stdout: stdout, Stderr: stderr})
+		out.usage = res.Usage
 		if err != nil {
-			return out, fail("harness_failed", "%v", err)
+			return out, err
 		}
-		if res.ExitCode != 0 {
-			return out, fail("harness_failed", "harness exited with %d", res.ExitCode)
-		}
-		out.outputs, out.usage = res.Outputs, res.Usage
+		out.outputs = res.Outputs
 	case kindScript:
 		if x.spec.Script == nil || x.spec.Script.Run == "" {
 			return out, fail("invalid_jobspec", "script task without script.run")
@@ -290,6 +287,28 @@ func (x *execution) upload(ctx context.Context, wsDir string) ([]*bloomeryv1.Art
 		refs = append(refs, &bloomeryv1.ArtifactRef{Name: prod.Type, Path: clean, Sha256: sum[:], Size: int64(len(data)), MediaType: mt})
 	}
 	return refs, nil
+}
+
+// uploadReport uploads verify-report.json when checks ran. Best effort: a
+// failed upload is logged and the report is left out.
+func (x *execution) uploadReport(ctx context.Context) []*bloomeryv1.ArtifactRef {
+	if x.report == nil {
+		return nil
+	}
+	data, err := json.MarshalIndent(x.report, "", "  ")
+	if err != nil {
+		x.log.WarnContext(ctx, "encode verify report", "error", err)
+		return nil
+	}
+	sum := sha256.Sum256(data)
+	const mt = "application/json"
+	if _, err := x.r.client.UploadArtifact(ctx, connect.NewRequest(&bloomeryv1.UploadArtifactRequest{
+		TaskId: x.spec.TaskID, LeaseId: x.lease.GetLeaseId(), Path: VerifyReportPath, MediaType: mt, Sha256: sum[:], Content: data,
+	})); err != nil {
+		x.log.WarnContext(ctx, "upload verify report", "error", err)
+		return nil
+	}
+	return []*bloomeryv1.ArtifactRef{{Name: VerifyReportArtifact, Path: VerifyReportPath, Sha256: sum[:], Size: int64(len(data)), MediaType: mt}}
 }
 
 // result turns the pipeline's outcome into a TaskResult.

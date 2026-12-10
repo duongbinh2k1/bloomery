@@ -33,6 +33,7 @@ import (
 	"io"
 	"io/fs"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
@@ -81,6 +82,9 @@ type Step struct {
 	CostUSD  float64        `json:"costUsd,omitempty" yaml:"costUsd"`
 	Sleep    string         `json:"sleep,omitempty" yaml:"sleep"`
 	ExitCode int            `json:"exitCode,omitempty" yaml:"exitCode"`
+	// Fixes are applied by Resume: the first resume applies Fixes[0], and so
+	// on. A resume past the last fix changes nothing.
+	Fixes []Step `json:"fixes,omitempty" yaml:"fixes"`
 }
 
 // FileChange writes or deletes one workspace file.
@@ -98,16 +102,13 @@ type Harness struct{ cfg Config }
 func New(cfg Config) *Harness { return &Harness{cfg: cfg} }
 
 // Info implements harness.Harness.
-func (h *Harness) Info() harness.Info { return harness.Info{Name: Name, Version: Version} }
+func (h *Harness) Info() harness.Info {
+	return harness.Info{Name: Name, Version: Version, SupportsResume: true}
+}
 
 // Prepare implements harness.Harness. The mock needs no configuration in the
 // sandbox.
 func (h *Harness) Prepare(context.Context, sandbox.Sandbox, harness.Config) error { return nil }
-
-// Resume implements harness.Harness.
-func (h *Harness) Resume(context.Context, sandbox.Sandbox, string, string) (harness.RunResult, error) {
-	return harness.RunResult{}, harness.ErrResumeNotSupported
-}
 
 func (h *Harness) script(ctx context.Context, sb sandbox.Sandbox) (*Script, error) {
 	files, err := sb.GetFiles(ctx, []string{ScriptFile})
@@ -149,6 +150,26 @@ func cleanPath(p string) (string, error) {
 	return c, nil
 }
 
+// sessionPrefix starts mock session ids: mock:<node>:<round>.
+const sessionPrefix = "mock:"
+
+func sessionID(node string, round int) string {
+	return fmt.Sprintf("%s%s:%d", sessionPrefix, node, round)
+}
+
+func parseSession(id string) (string, int, error) {
+	rest, ok := strings.CutPrefix(id, sessionPrefix)
+	i := strings.LastIndex(rest, ":")
+	if !ok || i < 0 {
+		return "", 0, fmt.Errorf("mock harness: not a mock session id: %q", id)
+	}
+	round, err := strconv.Atoi(rest[i+1:])
+	if err != nil {
+		return "", 0, fmt.Errorf("mock harness: session id %q: %w", id, err)
+	}
+	return rest[:i], round, nil
+}
+
 // Run implements harness.Harness.
 func (h *Harness) Run(ctx context.Context, sb sandbox.Sandbox, req harness.RunRequest) (harness.RunResult, error) {
 	s, err := h.script(ctx, sb)
@@ -159,6 +180,29 @@ func (h *Harness) Run(ctx context.Context, sb sandbox.Sandbox, req harness.RunRe
 	if !ok {
 		step = Step{Files: []FileChange{{Path: "bloomery-mock/" + req.NodeKey + ".md", Content: "# {{node}}\n\n{{prompt}}\n"}}}
 	}
+	return h.apply(ctx, sb, step, req, 0)
+}
+
+// Resume implements harness.Harness: round k applies the node's Fixes[k-1].
+func (h *Harness) Resume(ctx context.Context, sb sandbox.Sandbox, session string, req harness.RunRequest) (harness.RunResult, error) {
+	node, round, err := parseSession(session)
+	if err != nil {
+		return harness.RunResult{}, err
+	}
+	s, err := h.script(ctx, sb)
+	if err != nil {
+		return harness.RunResult{}, err
+	}
+	req.NodeKey = node
+	step := Step{}
+	if base, ok := pick(s, node); ok && round < len(base.Fixes) {
+		step = base.Fixes[round]
+	}
+	return h.apply(ctx, sb, step, req, round+1)
+}
+
+// apply performs one step: sleep, file changes, commands, outputs.
+func (h *Harness) apply(ctx context.Context, sb sandbox.Sandbox, step Step, req harness.RunRequest, round int) (harness.RunResult, error) {
 	if step.Sleep != "" {
 		d, err := time.ParseDuration(step.Sleep)
 		if err != nil {
@@ -170,7 +214,7 @@ func (h *Harness) Run(ctx context.Context, sb sandbox.Sandbox, req harness.RunRe
 			return harness.RunResult{}, fmt.Errorf("mock harness: %w", ctx.Err())
 		}
 	}
-	repl := strings.NewReplacer("{{prompt}}", req.Prompt, "{{node}}", req.NodeKey)
+	repl := strings.NewReplacer("{{prompt}}", req.Prompt, "{{node}}", req.NodeKey, "{{round}}", strconv.Itoa(round))
 	var written int64
 	for _, f := range step.Files {
 		p, err := cleanPath(f.Path)
@@ -209,11 +253,11 @@ func (h *Harness) Run(ctx context.Context, sb sandbox.Sandbox, req harness.RunRe
 		}
 	}
 	if req.Stdout != nil {
-		_, _ = fmt.Fprintf(req.Stdout, "mock harness: node %s, %d file change(s), exit %d\n", req.NodeKey, len(step.Files), exit)
+		_, _ = fmt.Fprintf(req.Stdout, "mock harness: node %s, round %d, %d file change(s), exit %d\n", req.NodeKey, round, len(step.Files), exit)
 	}
 	return harness.RunResult{
 		ExitCode:  exit,
-		SessionID: "mock-" + req.TaskID,
+		SessionID: sessionID(req.NodeKey, round),
 		Usage: harness.Usage{
 			InputTokens:  int64(len(req.Prompt)/4 + 1),
 			OutputTokens: written/4 + 1,

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -41,8 +42,46 @@ const (
 type demoResult struct {
 	RunID, Status, Branch, Commit string
 	MergeRequest                  *scmlocal.MergeRequest
+	Verify                        *demoVerify
 	Repo                          string
 	Elapsed                       time.Duration
+}
+
+// demoVerify is the part of the implement node's verify-report.json the
+// demo prints.
+type demoVerify struct {
+	Result    string `json:"result"`
+	FixRounds int    `json:"fixRounds"`
+	Checks    []struct {
+		Name   string `json:"name"`
+		Status string `json:"status"`
+	} `json:"checks"`
+}
+
+// verifyReport reads the verify report the runner uploaded for node.
+func verifyReport(ctx context.Context, c clients, runID, node string) (*demoVerify, error) {
+	list, err := c.runs.ListArtifacts(ctx, connect.NewRequest(&bloomeryv1.ListArtifactsRequest{RunId: runID}))
+	if err != nil {
+		return nil, rpcError("list artifacts", err)
+	}
+	var id string
+	for _, a := range list.Msg.GetArtifacts() {
+		if a.GetNodeKey() == node && a.GetName() == bloomeryrunner.VerifyReportArtifact {
+			id = a.GetId() // the last visit wins
+		}
+	}
+	if id == "" {
+		return nil, nil
+	}
+	got, err := c.runs.GetArtifact(ctx, connect.NewRequest(&bloomeryv1.GetArtifactRequest{RunId: runID, Id: id}))
+	if err != nil {
+		return nil, rpcError("get artifact", err)
+	}
+	var v demoVerify
+	if err := json.Unmarshal(got.Msg.GetContent(), &v); err != nil {
+		return nil, fmt.Errorf("verify report: %w", err)
+	}
+	return &v, nil
 }
 
 func newDemoCmd() *cobra.Command {
@@ -169,6 +208,11 @@ func runDemo(ctx context.Context, dir string, out io.Writer, log *slog.Logger) (
 		return res, err
 	}
 	res.Repo, res.Elapsed = repo, time.Since(start)
+	if trigger, err := as(demoTrigger); err == nil {
+		if res.Verify, err = verifyReport(ctx, trigger, res.RunID, "implement"); err != nil {
+			return res, err
+		}
+	}
 	if res.Status == "succeeded" {
 		if res.Commit, err = gitOut(ctx, repo, "rev-parse", res.Branch); err != nil {
 			return res, err
@@ -335,6 +379,13 @@ func printDemoResult(out io.Writer, r demoResult) {
 	_, _ = fmt.Fprintf(out, "%s run %s %s in %s\n", mark, r.RunID, r.Status, r.Elapsed.Round(100*time.Millisecond))
 	if r.Commit != "" {
 		_, _ = fmt.Fprintf(out, "  branch %s at %s\n", r.Branch, r.Commit)
+	}
+	if v := r.Verify; v != nil {
+		var checks []string
+		for _, c := range v.Checks {
+			checks = append(checks, c.Name+" "+c.Status)
+		}
+		_, _ = fmt.Fprintf(out, "  verify (implement) %s, fixRounds = %d: %s\n", v.Result, v.FixRounds, strings.Join(checks, ", "))
 	}
 	if mr := r.MergeRequest; mr != nil {
 		_, _ = fmt.Fprintf(out, "  merge request !%d %q: %s → %s\n", mr.Number, mr.Title, mr.SourceBranch, mr.TargetBranch)

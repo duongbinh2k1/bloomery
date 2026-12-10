@@ -54,7 +54,7 @@ default:
 	res, err := New(Config{}).Run(t.Context(), sb, harness.RunRequest{Prompt: "Add add()", TaskID: "t1", NodeKey: "implement", Stdout: &out})
 	require.NoError(t, err)
 	require.Equal(t, 0, res.ExitCode)
-	require.Equal(t, "mock-t1", res.SessionID)
+	require.Equal(t, "mock:implement:0", res.SessionID)
 	require.InDelta(t, 0.25, res.Usage.CostUSD, 1e-9)
 	require.Equal(t, map[string]any{"summary": "added"}, res.Outputs)
 	require.Contains(t, read(t, filepath.Join(ws, "src/add.py")), "return a + b")
@@ -100,4 +100,40 @@ func TestRejectsBadScripts(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(ws, ScriptFile), []byte("nodes: {a: {typo: 1}}"), 0o644))
 	_, err = New(Config{}).Run(t.Context(), sb, harness.RunRequest{NodeKey: "a"})
 	require.ErrorContains(t, err, "field typo not found")
+}
+
+func TestResumeAppliesFixesInOrder(t *testing.T) {
+	ctx := t.Context()
+	sb, _ := box(t)
+	script := `nodes:
+  impl:
+    files: [{path: a.txt, content: "v0"}]
+    fixes:
+      - files: [{path: a.txt, content: "v1 {{round}} {{prompt}}"}]
+        costUsd: 0.5
+`
+	require.NoError(t, sb.PutFiles(ctx, []sandbox.File{{Path: ScriptFile, Data: []byte(script)}}))
+	h := New(Config{})
+	require.True(t, h.Info().SupportsResume)
+	res, err := h.Run(ctx, sb, harness.RunRequest{NodeKey: "impl", TaskID: "t"})
+	require.NoError(t, err)
+
+	res, err = h.Resume(ctx, sb, res.SessionID, harness.RunRequest{Prompt: "tests failed"})
+	require.NoError(t, err)
+	require.Equal(t, "mock:impl:1", res.SessionID)
+	require.InDelta(t, 0.5, res.Usage.CostUSD, 1e-9)
+	files, err := sb.GetFiles(ctx, []string{"a.txt"})
+	require.NoError(t, err)
+	require.Equal(t, "v1 1 tests failed", string(files[0].Data))
+
+	// Past the last fix: nothing changes.
+	res, err = h.Resume(ctx, sb, res.SessionID, harness.RunRequest{Prompt: "still failing"})
+	require.NoError(t, err)
+	require.Equal(t, "mock:impl:2", res.SessionID)
+	files, err = sb.GetFiles(ctx, []string{"a.txt"})
+	require.NoError(t, err)
+	require.Equal(t, "v1 1 tests failed", string(files[0].Data))
+
+	_, err = h.Resume(ctx, sb, "other-session", harness.RunRequest{})
+	require.ErrorContains(t, err, "not a mock session id")
 }

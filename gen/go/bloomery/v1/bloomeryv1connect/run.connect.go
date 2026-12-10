@@ -39,6 +39,11 @@ const (
 	RunServiceStartRunProcedure = "/bloomery.v1.RunService/StartRun"
 	// RunServiceGetRunProcedure is the fully-qualified name of the RunService's GetRun RPC.
 	RunServiceGetRunProcedure = "/bloomery.v1.RunService/GetRun"
+	// RunServiceListArtifactsProcedure is the fully-qualified name of the RunService's ListArtifacts
+	// RPC.
+	RunServiceListArtifactsProcedure = "/bloomery.v1.RunService/ListArtifacts"
+	// RunServiceGetArtifactProcedure is the fully-qualified name of the RunService's GetArtifact RPC.
+	RunServiceGetArtifactProcedure = "/bloomery.v1.RunService/GetArtifact"
 	// RunServiceListRunsProcedure is the fully-qualified name of the RunService's ListRuns RPC.
 	RunServiceListRunsProcedure = "/bloomery.v1.RunService/ListRuns"
 	// RunServiceCancelRunProcedure is the fully-qualified name of the RunService's CancelRun RPC.
@@ -62,6 +67,10 @@ type RunServiceClient interface {
 	StartRun(context.Context, *connect.Request[v1.StartRunRequest]) (*connect.Response[v1.StartRunResponse], error)
 	// GetRun returns a run with its node instances.
 	GetRun(context.Context, *connect.Request[v1.GetRunRequest]) (*connect.Response[v1.GetRunResponse], error)
+	// ListArtifacts returns the artifacts of a run's tasks (metadata only).
+	ListArtifacts(context.Context, *connect.Request[v1.ListArtifactsRequest]) (*connect.Response[v1.ListArtifactsResponse], error)
+	// GetArtifact returns one artifact with its content.
+	GetArtifact(context.Context, *connect.Request[v1.GetArtifactRequest]) (*connect.Response[v1.GetArtifactResponse], error)
 	// ListRuns returns runs, newest first.
 	ListRuns(context.Context, *connect.Request[v1.ListRunsRequest]) (*connect.Response[v1.ListRunsResponse], error)
 	// CancelRun asks the engine to cancel a run. Cancelling twice is a no-op.
@@ -96,6 +105,20 @@ func NewRunServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		listArtifacts: connect.NewClient[v1.ListArtifactsRequest, v1.ListArtifactsResponse](
+			httpClient,
+			baseURL+RunServiceListArtifactsProcedure,
+			connect.WithSchema(runServiceMethods.ByName("ListArtifacts")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		getArtifact: connect.NewClient[v1.GetArtifactRequest, v1.GetArtifactResponse](
+			httpClient,
+			baseURL+RunServiceGetArtifactProcedure,
+			connect.WithSchema(runServiceMethods.ByName("GetArtifact")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		listRuns: connect.NewClient[v1.ListRunsRequest, v1.ListRunsResponse](
 			httpClient,
 			baseURL+RunServiceListRunsProcedure,
@@ -127,12 +150,14 @@ func NewRunServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 
 // runServiceClient implements RunServiceClient.
 type runServiceClient struct {
-	startRun   *connect.Client[v1.StartRunRequest, v1.StartRunResponse]
-	getRun     *connect.Client[v1.GetRunRequest, v1.GetRunResponse]
-	listRuns   *connect.Client[v1.ListRunsRequest, v1.ListRunsResponse]
-	cancelRun  *connect.Client[v1.CancelRunRequest, v1.CancelRunResponse]
-	sendSignal *connect.Client[v1.SendSignalRequest, v1.SendSignalResponse]
-	watchRun   *connect.Client[v1.WatchRunRequest, v1.WatchRunResponse]
+	startRun      *connect.Client[v1.StartRunRequest, v1.StartRunResponse]
+	getRun        *connect.Client[v1.GetRunRequest, v1.GetRunResponse]
+	listArtifacts *connect.Client[v1.ListArtifactsRequest, v1.ListArtifactsResponse]
+	getArtifact   *connect.Client[v1.GetArtifactRequest, v1.GetArtifactResponse]
+	listRuns      *connect.Client[v1.ListRunsRequest, v1.ListRunsResponse]
+	cancelRun     *connect.Client[v1.CancelRunRequest, v1.CancelRunResponse]
+	sendSignal    *connect.Client[v1.SendSignalRequest, v1.SendSignalResponse]
+	watchRun      *connect.Client[v1.WatchRunRequest, v1.WatchRunResponse]
 }
 
 // StartRun calls bloomery.v1.RunService.StartRun.
@@ -143,6 +168,16 @@ func (c *runServiceClient) StartRun(ctx context.Context, req *connect.Request[v1
 // GetRun calls bloomery.v1.RunService.GetRun.
 func (c *runServiceClient) GetRun(ctx context.Context, req *connect.Request[v1.GetRunRequest]) (*connect.Response[v1.GetRunResponse], error) {
 	return c.getRun.CallUnary(ctx, req)
+}
+
+// ListArtifacts calls bloomery.v1.RunService.ListArtifacts.
+func (c *runServiceClient) ListArtifacts(ctx context.Context, req *connect.Request[v1.ListArtifactsRequest]) (*connect.Response[v1.ListArtifactsResponse], error) {
+	return c.listArtifacts.CallUnary(ctx, req)
+}
+
+// GetArtifact calls bloomery.v1.RunService.GetArtifact.
+func (c *runServiceClient) GetArtifact(ctx context.Context, req *connect.Request[v1.GetArtifactRequest]) (*connect.Response[v1.GetArtifactResponse], error) {
+	return c.getArtifact.CallUnary(ctx, req)
 }
 
 // ListRuns calls bloomery.v1.RunService.ListRuns.
@@ -172,6 +207,10 @@ type RunServiceHandler interface {
 	StartRun(context.Context, *connect.Request[v1.StartRunRequest]) (*connect.Response[v1.StartRunResponse], error)
 	// GetRun returns a run with its node instances.
 	GetRun(context.Context, *connect.Request[v1.GetRunRequest]) (*connect.Response[v1.GetRunResponse], error)
+	// ListArtifacts returns the artifacts of a run's tasks (metadata only).
+	ListArtifacts(context.Context, *connect.Request[v1.ListArtifactsRequest]) (*connect.Response[v1.ListArtifactsResponse], error)
+	// GetArtifact returns one artifact with its content.
+	GetArtifact(context.Context, *connect.Request[v1.GetArtifactRequest]) (*connect.Response[v1.GetArtifactResponse], error)
 	// ListRuns returns runs, newest first.
 	ListRuns(context.Context, *connect.Request[v1.ListRunsRequest]) (*connect.Response[v1.ListRunsResponse], error)
 	// CancelRun asks the engine to cancel a run. Cancelling twice is a no-op.
@@ -199,6 +238,20 @@ func NewRunServiceHandler(svc RunServiceHandler, opts ...connect.HandlerOption) 
 		RunServiceGetRunProcedure,
 		svc.GetRun,
 		connect.WithSchema(runServiceMethods.ByName("GetRun")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	runServiceListArtifactsHandler := connect.NewUnaryHandler(
+		RunServiceListArtifactsProcedure,
+		svc.ListArtifacts,
+		connect.WithSchema(runServiceMethods.ByName("ListArtifacts")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	runServiceGetArtifactHandler := connect.NewUnaryHandler(
+		RunServiceGetArtifactProcedure,
+		svc.GetArtifact,
+		connect.WithSchema(runServiceMethods.ByName("GetArtifact")),
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
@@ -234,6 +287,10 @@ func NewRunServiceHandler(svc RunServiceHandler, opts ...connect.HandlerOption) 
 			runServiceStartRunHandler.ServeHTTP(w, r)
 		case RunServiceGetRunProcedure:
 			runServiceGetRunHandler.ServeHTTP(w, r)
+		case RunServiceListArtifactsProcedure:
+			runServiceListArtifactsHandler.ServeHTTP(w, r)
+		case RunServiceGetArtifactProcedure:
+			runServiceGetArtifactHandler.ServeHTTP(w, r)
 		case RunServiceListRunsProcedure:
 			runServiceListRunsHandler.ServeHTTP(w, r)
 		case RunServiceCancelRunProcedure:
@@ -257,6 +314,14 @@ func (UnimplementedRunServiceHandler) StartRun(context.Context, *connect.Request
 
 func (UnimplementedRunServiceHandler) GetRun(context.Context, *connect.Request[v1.GetRunRequest]) (*connect.Response[v1.GetRunResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.RunService.GetRun is not implemented"))
+}
+
+func (UnimplementedRunServiceHandler) ListArtifacts(context.Context, *connect.Request[v1.ListArtifactsRequest]) (*connect.Response[v1.ListArtifactsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.RunService.ListArtifacts is not implemented"))
+}
+
+func (UnimplementedRunServiceHandler) GetArtifact(context.Context, *connect.Request[v1.GetArtifactRequest]) (*connect.Response[v1.GetArtifactResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.RunService.GetArtifact is not implemented"))
 }
 
 func (UnimplementedRunServiceHandler) ListRuns(context.Context, *connect.Request[v1.ListRunsRequest]) (*connect.Response[v1.ListRunsResponse], error) {

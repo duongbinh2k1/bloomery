@@ -25,7 +25,12 @@ func TestDemo(t *testing.T) {
 	msg := gitE(t, res.Repo, "log", "-1", "--format=%B", res.Branch)
 	require.Contains(t, msg, "Bloomery-Node: implement")
 	require.Len(t, taskCommits(t, res.Repo, res.Branch), 1, "one agent commit; the script changed nothing tracked")
-	require.Contains(t, gitE(t, res.Repo, "show", res.Branch+":greet/__init__.py"), "def farewell")
+	require.Contains(t, gitE(t, res.Repo, "show", res.Branch+":greet/__init__.py"), `return f"Goodbye, {name}!"`,
+		"the committed code is the fixed round, not the first attempt")
+	require.NotNil(t, res.Verify, "the runner uploaded verify-report.json")
+	require.Equal(t, "passed", res.Verify.Result)
+	require.Equal(t, 1, res.Verify.FixRounds, "the first attempt fails the test check; round 1 fixes it")
+	require.Contains(t, out.String(), "fixRounds = 1")
 
 	require.NotNil(t, res.MergeRequest)
 	require.Equal(t, res.Branch, res.MergeRequest.SourceBranch)

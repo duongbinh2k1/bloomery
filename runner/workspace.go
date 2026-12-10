@@ -51,6 +51,12 @@ func newGit(authorName, authorEmail, token string) gitCmd {
 }
 
 func (g gitCmd) run(ctx context.Context, dir string, args ...string) (string, error) {
+	out, err := g.raw(ctx, dir, args...)
+	return strings.TrimSpace(out), err
+}
+
+// raw is run without trimming the output.
+func (g gitCmd) raw(ctx context.Context, dir string, args ...string) (string, error) {
 	full := append([]string{"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "safe.directory=*"}, args...)
 	cmd := exec.CommandContext(ctx, "git", full...)
 	cmd.Dir = dir
@@ -60,7 +66,7 @@ func (g gitCmd) run(ctx context.Context, dir string, args ...string) (string, er
 	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(errb.String()))
 	}
-	return strings.TrimSpace(out.String()), nil
+	return out.String(), nil
 }
 
 // mirror keeps a bare mirror of url under cacheDir, so task clones fetch
@@ -180,6 +186,23 @@ func (w *workspace) previous(ctx context.Context, taskID string) (string, map[st
 		}
 	}
 	return tip, outputs, true, nil
+}
+
+// changed lists paths changed in the work tree since HEAD (the task's
+// start), untracked files included.
+func (w *workspace) changed(ctx context.Context) ([]string, error) {
+	out, err := w.git.raw(ctx, w.Dir, "--git-dir", w.GitDir, "--work-tree", w.Dir,
+		"status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames")
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, e := range strings.Split(out, "\x00") {
+		if len(e) > 3 {
+			paths = append(paths, e[3:])
+		}
+	}
+	return paths, nil
 }
 
 func trailers(msg string) map[string]string {

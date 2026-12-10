@@ -146,17 +146,3 @@ func TestWorkAgentWithMockHarness(t *testing.T) {
 	res := x.result(out, nil)
 	require.True(t, res.GetSucceeded())
 }
-
-func TestVerifyIsRefusedNotSkipped(t *testing.T) {
-	var spec jobSpec
-	spec.TaskID = "t"
-	spec.Verify = &struct {
-		Enabled bool `json:"enabled"`
-	}{Enabled: true}
-	x, _, _ := newExec(t, spec)
-	x.r.cfg.WorkDir = t.TempDir()
-	_, err := x.run(t.Context())
-	var te *taskError
-	require.ErrorAs(t, err, &te)
-	require.Equal(t, "unsupported", te.code)
-}

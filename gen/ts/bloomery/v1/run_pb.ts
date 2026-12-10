@@ -12,7 +12,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file bloomery/v1/run.proto.
  */
 export const file_bloomery_v1_run: GenFile = /*@__PURE__*/
-  fileDesc("ChVibG9vbWVyeS92MS9ydW4ucHJvdG8SC2Jsb29tZXJ5LnYxIqsDCgNSdW4SCgoCaWQYASABKAkSDwoHcHJvamVjdBgCIAEoCRIQCgh3b3JrZmxvdxgDIAEoCRIbChN3b3JrZmxvd19nZW5lcmF0aW9uGAQgASgDEg4KBnN0YXR1cxgFIAEoCRInCgZpbnB1dHMYBiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhQKDHRyaWdnZXJlZF9ieRgHIAEoCRIOCgZicmFuY2gYCCABKAkSJAoFZXJyb3IYCSABKAsyFS5ibG9vbWVyeS52MS5SdW5FcnJvchIuCgpjcmVhdGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpzdGFydGVkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtmaW5pc2hlZF9hdBgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKAoFbm9kZXMYDSADKAsyGS5ibG9vbWVyeS52MS5Ob2RlSW5zdGFuY2USGAoQY2FuY2VsX3JlcXVlc3RlZBgOIAEoCCI3CghSdW5FcnJvchIMCgRjb2RlGAEgASgJEg8KB21lc3NhZ2UYAiABKAkSDAoEbm9kZRgDIAEoCSLFAgoMTm9kZUluc3RhbmNlEgoKAmlkGAEgASgJEgsKA2tleRgCIAEoCRINCgV2aXNpdBgDIAEoBRIMCgR0eXBlGAQgASgJEg4KBnN0YXR1cxgFIAEoCRIoCgdvdXRwdXRzGAYgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIkCgVlcnJvchgHIAEoCzIVLmJsb29tZXJ5LnYxLlJ1bkVycm9yEhAKCGZlZWRiYWNrGAggASgJEiwKCHJlYWR5X2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpzdGFydGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtmaW5pc2hlZF9hdBgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiXQoPU3RhcnRSdW5SZXF1ZXN0Eg8KB3Byb2plY3QYASABKAkSEAoId29ya2Zsb3cYAiABKAkSJwoGaW5wdXRzGAMgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdCIxChBTdGFydFJ1blJlc3BvbnNlEh0KA3J1bhgBIAEoCzIQLmJsb29tZXJ5LnYxLlJ1biIbCg1HZXRSdW5SZXF1ZXN0EgoKAmlkGAEgASgJIi8KDkdldFJ1blJlc3BvbnNlEh0KA3J1bhgBIAEoCzIQLmJsb29tZXJ5LnYxLlJ1biJZCg9MaXN0UnVuc1JlcXVlc3QSDwoHcHJvamVjdBgBIAEoCRIOCgZzdGF0dXMYAiABKAkSEQoJcGFnZV9zaXplGAMgASgFEhIKCnBhZ2VfdG9rZW4YBCABKAkiSwoQTGlzdFJ1bnNSZXNwb25zZRIeCgRydW5zGAEgAygLMhAuYmxvb21lcnkudjEuUnVuEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSIuChBDYW5jZWxSdW5SZXF1ZXN0EgoKAmlkGAEgASgJEg4KBnJlYXNvbhgCIAEoCSIyChFDYW5jZWxSdW5SZXNwb25zZRIdCgNydW4YASABKAsyEC5ibG9vbWVyeS52MS5SdW4iWwoRU2VuZFNpZ25hbFJlcXVlc3QSDgoGcnVuX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSKAoHcGF5bG9hZBgDIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QiJwoSU2VuZFNpZ25hbFJlc3BvbnNlEhEKCXNpZ25hbF9pZBgBIAEoCSIdCg9XYXRjaFJ1blJlcXVlc3QSCgoCaWQYASABKAkiMQoQV2F0Y2hSdW5SZXNwb25zZRIdCgNydW4YASABKAsyEC5ibG9vbWVyeS52MS5SdW4i6AEKCUluYm94SXRlbRIOCgZydW5faWQYASABKAkSDwoHcHJvamVjdBgCIAEoCRIQCgh3b3JrZmxvdxgDIAEoCRIPCgdub2RlX2lkGAQgASgJEhAKCG5vZGVfa2V5GAUgASgJEg0KBXZpc2l0GAYgASgFEgwKBHJvbGUYByABKAkSEAoIcmVxdWlyZWQYCCABKAUSEQoJYXBwcm92YWxzGAkgASgFEhAKCGZlZWRiYWNrGAogASgJEjEKDXdhaXRpbmdfc2luY2UYCyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIiMKEExpc3RJbmJveFJlcXVlc3QSDwoHcHJvamVjdBgBIAEoCSI6ChFMaXN0SW5ib3hSZXNwb25zZRIlCgVpdGVtcxgBIAMoCzIWLmJsb29tZXJ5LnYxLkluYm94SXRlbSJDCg5BcHByb3ZlUmVxdWVzdBIOCgZydW5faWQYASABKAkSEAoIbm9kZV9rZXkYAiABKAkSDwoHY29tbWVudBgDIAEoCSIwCg9BcHByb3ZlUmVzcG9uc2USHQoDcnVuGAEgASgLMhAuYmxvb21lcnkudjEuUnVuIkIKDVJlamVjdFJlcXVlc3QSDgoGcnVuX2lkGAEgASgJEhAKCG5vZGVfa2V5GAIgASgJEg8KB2NvbW1lbnQYAyABKAkiLwoOUmVqZWN0UmVzcG9uc2USHQoDcnVuGAEgASgLMhAuYmxvb21lcnkudjEuUnVuMtYDCgpSdW5TZXJ2aWNlEkcKCFN0YXJ0UnVuEhwuYmxvb21lcnkudjEuU3RhcnRSdW5SZXF1ZXN0Gh0uYmxvb21lcnkudjEuU3RhcnRSdW5SZXNwb25zZRJGCgZHZXRSdW4SGi5ibG9vbWVyeS52MS5HZXRSdW5SZXF1ZXN0GhsuYmxvb21lcnkudjEuR2V0UnVuUmVzcG9uc2UiA5ACARJMCghMaXN0UnVucxIcLmJsb29tZXJ5LnYxLkxpc3RSdW5zUmVxdWVzdBodLmJsb29tZXJ5LnYxLkxpc3RSdW5zUmVzcG9uc2UiA5ACARJPCglDYW5jZWxSdW4SHS5ibG9vbWVyeS52MS5DYW5jZWxSdW5SZXF1ZXN0Gh4uYmxvb21lcnkudjEuQ2FuY2VsUnVuUmVzcG9uc2UiA5ACAhJNCgpTZW5kU2lnbmFsEh4uYmxvb21lcnkudjEuU2VuZFNpZ25hbFJlcXVlc3QaHy5ibG9vbWVyeS52MS5TZW5kU2lnbmFsUmVzcG9uc2USSQoIV2F0Y2hSdW4SHC5ibG9vbWVyeS52MS5XYXRjaFJ1blJlcXVlc3QaHS5ibG9vbWVyeS52MS5XYXRjaFJ1blJlc3BvbnNlMAEy8gEKDEluYm94U2VydmljZRJPCglMaXN0SW5ib3gSHS5ibG9vbWVyeS52MS5MaXN0SW5ib3hSZXF1ZXN0Gh4uYmxvb21lcnkudjEuTGlzdEluYm94UmVzcG9uc2UiA5ACARJJCgdBcHByb3ZlEhsuYmxvb21lcnkudjEuQXBwcm92ZVJlcXVlc3QaHC5ibG9vbWVyeS52MS5BcHByb3ZlUmVzcG9uc2UiA5ACAhJGCgZSZWplY3QSGi5ibG9vbWVyeS52MS5SZWplY3RSZXF1ZXN0GhsuYmxvb21lcnkudjEuUmVqZWN0UmVzcG9uc2UiA5ACAkKoAQoPY29tLmJsb29tZXJ5LnYxQghSdW5Qcm90b1ABWj5naXRodWIuY29tL2R1b25nYmluaDJrMS9ibG9vbWVyeS9nZW4vZ28vYmxvb21lcnkvdjE7Ymxvb21lcnl2MaICA0JYWKoCC0Jsb29tZXJ5LlYxygILQmxvb21lcnlcVjHiAhdCbG9vbWVyeVxWMVxHUEJNZXRhZGF0YeoCDEJsb29tZXJ5OjpWMWIGcHJvdG8z", [file_google_protobuf_struct, file_google_protobuf_timestamp]);
+  fileDesc("ChVibG9vbWVyeS92MS9ydW4ucHJvdG8SC2Jsb29tZXJ5LnYxIqsDCgNSdW4SCgoCaWQYASABKAkSDwoHcHJvamVjdBgCIAEoCRIQCgh3b3JrZmxvdxgDIAEoCRIbChN3b3JrZmxvd19nZW5lcmF0aW9uGAQgASgDEg4KBnN0YXR1cxgFIAEoCRInCgZpbnB1dHMYBiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhQKDHRyaWdnZXJlZF9ieRgHIAEoCRIOCgZicmFuY2gYCCABKAkSJAoFZXJyb3IYCSABKAsyFS5ibG9vbWVyeS52MS5SdW5FcnJvchIuCgpjcmVhdGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpzdGFydGVkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtmaW5pc2hlZF9hdBgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKAoFbm9kZXMYDSADKAsyGS5ibG9vbWVyeS52MS5Ob2RlSW5zdGFuY2USGAoQY2FuY2VsX3JlcXVlc3RlZBgOIAEoCCI3CghSdW5FcnJvchIMCgRjb2RlGAEgASgJEg8KB21lc3NhZ2UYAiABKAkSDAoEbm9kZRgDIAEoCSLFAgoMTm9kZUluc3RhbmNlEgoKAmlkGAEgASgJEgsKA2tleRgCIAEoCRINCgV2aXNpdBgDIAEoBRIMCgR0eXBlGAQgASgJEg4KBnN0YXR1cxgFIAEoCRIoCgdvdXRwdXRzGAYgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIkCgVlcnJvchgHIAEoCzIVLmJsb29tZXJ5LnYxLlJ1bkVycm9yEhAKCGZlZWRiYWNrGAggASgJEiwKCHJlYWR5X2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpzdGFydGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtmaW5pc2hlZF9hdBgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiXQoPU3RhcnRSdW5SZXF1ZXN0Eg8KB3Byb2plY3QYASABKAkSEAoId29ya2Zsb3cYAiABKAkSJwoGaW5wdXRzGAMgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdCIxChBTdGFydFJ1blJlc3BvbnNlEh0KA3J1bhgBIAEoCzIQLmJsb29tZXJ5LnYxLlJ1biIbCg1HZXRSdW5SZXF1ZXN0EgoKAmlkGAEgASgJIi8KDkdldFJ1blJlc3BvbnNlEh0KA3J1bhgBIAEoCzIQLmJsb29tZXJ5LnYxLlJ1biJZCg9MaXN0UnVuc1JlcXVlc3QSDwoHcHJvamVjdBgBIAEoCRIOCgZzdGF0dXMYAiABKAkSEQoJcGFnZV9zaXplGAMgASgFEhIKCnBhZ2VfdG9rZW4YBCABKAkiSwoQTGlzdFJ1bnNSZXNwb25zZRIeCgRydW5zGAEgAygLMhAuYmxvb21lcnkudjEuUnVuEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSIuChBDYW5jZWxSdW5SZXF1ZXN0EgoKAmlkGAEgASgJEg4KBnJlYXNvbhgCIAEoCSIyChFDYW5jZWxSdW5SZXNwb25zZRIdCgNydW4YASABKAsyEC5ibG9vbWVyeS52MS5SdW4iWwoRU2VuZFNpZ25hbFJlcXVlc3QSDgoGcnVuX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSKAoHcGF5bG9hZBgDIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QiJwoSU2VuZFNpZ25hbFJlc3BvbnNlEhEKCXNpZ25hbF9pZBgBIAEoCSIdCg9XYXRjaFJ1blJlcXVlc3QSCgoCaWQYASABKAkiMQoQV2F0Y2hSdW5SZXNwb25zZRIdCgNydW4YASABKAsyEC5ibG9vbWVyeS52MS5SdW4i6AEKCUluYm94SXRlbRIOCgZydW5faWQYASABKAkSDwoHcHJvamVjdBgCIAEoCRIQCgh3b3JrZmxvdxgDIAEoCRIPCgdub2RlX2lkGAQgASgJEhAKCG5vZGVfa2V5GAUgASgJEg0KBXZpc2l0GAYgASgFEgwKBHJvbGUYByABKAkSEAoIcmVxdWlyZWQYCCABKAUSEQoJYXBwcm92YWxzGAkgASgFEhAKCGZlZWRiYWNrGAogASgJEjEKDXdhaXRpbmdfc2luY2UYCyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIiMKEExpc3RJbmJveFJlcXVlc3QSDwoHcHJvamVjdBgBIAEoCSI6ChFMaXN0SW5ib3hSZXNwb25zZRIlCgVpdGVtcxgBIAMoCzIWLmJsb29tZXJ5LnYxLkluYm94SXRlbSJDCg5BcHByb3ZlUmVxdWVzdBIOCgZydW5faWQYASABKAkSEAoIbm9kZV9rZXkYAiABKAkSDwoHY29tbWVudBgDIAEoCSIwCg9BcHByb3ZlUmVzcG9uc2USHQoDcnVuGAEgASgLMhAuYmxvb21lcnkudjEuUnVuIkIKDVJlamVjdFJlcXVlc3QSDgoGcnVuX2lkGAEgASgJEhAKCG5vZGVfa2V5GAIgASgJEg8KB2NvbW1lbnQYAyABKAkiLwoOUmVqZWN0UmVzcG9uc2USHQoDcnVuGAEgASgLMhAuYmxvb21lcnkudjEuUnVuItYBCghBcnRpZmFjdBIKCgJpZBgBIAEoCRIOCgZydW5faWQYAiABKAkSEAoIbm9kZV9rZXkYAyABKAkSDQoFdmlzaXQYBCABKAUSDwoHdGFza19pZBgFIAEoCRIMCgRuYW1lGAYgASgJEgwKBHBhdGgYByABKAkSDgoGc2hhMjU2GAggASgJEgwKBHNpemUYCSABKAMSEgoKbWVkaWFfdHlwZRgKIAEoCRIuCgpjcmVhdGVkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCImChRMaXN0QXJ0aWZhY3RzUmVxdWVzdBIOCgZydW5faWQYASABKAkiQQoVTGlzdEFydGlmYWN0c1Jlc3BvbnNlEigKCWFydGlmYWN0cxgBIAMoCzIVLmJsb29tZXJ5LnYxLkFydGlmYWN0IjAKEkdldEFydGlmYWN0UmVxdWVzdBIOCgZydW5faWQYASABKAkSCgoCaWQYAiABKAkiTwoTR2V0QXJ0aWZhY3RSZXNwb25zZRInCghhcnRpZmFjdBgBIAEoCzIVLmJsb29tZXJ5LnYxLkFydGlmYWN0Eg8KB2NvbnRlbnQYAiABKAwyigUKClJ1blNlcnZpY2USRwoIU3RhcnRSdW4SHC5ibG9vbWVyeS52MS5TdGFydFJ1blJlcXVlc3QaHS5ibG9vbWVyeS52MS5TdGFydFJ1blJlc3BvbnNlEkYKBkdldFJ1bhIaLmJsb29tZXJ5LnYxLkdldFJ1blJlcXVlc3QaGy5ibG9vbWVyeS52MS5HZXRSdW5SZXNwb25zZSIDkAIBElsKDUxpc3RBcnRpZmFjdHMSIS5ibG9vbWVyeS52MS5MaXN0QXJ0aWZhY3RzUmVxdWVzdBoiLmJsb29tZXJ5LnYxLkxpc3RBcnRpZmFjdHNSZXNwb25zZSIDkAIBElUKC0dldEFydGlmYWN0Eh8uYmxvb21lcnkudjEuR2V0QXJ0aWZhY3RSZXF1ZXN0GiAuYmxvb21lcnkudjEuR2V0QXJ0aWZhY3RSZXNwb25zZSIDkAIBEkwKCExpc3RSdW5zEhwuYmxvb21lcnkudjEuTGlzdFJ1bnNSZXF1ZXN0Gh0uYmxvb21lcnkudjEuTGlzdFJ1bnNSZXNwb25zZSIDkAIBEk8KCUNhbmNlbFJ1bhIdLmJsb29tZXJ5LnYxLkNhbmNlbFJ1blJlcXVlc3QaHi5ibG9vbWVyeS52MS5DYW5jZWxSdW5SZXNwb25zZSIDkAICEk0KClNlbmRTaWduYWwSHi5ibG9vbWVyeS52MS5TZW5kU2lnbmFsUmVxdWVzdBofLmJsb29tZXJ5LnYxLlNlbmRTaWduYWxSZXNwb25zZRJJCghXYXRjaFJ1bhIcLmJsb29tZXJ5LnYxLldhdGNoUnVuUmVxdWVzdBodLmJsb29tZXJ5LnYxLldhdGNoUnVuUmVzcG9uc2UwATLyAQoMSW5ib3hTZXJ2aWNlEk8KCUxpc3RJbmJveBIdLmJsb29tZXJ5LnYxLkxpc3RJbmJveFJlcXVlc3QaHi5ibG9vbWVyeS52MS5MaXN0SW5ib3hSZXNwb25zZSIDkAIBEkkKB0FwcHJvdmUSGy5ibG9vbWVyeS52MS5BcHByb3ZlUmVxdWVzdBocLmJsb29tZXJ5LnYxLkFwcHJvdmVSZXNwb25zZSIDkAICEkYKBlJlamVjdBIaLmJsb29tZXJ5LnYxLlJlamVjdFJlcXVlc3QaGy5ibG9vbWVyeS52MS5SZWplY3RSZXNwb25zZSIDkAICQqgBCg9jb20uYmxvb21lcnkudjFCCFJ1blByb3RvUAFaPmdpdGh1Yi5jb20vZHVvbmdiaW5oMmsxL2Jsb29tZXJ5L2dlbi9nby9ibG9vbWVyeS92MTtibG9vbWVyeXYxogIDQlhYqgILQmxvb21lcnkuVjHKAgtCbG9vbWVyeVxWMeICF0Jsb29tZXJ5XFYxXEdQQk1ldGFkYXRh6gIMQmxvb21lcnk6OlYxYgZwcm90bzM", [file_google_protobuf_struct, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message bloomery.v1.Run
@@ -639,6 +639,154 @@ export const RejectResponseSchema: GenMessage<RejectResponse> = /*@__PURE__*/
   messageDesc(file_bloomery_v1_run, 21);
 
 /**
+ * Artifact is a file a task produced (DESIGN §17.3), or the runner's
+ * verify-report.json.
+ *
+ * @generated from message bloomery.v1.Artifact
+ */
+export type Artifact = Message<"bloomery.v1.Artifact"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string run_id = 2;
+   */
+  runId: string;
+
+  /**
+   * @generated from field: string node_key = 3;
+   */
+  nodeKey: string;
+
+  /**
+   * @generated from field: int32 visit = 4;
+   */
+  visit: number;
+
+  /**
+   * @generated from field: string task_id = 5;
+   */
+  taskId: string;
+
+  /**
+   * @generated from field: string name = 6;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string path = 7;
+   */
+  path: string;
+
+  /**
+   * @generated from field: string sha256 = 8;
+   */
+  sha256: string;
+
+  /**
+   * @generated from field: int64 size = 9;
+   */
+  size: bigint;
+
+  /**
+   * @generated from field: string media_type = 10;
+   */
+  mediaType: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 11;
+   */
+  createdAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message bloomery.v1.Artifact.
+ * Use `create(ArtifactSchema)` to create a new message.
+ */
+export const ArtifactSchema: GenMessage<Artifact> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_run, 22);
+
+/**
+ * @generated from message bloomery.v1.ListArtifactsRequest
+ */
+export type ListArtifactsRequest = Message<"bloomery.v1.ListArtifactsRequest"> & {
+  /**
+   * @generated from field: string run_id = 1;
+   */
+  runId: string;
+};
+
+/**
+ * Describes the message bloomery.v1.ListArtifactsRequest.
+ * Use `create(ListArtifactsRequestSchema)` to create a new message.
+ */
+export const ListArtifactsRequestSchema: GenMessage<ListArtifactsRequest> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_run, 23);
+
+/**
+ * @generated from message bloomery.v1.ListArtifactsResponse
+ */
+export type ListArtifactsResponse = Message<"bloomery.v1.ListArtifactsResponse"> & {
+  /**
+   * @generated from field: repeated bloomery.v1.Artifact artifacts = 1;
+   */
+  artifacts: Artifact[];
+};
+
+/**
+ * Describes the message bloomery.v1.ListArtifactsResponse.
+ * Use `create(ListArtifactsResponseSchema)` to create a new message.
+ */
+export const ListArtifactsResponseSchema: GenMessage<ListArtifactsResponse> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_run, 24);
+
+/**
+ * @generated from message bloomery.v1.GetArtifactRequest
+ */
+export type GetArtifactRequest = Message<"bloomery.v1.GetArtifactRequest"> & {
+  /**
+   * @generated from field: string run_id = 1;
+   */
+  runId: string;
+
+  /**
+   * @generated from field: string id = 2;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message bloomery.v1.GetArtifactRequest.
+ * Use `create(GetArtifactRequestSchema)` to create a new message.
+ */
+export const GetArtifactRequestSchema: GenMessage<GetArtifactRequest> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_run, 25);
+
+/**
+ * @generated from message bloomery.v1.GetArtifactResponse
+ */
+export type GetArtifactResponse = Message<"bloomery.v1.GetArtifactResponse"> & {
+  /**
+   * @generated from field: bloomery.v1.Artifact artifact = 1;
+   */
+  artifact?: Artifact | undefined;
+
+  /**
+   * @generated from field: bytes content = 2;
+   */
+  content: Uint8Array;
+};
+
+/**
+ * Describes the message bloomery.v1.GetArtifactResponse.
+ * Use `create(GetArtifactResponseSchema)` to create a new message.
+ */
+export const GetArtifactResponseSchema: GenMessage<GetArtifactResponse> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_run, 26);
+
+/**
  * RunService starts and observes workflow runs (DESIGN §7, §24).
  * State-changing RPCs accept an Idempotency-Key header.
  *
@@ -665,6 +813,26 @@ export const RunService: GenService<{
     methodKind: "unary";
     input: typeof GetRunRequestSchema;
     output: typeof GetRunResponseSchema;
+  },
+  /**
+   * ListArtifacts returns the artifacts of a run's tasks (metadata only).
+   *
+   * @generated from rpc bloomery.v1.RunService.ListArtifacts
+   */
+  listArtifacts: {
+    methodKind: "unary";
+    input: typeof ListArtifactsRequestSchema;
+    output: typeof ListArtifactsResponseSchema;
+  },
+  /**
+   * GetArtifact returns one artifact with its content.
+   *
+   * @generated from rpc bloomery.v1.RunService.GetArtifact
+   */
+  getArtifact: {
+    methodKind: "unary";
+    input: typeof GetArtifactRequestSchema;
+    output: typeof GetArtifactResponseSchema;
   },
   /**
    * ListRuns returns runs, newest first.

@@ -270,6 +270,55 @@ func (q *Queries) GetRun(ctx context.Context, id pgtype.UUID) (Run, error) {
 	return i, err
 }
 
+const getRunArtifact = `-- name: GetRunArtifact :one
+SELECT a.id, a.run_id, a.task_id, a.name, a.path, a.sha256, a.size, a.store_uri, a.media_type, a.created_at,
+       a.content, n.node_key, n.visit
+FROM artifacts a JOIN node_instances n ON n.id = a.node_id
+WHERE a.run_id = $1 AND a.id = $2
+`
+
+type GetRunArtifactParams struct {
+	RunID pgtype.UUID
+	ID    pgtype.UUID
+}
+
+type GetRunArtifactRow struct {
+	ID        pgtype.UUID
+	RunID     pgtype.UUID
+	TaskID    pgtype.UUID
+	Name      string
+	Path      string
+	Sha256    []byte
+	Size      int64
+	StoreUri  string
+	MediaType string
+	CreatedAt pgtype.Timestamptz
+	Content   []byte
+	NodeKey   string
+	Visit     int32
+}
+
+func (q *Queries) GetRunArtifact(ctx context.Context, arg GetRunArtifactParams) (GetRunArtifactRow, error) {
+	row := q.db.QueryRow(ctx, getRunArtifact, arg.RunID, arg.ID)
+	var i GetRunArtifactRow
+	err := row.Scan(
+		&i.ID,
+		&i.RunID,
+		&i.TaskID,
+		&i.Name,
+		&i.Path,
+		&i.Sha256,
+		&i.Size,
+		&i.StoreUri,
+		&i.MediaType,
+		&i.CreatedAt,
+		&i.Content,
+		&i.NodeKey,
+		&i.Visit,
+	)
+	return i, err
+}
+
 const getTask = `-- name: GetTask :one
 SELECT id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key FROM tasks WHERE id = $1
 `
@@ -893,6 +942,62 @@ func (q *Queries) ListNodes(ctx context.Context, runID pgtype.UUID) ([]NodeInsta
 			&i.StartedAt,
 			&i.FinishedAt,
 			&i.Version,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRunArtifacts = `-- name: ListRunArtifacts :many
+SELECT a.id, a.run_id, a.task_id, a.name, a.path, a.sha256, a.size, a.store_uri, a.media_type, a.created_at,
+       n.node_key, n.visit
+FROM artifacts a JOIN node_instances n ON n.id = a.node_id
+WHERE a.run_id = $1 ORDER BY a.created_at, a.id
+`
+
+type ListRunArtifactsRow struct {
+	ID        pgtype.UUID
+	RunID     pgtype.UUID
+	TaskID    pgtype.UUID
+	Name      string
+	Path      string
+	Sha256    []byte
+	Size      int64
+	StoreUri  string
+	MediaType string
+	CreatedAt pgtype.Timestamptz
+	NodeKey   string
+	Visit     int32
+}
+
+// Artifacts with their node, for the API.
+func (q *Queries) ListRunArtifacts(ctx context.Context, runID pgtype.UUID) ([]ListRunArtifactsRow, error) {
+	rows, err := q.db.Query(ctx, listRunArtifacts, runID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRunArtifactsRow{}
+	for rows.Next() {
+		var i ListRunArtifactsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RunID,
+			&i.TaskID,
+			&i.Name,
+			&i.Path,
+			&i.Sha256,
+			&i.Size,
+			&i.StoreUri,
+			&i.MediaType,
+			&i.CreatedAt,
+			&i.NodeKey,
+			&i.Visit,
 		); err != nil {
 			return nil, err
 		}

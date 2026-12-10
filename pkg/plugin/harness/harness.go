@@ -86,9 +86,11 @@ type Harness interface {
 	Info() Info
 	Prepare(ctx context.Context, sb sandbox.Sandbox, cfg Config) error
 	Run(ctx context.Context, sb sandbox.Sandbox, req RunRequest) (RunResult, error)
-	// Resume continues a session; it returns ErrResumeNotSupported unless
+	// Resume continues a session with req.Prompt as the next message (the
+	// verification loop sends the failure summary, DESIGN §17.1). Env and the
+	// output writers apply as in Run. It returns ErrResumeNotSupported unless
 	// Info().SupportsResume.
-	Resume(ctx context.Context, sb sandbox.Sandbox, sessionID string, msg string) (RunResult, error)
+	Resume(ctx context.Context, sb sandbox.Sandbox, sessionID string, req RunRequest) (RunResult, error)
 }
 
 // ErrResumeNotSupported is returned by harnesses without session resume.

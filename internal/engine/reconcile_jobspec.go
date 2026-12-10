@@ -151,10 +151,12 @@ func (b *builder) agentSection(spec api.Node, pv policyView, prompt string) (map
 
 func (b *builder) verifySection(spec api.Node, pv policyView) map[string]any {
 	commands := map[string]any{}
+	protected := []string{}
 	if b.snap.Verify != nil {
 		for k, v := range b.snap.Verify.Commands {
 			commands[k] = v
 		}
+		protected = nonNil(b.snap.Verify.ProtectedPaths)
 	}
 	checks, _ := pv.list("verify.requiredChecks")
 	return map[string]any{
@@ -162,6 +164,8 @@ func (b *builder) verifySection(spec api.Node, pv policyView) map[string]any {
 		"maxFixRounds": pv.int("verify.maxFixRounds", 0),
 		"checks":       toAny(nonNil(checks)),
 		"commands":     commands,
+		// Checked after every agent round, whether or not verify is enabled.
+		"protectedPaths": toAny(protected),
 	}
 }
 
@@ -322,6 +326,13 @@ func (b *builder) produces(entries []string) []any {
 		item := map[string]any{"type": e, "path": e}
 		if at, ok := b.snap.ArtifactTypes[e]; ok {
 			item["path"] = at.Path
+			if sc := at.Schema; sc != nil {
+				schema := map[string]any{"requiredHeadings": toAny(nonNil(sc.RequiredHeadings))}
+				if sc.JSONSchema != nil {
+					schema["jsonSchema"] = sc.JSONSchema
+				}
+				item["schema"] = schema
+			}
 		}
 		out = append(out, item)
 	}

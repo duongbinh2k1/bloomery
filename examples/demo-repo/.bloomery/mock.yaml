@@ -1,5 +1,6 @@
 # Scripts the mock harness (plugins/harness-mock): what the "agent" writes
-# for each workflow node. {{prompt}} and {{node}} are substituted.
+# for each workflow node. {{prompt}}, {{node}} and {{round}} are substituted.
+# `fixes` are applied when the runner resumes the agent after a failed check.
 nodes:
   implement:
     files:
@@ -15,7 +16,7 @@ nodes:
 
           def farewell(name: str) -> str:
               """Return a farewell for name."""
-              return f"Goodbye, {name}!"
+              return f"Goodbye {name}"  # first attempt: wrong punctuation
       - path: tests/test_farewell.py
         content: |
           import unittest
@@ -41,3 +42,19 @@ nodes:
       summary: Added farewell() with a unit test
       readyForReview: true
     costUsd: 0.01
+    fixes:
+      - files:
+          - path: greet/__init__.py
+            content: |
+              """Greetings."""
+
+
+              def greet(name: str) -> str:
+                  """Return a greeting for name."""
+                  return f"Hello, {name}!"
+
+
+              def farewell(name: str) -> str:
+                  """Return a farewell for name."""
+                  return f"Goodbye, {name}!"
+        costUsd: 0.005

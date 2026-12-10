@@ -37,6 +37,7 @@ type Querier interface {
 	GetResourceAny(ctx context.Context, arg GetResourceAnyParams) (Resource, error)
 	GetRevision(ctx context.Context, arg GetRevisionParams) (ResourceRevision, error)
 	GetRun(ctx context.Context, id pgtype.UUID) (Run, error)
+	GetRunArtifact(ctx context.Context, arg GetRunArtifactParams) (GetRunArtifactRow, error)
 	GetRunner(ctx context.Context, id pgtype.UUID) (Runner, error)
 	GetRunnerByCredential(ctx context.Context, credentialHash []byte) (Runner, error)
 	GetTask(ctx context.Context, id pgtype.UUID) (Task, error)
@@ -73,6 +74,8 @@ type Querier interface {
 	// Keyset pagination over (kind, scope, name); empty filters match everything.
 	ListResources(ctx context.Context, arg ListResourcesParams) ([]Resource, error)
 	ListRevisions(ctx context.Context, resourceID pgtype.UUID) ([]ResourceRevision, error)
+	// Artifacts with their node, for the API.
+	ListRunArtifacts(ctx context.Context, runID pgtype.UUID) ([]ListRunArtifactsRow, error)
 	ListRunners(ctx context.Context) ([]Runner, error)
 	// Newest first; keyset on (created_at, id). Empty filters match everything.
 	ListRuns(ctx context.Context, arg ListRunsParams) ([]Run, error)

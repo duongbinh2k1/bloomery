@@ -738,7 +738,7 @@ type Harness interface {
     Info() HarnessInfo // name, version, supportsResume, supportsMCP, supportsSkills
     Prepare(ctx context.Context, sb sandbox.Sandbox, cfg Config) error // ghi config, skills, MCP vào sandbox
     Run(ctx context.Context, sb sandbox.Sandbox, req RunRequest) (RunResult, error)
-    Resume(ctx context.Context, sb sandbox.Sandbox, sessionID string, msg string) (RunResult, error)
+    Resume(ctx context.Context, sb sandbox.Sandbox, sessionID string, req RunRequest) (RunResult, error) // req.Prompt is the next message
 }
 type RunResult struct {
     ExitCode     int
@@ -805,6 +805,7 @@ loop:
 
 - Checks chạy **trong sandbox nhưng do runner điều khiển**: agent không chọn lệnh, lệnh lấy từ JobSpec.
 - **Chống agent sửa test:** `verify.protectedPaths` (glob) được kiểm sau khi agent chạy. Nếu agent sửa file trong danh sách này thì fail với lý do `protected_path_modified`, trừ khi chính sách cho phép.
+- Chi tiết (ADR 0013): check chuẩn không có lệnh của project thì `skipped`, check bắt buộc mà thiếu lệnh thì task fail với `check_missing`; mọi check đều chạy ở mỗi vòng; report được upload thành artifact `verify-report` (không bao giờ commit), kể cả khi task fail; protectedPaths (glob có `**`) được kiểm sau mỗi vòng agent, dù có bật verify hay không, và fail ngay; mã lỗi `verify_failed`, `check_missing`, `protected_path_modified`.
 
 ### 17.2 Kiểm chứng độc lập
 
@@ -1008,7 +1009,7 @@ Connect RPC, định nghĩa trong `proto/bloomery/v1/`. Mọi RPC đều có b�
 | Service | RPC chính |
 |---|---|
 | `ResourceService` | `Apply`, `Get`, `List`, `Delete`, `ListRevisions`, `ExplainPolicy`, `ExportSchema` |
-| `RunService` | `StartRun`, `GetRun`, `ListRuns`, `CancelRun`, `PauseRun`, `ResumeRun`, `SendSignal`, `RaiseBudget`, `WatchRun` (server stream) |
+| `RunService` | `StartRun`, `GetRun`, `ListRuns`, `CancelRun`, `PauseRun`, `ResumeRun`, `SendSignal`, `RaiseBudget`, `WatchRun` (server stream), `ListArtifacts`, `GetArtifact` |
 | `InboxService` | `ListInbox`, `Approve`, `Reject`, `SubmitForm` |
 | `EvidenceService` | `GetAttestations`, `ExportBundle`, `VerifyRun` |
 | `ArtifactService` | `ListArtifacts`, `Download` (URL ký có hạn) |

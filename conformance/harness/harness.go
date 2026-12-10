@@ -26,10 +26,13 @@ func Run(t *testing.T, h harness.Harness, sb sandbox.Sandbox) {
 	require.GreaterOrEqual(t, res.Usage.CostUSD, 0.0)
 	require.GreaterOrEqual(t, res.Usage.InputTokens, int64(0))
 
-	_, err = h.Resume(ctx, sb, res.SessionID, "continue")
+	again, err := h.Resume(ctx, sb, res.SessionID, harness.RunRequest{Prompt: "continue", TaskID: "t-1", NodeKey: "note"})
 	if !info.SupportsResume {
 		require.ErrorIs(t, err, harness.ErrResumeNotSupported)
-	} else {
-		require.False(t, errors.Is(err, harness.ErrResumeNotSupported))
+		return
 	}
+	require.NoError(t, err)
+	require.False(t, errors.Is(err, harness.ErrResumeNotSupported))
+	require.NotEmpty(t, again.SessionID, "a resumed session can be resumed again")
+	require.GreaterOrEqual(t, again.Usage.CostUSD, 0.0)
 }

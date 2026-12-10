@@ -738,7 +738,7 @@ type Harness interface {
     Info() HarnessInfo // name, version, supportsResume, supportsMCP, supportsSkills
     Prepare(ctx context.Context, sb sandbox.Sandbox, cfg Config) error // writes config, skills, MCP into the sandbox
     Run(ctx context.Context, sb sandbox.Sandbox, req RunRequest) (RunResult, error)
-    Resume(ctx context.Context, sb sandbox.Sandbox, sessionID string, msg string) (RunResult, error)
+    Resume(ctx context.Context, sb sandbox.Sandbox, sessionID string, req RunRequest) (RunResult, error) // req.Prompt is the next message
 }
 type RunResult struct {
     ExitCode     int
@@ -805,6 +805,7 @@ loop:
 
 - Checks run **inside the sandbox but are driven by the runner**: the agent does not choose the commands; they come from the JobSpec.
 - **Preventing agents from editing tests:** `verify.protectedPaths` (globs) are checked after the agent runs. If the agent modified a file in this list, it fails with reason `protected_path_modified`, unless policy allows it.
+- Details (ADR 0013): a standard check with no project command is `skipped`, a required one fails the task with `check_missing`; every check runs every round; the report is uploaded as artifact `verify-report` (never committed), for failed tasks too; protected paths (`**` globs) are checked after every agent round, verify or not, and fail at once; failure codes `verify_failed`, `check_missing`, `protected_path_modified`.
 
 ### 17.2 Independent verification
 
@@ -1008,7 +1009,7 @@ Connect RPC, defined in `proto/bloomery/v1/`. Every RPC has a JSON/HTTP equivale
 | Service | Main RPCs |
 |---|---|
 | `ResourceService` | `Apply`, `Get`, `List`, `Delete`, `ListRevisions`, `ExplainPolicy`, `ExportSchema` |
-| `RunService` | `StartRun`, `GetRun`, `ListRuns`, `CancelRun`, `PauseRun`, `ResumeRun`, `SendSignal`, `RaiseBudget`, `WatchRun` (server stream) |
+| `RunService` | `StartRun`, `GetRun`, `ListRuns`, `CancelRun`, `PauseRun`, `ResumeRun`, `SendSignal`, `RaiseBudget`, `WatchRun` (server stream), `ListArtifacts`, `GetArtifact` |
 | `InboxService` | `ListInbox`, `Approve`, `Reject`, `SubmitForm` |
 | `EvidenceService` | `GetAttestations`, `ExportBundle`, `VerifyRun` |
 | `ArtifactService` | `ListArtifacts`, `Download` (expiring signed URL) |

@@ -1380,6 +1380,324 @@ func (x *RejectResponse) GetRun() *Run {
 	return nil
 }
 
+// Artifact is a file a task produced (DESIGN §17.3), or the runner's
+// verify-report.json.
+type Artifact struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	RunId         string                 `protobuf:"bytes,2,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	NodeKey       string                 `protobuf:"bytes,3,opt,name=node_key,json=nodeKey,proto3" json:"node_key,omitempty"`
+	Visit         int32                  `protobuf:"varint,4,opt,name=visit,proto3" json:"visit,omitempty"`
+	TaskId        string                 `protobuf:"bytes,5,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	Name          string                 `protobuf:"bytes,6,opt,name=name,proto3" json:"name,omitempty"`
+	Path          string                 `protobuf:"bytes,7,opt,name=path,proto3" json:"path,omitempty"`
+	Sha256        string                 `protobuf:"bytes,8,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	Size          int64                  `protobuf:"varint,9,opt,name=size,proto3" json:"size,omitempty"`
+	MediaType     string                 `protobuf:"bytes,10,opt,name=media_type,json=mediaType,proto3" json:"media_type,omitempty"`
+	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Artifact) Reset() {
+	*x = Artifact{}
+	mi := &file_bloomery_v1_run_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Artifact) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Artifact) ProtoMessage() {}
+
+func (x *Artifact) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_run_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Artifact.ProtoReflect.Descriptor instead.
+func (*Artifact) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_run_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *Artifact) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Artifact) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+func (x *Artifact) GetNodeKey() string {
+	if x != nil {
+		return x.NodeKey
+	}
+	return ""
+}
+
+func (x *Artifact) GetVisit() int32 {
+	if x != nil {
+		return x.Visit
+	}
+	return 0
+}
+
+func (x *Artifact) GetTaskId() string {
+	if x != nil {
+		return x.TaskId
+	}
+	return ""
+}
+
+func (x *Artifact) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Artifact) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *Artifact) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+func (x *Artifact) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *Artifact) GetMediaType() string {
+	if x != nil {
+		return x.MediaType
+	}
+	return ""
+}
+
+func (x *Artifact) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+type ListArtifactsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RunId         string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListArtifactsRequest) Reset() {
+	*x = ListArtifactsRequest{}
+	mi := &file_bloomery_v1_run_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListArtifactsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListArtifactsRequest) ProtoMessage() {}
+
+func (x *ListArtifactsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_run_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListArtifactsRequest.ProtoReflect.Descriptor instead.
+func (*ListArtifactsRequest) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_run_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *ListArtifactsRequest) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+type ListArtifactsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Artifacts     []*Artifact            `protobuf:"bytes,1,rep,name=artifacts,proto3" json:"artifacts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListArtifactsResponse) Reset() {
+	*x = ListArtifactsResponse{}
+	mi := &file_bloomery_v1_run_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListArtifactsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListArtifactsResponse) ProtoMessage() {}
+
+func (x *ListArtifactsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_run_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListArtifactsResponse.ProtoReflect.Descriptor instead.
+func (*ListArtifactsResponse) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_run_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *ListArtifactsResponse) GetArtifacts() []*Artifact {
+	if x != nil {
+		return x.Artifacts
+	}
+	return nil
+}
+
+type GetArtifactRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RunId         string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetArtifactRequest) Reset() {
+	*x = GetArtifactRequest{}
+	mi := &file_bloomery_v1_run_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetArtifactRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetArtifactRequest) ProtoMessage() {}
+
+func (x *GetArtifactRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_run_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetArtifactRequest.ProtoReflect.Descriptor instead.
+func (*GetArtifactRequest) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_run_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *GetArtifactRequest) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+func (x *GetArtifactRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type GetArtifactResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Artifact      *Artifact              `protobuf:"bytes,1,opt,name=artifact,proto3" json:"artifact,omitempty"`
+	Content       []byte                 `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetArtifactResponse) Reset() {
+	*x = GetArtifactResponse{}
+	mi := &file_bloomery_v1_run_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetArtifactResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetArtifactResponse) ProtoMessage() {}
+
+func (x *GetArtifactResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_run_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetArtifactResponse.ProtoReflect.Descriptor instead.
+func (*GetArtifactResponse) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_run_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *GetArtifactResponse) GetArtifact() *Artifact {
+	if x != nil {
+		return x.Artifact
+	}
+	return nil
+}
+
+func (x *GetArtifactResponse) GetContent() []byte {
+	if x != nil {
+		return x.Content
+	}
+	return nil
+}
+
 var File_bloomery_v1_run_proto protoreflect.FileDescriptor
 
 const file_bloomery_v1_run_proto_rawDesc = "" +
@@ -1485,11 +1803,38 @@ const file_bloomery_v1_run_proto_rawDesc = "" +
 	"\bnode_key\x18\x02 \x01(\tR\anodeKey\x12\x18\n" +
 	"\acomment\x18\x03 \x01(\tR\acomment\"4\n" +
 	"\x0eRejectResponse\x12\"\n" +
-	"\x03run\x18\x01 \x01(\v2\x10.bloomery.v1.RunR\x03run2\xd6\x03\n" +
+	"\x03run\x18\x01 \x01(\v2\x10.bloomery.v1.RunR\x03run\"\xa9\x02\n" +
+	"\bArtifact\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
+	"\x06run_id\x18\x02 \x01(\tR\x05runId\x12\x19\n" +
+	"\bnode_key\x18\x03 \x01(\tR\anodeKey\x12\x14\n" +
+	"\x05visit\x18\x04 \x01(\x05R\x05visit\x12\x17\n" +
+	"\atask_id\x18\x05 \x01(\tR\x06taskId\x12\x12\n" +
+	"\x04name\x18\x06 \x01(\tR\x04name\x12\x12\n" +
+	"\x04path\x18\a \x01(\tR\x04path\x12\x16\n" +
+	"\x06sha256\x18\b \x01(\tR\x06sha256\x12\x12\n" +
+	"\x04size\x18\t \x01(\x03R\x04size\x12\x1d\n" +
+	"\n" +
+	"media_type\x18\n" +
+	" \x01(\tR\tmediaType\x129\n" +
+	"\n" +
+	"created_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"-\n" +
+	"\x14ListArtifactsRequest\x12\x15\n" +
+	"\x06run_id\x18\x01 \x01(\tR\x05runId\"L\n" +
+	"\x15ListArtifactsResponse\x123\n" +
+	"\tartifacts\x18\x01 \x03(\v2\x15.bloomery.v1.ArtifactR\tartifacts\";\n" +
+	"\x12GetArtifactRequest\x12\x15\n" +
+	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x0e\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"b\n" +
+	"\x13GetArtifactResponse\x121\n" +
+	"\bartifact\x18\x01 \x01(\v2\x15.bloomery.v1.ArtifactR\bartifact\x12\x18\n" +
+	"\acontent\x18\x02 \x01(\fR\acontent2\x8a\x05\n" +
 	"\n" +
 	"RunService\x12G\n" +
 	"\bStartRun\x12\x1c.bloomery.v1.StartRunRequest\x1a\x1d.bloomery.v1.StartRunResponse\x12F\n" +
-	"\x06GetRun\x12\x1a.bloomery.v1.GetRunRequest\x1a\x1b.bloomery.v1.GetRunResponse\"\x03\x90\x02\x01\x12L\n" +
+	"\x06GetRun\x12\x1a.bloomery.v1.GetRunRequest\x1a\x1b.bloomery.v1.GetRunResponse\"\x03\x90\x02\x01\x12[\n" +
+	"\rListArtifacts\x12!.bloomery.v1.ListArtifactsRequest\x1a\".bloomery.v1.ListArtifactsResponse\"\x03\x90\x02\x01\x12U\n" +
+	"\vGetArtifact\x12\x1f.bloomery.v1.GetArtifactRequest\x1a .bloomery.v1.GetArtifactResponse\"\x03\x90\x02\x01\x12L\n" +
 	"\bListRuns\x12\x1c.bloomery.v1.ListRunsRequest\x1a\x1d.bloomery.v1.ListRunsResponse\"\x03\x90\x02\x01\x12O\n" +
 	"\tCancelRun\x12\x1d.bloomery.v1.CancelRunRequest\x1a\x1e.bloomery.v1.CancelRunResponse\"\x03\x90\x02\x02\x12M\n" +
 	"\n" +
@@ -1513,7 +1858,7 @@ func file_bloomery_v1_run_proto_rawDescGZIP() []byte {
 	return file_bloomery_v1_run_proto_rawDescData
 }
 
-var file_bloomery_v1_run_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
+var file_bloomery_v1_run_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
 var file_bloomery_v1_run_proto_goTypes = []any{
 	(*Run)(nil),                   // 0: bloomery.v1.Run
 	(*RunError)(nil),              // 1: bloomery.v1.RunError
@@ -1537,55 +1882,67 @@ var file_bloomery_v1_run_proto_goTypes = []any{
 	(*ApproveResponse)(nil),       // 19: bloomery.v1.ApproveResponse
 	(*RejectRequest)(nil),         // 20: bloomery.v1.RejectRequest
 	(*RejectResponse)(nil),        // 21: bloomery.v1.RejectResponse
-	(*structpb.Struct)(nil),       // 22: google.protobuf.Struct
-	(*timestamppb.Timestamp)(nil), // 23: google.protobuf.Timestamp
+	(*Artifact)(nil),              // 22: bloomery.v1.Artifact
+	(*ListArtifactsRequest)(nil),  // 23: bloomery.v1.ListArtifactsRequest
+	(*ListArtifactsResponse)(nil), // 24: bloomery.v1.ListArtifactsResponse
+	(*GetArtifactRequest)(nil),    // 25: bloomery.v1.GetArtifactRequest
+	(*GetArtifactResponse)(nil),   // 26: bloomery.v1.GetArtifactResponse
+	(*structpb.Struct)(nil),       // 27: google.protobuf.Struct
+	(*timestamppb.Timestamp)(nil), // 28: google.protobuf.Timestamp
 }
 var file_bloomery_v1_run_proto_depIdxs = []int32{
-	22, // 0: bloomery.v1.Run.inputs:type_name -> google.protobuf.Struct
+	27, // 0: bloomery.v1.Run.inputs:type_name -> google.protobuf.Struct
 	1,  // 1: bloomery.v1.Run.error:type_name -> bloomery.v1.RunError
-	23, // 2: bloomery.v1.Run.created_at:type_name -> google.protobuf.Timestamp
-	23, // 3: bloomery.v1.Run.started_at:type_name -> google.protobuf.Timestamp
-	23, // 4: bloomery.v1.Run.finished_at:type_name -> google.protobuf.Timestamp
+	28, // 2: bloomery.v1.Run.created_at:type_name -> google.protobuf.Timestamp
+	28, // 3: bloomery.v1.Run.started_at:type_name -> google.protobuf.Timestamp
+	28, // 4: bloomery.v1.Run.finished_at:type_name -> google.protobuf.Timestamp
 	2,  // 5: bloomery.v1.Run.nodes:type_name -> bloomery.v1.NodeInstance
-	22, // 6: bloomery.v1.NodeInstance.outputs:type_name -> google.protobuf.Struct
+	27, // 6: bloomery.v1.NodeInstance.outputs:type_name -> google.protobuf.Struct
 	1,  // 7: bloomery.v1.NodeInstance.error:type_name -> bloomery.v1.RunError
-	23, // 8: bloomery.v1.NodeInstance.ready_at:type_name -> google.protobuf.Timestamp
-	23, // 9: bloomery.v1.NodeInstance.started_at:type_name -> google.protobuf.Timestamp
-	23, // 10: bloomery.v1.NodeInstance.finished_at:type_name -> google.protobuf.Timestamp
-	22, // 11: bloomery.v1.StartRunRequest.inputs:type_name -> google.protobuf.Struct
+	28, // 8: bloomery.v1.NodeInstance.ready_at:type_name -> google.protobuf.Timestamp
+	28, // 9: bloomery.v1.NodeInstance.started_at:type_name -> google.protobuf.Timestamp
+	28, // 10: bloomery.v1.NodeInstance.finished_at:type_name -> google.protobuf.Timestamp
+	27, // 11: bloomery.v1.StartRunRequest.inputs:type_name -> google.protobuf.Struct
 	0,  // 12: bloomery.v1.StartRunResponse.run:type_name -> bloomery.v1.Run
 	0,  // 13: bloomery.v1.GetRunResponse.run:type_name -> bloomery.v1.Run
 	0,  // 14: bloomery.v1.ListRunsResponse.runs:type_name -> bloomery.v1.Run
 	0,  // 15: bloomery.v1.CancelRunResponse.run:type_name -> bloomery.v1.Run
-	22, // 16: bloomery.v1.SendSignalRequest.payload:type_name -> google.protobuf.Struct
+	27, // 16: bloomery.v1.SendSignalRequest.payload:type_name -> google.protobuf.Struct
 	0,  // 17: bloomery.v1.WatchRunResponse.run:type_name -> bloomery.v1.Run
-	23, // 18: bloomery.v1.InboxItem.waiting_since:type_name -> google.protobuf.Timestamp
+	28, // 18: bloomery.v1.InboxItem.waiting_since:type_name -> google.protobuf.Timestamp
 	15, // 19: bloomery.v1.ListInboxResponse.items:type_name -> bloomery.v1.InboxItem
 	0,  // 20: bloomery.v1.ApproveResponse.run:type_name -> bloomery.v1.Run
 	0,  // 21: bloomery.v1.RejectResponse.run:type_name -> bloomery.v1.Run
-	3,  // 22: bloomery.v1.RunService.StartRun:input_type -> bloomery.v1.StartRunRequest
-	5,  // 23: bloomery.v1.RunService.GetRun:input_type -> bloomery.v1.GetRunRequest
-	7,  // 24: bloomery.v1.RunService.ListRuns:input_type -> bloomery.v1.ListRunsRequest
-	9,  // 25: bloomery.v1.RunService.CancelRun:input_type -> bloomery.v1.CancelRunRequest
-	11, // 26: bloomery.v1.RunService.SendSignal:input_type -> bloomery.v1.SendSignalRequest
-	13, // 27: bloomery.v1.RunService.WatchRun:input_type -> bloomery.v1.WatchRunRequest
-	16, // 28: bloomery.v1.InboxService.ListInbox:input_type -> bloomery.v1.ListInboxRequest
-	18, // 29: bloomery.v1.InboxService.Approve:input_type -> bloomery.v1.ApproveRequest
-	20, // 30: bloomery.v1.InboxService.Reject:input_type -> bloomery.v1.RejectRequest
-	4,  // 31: bloomery.v1.RunService.StartRun:output_type -> bloomery.v1.StartRunResponse
-	6,  // 32: bloomery.v1.RunService.GetRun:output_type -> bloomery.v1.GetRunResponse
-	8,  // 33: bloomery.v1.RunService.ListRuns:output_type -> bloomery.v1.ListRunsResponse
-	10, // 34: bloomery.v1.RunService.CancelRun:output_type -> bloomery.v1.CancelRunResponse
-	12, // 35: bloomery.v1.RunService.SendSignal:output_type -> bloomery.v1.SendSignalResponse
-	14, // 36: bloomery.v1.RunService.WatchRun:output_type -> bloomery.v1.WatchRunResponse
-	17, // 37: bloomery.v1.InboxService.ListInbox:output_type -> bloomery.v1.ListInboxResponse
-	19, // 38: bloomery.v1.InboxService.Approve:output_type -> bloomery.v1.ApproveResponse
-	21, // 39: bloomery.v1.InboxService.Reject:output_type -> bloomery.v1.RejectResponse
-	31, // [31:40] is the sub-list for method output_type
-	22, // [22:31] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	28, // 22: bloomery.v1.Artifact.created_at:type_name -> google.protobuf.Timestamp
+	22, // 23: bloomery.v1.ListArtifactsResponse.artifacts:type_name -> bloomery.v1.Artifact
+	22, // 24: bloomery.v1.GetArtifactResponse.artifact:type_name -> bloomery.v1.Artifact
+	3,  // 25: bloomery.v1.RunService.StartRun:input_type -> bloomery.v1.StartRunRequest
+	5,  // 26: bloomery.v1.RunService.GetRun:input_type -> bloomery.v1.GetRunRequest
+	23, // 27: bloomery.v1.RunService.ListArtifacts:input_type -> bloomery.v1.ListArtifactsRequest
+	25, // 28: bloomery.v1.RunService.GetArtifact:input_type -> bloomery.v1.GetArtifactRequest
+	7,  // 29: bloomery.v1.RunService.ListRuns:input_type -> bloomery.v1.ListRunsRequest
+	9,  // 30: bloomery.v1.RunService.CancelRun:input_type -> bloomery.v1.CancelRunRequest
+	11, // 31: bloomery.v1.RunService.SendSignal:input_type -> bloomery.v1.SendSignalRequest
+	13, // 32: bloomery.v1.RunService.WatchRun:input_type -> bloomery.v1.WatchRunRequest
+	16, // 33: bloomery.v1.InboxService.ListInbox:input_type -> bloomery.v1.ListInboxRequest
+	18, // 34: bloomery.v1.InboxService.Approve:input_type -> bloomery.v1.ApproveRequest
+	20, // 35: bloomery.v1.InboxService.Reject:input_type -> bloomery.v1.RejectRequest
+	4,  // 36: bloomery.v1.RunService.StartRun:output_type -> bloomery.v1.StartRunResponse
+	6,  // 37: bloomery.v1.RunService.GetRun:output_type -> bloomery.v1.GetRunResponse
+	24, // 38: bloomery.v1.RunService.ListArtifacts:output_type -> bloomery.v1.ListArtifactsResponse
+	26, // 39: bloomery.v1.RunService.GetArtifact:output_type -> bloomery.v1.GetArtifactResponse
+	8,  // 40: bloomery.v1.RunService.ListRuns:output_type -> bloomery.v1.ListRunsResponse
+	10, // 41: bloomery.v1.RunService.CancelRun:output_type -> bloomery.v1.CancelRunResponse
+	12, // 42: bloomery.v1.RunService.SendSignal:output_type -> bloomery.v1.SendSignalResponse
+	14, // 43: bloomery.v1.RunService.WatchRun:output_type -> bloomery.v1.WatchRunResponse
+	17, // 44: bloomery.v1.InboxService.ListInbox:output_type -> bloomery.v1.ListInboxResponse
+	19, // 45: bloomery.v1.InboxService.Approve:output_type -> bloomery.v1.ApproveResponse
+	21, // 46: bloomery.v1.InboxService.Reject:output_type -> bloomery.v1.RejectResponse
+	36, // [36:47] is the sub-list for method output_type
+	25, // [25:36] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_bloomery_v1_run_proto_init() }
@@ -1599,7 +1956,7 @@ func file_bloomery_v1_run_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bloomery_v1_run_proto_rawDesc), len(file_bloomery_v1_run_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   22,
+			NumMessages:   27,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

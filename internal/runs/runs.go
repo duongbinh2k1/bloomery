@@ -24,6 +24,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/resource"
 	"github.com/duongbinh2k1/bloomery/internal/store"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/artifact"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
@@ -53,6 +54,7 @@ type Service struct {
 	authz     authz.Authorizer
 	now       func() time.Time
 	scm       SCMResolver
+	artifacts artifact.Store
 }
 
 // Option configures the service.

@@ -116,6 +116,19 @@ RETURNING id;
 SELECT id, run_id, node_id, task_id, name, path, sha256, size, store_uri, media_type, created_at
 FROM artifacts WHERE run_id = $1 ORDER BY created_at, id;
 
+-- name: ListRunArtifacts :many
+-- Artifacts with their node, for the API.
+SELECT a.id, a.run_id, a.task_id, a.name, a.path, a.sha256, a.size, a.store_uri, a.media_type, a.created_at,
+       n.node_key, n.visit
+FROM artifacts a JOIN node_instances n ON n.id = a.node_id
+WHERE a.run_id = $1 ORDER BY a.created_at, a.id;
+
+-- name: GetRunArtifact :one
+SELECT a.id, a.run_id, a.task_id, a.name, a.path, a.sha256, a.size, a.store_uri, a.media_type, a.created_at,
+       a.content, n.node_key, n.visit
+FROM artifacts a JOIN node_instances n ON n.id = a.node_id
+WHERE a.run_id = $1 AND a.id = $2;
+
 -- name: GetArtifactContent :one
 SELECT content FROM artifacts WHERE id = $1;
 

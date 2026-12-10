@@ -201,7 +201,9 @@ func TestReconcile(t *testing.T) {
 				})(s)
 				withNode("design", api.Node{Type: api.NodeAgent, Agent: "default", Prompt: "x", Sandbox: "py", DataPlan: "seed", Next: "review",
 					Produces: []string{"design", "docs/notes.md"}})(s)
-				s.ArtifactTypes = map[string]api.ArtifactType{"design": {Name: "design", Path: "docs/design.md"}}
+				s.ArtifactTypes = map[string]api.ArtifactType{"design": {Name: "design", Path: "docs/design.md",
+					Schema: &api.ArtifactSchema{RequiredHeadings: []string{"Context"}}}}
+				s.Verify = &api.ProjectVerify{Commands: map[string]string{"test": "make test"}, ProtectedPaths: []string{"tests/**"}}
 			},
 			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
 			check: func(t *testing.T, d Decision) {
@@ -217,10 +219,12 @@ func TestReconcile(t *testing.T) {
 				require.Equal(t, 2, task.ReqIsolation)
 				require.Equal(t, "seed", task.JobSpec["dataPlan"].(map[string]any)["mode"])
 				require.Equal(t, true, task.JobSpec["verify"].(map[string]any)["enabled"])
+				require.Equal(t, []any{"tests/**"}, task.JobSpec["verify"].(map[string]any)["protectedPaths"])
 				require.Equal(t, map[string]any{"required": true}, task.JobSpec["evidence"])
 				require.EqualValues(t, 10, task.JobSpec["timeouts"].(map[string]any)["taskMinutes"])
 				require.Equal(t, []any{
-					map[string]any{"type": "design", "path": "docs/design.md"},       // a pack artifact type
+					map[string]any{"type": "design", "path": "docs/design.md", // a pack artifact type
+						"schema": map[string]any{"requiredHeadings": []any{"Context"}}},
 					map[string]any{"type": "docs/notes.md", "path": "docs/notes.md"}, // a plain path
 				}, task.JobSpec["produces"])
 			}},

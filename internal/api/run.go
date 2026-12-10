@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"log/slog"
 	"time"
@@ -228,4 +229,38 @@ func toRunError(e *engine.Error) *bloomeryv1.RunError {
 		return nil
 	}
 	return &bloomeryv1.RunError{Code: e.Code, Message: e.Message, Node: e.Node}
+}
+
+// ListArtifacts implements RunService.
+func (h *RunHandler) ListArtifacts(ctx context.Context, req *connect.Request[bloomeryv1.ListArtifactsRequest]) (*connect.Response[bloomeryv1.ListArtifactsResponse], error) {
+	arts, err := h.svc.ListArtifacts(ctx, actor(ctx), req.Msg.GetRunId())
+	if err != nil {
+		return nil, h.fail(ctx, err)
+	}
+	out := make([]*bloomeryv1.Artifact, len(arts))
+	for i, a := range arts {
+		out[i] = toArtifact(a)
+	}
+	return connect.NewResponse(&bloomeryv1.ListArtifactsResponse{Artifacts: out}), nil
+}
+
+// GetArtifact implements RunService.
+func (h *RunHandler) GetArtifact(ctx context.Context, req *connect.Request[bloomeryv1.GetArtifactRequest]) (*connect.Response[bloomeryv1.GetArtifactResponse], error) {
+	a, content, err := h.svc.GetArtifact(ctx, actor(ctx), req.Msg.GetRunId(), req.Msg.GetId())
+	if err != nil {
+		return nil, h.fail(ctx, err)
+	}
+	return connect.NewResponse(&bloomeryv1.GetArtifactResponse{Artifact: toArtifact(a), Content: content}), nil
+}
+
+func toArtifact(a runs.Artifact) *bloomeryv1.Artifact {
+	out := &bloomeryv1.Artifact{
+		Id: audit.UUIDString(a.ID), RunId: audit.UUIDString(a.RunID), NodeKey: a.NodeKey, Visit: a.Visit,
+		Name: a.Name, Path: a.Path, Sha256: hex.EncodeToString(a.Sha256), Size: a.Size, MediaType: a.MediaType,
+		CreatedAt: timestamppb.New(a.CreatedAt.Time),
+	}
+	if a.TaskID.Valid {
+		out.TaskId = audit.UUIDString(a.TaskID)
+	}
+	return out
 }

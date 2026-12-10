@@ -15,6 +15,14 @@ service RunService {
   rpc GetRun(GetRunRequest) returns (GetRunResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
+  // ListArtifacts returns the artifacts of a run's tasks (metadata only).
+  rpc ListArtifacts(ListArtifactsRequest) returns (ListArtifactsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // GetArtifact returns one artifact with its content.
+  rpc GetArtifact(GetArtifactRequest) returns (GetArtifactResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
   // ListRuns returns runs, newest first.
   rpc ListRuns(ListRunsRequest) returns (ListRunsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
@@ -184,4 +192,38 @@ message RejectRequest {
 
 message RejectResponse {
   Run run = 1;
+}
+
+// Artifact is a file a task produced (DESIGN §17.3), or the runner's
+// verify-report.json.
+message Artifact {
+  string id = 1;
+  string run_id = 2;
+  string node_key = 3;
+  int32 visit = 4;
+  string task_id = 5;
+  string name = 6;
+  string path = 7;
+  string sha256 = 8;
+  int64 size = 9;
+  string media_type = 10;
+  google.protobuf.Timestamp created_at = 11;
+}
+
+message ListArtifactsRequest {
+  string run_id = 1;
+}
+
+message ListArtifactsResponse {
+  repeated Artifact artifacts = 1;
+}
+
+message GetArtifactRequest {
+  string run_id = 1;
+  string id = 2;
+}
+
+message GetArtifactResponse {
+  Artifact artifact = 1;
+  bytes content = 2;
 }
