@@ -452,7 +452,7 @@ SELECT run_id FROM run_wakeups WHERE due_at <= now()
 ORDER BY due_at LIMIT 1 FOR UPDATE SKIP LOCKED;
 ```
 
-  Then, in the same transaction: `pg_try_advisory_xact_lock(hash(run_id))` (if taken: roll back, retry shortly) → load state → `Reconcile(now = DB time)` → `Apply` → reschedule the wakeup: delete it if the run finished or nothing is pending, `due_at = now` if the decision changed something, `due_at = WakeAt` for a timer.
+  Then, in the same transaction: `pg_try_advisory_xact_lock(hash(run_id))` (if taken: postpone the wakeup by 50 ms and move on) → load state → `Reconcile(now = DB time)` → `Apply` → reschedule the wakeup: delete it if the run finished or nothing is pending, `due_at = now` if the decision changed something, `due_at = WakeAt` for a timer.
 - Every other writer (API, lease sweeper, `CompleteTask`) takes the same run lock (blocking) before changing a run, so nothing changes a run while it is reconciled. If `Reconcile` errors or panics, the run fails with `engine_error`. Details: ADR 0010.
 - `LISTEN bloomery_wakeup` gives near-instant reaction, plus a 1-second poll loop in case a notify is lost.
 - A timer is just a wakeup with a future `due_at`.

@@ -13,7 +13,9 @@ state cannot be reconciled.
 ## Decision
 - **One transaction per run.** A worker claims one due wakeup with
   `FOR UPDATE SKIP LOCKED LIMIT 1`, then `pg_try_advisory_xact_lock` on the
-  run. If the lock is taken it rolls back (the wakeup stays) and retries shortly.
+  run. If the lock is taken it postpones that wakeup by 50 ms and commits, so
+  workers move on to other due runs; the writer holding the lock wakes the run
+  again (`LEAST(due_at)`), so nothing waits longer.
 - **Every writer takes the run lock first** (blocking `pg_advisory_xact_lock`):
   API calls, the lease sweeper and, from M3, `CompleteTask`. Then it changes
   state and upserts the wakeup (`LEAST(due_at)`) with `NOTIFY`. So nothing

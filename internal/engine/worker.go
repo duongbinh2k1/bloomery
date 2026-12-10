@@ -137,6 +137,11 @@ func sleep(ctx context.Context, d time.Duration) {
 // errBusy means the claimed run is locked by another writer; try later.
 var errBusy = errors.New("engine: run busy")
 
+// busyDelay postpones a run whose lock is held, so workers move on to other
+// due runs instead of re-claiming it. The writer holding the lock wakes the
+// run again (LEAST(due_at)), so nothing waits longer than this.
+const busyDelay = 50 * time.Millisecond
+
 // Step reconciles at most one due run. It reports whether it did.
 //
 // One transaction per run (ADR 0010): claim the wakeup row (SKIP LOCKED),
@@ -145,6 +150,7 @@ var errBusy = errors.New("engine: run busy")
 // place, so the run is picked up again.
 func (e *Engine) Step(ctx context.Context) (bool, error) {
 	var runID string
+	busy := false
 	err := e.store.InTx(ctx, func(q *db.Queries) error {
 		now, err := q.DBNow(ctx)
 		if err != nil {
@@ -163,7 +169,11 @@ func (e *Engine) Step(ctx context.Context) (bool, error) {
 			return fmt.Errorf("lock run: %w", err)
 		}
 		if !locked {
-			return errBusy
+			busy = true
+			if err := q.SetWakeup(ctx, db.SetWakeupParams{RunID: id, DueAt: ts(now.Time.Add(busyDelay))}); err != nil {
+				return fmt.Errorf("postpone busy run: %w", err)
+			}
+			return nil
 		}
 		runID = idString(id)
 		if err := e.reconcileRun(ctx, q, id, now.Time); err != nil {
@@ -176,6 +186,9 @@ func (e *Engine) Step(ctx context.Context) (bool, error) {
 	})
 	if err != nil {
 		return false, err
+	}
+	if busy {
+		return false, errBusy
 	}
 	if runID != "" && e.hooks != nil && e.hooks.afterCommit != nil {
 		e.hooks.afterCommit(runID)

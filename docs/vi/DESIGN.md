@@ -452,7 +452,7 @@ SELECT run_id FROM run_wakeups WHERE due_at <= now()
 ORDER BY due_at LIMIT 1 FOR UPDATE SKIP LOCKED;
 ```
 
-  Sau đó, trong cùng transaction: `pg_try_advisory_xact_lock(hash(run_id))` (nếu bị giữ: rollback, thử lại sau chốc lát) → nạp trạng thái → `Reconcile(now = giờ DB)` → `Apply` → lên lịch lại wakeup: xóa nếu run đã xong hoặc không còn gì chờ, `due_at = now` nếu quyết định có thay đổi, `due_at = WakeAt` cho timer.
+  Sau đó, trong cùng transaction: `pg_try_advisory_xact_lock(hash(run_id))` (nếu bị giữ: lùi wakeup 50 ms rồi chuyển sang run khác) → nạp trạng thái → `Reconcile(now = giờ DB)` → `Apply` → lên lịch lại wakeup: xóa nếu run đã xong hoặc không còn gì chờ, `due_at = now` nếu quyết định có thay đổi, `due_at = WakeAt` cho timer.
 - Mọi bên ghi khác (API, lease sweeper, `CompleteTask`) lấy cùng khóa run (dạng chờ) trước khi đổi run, nên không ai đổi run khi nó đang được reconcile. Nếu `Reconcile` lỗi hoặc panic, run thất bại với `engine_error`. Chi tiết: ADR 0010.
 - Có `LISTEN bloomery_wakeup` để phản ứng gần như tức thì, cộng thêm vòng poll 1 giây để phòng mất notify.
 - Timer chỉ là wakeup có `due_at` ở tương lai.

@@ -427,3 +427,36 @@ func TestEngineFailsPoisonRun(t *testing.T) {
 	require.Equal(t, string(RunFailed), row.Status)
 	require.Contains(t, string(row.Error), ErrCodeEngine)
 }
+
+// TestEngineSkipsBusyRun: a run locked by another writer is postponed, so
+// the worker reconciles other due runs meanwhile, then the busy one.
+func TestEngineSkipsBusyRun(t *testing.T) {
+	e := newEnv(t)
+	eng, err := New(e.st, Options{})
+	require.NoError(t, err)
+	a := e.createRun(t, approvalWorkflow())
+	b := e.createRun(t, approvalWorkflow())
+	ctx := t.Context()
+
+	tx, err := e.conn.Begin(ctx)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('bloomery.run.' || $1::uuid::text, 0))`, a)
+	require.NoError(t, err)
+
+	_, err = eng.Step(ctx)
+	require.ErrorIs(t, err, errBusy, "a is due first and locked")
+	did, err := eng.Step(ctx)
+	require.NoError(t, err)
+	require.True(t, did, "b is reconciled while a is busy")
+	rb, err := e.st.Queries().GetRun(ctx, b)
+	require.NoError(t, err)
+	require.Equal(t, string(RunRunning), rb.Status)
+
+	require.NoError(t, tx.Rollback(ctx))
+	require.Eventually(t, func() bool {
+		_, _ = eng.Step(ctx)
+		ra, err := e.st.Queries().GetRun(ctx, a)
+		require.NoError(t, err)
+		return ra.Status == string(RunRunning)
+	}, 5*time.Second, 20*time.Millisecond)
+}
