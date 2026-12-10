@@ -701,6 +701,7 @@ The `docker` provider (ADR 0015) drives the `docker` CLI, or `podman` with the s
 
 - Each sandbox only sees an **egress proxy** controlled by the runner (an HTTP CONNECT proxy with a host:port allowlist taken from the JobSpec). All other connections are blocked at the network layer (internal Docker network + proxy container).
 - Special names in the allowlist: `gateway` (model gateway), `git` (the project's SCM), `registry` (internal package registry). The runner resolves these names to real hosts.
+- As built (ADR 0016): the docker sandbox gives each sandbox its own `--internal` network and one sidecar container, alias `egress`, running `bloomery egress-proxy --allow …` (a linux build of bloomery, mounted read-only). The sidecar also joins the shared outbound network `bloomery-egress`; the sandbox gets `HTTP(S)_PROXY=http://egress:3128`. The proxy forwards CONNECT and plain-HTTP requests to listed `host[:port]` (default port 443, `*.domain` wildcards) and answers 403 otherwise. Special names come from the runner's `egressNames`; `git` defaults to the repository's host; a name with no address is left out (fail closed). Destroy removes the sidecar and the network.
 
 ### 13.4 Templates and speed
 
@@ -1142,9 +1143,10 @@ joinTokenFile: /etc/bloomery-runner/join-token          # or joinToken, or $BLOO
 keyFile: /var/lib/bloomery-runner/runner.key            # Ed25519, created on first start
 labels: [linux, java, maven]
 capacity: 4
-sandbox: {plugin: docker, config: {egressProxyImage: "...", network: bloomery-sbx}}
+sandbox: {plugin: docker, config: {egressProxyBinary: /usr/local/bin/bloomery}}  # linux build; default: the runner's own binary on linux
+egressNames: {gateway: "litellm.internal:4000", registry: "nexus.internal:443"}  # git defaults to the repository host
 harnesses: [claude-code, mock]
-harnessConfig: {claude-code: {binary: /usr/local/bin/claude}}
+harnessConfig: {claude-code: {command: [/usr/local/bin/claude]}}
 cacheDir: /var/cache/bloomery                           # repository mirrors
 workDir: /var/lib/bloomery-runner/work                  # task workspaces
 ```

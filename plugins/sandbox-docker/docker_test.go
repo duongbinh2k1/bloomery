@@ -25,7 +25,7 @@ func TestRunArgsHardening(t *testing.T) {
 		"--init", "--pids-limit 512", "--memory 1024m", "--memory-swap 1024m", "--cpus 2", "--runtime runsc",
 		"--security-opt seccomp=/etc/seccomp.json", "-w /workspace", "-e HOME=/home/sandbox",
 		"--mount type=bind,src=/host/ws,dst=/workspace", "--mount type=bind,src=/host/cache,dst=/cache,readonly",
-		"--label dev.bloomery.sandbox=abc", "python@sha256:deadbeef tail -f /dev/null",
+		"--label dev.bloomery.sandbox=abc", "--entrypoint  python@sha256:deadbeef tail -f /dev/null",
 	} {
 		require.Contains(t, joined, want)
 	}

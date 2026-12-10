@@ -190,7 +190,11 @@ func (x *execution) sandbox(ctx context.Context, wsDir string) (sandbox.Sandbox,
 	if s := x.spec.Sandbox; s != nil {
 		spec.CPU, spec.MemoryMB, spec.DiskMB = s.CPU, s.MemoryMB, s.DiskMB
 		spec.Template = sandbox.TemplateRef{Name: s.Template, Image: s.Image}
-		spec.Egress = sandbox.EgressPolicy{Allow: s.EgressAllow}
+		allow, dropped := resolveEgress(s.EgressAllow, x.r.cfg.EgressNames, x.spec.Repo.URL)
+		for _, d := range dropped {
+			x.system(ctx, "egress: %q has no address on this runner; left out of the allowlist", d)
+		}
+		spec.Egress = sandbox.EgressPolicy{Allow: allow}
 	}
 	if err := x.r.checkMounts(spec.Mounts); err != nil {
 		return nil, err

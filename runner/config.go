@@ -34,7 +34,11 @@ type Config struct {
 	// HarnessConfig holds per-harness plugin configs, keyed by name.
 	HarnessConfig map[string]map[string]any `yaml:"harnessConfig"`
 	// CacheDir holds repository mirrors (mounted read-only later).
-	CacheDir string `yaml:"cacheDir"`
+	// EgressNames resolves the special egress names in a JobSpec's
+	// allowlist (DESIGN §13.3): gateway, registry, and git (default: the
+	// repository's host). Unresolved special names are dropped.
+	EgressNames map[string]string `yaml:"egressNames"`
+	CacheDir    string            `yaml:"cacheDir"`
 	// WorkDir holds task workspaces (each mounted into its sandbox).
 	WorkDir string `yaml:"workDir"`
 	// GitAuthor is the commit identity (DESIGN §12.4: the service identity).

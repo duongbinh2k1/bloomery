@@ -31,8 +31,8 @@ to run as so the bind-mounted workspace stays writable.
 - `PutFiles`/`GetFiles` run `sh`/`cat` inside the container: paths resolve in
   the container's view, so they can reach only its mounts and tmpfs, never
   other host paths. Images must have a POSIX `sh`.
-- A spec with a non-empty egress allowlist needs a `Networker` (the egress
-  proxy, ADR 0016); without one `Create` fails rather than open the network.
+- A spec with a non-empty egress allowlist needs the egress proxy (ADR 0016);
+  without a proxy binary `Create` fails rather than open the network.
 
 ## Consequences
 - Conformance runs against docker/podman behind the `docker` build tag, plus a

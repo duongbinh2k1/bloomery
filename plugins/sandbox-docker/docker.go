@@ -20,6 +20,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -64,6 +65,16 @@ type Config struct {
 	SeccompProfile string `json:"seccompProfile,omitempty"`
 	PidsLimit      int    `json:"pidsLimit,omitempty"`
 	TmpfsMB        int    `json:"tmpfsMB,omitempty"`
+	// EgressProxyBinary is a linux build of bloomery, run as the egress
+	// proxy sidecar (ADR 0016); default: the runner's own executable on
+	// linux. Without it, specs with an egress allowlist are refused.
+	EgressProxyBinary string `json:"egressProxyBinary,omitempty"`
+	// EgressImage runs the proxy binary; default DefaultImage (needs wget
+	// for the readiness check).
+	EgressImage string `json:"egressImage,omitempty"`
+	// EgressNetwork is the shared outbound network the proxy uses; created
+	// when missing. Default "bloomery-egress".
+	EgressNetwork string `json:"egressNetwork,omitempty"`
 }
 
 func init() {
@@ -76,20 +87,20 @@ func init() {
 	})
 }
 
-// Networker attaches sandboxes to a network that only reaches the egress
+// networker attaches sandboxes to a network that only reaches the egress
 // proxy (DESIGN §13.3). Without one, only specs with an empty allowlist can
 // be created.
-type Networker interface {
+type networker interface {
 	// Network returns the network to attach a sandbox with this allowlist
 	// to, the environment that points its tools at the proxy, and a release
 	// function called on Destroy.
-	Network(ctx context.Context, sandboxID string, allow []string) (network string, env map[string]string, release func(), err error)
+	Network(ctx context.Context, bin, sandboxID string, allow []string) (network string, env map[string]string, release func(), err error)
 }
 
 // Provider is the docker sandbox provider.
 type Provider struct {
 	cfg Config
-	net Networker
+	net networker
 }
 
 // New returns the provider.
@@ -106,14 +117,22 @@ func New(cfg Config) *Provider {
 	if cfg.TmpfsMB == 0 {
 		cfg.TmpfsMB = defaultTmpfsMB
 	}
-	return &Provider{cfg: cfg}
-}
-
-// WithNetworker returns a copy of p that attaches sandboxes through n.
-func (p *Provider) WithNetworker(n Networker) *Provider {
-	c := *p
-	c.net = n
-	return &c
+	if cfg.EgressImage == "" {
+		cfg.EgressImage = cfg.DefaultImage
+	}
+	if cfg.EgressNetwork == "" {
+		cfg.EgressNetwork = defaultEgressNetwork
+	}
+	if cfg.EgressProxyBinary == "" && runtime.GOOS == "linux" {
+		if exe, err := os.Executable(); err == nil {
+			cfg.EgressProxyBinary = exe
+		}
+	}
+	p := &Provider{cfg: cfg}
+	if cfg.EgressProxyBinary != "" {
+		p.net = &proxyNet{cfg: cfg}
+	}
+	return p
 }
 
 // Binary returns the CLI the provider calls.
@@ -166,7 +185,7 @@ func (p *Provider) Create(ctx context.Context, spec sandbox.Spec) (sandbox.Sandb
 		if p.net == nil {
 			return nil, errors.New("docker sandbox: the spec allows egress but no egress proxy is configured")
 		}
-		n, env, release, err := p.net.Network(ctx, id, spec.Egress.Allow)
+		n, env, release, err := p.net.Network(ctx, bin, id, spec.Egress.Allow)
 		if err != nil {
 			return nil, fmt.Errorf("docker sandbox: egress: %w", err)
 		}
@@ -259,7 +278,9 @@ func (p *Provider) runArgs(b *box, spec sandbox.Spec, network string) ([]string,
 		}
 		args = append(args, "--mount", opt)
 	}
-	return append(args, image, "tail", "-f", "/dev/null"), nil
+	// Clear the image's entrypoint: the container only idles; commands come
+	// through exec.
+	return append(args, "--entrypoint", "", image, "tail", "-f", "/dev/null"), nil
 }
 
 // envFile writes env as a docker --env-file (one KEY=VALUE per line, 0600)
@@ -343,13 +364,17 @@ func (b *box) releaseNet() {
 
 // cli runs the docker CLI with the host environment it needs.
 func (b *box) cli(ctx context.Context, stdin io.Reader, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, b.bin, args...)
+	return runCLI(ctx, b.bin, stdin, args...)
+}
+
+func runCLI(ctx context.Context, bin string, stdin io.Reader, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Env = cliEnv()
 	cmd.Stdin = stdin
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
-		return out.String(), fmt.Errorf("%s %s: %w: %s", path.Base(b.bin), args[0], err, strings.TrimSpace(errb.String()))
+		return out.String(), fmt.Errorf("%s %s: %w: %s", path.Base(bin), args[0], err, strings.TrimSpace(errb.String()))
 	}
 	return out.String(), nil
 }

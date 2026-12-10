@@ -701,6 +701,7 @@ Provider `docker` (ADR 0015) gọi CLI `docker`, hoặc `podman` với cùng cá
 
 - Mỗi sandbox chỉ thấy một **egress proxy** do runner điều khiển (HTTP CONNECT proxy kèm allowlist host:port lấy từ JobSpec). Mọi kết nối khác bị chặn ở tầng mạng (Docker network internal + proxy container).
 - Tên đặc biệt trong allowlist: `gateway` (model gateway), `git` (SCM của project), `registry` (registry gói nội bộ). Runner phân giải các tên này thành host thật.
+- Cách hiện thực (ADR 0016): sandbox docker cấp cho mỗi sandbox một network `--internal` riêng và một container sidecar, alias `egress`, chạy `bloomery egress-proxy --allow …` (bản build linux của bloomery, mount chỉ đọc). Sidecar còn nối vào network outbound dùng chung `bloomery-egress`; sandbox nhận `HTTP(S)_PROXY=http://egress:3128`. Proxy chỉ chuyển tiếp CONNECT và request HTTP thường tới các `host[:port]` có trong danh sách (cổng mặc định 443, hỗ trợ wildcard `*.domain`), còn lại trả 403. Tên đặc biệt lấy từ `egressNames` của runner; `git` mặc định là host của repository; tên không có địa chỉ bị bỏ ra (fail closed). Destroy xóa sidecar và network.
 
 ### 13.4 Template và tốc độ
 
@@ -1142,9 +1143,10 @@ joinTokenFile: /etc/bloomery-runner/join-token          # hoặc joinToken, ho�
 keyFile: /var/lib/bloomery-runner/runner.key            # Ed25519, sinh ra lần chạy đầu
 labels: [linux, java, maven]
 capacity: 4
-sandbox: {plugin: docker, config: {egressProxyImage: "...", network: bloomery-sbx}}
+sandbox: {plugin: docker, config: {egressProxyBinary: /usr/local/bin/bloomery}}  # bản build linux; mặc định: chính binary của runner khi chạy trên linux
+egressNames: {gateway: "litellm.internal:4000", registry: "nexus.internal:443"}  # git mặc định là host của repository
 harnesses: [claude-code, mock]
-harnessConfig: {claude-code: {binary: /usr/local/bin/claude}}
+harnessConfig: {claude-code: {command: [/usr/local/bin/claude]}}
 cacheDir: /var/cache/bloomery                           # bản mirror của repo
 workDir: /var/lib/bloomery-runner/work                  # workspace của task
 ```
