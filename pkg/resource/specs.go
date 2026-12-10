@@ -1,0 +1,249 @@
+package resource
+
+// This file defines the spec of every v0.1 kind (DESIGN §6.1). Fields are the
+// minimum the design references; later milestones extend them additively.
+
+// OrganizationSpec is the root of the tree. One per installation.
+type OrganizationSpec struct {
+	DisplayName string `json:"displayName,omitempty"`
+}
+
+// UnitSpec is a node of the org tree (center, department, team).
+type UnitSpec struct {
+	DisplayName string `json:"displayName,omitempty"`
+}
+
+// ProjectSpec binds a repo to owners, job roles, packs and verification config.
+type ProjectSpec struct {
+	DisplayName   string   `json:"displayName,omitempty"`
+	Repo          RepoRef  `json:"repo" jsonschema:"required"`
+	DefaultBranch string   `json:"defaultBranch,omitempty" jsonschema:"default=main"`
+	Owners        []string `json:"owners,omitempty"`
+	Members       []string `json:"members,omitempty"`
+	// JobRoles maps a job role (BA, SA, Dev, QA…) to the users holding it.
+	// Workflows in this project may only use these roles in runBy/approvers.
+	JobRoles map[string][]string `json:"jobRoles,omitempty"`
+	Packs    []PackUse           `json:"packs,omitempty"`
+	Verify   *ProjectVerify      `json:"verify,omitempty"`
+}
+
+// RepoRef points at the project's repository.
+type RepoRef struct {
+	Provider string `json:"provider" jsonschema:"required,enum=local,enum=gitlab"`
+	URL      string `json:"url" jsonschema:"required,minLength=1"`
+}
+
+// PackUse references a pack and pins its version with a semver constraint.
+type PackUse struct {
+	Name        string            `json:"name" jsonschema:"required"`
+	Version     string            `json:"version" jsonschema:"required,description=semver constraint such as ^1.2"`
+	RoleMapping map[string]string `json:"roleMapping,omitempty" jsonschema:"description=pack role → project job role"`
+}
+
+// ProjectVerify configures the verification commands (DESIGN §17).
+type ProjectVerify struct {
+	Commands       map[string]string `json:"commands,omitempty"`
+	ProtectedPaths []string          `json:"protectedPaths,omitempty"`
+}
+
+// PolicyBody is the two-part policy shape (DESIGN §10.1), used by the Policy
+// kind and inline in Pack, Workflow and workflow nodes. Keys are policy
+// fields from the registry, nested by their dotted path ({agent: {maxTurns: 40}}).
+type PolicyBody struct {
+	Mandatory map[string]any `json:"mandatory,omitempty" jsonschema:"description=lower layers may only tighten these"`
+	Defaults  map[string]any `json:"defaults,omitempty" jsonschema:"description=lower layers may override, clamped by mandatory"`
+}
+
+// PolicySpec is a Policy resource. At most one Policy per scope.
+type PolicySpec struct {
+	PolicyBody
+}
+
+// PackSpec is a versioned methodology bundle (DESIGN §6.3).
+type PackSpec struct {
+	Version       string         `json:"version" jsonschema:"required,description=semver"`
+	Roles         []string       `json:"roles,omitempty"`
+	ArtifactTypes []ArtifactType `json:"artifactTypes,omitempty"`
+	Workflows     []Ref          `json:"workflows,omitempty"`
+	AgentProfiles []Ref          `json:"agentProfiles,omitempty"`
+	Skills        []Ref          `json:"skills,omitempty"`
+	Policy        *PolicyBody    `json:"policy,omitempty"`
+}
+
+// ArtifactType declares an artifact contract (DESIGN §17.3).
+type ArtifactType struct {
+	Name   string          `json:"name" jsonschema:"required"`
+	Path   string          `json:"path" jsonschema:"required"`
+	Schema *ArtifactSchema `json:"schema,omitempty"`
+}
+
+// ArtifactSchema constrains an artifact's content.
+type ArtifactSchema struct {
+	RequiredHeadings []string       `json:"requiredHeadings,omitempty"`
+	JSONSchema       map[string]any `json:"jsonSchema,omitempty"`
+}
+
+// Ref is a reference to a file, a resource name or an OCI artifact.
+type Ref struct {
+	Ref string `json:"ref" jsonschema:"required,minLength=1"`
+}
+
+// WorkflowSpec is a process graph (DESIGN §8).
+type WorkflowSpec struct {
+	Inputs map[string]InputSpec `json:"inputs,omitempty"`
+	Policy *PolicyBody          `json:"policy,omitempty"`
+	Start  string               `json:"start" jsonschema:"required"`
+	Nodes  map[string]Node      `json:"nodes" jsonschema:"required,minProperties=1"`
+}
+
+// InputSpec declares a workflow input.
+type InputSpec struct {
+	Type     string         `json:"type" jsonschema:"required,enum=string,enum=number,enum=integer,enum=boolean,enum=array,enum=object"`
+	Required bool           `json:"required,omitempty"`
+	Items    map[string]any `json:"items,omitempty"`
+}
+
+// Node types in v0.1 (DESIGN §8.2).
+const (
+	NodeAgent   = "agent"
+	NodeScript  = "script"
+	NodeGate    = "gate"
+	NodeHuman   = "human"
+	NodeWait    = "wait"
+	NodeForeach = "foreach"
+	NodeAction  = "action"
+)
+
+// Node is one workflow node. Which fields apply depends on Type; the
+// workflow validator rejects fields that do not belong to the type.
+type Node struct {
+	Type string `json:"type" jsonschema:"required,enum=agent,enum=script,enum=gate,enum=human,enum=wait,enum=foreach,enum=action"`
+	Next string `json:"next,omitempty"`
+	// RunBy is the job role allowed to trigger or re-run the node.
+	RunBy  string      `json:"runBy,omitempty"`
+	Policy *PolicyBody `json:"policy,omitempty" jsonschema:"description=Node policy layer"`
+
+	// agent
+	Agent    string   `json:"agent,omitempty" jsonschema:"description=AgentProfile name"`
+	Prompt   string   `json:"prompt,omitempty"`
+	Produces []string `json:"produces,omitempty"`
+	Verify   bool     `json:"verify,omitempty"`
+	// OutputsSchema validates .bloomery/outputs.json (DESIGN §15.3).
+	OutputsSchema map[string]any `json:"outputsSchema,omitempty"`
+
+	// script
+	Run      string `json:"run,omitempty"`
+	Sandbox  string `json:"sandbox,omitempty" jsonschema:"description=SandboxTemplate name"`
+	DataPlan string `json:"dataPlan,omitempty"`
+
+	// gate
+	When      string `json:"when,omitempty"`
+	Then      string `json:"then,omitempty"`
+	Else      string `json:"else,omitempty"`
+	MaxVisits int    `json:"maxVisits,omitempty" jsonschema:"minimum=1"`
+
+	// human
+	Approvers          *Approvers     `json:"approvers,omitempty"`
+	SeparationOfDuties bool           `json:"separationOfDuties,omitempty"`
+	OnReject           *OnReject      `json:"onReject,omitempty"`
+	Form               map[string]any `json:"form,omitempty" jsonschema:"description=JSON Schema of the input form"`
+
+	// wait
+	Signal  string `json:"signal,omitempty"`
+	Match   string `json:"match,omitempty"`
+	Timeout string `json:"timeout,omitempty" jsonschema:"description=Go duration such as 2h"`
+
+	// foreach
+	Items       string     `json:"items,omitempty"`
+	MaxParallel int        `json:"maxParallel,omitempty" jsonschema:"minimum=1"`
+	Integrate   *Integrate `json:"integrate,omitempty"`
+	Template    *Node      `json:"template,omitempty"`
+
+	// action
+	Action string         `json:"action,omitempty"`
+	With   map[string]any `json:"with,omitempty"`
+}
+
+// Approvers says who must approve a human node and how many.
+type Approvers struct {
+	Role  string `json:"role" jsonschema:"required"`
+	Count int    `json:"count,omitempty" jsonschema:"minimum=1,default=1"`
+}
+
+// OnReject routes a rejection back to an earlier node.
+type OnReject struct {
+	Goto       string `json:"goto" jsonschema:"required"`
+	MaxRejects int    `json:"maxRejects" jsonschema:"required,minimum=1"`
+}
+
+// Integrate configures how foreach children are merged (DESIGN §18.1).
+type Integrate struct {
+	Strategy   string `json:"strategy,omitempty" jsonschema:"enum=sequential,default=sequential"`
+	OnConflict string `json:"onConflict,omitempty" jsonschema:"enum=fail,default=fail"`
+}
+
+// AgentProfileSpec binds a harness, model, tools, MCP servers and skills.
+type AgentProfileSpec struct {
+	Harness      string   `json:"harness" jsonschema:"required"`
+	Model        string   `json:"model,omitempty"`
+	MaxTurns     int      `json:"maxTurns,omitempty" jsonschema:"minimum=1"`
+	AllowedTools []string `json:"allowedTools,omitempty"`
+	McpServers   []string `json:"mcpServers,omitempty"`
+	Skills       []string `json:"skills,omitempty"`
+}
+
+// SandboxTemplateSpec describes a sandbox image and resources (DESIGN §13.4).
+type SandboxTemplateSpec struct {
+	Image     string   `json:"image" jsonschema:"required,minLength=1"`
+	Setup     []string `json:"setup,omitempty"`
+	Isolation string   `json:"isolation,omitempty" jsonschema:"enum=process,enum=container,enum=microvm"`
+	CPU       int      `json:"cpu,omitempty" jsonschema:"minimum=1"`
+	MemoryMB  int      `json:"memoryMB,omitempty" jsonschema:"minimum=64"`
+	DiskMB    int      `json:"diskMB,omitempty" jsonschema:"minimum=64"`
+	Caches    []string `json:"caches,omitempty"`
+}
+
+// DataPlanSpec describes sandbox data (DESIGN §14).
+type DataPlanSpec struct {
+	Mode string    `json:"mode" jsonschema:"required,enum=none,enum=seed,enum=branch,enum=sharedReadOnly"`
+	Seed *SeedData `json:"seed,omitempty"`
+}
+
+// SeedData is the `seed` data mode.
+type SeedData struct {
+	Image    string   `json:"image" jsonschema:"required"`
+	Fixtures []string `json:"fixtures,omitempty"`
+}
+
+// RunnerPoolSpec groups runners and says who may use them.
+type RunnerPoolSpec struct {
+	Labels          []string `json:"labels,omitempty"`
+	AllowedProjects []string `json:"allowedProjects,omitempty" jsonschema:"description=empty means every project in scope"`
+}
+
+// SkillSpec references an Agent Skills directory.
+type SkillSpec struct {
+	Ref    string `json:"ref" jsonschema:"required,minLength=1,description=oci:// or git reference"`
+	Digest string `json:"digest,omitempty" jsonschema:"pattern=^sha256:[a-f0-9]{64}$"`
+}
+
+// McpServerSpec declares an allowed MCP server.
+type McpServerSpec struct {
+	Transport string   `json:"transport" jsonschema:"required,enum=stdio,enum=http"`
+	URL       string   `json:"url,omitempty"`
+	Command   []string `json:"command,omitempty"`
+}
+
+// WebhookSpec subscribes a URL to events (DESIGN §21).
+type WebhookSpec struct {
+	URL       string   `json:"url" jsonschema:"required,format=uri"`
+	Events    []string `json:"events" jsonschema:"required,minItems=1"`
+	SecretRef string   `json:"secretRef" jsonschema:"required,description=name of the secret used to sign deliveries"`
+}
+
+// PluginInstallSpec installs an external plugin (DESIGN §23.3).
+type PluginInstallSpec struct {
+	Ref    string         `json:"ref" jsonschema:"required,pattern=^oci://"`
+	Digest string         `json:"digest" jsonschema:"required,pattern=^sha256:[a-f0-9]{64}$"`
+	Config map[string]any `json:"config,omitempty"`
+}

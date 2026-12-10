@@ -106,7 +106,7 @@ Câu hỏi còn mở (không chặn v0.1):
 ## 4. Kiến trúc tổng thể
 
 ```
-                     ┌───────────────────── CONTROL PLANE (bloomery server) ─────────────────────┐
+                     ┌───────────────────── CONTROL PLANE (bloomery server) ──────────────────┐
  Người dùng ──OIDC──▶│  Web UI ── Connect API (gRPC + JSON)                                   │
  CLI / CI   ────────▶│     │                                                                  │
                      │  Resource Store ── Admission (schema, policy, authz)                   │
@@ -117,7 +117,7 @@ Câu hỏi còn mở (không chặn v0.1):
                      │  PostgreSQL  ·  ArtifactStore (fs / S3)                                │
                      └──────────▲─────────────────────────────────────────┬───────────────────┘
                                 │ Runner API (Connect, chỉ kết nối ra từ runner)│ SCM API, webhook vào
- ┌──────── EXECUTION PLANE (bloomery runner) ────────┐                       ▼
+ ┌──────── EXECUTION PLANE (bloomery runner) ─────┐                       ▼
  │ Runner daemon (giữ khóa ký, credential)        │               GitLab / local git / CI
  │   └─▶ Sandbox dùng 1 lần (SandboxProvider)     │                       ▲
  │        workspace git · agent harness           │──── push nhánh ───────┘
