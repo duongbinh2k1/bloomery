@@ -2,21 +2,21 @@ package main
 
 import (
 	"context"
-	_ "github.com/duongbinh/bloomery/plugins/builtin" // register builtin plugins
+	_ "github.com/duongbinh2k1/bloomery/plugins/builtin" // register builtin plugins
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
-	"github.com/duongbinh/bloomery/internal/authn"
-	"github.com/duongbinh/bloomery/internal/authz"
-	"github.com/duongbinh/bloomery/internal/engine"
-	"github.com/duongbinh/bloomery/internal/resource"
-	"github.com/duongbinh/bloomery/internal/runnerapi"
-	"github.com/duongbinh/bloomery/internal/runs"
-	"github.com/duongbinh/bloomery/internal/server"
-	"github.com/duongbinh/bloomery/internal/store"
+	"github.com/duongbinh2k1/bloomery/internal/authn"
+	"github.com/duongbinh2k1/bloomery/internal/authz"
+	"github.com/duongbinh2k1/bloomery/internal/engine"
+	"github.com/duongbinh2k1/bloomery/internal/resource"
+	"github.com/duongbinh2k1/bloomery/internal/runnerapi"
+	"github.com/duongbinh2k1/bloomery/internal/runs"
+	"github.com/duongbinh2k1/bloomery/internal/server"
+	"github.com/duongbinh2k1/bloomery/internal/store"
 )
 
 // signalContext is canceled on SIGINT or SIGTERM.

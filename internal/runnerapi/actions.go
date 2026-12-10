@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/duongbinh/bloomery/internal/audit"
-	"github.com/duongbinh/bloomery/internal/store/db"
-	"github.com/duongbinh/bloomery/pkg/plugin/action"
-	"github.com/duongbinh/bloomery/pkg/plugin/scm"
+	"github.com/duongbinh2k1/bloomery/internal/audit"
+	"github.com/duongbinh2k1/bloomery/internal/store/db"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/action"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 )
 
 // actionTimeout bounds one action call; leases last longer, so a slow

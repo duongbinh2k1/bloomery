@@ -9,8 +9,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/duongbinh/bloomery/internal/server"
-	"github.com/duongbinh/bloomery/internal/store"
+	"github.com/duongbinh2k1/bloomery/internal/server"
+	"github.com/duongbinh2k1/bloomery/internal/store"
 )
 
 func newMigrateCmd() *cobra.Command {

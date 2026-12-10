@@ -572,9 +572,9 @@ const file_bloomery_v1_admin_proto_rawDesc = "" +
 	"\vAuditVerify\x12\x1f.bloomery.v1.AuditVerifyRequest\x1a .bloomery.v1.AuditVerifyResponse\"\x03\x90\x02\x01\x12\\\n" +
 	"\x0fCreateJoinToken\x12#.bloomery.v1.CreateJoinTokenRequest\x1a$.bloomery.v1.CreateJoinTokenResponse\x12U\n" +
 	"\vListRunners\x12\x1f.bloomery.v1.ListRunnersRequest\x1a .bloomery.v1.ListRunnersResponse\"\x03\x90\x02\x01\x12S\n" +
-	"\fRevokeRunner\x12 .bloomery.v1.RevokeRunnerRequest\x1a!.bloomery.v1.RevokeRunnerResponseB\xa7\x01\n" +
+	"\fRevokeRunner\x12 .bloomery.v1.RevokeRunnerRequest\x1a!.bloomery.v1.RevokeRunnerResponseB\xaa\x01\n" +
 	"\x0fcom.bloomery.v1B\n" +
-	"AdminProtoP\x01Z;github.com/duongbinh/bloomery/gen/go/bloomery/v1;bloomeryv1\xa2\x02\x03BXX\xaa\x02\vBloomery.V1\xca\x02\vBloomery\\V1\xe2\x02\x17Bloomery\\V1\\GPBMetadata\xea\x02\fBloomery::V1b\x06proto3"
+	"AdminProtoP\x01Z>github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1;bloomeryv1\xa2\x02\x03BXX\xaa\x02\vBloomery.V1\xca\x02\vBloomery\\V1\xe2\x02\x17Bloomery\\V1\\GPBMetadata\xea\x02\fBloomery::V1b\x06proto3"
 
 var (
 	file_bloomery_v1_admin_proto_rawDescOnce sync.Once

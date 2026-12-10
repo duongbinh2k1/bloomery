@@ -7,9 +7,9 @@ import (
 
 	"connectrpc.com/connect"
 
-	bloomeryv1 "github.com/duongbinh/bloomery/gen/go/bloomery/v1"
-	"github.com/duongbinh/bloomery/internal/resource"
-	"github.com/duongbinh/bloomery/internal/runnerapi"
+	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
+	"github.com/duongbinh2k1/bloomery/internal/resource"
+	"github.com/duongbinh2k1/bloomery/internal/runnerapi"
 )
 
 // reasonNotFound is the ErrorDetail reason for resource.ErrNotFound.

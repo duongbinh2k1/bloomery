@@ -1498,8 +1498,8 @@ const file_bloomery_v1_run_proto_rawDesc = "" +
 	"\fInboxService\x12O\n" +
 	"\tListInbox\x12\x1d.bloomery.v1.ListInboxRequest\x1a\x1e.bloomery.v1.ListInboxResponse\"\x03\x90\x02\x01\x12I\n" +
 	"\aApprove\x12\x1b.bloomery.v1.ApproveRequest\x1a\x1c.bloomery.v1.ApproveResponse\"\x03\x90\x02\x02\x12F\n" +
-	"\x06Reject\x12\x1a.bloomery.v1.RejectRequest\x1a\x1b.bloomery.v1.RejectResponse\"\x03\x90\x02\x02B\xa5\x01\n" +
-	"\x0fcom.bloomery.v1B\bRunProtoP\x01Z;github.com/duongbinh/bloomery/gen/go/bloomery/v1;bloomeryv1\xa2\x02\x03BXX\xaa\x02\vBloomery.V1\xca\x02\vBloomery\\V1\xe2\x02\x17Bloomery\\V1\\GPBMetadata\xea\x02\fBloomery::V1b\x06proto3"
+	"\x06Reject\x12\x1a.bloomery.v1.RejectRequest\x1a\x1b.bloomery.v1.RejectResponse\"\x03\x90\x02\x02B\xa8\x01\n" +
+	"\x0fcom.bloomery.v1B\bRunProtoP\x01Z>github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1;bloomeryv1\xa2\x02\x03BXX\xaa\x02\vBloomery.V1\xca\x02\vBloomery\\V1\xe2\x02\x17Bloomery\\V1\\GPBMetadata\xea\x02\fBloomery::V1b\x06proto3"
 
 var (
 	file_bloomery_v1_run_proto_rawDescOnce sync.Once

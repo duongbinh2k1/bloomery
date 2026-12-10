@@ -19,9 +19,9 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	bloomeryv1 "github.com/duongbinh/bloomery/gen/go/bloomery/v1"
-	"github.com/duongbinh/bloomery/pkg/plugin/harness"
-	"github.com/duongbinh/bloomery/pkg/plugin/sandbox"
+	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
 )
 
 // WorkspaceMount is where the workspace appears inside sandboxes.

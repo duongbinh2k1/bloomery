@@ -12,7 +12,7 @@ import (
 	"io/fs"
 	"time"
 
-	"github.com/duongbinh/bloomery/pkg/plugin"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 )
 
 // Isolation is how strongly a provider separates the sandbox from the host.

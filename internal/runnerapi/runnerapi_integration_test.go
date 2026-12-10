@@ -18,19 +18,19 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/duongbinh/bloomery/internal/audit"
-	"github.com/duongbinh/bloomery/internal/authz"
-	"github.com/duongbinh/bloomery/internal/devenv/pgtest"
-	"github.com/duongbinh/bloomery/internal/engine"
-	"github.com/duongbinh/bloomery/internal/resource"
-	"github.com/duongbinh/bloomery/internal/runs"
-	"github.com/duongbinh/bloomery/internal/store"
-	"github.com/duongbinh/bloomery/internal/store/db"
-	"github.com/duongbinh/bloomery/pkg/plugin/scm"
-	api "github.com/duongbinh/bloomery/pkg/resource"
-	_ "github.com/duongbinh/bloomery/plugins/action-scm"
-	artifactfs "github.com/duongbinh/bloomery/plugins/artifact-fs"
-	scmlocal "github.com/duongbinh/bloomery/plugins/scm-local"
+	"github.com/duongbinh2k1/bloomery/internal/audit"
+	"github.com/duongbinh2k1/bloomery/internal/authz"
+	"github.com/duongbinh2k1/bloomery/internal/devenv/pgtest"
+	"github.com/duongbinh2k1/bloomery/internal/engine"
+	"github.com/duongbinh2k1/bloomery/internal/resource"
+	"github.com/duongbinh2k1/bloomery/internal/runs"
+	"github.com/duongbinh2k1/bloomery/internal/store"
+	"github.com/duongbinh2k1/bloomery/internal/store/db"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
+	_ "github.com/duongbinh2k1/bloomery/plugins/action-scm"
+	artifactfs "github.com/duongbinh2k1/bloomery/plugins/artifact-fs"
+	scmlocal "github.com/duongbinh2k1/bloomery/plugins/scm-local"
 )
 
 type fx struct {

@@ -3,8 +3,8 @@ package engine
 import (
 	"time"
 
-	"github.com/duongbinh/bloomery/internal/policy"
-	api "github.com/duongbinh/bloomery/pkg/resource"
+	"github.com/duongbinh2k1/bloomery/internal/policy"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
 // RunStatus is a run's lifecycle state (DESIGN §7.2).

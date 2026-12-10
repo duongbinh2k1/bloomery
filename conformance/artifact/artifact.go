@@ -12,7 +12,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/duongbinh/bloomery/pkg/plugin/artifact"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/artifact"
 )
 
 // Run checks s against the store contract.

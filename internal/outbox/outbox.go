@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/duongbinh/bloomery/internal/store/db"
+	"github.com/duongbinh2k1/bloomery/internal/store/db"
 )
 
 // Event types written by the resource store.

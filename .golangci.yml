@@ -22,27 +22,27 @@ linters:
           files:
             - "**/pkg/**/*.go"
           deny:
-            - pkg: github.com/duongbinh/bloomery/internal
+            - pkg: github.com/duongbinh2k1/bloomery/internal
               desc: pkg/ must not import internal/
-            - pkg: github.com/duongbinh/bloomery/runner
+            - pkg: github.com/duongbinh2k1/bloomery/runner
               desc: pkg/ must not import runner/
         # Builtin plugins use exactly the public interfaces (DESIGN §23.2).
         plugins-only-pkg:
           files:
             - "**/plugins/**/*.go"
           deny:
-            - pkg: github.com/duongbinh/bloomery/internal
+            - pkg: github.com/duongbinh2k1/bloomery/internal
               desc: plugins/ may only import pkg/
-            - pkg: github.com/duongbinh/bloomery/runner
+            - pkg: github.com/duongbinh2k1/bloomery/runner
               desc: plugins/ may only import pkg/
-            - pkg: github.com/duongbinh/bloomery/cmd
+            - pkg: github.com/duongbinh2k1/bloomery/cmd
               desc: plugins/ may only import pkg/
         # The runner trusts the server only through the protocol (DESIGN §4).
         runner-not-internal:
           files:
             - "**/runner/**/*.go"
           deny:
-            - pkg: github.com/duongbinh/bloomery/internal
+            - pkg: github.com/duongbinh2k1/bloomery/internal
               desc: runner/ talks to the server through gen/ clients, never internal/
         # Reconcile is a pure function: no DB, network, filesystem or real clock (DESIGN §9.1).
         reconcile-is-pure:
@@ -59,7 +59,7 @@ linters:
               desc: reconcile must not do I/O
             - pkg: io/ioutil
               desc: reconcile must not do I/O
-            - pkg: github.com/duongbinh/bloomery/internal/store
+            - pkg: github.com/duongbinh2k1/bloomery/internal/store
               desc: reconcile must not do I/O
     sloglint:
       kv-only: true

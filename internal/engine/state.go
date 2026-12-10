@@ -10,8 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/duongbinh/bloomery/internal/audit"
-	"github.com/duongbinh/bloomery/internal/store/db"
+	"github.com/duongbinh2k1/bloomery/internal/audit"
+	"github.com/duongbinh2k1/bloomery/internal/store/db"
 )
 
 // ErrConflict means an optimistic version check failed: someone else changed

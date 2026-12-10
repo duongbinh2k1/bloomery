@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/duongbinh/bloomery/internal/expr"
-	"github.com/duongbinh/bloomery/internal/policy"
-	api "github.com/duongbinh/bloomery/pkg/resource"
+	"github.com/duongbinh2k1/bloomery/internal/expr"
+	"github.com/duongbinh2k1/bloomery/internal/policy"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
 // Reconciler computes the next Decision for a run (DESIGN §9.1). It holds

@@ -9,9 +9,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/duongbinh/bloomery/pkg/plugin/action"
-	"github.com/duongbinh/bloomery/pkg/plugin/scm"
-	scmlocal "github.com/duongbinh/bloomery/plugins/scm-local"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/action"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
+	scmlocal "github.com/duongbinh2k1/bloomery/plugins/scm-local"
 )
 
 func gitT(t *testing.T, dir string, args ...string) string {

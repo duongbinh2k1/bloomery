@@ -12,13 +12,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/duongbinh/bloomery/internal/audit"
-	"github.com/duongbinh/bloomery/internal/authz"
-	"github.com/duongbinh/bloomery/internal/outbox"
-	"github.com/duongbinh/bloomery/internal/policy"
-	"github.com/duongbinh/bloomery/internal/store"
-	"github.com/duongbinh/bloomery/internal/store/db"
-	api "github.com/duongbinh/bloomery/pkg/resource"
+	"github.com/duongbinh2k1/bloomery/internal/audit"
+	"github.com/duongbinh2k1/bloomery/internal/authz"
+	"github.com/duongbinh2k1/bloomery/internal/outbox"
+	"github.com/duongbinh2k1/bloomery/internal/policy"
+	"github.com/duongbinh2k1/bloomery/internal/store"
+	"github.com/duongbinh2k1/bloomery/internal/store/db"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
 // Audit actions written by the service.

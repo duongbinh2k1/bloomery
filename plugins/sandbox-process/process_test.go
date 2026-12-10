@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/duongbinh/bloomery/pkg/plugin/sandbox"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
 )
 
 func newBox(t *testing.T) (sandbox.Sandbox, string) {

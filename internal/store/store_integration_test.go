@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/duongbinh/bloomery/internal/devenv/pgtest"
+	"github.com/duongbinh2k1/bloomery/internal/devenv/pgtest"
 )
 
 func TestMigrateUpAppliesInitAndIsIdempotent(t *testing.T) {

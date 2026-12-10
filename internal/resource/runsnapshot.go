@@ -8,9 +8,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/duongbinh/bloomery/internal/policy"
-	"github.com/duongbinh/bloomery/internal/store/db"
-	api "github.com/duongbinh/bloomery/pkg/resource"
+	"github.com/duongbinh2k1/bloomery/internal/policy"
+	"github.com/duongbinh2k1/bloomery/internal/store/db"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
 // RunInputs is what a new run freezes (DESIGN §6, §10.3): the workflow

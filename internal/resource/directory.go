@@ -8,8 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/duongbinh/bloomery/internal/authz"
-	api "github.com/duongbinh/bloomery/pkg/resource"
+	"github.com/duongbinh2k1/bloomery/internal/authz"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
 // Directory reads role bindings from the live Organization, Units and

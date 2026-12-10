@@ -13,9 +13,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/duongbinh/bloomery/internal/audit"
-	"github.com/duongbinh/bloomery/internal/store"
-	"github.com/duongbinh/bloomery/internal/store/db"
+	"github.com/duongbinh2k1/bloomery/internal/audit"
+	"github.com/duongbinh2k1/bloomery/internal/store"
+	"github.com/duongbinh2k1/bloomery/internal/store/db"
 )
 
 // Options configures the engine.

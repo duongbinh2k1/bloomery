@@ -15,13 +15,13 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	bloomeryv1 "github.com/duongbinh/bloomery/gen/go/bloomery/v1"
-	"github.com/duongbinh/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
-	"github.com/duongbinh/bloomery/internal/audit"
-	"github.com/duongbinh/bloomery/internal/authn"
-	"github.com/duongbinh/bloomery/internal/policy"
-	"github.com/duongbinh/bloomery/internal/resource"
-	api "github.com/duongbinh/bloomery/pkg/resource"
+	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
+	"github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
+	"github.com/duongbinh2k1/bloomery/internal/audit"
+	"github.com/duongbinh2k1/bloomery/internal/authn"
+	"github.com/duongbinh2k1/bloomery/internal/policy"
+	"github.com/duongbinh2k1/bloomery/internal/resource"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
 // ResourceHandler implements bloomery.v1.ResourceService and the audit part

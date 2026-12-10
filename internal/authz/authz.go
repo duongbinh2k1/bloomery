@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	api "github.com/duongbinh/bloomery/pkg/resource"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
 // Subject is who is acting.

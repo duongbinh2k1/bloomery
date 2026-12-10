@@ -11,8 +11,8 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
-	bloomeryv1 "github.com/duongbinh/bloomery/gen/go/bloomery/v1"
-	"github.com/duongbinh/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
+	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
+	"github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
 )
 
 type okPinger struct{}

@@ -13,9 +13,9 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/duongbinh/bloomery/internal/audit"
-	"github.com/duongbinh/bloomery/internal/outbox"
-	"github.com/duongbinh/bloomery/internal/store/db"
+	"github.com/duongbinh2k1/bloomery/internal/audit"
+	"github.com/duongbinh2k1/bloomery/internal/outbox"
+	"github.com/duongbinh2k1/bloomery/internal/store/db"
 )
 
 // EngineActor is the audit actor for changes the engine makes on its own.

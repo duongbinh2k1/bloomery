@@ -9,7 +9,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
 
-	bloomeryv1 "github.com/duongbinh/bloomery/gen/go/bloomery/v1"
+	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
 )
 
 // newRunnerTokenCmd is `bloomery runner-token create` (DESIGN §12.1).

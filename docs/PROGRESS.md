@@ -96,7 +96,7 @@ $ go test -race -tags integration ./cmd/bloomery/ -run 'TestDemo|TestRunnerCrash
 --- PASS: TestRunnerRegistrationOverHTTP (1.04s)
 --- PASS: TestRunnerEndToEnd (1.75s)
 --- PASS: TestRunnerCrashReleasesTask (9.60s)
-ok  	github.com/duongbinh/bloomery/cmd/bloomery	16.434s
+ok  	github.com/duongbinh2k1/bloomery/cmd/bloomery	16.434s
 ```
 `TestRunnerCrashReleasesTask`: runner A is stopped while the mock harness sleeps inside the task;
 the lease (2 s in the test) expires, the sweeper requeues it, runner B leases it with a new lease id
@@ -194,8 +194,8 @@ Error: [max_rejects_exceeded] "review" was rejected 3 times; maxRejects is 2 (no
 ```
 $ make test-stress
 go test -race -tags integration -count=50 -run 'TestEngineCrashAtEveryStep|TestEngineConcurrentReplicas|TestStartRunIdempotentUnderConcurrency' ./internal/engine/ ./internal/runs/
-ok  	github.com/duongbinh/bloomery/internal/engine	268.236s
-ok  	github.com/duongbinh/bloomery/internal/runs	80.543s
+ok  	github.com/duongbinh2k1/bloomery/internal/engine	268.236s
+ok  	github.com/duongbinh2k1/bloomery/internal/runs	80.543s
 go test -race -count=1 -run 'TestReconcileProperties|TestReconcileDecisionInvariants' ./internal/engine/ -rapid.checks=20000
 --- PASS: TestReconcileProperties (21.40s)
 --- PASS: TestReconcileDecisionInvariants (3.23s)
@@ -316,7 +316,7 @@ api 84.9% (counting the CLI tests that drive it), audit 77.4% (the gap is DB err
 
 | # | Item | Result |
 |---|---|---|
-| 1 | `go.mod`, layout per §26 with `doc.go` | Module `github.com/duongbinh/bloomery`. `go 1.26.0` (connect v1.21 requires it; satisfies "Go ≥ 1.25") |
+| 1 | `go.mod`, layout per §26 with `doc.go` | Module `github.com/duongbinh2k1/bloomery`. `go 1.26.0` (connect v1.21 requires it; satisfies "Go ≥ 1.25") |
 | 2 | Makefile targets | `build`, `test`, `test-integration`, `lint`, `generate`, `generate-check`, `web`, `e2e`, `tools`. `web` and `e2e` print a placeholder until M8/M3 |
 | 3 | buf + `HealthService.Check` | `buf.yaml`, `buf.gen.yaml` (go + connect-go local, TS via pinned remote `buf.build/bufbuild/es:v2.17.0`) |
 | 4 | `internal/store` + `0001_init.sql` | pgx pool, sqlc (`Ping`), embedded goose migrations with a Postgres session lock; tables `resources`, `resource_revisions`, `audit_log`, `outbox` |

@@ -1,4 +1,4 @@
-module github.com/duongbinh/bloomery/tools/sqlc
+module github.com/duongbinh2k1/bloomery/tools/sqlc
 
 go 1.26.0
 

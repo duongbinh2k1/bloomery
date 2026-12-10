@@ -6,8 +6,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/duongbinh/bloomery/pkg/plugin/sandbox"
-	_ "github.com/duongbinh/bloomery/plugins/builtin"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
+	_ "github.com/duongbinh2k1/bloomery/plugins/builtin"
 )
 
 var provider = flag.String("provider", "", "run the suite against this provider only (default: every builtin that runs without Docker)")

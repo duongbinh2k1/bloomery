@@ -12,12 +12,12 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	bloomeryv1 "github.com/duongbinh/bloomery/gen/go/bloomery/v1"
-	"github.com/duongbinh/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
-	"github.com/duongbinh/bloomery/internal/audit"
-	"github.com/duongbinh/bloomery/internal/engine"
-	"github.com/duongbinh/bloomery/internal/runs"
-	"github.com/duongbinh/bloomery/internal/store/db"
+	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
+	"github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
+	"github.com/duongbinh2k1/bloomery/internal/audit"
+	"github.com/duongbinh2k1/bloomery/internal/engine"
+	"github.com/duongbinh2k1/bloomery/internal/runs"
+	"github.com/duongbinh2k1/bloomery/internal/store/db"
 )
 
 // IdempotencyHeader carries the client's idempotency key (DESIGN §24).

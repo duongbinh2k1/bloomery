@@ -1,4 +1,4 @@
-module github.com/duongbinh/bloomery/tools/golangci-lint
+module github.com/duongbinh2k1/bloomery/tools/golangci-lint
 
 go 1.26.0
 

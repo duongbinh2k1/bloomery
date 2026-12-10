@@ -12,10 +12,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/structpb"
 
-	bloomeryv1 "github.com/duongbinh/bloomery/gen/go/bloomery/v1"
-	"github.com/duongbinh/bloomery/internal/policy"
-	"github.com/duongbinh/bloomery/internal/resource"
-	api "github.com/duongbinh/bloomery/pkg/resource"
+	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
+	"github.com/duongbinh2k1/bloomery/internal/policy"
+	"github.com/duongbinh2k1/bloomery/internal/resource"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
 var discard = slog.New(slog.DiscardHandler)

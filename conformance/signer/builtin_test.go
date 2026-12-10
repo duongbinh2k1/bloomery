@@ -6,9 +6,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/duongbinh/bloomery/pkg/plugin"
-	"github.com/duongbinh/bloomery/pkg/plugin/signer"
-	_ "github.com/duongbinh/bloomery/plugins/builtin"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/signer"
+	_ "github.com/duongbinh2k1/bloomery/plugins/builtin"
 )
 
 // configs gives each builtin a working configuration.

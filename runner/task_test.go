@@ -9,11 +9,11 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
-	bloomeryv1 "github.com/duongbinh/bloomery/gen/go/bloomery/v1"
-	"github.com/duongbinh/bloomery/pkg/plugin/harness"
-	"github.com/duongbinh/bloomery/pkg/plugin/sandbox"
-	harnessmock "github.com/duongbinh/bloomery/plugins/harness-mock"
-	sandboxprocess "github.com/duongbinh/bloomery/plugins/sandbox-process"
+	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
+	harnessmock "github.com/duongbinh2k1/bloomery/plugins/harness-mock"
+	sandboxprocess "github.com/duongbinh2k1/bloomery/plugins/sandbox-process"
 )
 
 type fakeLogs struct {

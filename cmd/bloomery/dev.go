@@ -13,13 +13,13 @@ import (
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
 
-	bloomeryv1 "github.com/duongbinh/bloomery/gen/go/bloomery/v1"
+	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
 
-	"github.com/duongbinh/bloomery/internal/authn"
-	"github.com/duongbinh/bloomery/internal/devenv"
-	"github.com/duongbinh/bloomery/internal/server"
-	"github.com/duongbinh/bloomery/internal/store"
-	bloomeryrunner "github.com/duongbinh/bloomery/runner"
+	"github.com/duongbinh2k1/bloomery/internal/authn"
+	"github.com/duongbinh2k1/bloomery/internal/devenv"
+	"github.com/duongbinh2k1/bloomery/internal/server"
+	"github.com/duongbinh2k1/bloomery/internal/store"
+	bloomeryrunner "github.com/duongbinh2k1/bloomery/runner"
 )
 
 const (

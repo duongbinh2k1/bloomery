@@ -9,7 +9,7 @@ import (
 	"encoding/hex"
 	"fmt"
 
-	"github.com/duongbinh/bloomery/pkg/plugin"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 )
 
 // Signer signs attestation payloads. The key never leaves the signer.

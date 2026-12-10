@@ -6,9 +6,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/duongbinh/bloomery/pkg/plugin/harness"
-	"github.com/duongbinh/bloomery/pkg/plugin/sandbox"
-	_ "github.com/duongbinh/bloomery/plugins/builtin"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
+	_ "github.com/duongbinh2k1/bloomery/plugins/builtin"
 )
 
 // needsAgent lists builtins that call a real agent (tag realagent).

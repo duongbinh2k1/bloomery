@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/duongbinh/bloomery/internal/store/db"
+	"github.com/duongbinh2k1/bloomery/internal/store/db"
 )
 
 // Store is the control plane's handle on PostgreSQL.

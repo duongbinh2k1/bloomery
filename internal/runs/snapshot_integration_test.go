@@ -14,12 +14,12 @@ import (
 	"github.com/gowebpki/jcs"
 	"github.com/stretchr/testify/require"
 
-	"github.com/duongbinh/bloomery/internal/audit"
-	"github.com/duongbinh/bloomery/internal/engine"
-	"github.com/duongbinh/bloomery/internal/resource"
-	"github.com/duongbinh/bloomery/pkg/plugin/scm"
-	api "github.com/duongbinh/bloomery/pkg/resource"
-	scmlocal "github.com/duongbinh/bloomery/plugins/scm-local"
+	"github.com/duongbinh2k1/bloomery/internal/audit"
+	"github.com/duongbinh2k1/bloomery/internal/engine"
+	"github.com/duongbinh2k1/bloomery/internal/resource"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
+	scmlocal "github.com/duongbinh2k1/bloomery/plugins/scm-local"
 )
 
 func gitRun(t *testing.T, dir string, args ...string) string {

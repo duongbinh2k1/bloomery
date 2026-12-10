@@ -14,10 +14,10 @@ import (
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/types/known/structpb"
 
-	bloomeryv1 "github.com/duongbinh/bloomery/gen/go/bloomery/v1"
-	"github.com/duongbinh/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
-	"github.com/duongbinh/bloomery/internal/authn"
-	api "github.com/duongbinh/bloomery/pkg/resource"
+	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
+	"github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
+	"github.com/duongbinh2k1/bloomery/internal/authn"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
 const (

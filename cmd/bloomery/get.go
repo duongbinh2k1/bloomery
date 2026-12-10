@@ -15,8 +15,8 @@ import (
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v3"
 
-	bloomeryv1 "github.com/duongbinh/bloomery/gen/go/bloomery/v1"
-	api "github.com/duongbinh/bloomery/pkg/resource"
+	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
 func newGetCmd() *cobra.Command {

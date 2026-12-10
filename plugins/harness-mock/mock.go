@@ -38,9 +38,9 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/duongbinh/bloomery/pkg/plugin"
-	"github.com/duongbinh/bloomery/pkg/plugin/harness"
-	"github.com/duongbinh/bloomery/pkg/plugin/sandbox"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
 )
 
 // Name is the harness's registered name.

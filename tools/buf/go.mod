@@ -1,4 +1,4 @@
-module github.com/duongbinh/bloomery/tools/buf
+module github.com/duongbinh2k1/bloomery/tools/buf
 
 go 1.26.7
 

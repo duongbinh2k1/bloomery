@@ -10,9 +10,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/duongbinh/bloomery/pkg/plugin/harness"
-	"github.com/duongbinh/bloomery/pkg/plugin/sandbox"
-	sandboxprocess "github.com/duongbinh/bloomery/plugins/sandbox-process"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
+	sandboxprocess "github.com/duongbinh2k1/bloomery/plugins/sandbox-process"
 )
 
 func box(t *testing.T) (sandbox.Sandbox, string) {

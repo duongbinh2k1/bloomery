@@ -5,9 +5,9 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/duongbinh/bloomery/pkg/plugin"
-	"github.com/duongbinh/bloomery/pkg/plugin/artifact"
-	"github.com/duongbinh/bloomery/pkg/plugin/scm"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/artifact"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 )
 
 // SCMResolver returns the provider configured for a repository provider name.

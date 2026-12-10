@@ -17,10 +17,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/duongbinh/bloomery/internal/authn"
-	"github.com/duongbinh/bloomery/internal/devenv/pgtest"
-	"github.com/duongbinh/bloomery/internal/server"
-	"github.com/duongbinh/bloomery/internal/store"
+	"github.com/duongbinh2k1/bloomery/internal/authn"
+	"github.com/duongbinh2k1/bloomery/internal/devenv/pgtest"
+	"github.com/duongbinh2k1/bloomery/internal/server"
+	"github.com/duongbinh2k1/bloomery/internal/store"
 )
 
 // startServer runs a migrated server in-process and returns its URL.

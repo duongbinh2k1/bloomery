@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/duongbinh/bloomery/internal/authz"
+	"github.com/duongbinh2k1/bloomery/internal/authz"
 )
 
 const tokA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaa"

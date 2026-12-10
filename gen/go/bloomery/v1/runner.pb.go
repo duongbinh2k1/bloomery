@@ -1371,8 +1371,8 @@ const file_bloomery_v1_runner_proto_rawDesc = "" +
 	"\n" +
 	"StreamLogs\x12\x1e.bloomery.v1.StreamLogsRequest\x1a\x1f.bloomery.v1.StreamLogsResponse\x12Y\n" +
 	"\x0eUploadArtifact\x12\".bloomery.v1.UploadArtifactRequest\x1a#.bloomery.v1.UploadArtifactResponse\x12S\n" +
-	"\fCompleteTask\x12 .bloomery.v1.CompleteTaskRequest\x1a!.bloomery.v1.CompleteTaskResponseB\xa8\x01\n" +
-	"\x0fcom.bloomery.v1B\vRunnerProtoP\x01Z;github.com/duongbinh/bloomery/gen/go/bloomery/v1;bloomeryv1\xa2\x02\x03BXX\xaa\x02\vBloomery.V1\xca\x02\vBloomery\\V1\xe2\x02\x17Bloomery\\V1\\GPBMetadata\xea\x02\fBloomery::V1b\x06proto3"
+	"\fCompleteTask\x12 .bloomery.v1.CompleteTaskRequest\x1a!.bloomery.v1.CompleteTaskResponseB\xab\x01\n" +
+	"\x0fcom.bloomery.v1B\vRunnerProtoP\x01Z>github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1;bloomeryv1\xa2\x02\x03BXX\xaa\x02\vBloomery.V1\xca\x02\vBloomery\\V1\xe2\x02\x17Bloomery\\V1\\GPBMetadata\xea\x02\fBloomery::V1b\x06proto3"
 
 var (
 	file_bloomery_v1_runner_proto_rawDescOnce sync.Once

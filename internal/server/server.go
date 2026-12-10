@@ -10,12 +10,12 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/duongbinh/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
-	"github.com/duongbinh/bloomery/internal/api"
-	"github.com/duongbinh/bloomery/internal/authn"
-	"github.com/duongbinh/bloomery/internal/resource"
-	"github.com/duongbinh/bloomery/internal/runnerapi"
-	"github.com/duongbinh/bloomery/internal/runs"
+	"github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
+	"github.com/duongbinh2k1/bloomery/internal/api"
+	"github.com/duongbinh2k1/bloomery/internal/authn"
+	"github.com/duongbinh2k1/bloomery/internal/resource"
+	"github.com/duongbinh2k1/bloomery/internal/runnerapi"
+	"github.com/duongbinh2k1/bloomery/internal/runs"
 )
 
 const (

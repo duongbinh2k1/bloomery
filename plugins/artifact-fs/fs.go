@@ -14,8 +14,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/duongbinh/bloomery/pkg/plugin"
-	"github.com/duongbinh/bloomery/pkg/plugin/artifact"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/artifact"
 )
 
 // Name is the store's registered name.

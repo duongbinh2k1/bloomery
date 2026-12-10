@@ -6,8 +6,8 @@ import (
 	"errors"
 	"io"
 
-	"github.com/duongbinh/bloomery/pkg/plugin"
-	"github.com/duongbinh/bloomery/pkg/plugin/sandbox"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
 )
 
 // OutputsFile is where an agent writes structured outputs, relative to the

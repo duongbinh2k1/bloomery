@@ -4,7 +4,7 @@ package pgtest
 import (
 	"testing"
 
-	"github.com/duongbinh/bloomery/internal/devenv"
+	"github.com/duongbinh2k1/bloomery/internal/devenv"
 )
 
 // Start runs a fresh embedded PostgreSQL in a temp dir and stops it when the test ends.

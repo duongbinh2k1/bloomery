@@ -1,4 +1,4 @@
-module github.com/duongbinh/bloomery/tools/protoc-gen-go
+module github.com/duongbinh2k1/bloomery/tools/protoc-gen-go
 
 go 1.25.0
 

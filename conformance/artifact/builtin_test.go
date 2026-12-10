@@ -5,9 +5,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/duongbinh/bloomery/pkg/plugin"
-	"github.com/duongbinh/bloomery/pkg/plugin/artifact"
-	_ "github.com/duongbinh/bloomery/plugins/builtin"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/artifact"
+	_ "github.com/duongbinh2k1/bloomery/plugins/builtin"
 )
 
 // needsNetwork lists builtins the default run leaves out (s3 needs a server).

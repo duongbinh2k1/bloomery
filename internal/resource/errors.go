@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/duongbinh/bloomery/internal/policy"
+	"github.com/duongbinh2k1/bloomery/internal/policy"
 )
 
 // ErrNotFound is returned when a resource does not exist (or is deleted).

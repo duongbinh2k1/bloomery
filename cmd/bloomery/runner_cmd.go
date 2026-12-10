@@ -11,7 +11,7 @@ import (
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v3"
 
-	bloomeryrunner "github.com/duongbinh/bloomery/runner"
+	bloomeryrunner "github.com/duongbinh2k1/bloomery/runner"
 )
 
 // newRunnerCmd is `bloomery runner --config runner.yaml` (DESIGN §27.2).

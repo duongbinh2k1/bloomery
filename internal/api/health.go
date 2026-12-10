@@ -7,8 +7,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	bloomeryv1 "github.com/duongbinh/bloomery/gen/go/bloomery/v1"
-	"github.com/duongbinh/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
+	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
+	"github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
 )
 
 // healthPingTimeout bounds how long a health check waits for the database.

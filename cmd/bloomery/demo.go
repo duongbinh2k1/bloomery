@@ -16,16 +16,16 @@ import (
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
 
-	"github.com/duongbinh/bloomery/examples"
-	bloomeryv1 "github.com/duongbinh/bloomery/gen/go/bloomery/v1"
-	"github.com/duongbinh/bloomery/internal/authn"
-	"github.com/duongbinh/bloomery/internal/devenv"
-	"github.com/duongbinh/bloomery/internal/server"
-	"github.com/duongbinh/bloomery/internal/store"
-	"github.com/duongbinh/bloomery/pkg/plugin/scm"
-	api "github.com/duongbinh/bloomery/pkg/resource"
-	scmlocal "github.com/duongbinh/bloomery/plugins/scm-local"
-	bloomeryrunner "github.com/duongbinh/bloomery/runner"
+	"github.com/duongbinh2k1/bloomery/examples"
+	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
+	"github.com/duongbinh2k1/bloomery/internal/authn"
+	"github.com/duongbinh2k1/bloomery/internal/devenv"
+	"github.com/duongbinh2k1/bloomery/internal/server"
+	"github.com/duongbinh2k1/bloomery/internal/store"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
+	scmlocal "github.com/duongbinh2k1/bloomery/plugins/scm-local"
+	bloomeryrunner "github.com/duongbinh2k1/bloomery/runner"
 )
 
 // Demo parameters: users from authn.DevUserIDs with roles in

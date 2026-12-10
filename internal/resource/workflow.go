@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/duongbinh/bloomery/internal/expr"
-	"github.com/duongbinh/bloomery/internal/policy"
-	api "github.com/duongbinh/bloomery/pkg/resource"
+	"github.com/duongbinh2k1/bloomery/internal/expr"
+	"github.com/duongbinh2k1/bloomery/internal/policy"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
 // Problem is one semantic error at a path inside a resource spec.

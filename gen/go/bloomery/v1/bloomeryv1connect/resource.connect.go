@@ -8,7 +8,7 @@ import (
 	connect "connectrpc.com/connect"
 	context "context"
 	errors "errors"
-	v1 "github.com/duongbinh/bloomery/gen/go/bloomery/v1"
+	v1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
 	http "net/http"
 	strings "strings"
 )

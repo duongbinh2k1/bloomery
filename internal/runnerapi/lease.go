@@ -17,13 +17,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/duongbinh/bloomery/internal/audit"
-	"github.com/duongbinh/bloomery/internal/outbox"
-	"github.com/duongbinh/bloomery/internal/resource"
-	"github.com/duongbinh/bloomery/internal/store/db"
-	"github.com/duongbinh/bloomery/pkg/plugin/sandbox"
-	"github.com/duongbinh/bloomery/pkg/plugin/scm"
-	"github.com/duongbinh/bloomery/pkg/plugin/signer"
+	"github.com/duongbinh2k1/bloomery/internal/audit"
+	"github.com/duongbinh2k1/bloomery/internal/outbox"
+	"github.com/duongbinh2k1/bloomery/internal/resource"
+	"github.com/duongbinh2k1/bloomery/internal/store/db"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/signer"
 )
 
 // Event types emitted by the runner protocol.

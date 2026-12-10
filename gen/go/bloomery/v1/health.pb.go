@@ -173,8 +173,8 @@ const file_bloomery_v1_health_proto_rawDesc = "" +
 	"\x0eSTATUS_SERVING\x10\x01\x12\x16\n" +
 	"\x12STATUS_NOT_SERVING\x10\x022T\n" +
 	"\rHealthService\x12C\n" +
-	"\x05Check\x12\x19.bloomery.v1.CheckRequest\x1a\x1a.bloomery.v1.CheckResponse\"\x03\x90\x02\x01B\xa8\x01\n" +
-	"\x0fcom.bloomery.v1B\vHealthProtoP\x01Z;github.com/duongbinh/bloomery/gen/go/bloomery/v1;bloomeryv1\xa2\x02\x03BXX\xaa\x02\vBloomery.V1\xca\x02\vBloomery\\V1\xe2\x02\x17Bloomery\\V1\\GPBMetadata\xea\x02\fBloomery::V1b\x06proto3"
+	"\x05Check\x12\x19.bloomery.v1.CheckRequest\x1a\x1a.bloomery.v1.CheckResponse\"\x03\x90\x02\x01B\xab\x01\n" +
+	"\x0fcom.bloomery.v1B\vHealthProtoP\x01Z>github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1;bloomeryv1\xa2\x02\x03BXX\xaa\x02\vBloomery.V1\xca\x02\vBloomery\\V1\xe2\x02\x17Bloomery\\V1\\GPBMetadata\xea\x02\fBloomery::V1b\x06proto3"
 
 var (
 	file_bloomery_v1_health_proto_rawDescOnce sync.Once

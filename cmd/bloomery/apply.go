@@ -16,8 +16,8 @@ import (
 	"go.yaml.in/yaml/v3"
 	"google.golang.org/protobuf/types/known/structpb"
 
-	bloomeryv1 "github.com/duongbinh/bloomery/gen/go/bloomery/v1"
-	api "github.com/duongbinh/bloomery/pkg/resource"
+	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
 func newApplyCmd() *cobra.Command {

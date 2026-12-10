@@ -21,8 +21,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/duongbinh/bloomery/pkg/plugin"
-	"github.com/duongbinh/bloomery/pkg/plugin/sandbox"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
 )
 
 // Name is the provider's registered name.

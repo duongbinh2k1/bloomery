@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/encoding/protojson"
 
-	bloomeryv1 "github.com/duongbinh/bloomery/gen/go/bloomery/v1"
+	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
 )
 
 func newPolicyCmd() *cobra.Command {

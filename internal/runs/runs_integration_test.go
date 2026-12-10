@@ -13,12 +13,12 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/duongbinh/bloomery/internal/authz"
-	"github.com/duongbinh/bloomery/internal/devenv/pgtest"
-	"github.com/duongbinh/bloomery/internal/engine"
-	"github.com/duongbinh/bloomery/internal/resource"
-	"github.com/duongbinh/bloomery/internal/store"
-	api "github.com/duongbinh/bloomery/pkg/resource"
+	"github.com/duongbinh2k1/bloomery/internal/authz"
+	"github.com/duongbinh2k1/bloomery/internal/devenv/pgtest"
+	"github.com/duongbinh2k1/bloomery/internal/engine"
+	"github.com/duongbinh2k1/bloomery/internal/resource"
+	"github.com/duongbinh2k1/bloomery/internal/store"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
 const fixtures = `

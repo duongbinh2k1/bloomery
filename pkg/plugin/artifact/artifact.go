@@ -9,7 +9,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/duongbinh/bloomery/pkg/plugin"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 )
 
 // Info describes a store.

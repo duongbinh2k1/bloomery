@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/duongbinh/bloomery/pkg/plugin/scm"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 )
 
 // Fixture is a repository prepared for the suite: branch "main" at MainSHA

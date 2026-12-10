@@ -19,7 +19,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/duongbinh/bloomery/internal/authz"
+	"github.com/duongbinh2k1/bloomery/internal/authz"
 )
 
 // User is one static user.

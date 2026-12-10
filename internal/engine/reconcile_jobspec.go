@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/duongbinh/bloomery/internal/expr"
-	"github.com/duongbinh/bloomery/internal/policy"
-	"github.com/duongbinh/bloomery/pkg/plugin/sandbox"
-	api "github.com/duongbinh/bloomery/pkg/resource"
+	"github.com/duongbinh2k1/bloomery/internal/expr"
+	"github.com/duongbinh2k1/bloomery/internal/policy"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
 // DefaultTaskMinutes applies when no policy sets task.timeoutMinutes.

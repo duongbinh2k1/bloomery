@@ -1460,8 +1460,8 @@ const file_bloomery_v1_resource_proto_rawDesc = "" +
 	"\x06Delete\x12\x1a.bloomery.v1.DeleteRequest\x1a\x1b.bloomery.v1.DeleteResponse\"\x03\x90\x02\x02\x12[\n" +
 	"\rListRevisions\x12!.bloomery.v1.ListRevisionsRequest\x1a\".bloomery.v1.ListRevisionsResponse\"\x03\x90\x02\x01\x12[\n" +
 	"\rExplainPolicy\x12!.bloomery.v1.ExplainPolicyRequest\x1a\".bloomery.v1.ExplainPolicyResponse\"\x03\x90\x02\x01\x12X\n" +
-	"\fExportSchema\x12 .bloomery.v1.ExportSchemaRequest\x1a!.bloomery.v1.ExportSchemaResponse\"\x03\x90\x02\x01B\xaa\x01\n" +
-	"\x0fcom.bloomery.v1B\rResourceProtoP\x01Z;github.com/duongbinh/bloomery/gen/go/bloomery/v1;bloomeryv1\xa2\x02\x03BXX\xaa\x02\vBloomery.V1\xca\x02\vBloomery\\V1\xe2\x02\x17Bloomery\\V1\\GPBMetadata\xea\x02\fBloomery::V1b\x06proto3"
+	"\fExportSchema\x12 .bloomery.v1.ExportSchemaRequest\x1a!.bloomery.v1.ExportSchemaResponse\"\x03\x90\x02\x01B\xad\x01\n" +
+	"\x0fcom.bloomery.v1B\rResourceProtoP\x01Z>github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1;bloomeryv1\xa2\x02\x03BXX\xaa\x02\vBloomery.V1\xca\x02\vBloomery\\V1\xe2\x02\x17Bloomery\\V1\\GPBMetadata\xea\x02\fBloomery::V1b\x06proto3"
 
 var (
 	file_bloomery_v1_resource_proto_rawDescOnce sync.Once

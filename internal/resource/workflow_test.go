@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/duongbinh/bloomery/internal/policy"
-	api "github.com/duongbinh/bloomery/pkg/resource"
+	"github.com/duongbinh2k1/bloomery/internal/policy"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
 var testRoles = []string{"BA", "SA", "Dev", "QA"}

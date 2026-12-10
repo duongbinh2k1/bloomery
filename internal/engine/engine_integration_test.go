@@ -13,11 +13,11 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/require"
 
-	"github.com/duongbinh/bloomery/internal/audit"
-	"github.com/duongbinh/bloomery/internal/devenv/pgtest"
-	"github.com/duongbinh/bloomery/internal/store"
-	"github.com/duongbinh/bloomery/internal/store/db"
-	api "github.com/duongbinh/bloomery/pkg/resource"
+	"github.com/duongbinh2k1/bloomery/internal/audit"
+	"github.com/duongbinh2k1/bloomery/internal/devenv/pgtest"
+	"github.com/duongbinh2k1/bloomery/internal/store"
+	"github.com/duongbinh2k1/bloomery/internal/store/db"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
 type env struct {

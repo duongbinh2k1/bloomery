@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/duongbinh/bloomery/pkg/plugin/signer"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/signer"
 )
 
 // Run checks s against the signer contract.

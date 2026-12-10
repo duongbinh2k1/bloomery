@@ -5,7 +5,7 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/duongbinh/bloomery/pkg/resource"
+	"github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
 // Layer is one level of the policy chain, top to bottom:
