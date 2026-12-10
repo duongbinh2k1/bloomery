@@ -1,0 +1,85 @@
+// Package server bootstraps the control-plane server: HTTP mux, middleware, lifecycle.
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/duongbinh/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
+	"github.com/duongbinh/bloomery/internal/api"
+)
+
+const (
+	readHeaderTimeout = 10 * time.Second
+	shutdownTimeout   = 15 * time.Second
+)
+
+// Deps are the server's collaborators.
+type Deps struct {
+	DB      api.Pinger
+	Version string
+	Log     *slog.Logger
+}
+
+// Server serves the Connect API over HTTP/1.1 and cleartext HTTP/2 (for gRPC clients).
+type Server struct {
+	http     *http.Server
+	listener net.Listener
+	log      *slog.Logger
+}
+
+// Listen binds the listen address. Use Addr to learn the port when listen ends in ":0".
+func Listen(ctx context.Context, listen string, deps Deps) (*Server, error) {
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", listen)
+	if err != nil {
+		return nil, fmt.Errorf("listen on %s: %w", listen, err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle(bloomeryv1connect.NewHealthServiceHandler(api.NewHealthHandler(deps.DB, deps.Version, deps.Log)))
+
+	protocols := new(http.Protocols)
+	protocols.SetHTTP1(true)
+	protocols.SetUnencryptedHTTP2(true)
+	return &Server{
+		http: &http.Server{
+			Handler:           mux,
+			ReadHeaderTimeout: readHeaderTimeout,
+			Protocols:         protocols,
+			ErrorLog:          slog.NewLogLogger(deps.Log.Handler(), slog.LevelWarn),
+		},
+		listener: ln,
+		log:      deps.Log,
+	}, nil
+}
+
+// Addr returns the bound address.
+func (s *Server) Addr() net.Addr { return s.listener.Addr() }
+
+// Serve blocks until ctx is canceled, then shuts down gracefully.
+func (s *Server) Serve(ctx context.Context) error {
+	errc := make(chan error, 1)
+	go func() { errc <- s.http.Serve(s.listener) }()
+
+	select {
+	case err := <-errc:
+		return fmt.Errorf("serve http: %w", err)
+	case <-ctx.Done():
+	}
+
+	s.log.InfoContext(ctx, "shutting down http server")
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+	defer cancel()
+	if err := s.http.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("shutdown http: %w", err)
+	}
+	if err := <-errc; err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("serve http: %w", err)
+	}
+	return nil
+}

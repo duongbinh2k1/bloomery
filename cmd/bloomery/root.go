@@ -9,6 +9,6 @@ func newRootCmd() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	root.AddCommand(newVersionCmd())
+	root.AddCommand(newDevCmd(), newServerCmd(), newMigrateCmd(), newVersionCmd())
 	return root
 }

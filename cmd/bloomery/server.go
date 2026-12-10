@@ -1,0 +1,49 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+
+	"github.com/spf13/cobra"
+
+	"github.com/duongbinh/bloomery/internal/server"
+	"github.com/duongbinh/bloomery/internal/store"
+)
+
+func newServerCmd() *cobra.Command {
+	var (
+		configPath string
+		flags      server.Overrides
+	)
+	cmd := &cobra.Command{
+		Use:   "server",
+		Short: "Run the control-plane server",
+		Long: "Run the control-plane server against an existing PostgreSQL.\n" +
+			"The schema must be up to date: run 'bloomery migrate up' first.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cfg, err := server.ResolveConfig(configPath, os.Getenv, flags)
+			if err != nil {
+				return err
+			}
+			log := slog.New(slog.NewJSONHandler(cmd.ErrOrStderr(), nil))
+			ctx, stop := signalContext(cmd.Context())
+			defer stop()
+
+			pending, err := store.HasPendingMigrations(ctx, cfg.Database.URL)
+			if err != nil {
+				return err
+			}
+			if pending {
+				return errors.New("database schema is out of date: run 'bloomery migrate up'")
+			}
+			return runServer(ctx, cfg.Listen, cfg.Database.URL, log, nil)
+		},
+	}
+	cmd.Flags().StringVar(&configPath, "config", "", "path to server.yaml")
+	cmd.Flags().StringVar(&flags.Listen, "listen", "", fmt.Sprintf("listen address (default %q)", server.DefaultListen))
+	cmd.Flags().StringVar(&flags.DatabaseURL, "database-url", "", "PostgreSQL URL (overrides "+server.EnvDatabaseURL+")")
+	return cmd
+}
