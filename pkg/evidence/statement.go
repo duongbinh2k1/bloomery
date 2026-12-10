@@ -66,6 +66,10 @@ func ParseStatement(e Envelope) (Statement, error) {
 	return st, nil
 }
 
+// NodeID is how a node visit is named in subjects and bundle locators:
+// "<nodeKey>#<visit>" (a node key can run more than once in a run).
+func NodeID(nodeKey string, visit int) string { return fmt.Sprintf("%s#%d", nodeKey, visit) }
+
 // TaskPredicate is signed by the runner that ran the task.
 type TaskPredicate struct {
 	RunID         string         `json:"runId"`
@@ -125,7 +129,7 @@ type Approval struct {
 type RunPredicate struct {
 	RunID            string    `json:"runId"`
 	Workflow         string    `json:"workflow"`
-	WorkflowRevision int64     `json:"workflowRevision"`
+	WorkflowRevision string    `json:"workflowRevision"`
 	SnapshotDigest   string    `json:"snapshotDigest"`
 	Outcome          string    `json:"outcome"`
 	CIResult         string    `json:"ciResult,omitempty"`

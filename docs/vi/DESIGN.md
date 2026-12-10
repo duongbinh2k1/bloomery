@@ -898,6 +898,7 @@ type Signer interface {
 
 - Digest mà attestation cha ghi là `sha256` của **payload** envelope con (byte của statement), hex chữ thường, nên ký lại không làm đổi chuỗi. Subject: `git+commit` (`{gitCommit: sha}`), `artifact:<name>` (`{sha256}`), `attestation:task/<taskId>` và `attestation:node/<nodeKey>` (`{sha256}`), `merge-request:<ref>`.
 - Runner ký task attestation sau khi task xong, ngoài sandbox, và gửi kèm `CompleteTask` (cả task thất bại). Server từ chối kết quả không có attestation, hoặc envelope không được ký bằng khóa đã đăng ký của runner đó, hoặc predicate không ghi đúng task, run, runner, isolation và JobSpec digest của lease cùng kết quả thành/bại, hoặc subject không đúng bằng commit và artifact của kết quả. Attestation được lưu trong cùng transaction hoàn tất. Lease mang theo id của runner.
+- Server ký node attestation trong transaction của engine kết thúc node đó (subject: mọi task attestation của node, mọi lần thử; predicate: visit, trạng thái, approval, digest của effective policy đã đóng băng, chi phí) và run attestation trong transaction kết thúc run (subject: các node attestation, commit mới nhất của task thành công, merge request; predicate: id revision của workflow, `sha256(JCS(snapshot))`, kết quả, chi phí). Khóa lấy từ `signer` trong server.yaml (mặc định: file signer tại `./.bloomery/server-key.pem`, tạo ở lần chạy đầu); mọi khóa đã dùng được giữ trong `server_keys`.
 - Bundle (`bloomery.dev/evidence/v0.1`): `{version, runId, attestations: [{kind, id, envelope}], keys: [{keyid, publicKey (PKIX DER), owner: server | runner:<id>, isolation}]}`. `kind`/`id` chỉ để định vị entry; mọi kiểm tra dựa trên payload đã ký.
 - Xác minh từng entry: có chữ ký bằng khóa tin cậy, đúng payload type và statement type, predicate type khớp kind, `runId` khớp bundle, id đã ký khớp locator, đúng vai trò người ký (task: khóa của runner ghi trong predicate; node và run: khóa server), tùy chọn tra commit. Chuỗi: đúng một run; mọi subject attestation của run và node tồn tại với cùng digest; mọi task và node đều được tham chiếu. Lỗi được báo ở đúng entry gây ra; entry hỏng (chữ ký sai, không giải mã được, lỗi cú pháp JSON) được báo riêng, không kéo theo lỗi ở cha hay con.
 
@@ -1137,7 +1138,7 @@ auth:
   usersFile: /etc/bloomery/users.yaml   # v0.1: user tĩnh + bearer token (ADR 0011)
   # disabled: true                      # chỉ để thử cục bộ; bắt buộc có một trong hai
   oidc: {issuer: "...", clientId: "...", clientSecretEnv: OIDC_SECRET}   # dự kiến
-signer: {plugin: file, config: {path: /var/lib/bloomery/server.key}}
+signer: {plugin: file, config: {path: /var/lib/bloomery/server.key}}   # mặc định: {plugin: file, config: {path: .bloomery/server-key.pem, create: true}}
 engine: {workers: 8, pollInterval: 1s}
 telemetry: {otlpEndpoint: "otel-collector:4317"}
 plugins: {dir: /var/lib/bloomery/plugins, trustPolicy: ./trust.yaml}

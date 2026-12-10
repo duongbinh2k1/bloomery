@@ -158,7 +158,8 @@ func runDemo(ctx context.Context, dir string, out io.Writer, log *slog.Logger) (
 	srvDone := make(chan error, 1)
 	go func() {
 		srvDone <- runServer(srvCtx, serveConfig{Listen: "127.0.0.1:0", DatabaseURL: pg.URL(), Users: users,
-			ArtifactStore: server.PluginConfig{Plugin: "fs", Config: map[string]any{"dir": filepath.Join(dir, "artifacts")}}},
+			ArtifactStore: server.PluginConfig{Plugin: "fs", Config: map[string]any{"dir": filepath.Join(dir, "artifacts")}},
+			Signer:        server.DefaultSigner(filepath.Join(dir, "server-key.pem"))},
 			log, func(a string) { addrs <- a })
 	}()
 	defer func() {

@@ -36,7 +36,7 @@ type Bundle struct {
 // where it belongs in the chain; verification trusts the signed payload.
 type Attestation struct {
 	Kind     string   `json:"kind"`
-	ID       string   `json:"id"` // task id, node key, or run id
+	ID       string   `json:"id"` // task id, NodeID(key, visit), or run id
 	Envelope Envelope `json:"envelope"`
 }
 
@@ -282,6 +282,7 @@ func checkEntry(e *entry, keys map[string]crypto.PublicKey, owners map[string]Ke
 		RunID     string `json:"runId"`
 		TaskID    string `json:"taskId"`
 		NodeKey   string `json:"nodeKey"`
+		Visit     int    `json:"visit"`
 		RunnerID  string `json:"runnerId"`
 		Isolation string `json:"isolation"`
 	}
@@ -292,7 +293,7 @@ func checkEntry(e *entry, keys map[string]crypto.PublicKey, owners map[string]Ke
 	if head.RunID != runID {
 		e.fail("predicate runId %q is not the bundle's run %q", head.RunID, runID)
 	}
-	id := map[string]string{KindTask: head.TaskID, KindNode: head.NodeKey, KindRun: head.RunID}[e.rep.Kind]
+	id := map[string]string{KindTask: head.TaskID, KindNode: NodeID(head.NodeKey, head.Visit), KindRun: head.RunID}[e.rep.Kind]
 	if id != e.rep.ID {
 		e.fail("signed %s id %q does not match the locator %q", e.rep.Kind, id, e.rep.ID)
 	}

@@ -121,10 +121,10 @@ func buildChain(t *testing.T, isolation string) chain {
 		return out
 	}
 	t1, t2 := task("t1", "aaaa"), task("t2", "bbbb")
-	n1 := add(KindNode, "implement", c.server, NodePredicateType, ref(SubjectTask, t1, t2),
-		NodePredicate{RunID: "run-1", NodeKey: "implement", Status: "succeeded", Approvals: []Approval{}})
-	n2 := add(KindNode, "review", c.server, NodePredicateType, nil,
-		NodePredicate{RunID: "run-1", NodeKey: "review", Status: "succeeded",
+	n1 := add(KindNode, "implement#1", c.server, NodePredicateType, ref(SubjectTask, t1, t2),
+		NodePredicate{RunID: "run-1", NodeKey: "implement", Visit: 1, Status: "succeeded", Approvals: []Approval{}})
+	n2 := add(KindNode, "review#1", c.server, NodePredicateType, nil,
+		NodePredicate{RunID: "run-1", NodeKey: "review", Visit: 1, Status: "succeeded",
 			Approvals: []Approval{{User: "bob", Decision: "approve", At: at}}})
 	add(KindRun, "run-1", c.server, RunPredicateType,
 		append(ref(SubjectNode, n1, n2), Subject{Name: SubjectCommit, Digest: map[string]string{"gitCommit": "bbbb"}}),
@@ -210,7 +210,7 @@ func TestBrokenEntryJSONIsReportedOnTheEntry(t *testing.T) {
 	require.Contains(t, bad.Errors[0], "not valid JSON")
 
 	// A syntax error in the third entry.
-	third := strings.Index(string(raw), `"kind":"node","id":"review"`)
+	third := strings.Index(string(raw), `"kind":"node","id":"review#1"`)
 	require.Positive(t, third)
 	mut = append([]byte{}, raw...)
 	mut[third+1] = '#'

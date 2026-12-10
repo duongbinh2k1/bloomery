@@ -898,6 +898,7 @@ type Signer interface {
 
 - The digest a parent names is `sha256` of the child envelope's **payload** (the statement bytes), lowercase hex, so re-signing does not change the chain. Subjects: `git+commit` (`{gitCommit: sha}`), `artifact:<name>` (`{sha256}`), `attestation:task/<taskId>` and `attestation:node/<nodeKey>` (`{sha256}`), `merge-request:<ref>`.
 - The runner signs the task attestation after the task, outside the sandbox, and sends it with `CompleteTask` (failed tasks too). The server refuses a result without one, or whose envelope is not signed by that runner's registered key, or whose predicate does not state the lease's task, run, runner, isolation and JobSpec digest and the result's outcome, or whose subjects are not exactly the result's commit and artifacts. It is stored in the completion transaction. The lease carries the runner's id.
+- The server signs a node attestation in the engine transaction that finishes the node (subjects: every task attestation of the node, all attempts; predicate: visit, status, approvals, digest of the frozen effective policy, cost) and a run attestation in the transaction that ends the run (subjects: the node attestations, the newest commit of a succeeded task, merge requests; predicate: workflow revision id, `sha256(JCS(snapshot))`, outcome, cost). Its key comes from `signer` in server.yaml (default: file signer at `./.bloomery/server-key.pem`, created on first start); every key used is kept in `server_keys`.
 - Bundle (`bloomery.dev/evidence/v0.1`): `{version, runId, attestations: [{kind, id, envelope}], keys: [{keyid, publicKey (PKIX DER), owner: server | runner:<id>, isolation}]}`. `kind`/`id` only locate an entry; checks use the signed payload.
 - Verification checks per entry: a signature by a trusted key, payload type and statement type, predicate type for the kind, `runId` of the bundle, signed id equal to the locator, signer role (task: the key of the runner named in the predicate; node and run: a server key), optional commit lookup. Chain: exactly one run; every attestation subject of the run and nodes exists with the same digest; every task and node is referenced. Errors are reported on the entry at fault; a damaged entry (bad signature, undecodable, JSON syntax error) is reported alone, without knock-on errors on its parent or children.
 
@@ -1137,7 +1138,7 @@ auth:
   usersFile: /etc/bloomery/users.yaml   # v0.1: static users + bearer tokens (ADR 0011)
   # disabled: true                      # local testing only; one of the two is required
   oidc: {issuer: "...", clientId: "...", clientSecretEnv: OIDC_SECRET}   # planned
-signer: {plugin: file, config: {path: /var/lib/bloomery/server.key}}
+signer: {plugin: file, config: {path: /var/lib/bloomery/server.key}}   # default: {plugin: file, config: {path: .bloomery/server-key.pem, create: true}}
 engine: {workers: 8, pollInterval: 1s}
 telemetry: {otlpEndpoint: "otel-collector:4317"}
 plugins: {dir: /var/lib/bloomery/plugins, trustPolicy: ./trust.yaml}

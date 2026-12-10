@@ -65,8 +65,8 @@ func TestResolveConfig(t *testing.T) {
 		},
 		{
 			name:    "unknown key is rejected, not ignored",
-			file:    "database: {url: postgres://file}\nsigner: {plugin: file}\n",
-			wantErr: "field signer not found",
+			file:    "database: {url: postgres://file}\neventSinks: []\n",
+			wantErr: "field eventSinks not found",
 		},
 		{
 			name:    "auth must be configured",
@@ -98,6 +98,9 @@ func TestResolveConfig(t *testing.T) {
 			want := tt.want
 			if want.SCM == nil {
 				want.SCM = map[string]map[string]any{"local": {}}
+			}
+			if want.Signer.Plugin == "" {
+				want.Signer = DefaultSigner(DefaultServerKey)
 			}
 			if want.ArtifactStore.Plugin == "" {
 				want.ArtifactStore = PluginConfig{Plugin: "fs", Config: map[string]any{"dir": DefaultArtifactDir}}

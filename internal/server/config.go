@@ -28,6 +28,10 @@ type Config struct {
 	// ArtifactStore holds task artifacts. Unset means the fs plugin under
 	// ./.bloomery/artifacts.
 	ArtifactStore PluginConfig `yaml:"artifactStore"`
+	// Signer signs node and run attestations and audit checkpoints. Unset
+	// means the file signer with a key at ./.bloomery/server-key.pem,
+	// created on first start.
+	Signer PluginConfig `yaml:"signer"`
 }
 
 // PluginConfig selects a builtin plugin and its configuration (DESIGN §27.1).
@@ -38,6 +42,15 @@ type PluginConfig struct {
 
 // Default artifact store location, relative to the working directory.
 const DefaultArtifactDir = ".bloomery/artifacts"
+
+// DefaultServerKey is the default server signing key, relative to the
+// working directory.
+const DefaultServerKey = ".bloomery/server-key.pem"
+
+// DefaultSigner is the file signer at path, created on first start.
+func DefaultSigner(path string) PluginConfig {
+	return PluginConfig{Plugin: "file", Config: map[string]any{"path": path, "create": true}}
+}
 
 // AuthConfig configures authentication (DESIGN §11.1). One of UsersFile or
 // Disabled is required, so a server never runs open by accident.
@@ -100,6 +113,9 @@ func ResolveConfig(path string, getenv func(string) string, flags Overrides) (Co
 	}
 	if cfg.ArtifactStore.Plugin == "" {
 		cfg.ArtifactStore = PluginConfig{Plugin: "fs", Config: map[string]any{"dir": DefaultArtifactDir}}
+	}
+	if cfg.Signer.Plugin == "" {
+		cfg.Signer = DefaultSigner(DefaultServerKey)
 	}
 	if cfg.Database.URL == "" {
 		return Config{}, fmt.Errorf("database url is required: set database.url, %s or --database-url", EnvDatabaseURL)

@@ -30,6 +30,15 @@ type Options struct {
 	// fails as lost (default 3).
 	MaxLeaseCount int
 	Log           *slog.Logger
+	// Attester signs node and run attestations in the transaction that
+	// finishes them (DESIGN §19.2). Nil signs nothing.
+	Attester Attester
+}
+
+// Attester is called after a non-empty Decision is applied, in the same
+// transaction.
+type Attester interface {
+	AfterApply(ctx context.Context, q *db.Queries, run db.Run, d Decision, now time.Time) error
 }
 
 // Engine runs reconcile workers and the lease sweeper on one replica.
@@ -209,6 +218,11 @@ func (e *Engine) reconcileRun(ctx context.Context, q *db.Queries, id pgtype.UUID
 	}
 	if err := Apply(ctx, q, row, d, now); err != nil {
 		return err
+	}
+	if e.opts.Attester != nil && !d.Empty() {
+		if err := e.opts.Attester.AfterApply(ctx, q, row, d, now); err != nil {
+			return fmt.Errorf("attest: %w", err)
+		}
 	}
 	switch {
 	case st.Run.Status.Terminal() || (d.RunTransition != nil && d.RunTransition.To.Terminal()):

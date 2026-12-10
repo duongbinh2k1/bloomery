@@ -8,6 +8,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/artifact"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/signer"
 )
 
 // SCMResolver returns the provider configured for a repository provider name.
@@ -38,6 +39,15 @@ func NewSCMResolver(cfgs map[string]map[string]any) (SCMResolver, error) {
 		})
 		return nil, fmt.Errorf("SCM provider %q is not configured on this server (configured: %v)", provider, names)
 	}, nil
+}
+
+// NewSigner builds the configured server signer.
+func NewSigner(c PluginConfig) (signer.Signer, error) {
+	s, err := signer.Builtins.New(c.Plugin, plugin.Config(c.Config))
+	if err != nil {
+		return nil, fmt.Errorf("signer: %w", err)
+	}
+	return s, nil
 }
 
 // NewArtifactStore builds the configured artifact store.

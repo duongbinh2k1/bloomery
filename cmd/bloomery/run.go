@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"github.com/duongbinh2k1/bloomery/internal/attest"
+	"github.com/duongbinh2k1/bloomery/internal/store/db"
 	_ "github.com/duongbinh2k1/bloomery/plugins/builtin" // register builtin plugins
 	"log/slog"
 	"os"
@@ -34,6 +36,9 @@ type serveConfig struct {
 	// server defaults (local SCM, fs artifacts under ./.bloomery/artifacts).
 	SCM           map[string]map[string]any
 	ArtifactStore server.PluginConfig
+	// Signer signs attestations; zero means the file signer at
+	// ./.bloomery/server-key.pem.
+	Signer server.PluginConfig
 	// RunnerLease overrides the lease duration (tests and demos).
 	RunnerLease time.Duration
 }
@@ -57,7 +62,18 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	}
 	svc := resource.NewService(st, resource.Options{Authorizer: az})
 	rbac.Source = svc
-	eng, err := engine.New(st, engine.Options{Log: log})
+	if cfg.Signer.Plugin == "" {
+		cfg.Signer = server.DefaultSigner(server.DefaultServerKey)
+	}
+	sg, err := server.NewSigner(cfg.Signer)
+	if err != nil {
+		return err
+	}
+	attester := attest.New(sg)
+	if err := st.InTx(ctx, func(q *db.Queries) error { return attester.RegisterKey(ctx, q, time.Now()) }); err != nil {
+		return err
+	}
+	eng, err := engine.New(st, engine.Options{Log: log, Attester: attester})
 	if err != nil {
 		return err
 	}

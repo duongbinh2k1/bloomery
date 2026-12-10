@@ -69,7 +69,8 @@ func newDevCmd() *cobra.Command {
 			close(runnerDone)
 			defer func() { <-runnerDone }()
 			return runServer(ctx, serveConfig{Listen: listen, DatabaseURL: pg.URL(), Users: users,
-				ArtifactStore: server.PluginConfig{Plugin: "fs", Config: map[string]any{"dir": filepath.Join(dir, "artifacts")}}}, log, func(addr string) {
+				ArtifactStore: server.PluginConfig{Plugin: "fs", Config: map[string]any{"dir": filepath.Join(dir, "artifacts")}},
+				Signer:        server.DefaultSigner(filepath.Join(dir, "server-key.pem"))}, log, func(addr string) {
 				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Bloomery dev server: http://%s (Ctrl-C to stop)\n", addr)
 				if withRunner {
 					runnerDone = make(chan struct{})
