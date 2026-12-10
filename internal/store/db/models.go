@@ -64,6 +64,31 @@ type IdempotencyKey struct {
 	CreatedAt   pgtype.Timestamptz
 }
 
+type JoinToken struct {
+	ID        pgtype.UUID
+	TokenHash []byte
+	Pool      string
+	CreatedBy string
+	CreatedAt pgtype.Timestamptz
+	ExpiresAt pgtype.Timestamptz
+	UsedAt    pgtype.Timestamptz
+	RunnerID  pgtype.UUID
+}
+
+type MergeRequest struct {
+	ID           pgtype.UUID
+	RunID        pgtype.UUID
+	NodeID       pgtype.UUID
+	TaskID       pgtype.UUID
+	Provider     string
+	ExternalID   string
+	Url          string
+	SourceBranch string
+	TargetBranch string
+	SourceSha    string
+	CreatedAt    pgtype.Timestamptz
+}
+
 type NodeInstance struct {
 	ID           pgtype.UUID
 	RunID        pgtype.UUID
@@ -148,6 +173,23 @@ type RunWakeup struct {
 	DueAt pgtype.Timestamptz
 }
 
+type Runner struct {
+	ID             pgtype.UUID
+	Name           string
+	Pool           string
+	PublicKey      []byte
+	KeyID          string
+	CredentialHash []byte
+	Labels         []string
+	Harnesses      []string
+	Isolation      string
+	IsolationRank  int32
+	Capabilities   []byte
+	CreatedAt      pgtype.Timestamptz
+	LastSeenAt     pgtype.Timestamptz
+	RevokedAt      pgtype.Timestamptz
+}
+
 type Signal struct {
 	ID             pgtype.UUID
 	RunID          pgtype.UUID
@@ -178,4 +220,17 @@ type Task struct {
 	StartedAt      pgtype.Timestamptz
 	FinishedAt     pgtype.Timestamptz
 	Version        int64
+	Pool           string
+	ReqHarness     string
+	ReqIsolation   int32
+	LeaseID        pgtype.UUID
+	CompleteKey    pgtype.Text
+}
+
+type TaskLog struct {
+	TaskID    pgtype.UUID
+	Seq       int64
+	Stream    string
+	Data      []byte
+	CreatedAt pgtype.Timestamptz
 }

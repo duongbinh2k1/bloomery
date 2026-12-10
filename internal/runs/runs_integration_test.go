@@ -67,9 +67,11 @@ spec:
 type fx struct {
 	svc *Service
 	eng *engine.Engine
+	st  *store.Store
+	res *resource.Service
 }
 
-func setup(t *testing.T) fx {
+func setup(t *testing.T, opts ...Option) fx {
 	t.Helper()
 	ctx := t.Context()
 	url := pgtest.Start(t)
@@ -95,7 +97,7 @@ func setup(t *testing.T) fx {
 	}
 	eng, err := engine.New(st, engine.Options{})
 	require.NoError(t, err)
-	return fx{svc: New(st, res, rbac, nil), eng: eng}
+	return fx{svc: New(st, res, rbac, nil, opts...), eng: eng, st: st, res: res}
 }
 
 func (f fx) settle(t *testing.T) {

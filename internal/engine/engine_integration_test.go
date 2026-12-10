@@ -376,7 +376,8 @@ func TestEngineSweeperRequeuesThenLosesTask(t *testing.T) {
 	eng, err := New(e.st, Options{MaxLeaseCount: 2})
 	require.NoError(t, err)
 	snap := Snapshot{Project: "p", Workflow: "wf", Policy: PolicyValues{Values: map[string]any{}},
-		Spec: api.WorkflowSpec{Start: "a", Nodes: map[string]api.Node{"a": {Type: api.NodeAgent, Prompt: "x"}}}}
+		Spec:          api.WorkflowSpec{Start: "a", Nodes: map[string]api.Node{"a": {Type: api.NodeAgent, Agent: "mock", Prompt: "x"}}},
+		AgentProfiles: map[string]api.AgentProfileSpec{"mock": {Harness: "mock"}}}
 	run := e.createRun(t, snap)
 	drain(t, eng)
 	tasks, err := e.st.Queries().ListTasks(t.Context(), run)

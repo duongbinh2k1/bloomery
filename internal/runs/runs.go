@@ -24,6 +24,7 @@ import (
 	"github.com/duongbinh/bloomery/internal/resource"
 	"github.com/duongbinh/bloomery/internal/store"
 	"github.com/duongbinh/bloomery/internal/store/db"
+	"github.com/duongbinh/bloomery/pkg/plugin/scm"
 	api "github.com/duongbinh/bloomery/pkg/resource"
 )
 
@@ -41,21 +42,37 @@ const (
 	MaxPageSize      = 200
 )
 
+// SCMResolver returns the SCM provider for a repository provider name
+// (Project.spec.repo.provider).
+type SCMResolver func(provider string) (scm.Provider, error)
+
 // Service is the run and inbox service.
 type Service struct {
 	store     *store.Store
 	resources *resource.Service
 	authz     authz.Authorizer
 	now       func() time.Time
+	scm       SCMResolver
 }
+
+// Option configures the service.
+type Option func(*Service)
+
+// WithSCM sets how StartRun reads the default branch head (baseCommit).
+// Without it, workflows that touch the repository cannot start.
+func WithSCM(r SCMResolver) Option { return func(s *Service) { s.scm = r } }
 
 // New creates the service. now defaults to time.Now; it only stamps rows,
 // the engine uses the database clock.
-func New(st *store.Store, resources *resource.Service, az authz.Authorizer, now func() time.Time) *Service {
+func New(st *store.Store, resources *resource.Service, az authz.Authorizer, now func() time.Time, opts ...Option) *Service {
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{store: st, resources: resources, authz: az, now: now}
+	s := &Service{store: st, resources: resources, authz: az, now: now}
+	for _, o := range opts {
+		o(s)
+	}
+	return s
 }
 
 // View is a run with its nodes, as returned to callers.
@@ -104,7 +121,15 @@ func (s *Service) StartRun(ctx context.Context, actor, idemKey, project, workflo
 			}
 			snap := engine.Snapshot{Project: project, Workflow: workflow, WorkflowGeneration: in.WorkflowGeneration,
 				Spec: in.Workflow, PolicyLayers: in.Layers,
-				Policy: engine.PolicyValues{Values: in.Effective.Values, Mandatory: in.Effective.Mandatory}}
+				Policy:        engine.PolicyValues{Values: in.Effective.Values, Mandatory: in.Effective.Mandatory},
+				Repo:          engine.RepoSnapshot{Provider: in.Project.Repo.Provider, URL: in.Project.Repo.URL, DefaultBranch: defaultBranch(in.Project)},
+				AgentProfiles: in.AgentProfiles, SandboxTemplates: in.SandboxTemplates, DataPlans: in.DataPlans,
+				Verify: in.Project.Verify}
+			if resource.NeedsRepo(in.Workflow) {
+				if snap.BaseCommit, err = s.baseCommit(ctx, project, snap.Repo); err != nil {
+					return nil, err
+				}
+			}
 			row, err := engine.CreateRun(ctx, q, engine.NewRun{OrgID: in.OrgID, ProjectID: in.ProjectID, WorkflowRevID: in.WorkflowRevID,
 				Project: project, Workflow: workflow, Snapshot: snap, Inputs: inputs, TriggeredBy: actor}, s.now())
 			if err != nil {
@@ -117,6 +142,31 @@ func (s *Service) StartRun(ctx context.Context, actor, idemKey, project, workflo
 		return View{}, err
 	}
 	return s.view(ctx, runID)
+}
+
+func defaultBranch(p api.ProjectSpec) string {
+	if p.DefaultBranch == "" {
+		return "main"
+	}
+	return p.DefaultBranch
+}
+
+// baseCommit reads the head of the default branch (DESIGN §18.1). It runs
+// inside the StartRun transaction; a local or API lookup is short.
+func (s *Service) baseCommit(ctx context.Context, project string, repo engine.RepoSnapshot) (string, error) {
+	ref := "project/" + project
+	if s.scm == nil {
+		return "", reject(ref, resource.ReasonReferenceNotFound, "spec.repo", "no SCM provider is configured on this server")
+	}
+	p, err := s.scm(repo.Provider)
+	if err != nil {
+		return "", reject(ref, resource.ReasonReferenceNotFound, "spec.repo.provider", "%v", err)
+	}
+	head, err := p.GetBranchHead(ctx, scm.RepoRef{Provider: repo.Provider, URL: repo.URL}, repo.DefaultBranch)
+	if err != nil {
+		return "", reject(ref, resource.ReasonReferenceNotFound, "spec.repo", "cannot read branch %s of %s: %v", repo.DefaultBranch, repo.URL, err)
+	}
+	return head, nil
 }
 
 // checkInputs validates run inputs against the workflow's declared inputs:

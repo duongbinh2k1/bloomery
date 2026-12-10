@@ -103,7 +103,7 @@ func (q *Queries) DeleteWakeup(ctx context.Context, runID pgtype.UUID) error {
 const finishTask = `-- name: FinishTask :one
 UPDATE tasks SET status = $2, result = $3, error = $4, finished_at = $5, lease_expires_at = NULL, version = version + 1
 WHERE id = $1 AND status IN ('queued', 'leased', 'running')
-RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version
+RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key
 `
 
 type FinishTaskParams struct {
@@ -144,6 +144,11 @@ func (q *Queries) FinishTask(ctx context.Context, arg FinishTaskParams) (Task, e
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.Version,
+		&i.Pool,
+		&i.ReqHarness,
+		&i.ReqIsolation,
+		&i.LeaseID,
+		&i.CompleteKey,
 	)
 	return i, err
 }
@@ -266,7 +271,7 @@ func (q *Queries) GetRun(ctx context.Context, id pgtype.UUID) (Run, error) {
 }
 
 const getTask = `-- name: GetTask :one
-SELECT id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version FROM tasks WHERE id = $1
+SELECT id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key FROM tasks WHERE id = $1
 `
 
 func (q *Queries) GetTask(ctx context.Context, id pgtype.UUID) (Task, error) {
@@ -292,12 +297,17 @@ func (q *Queries) GetTask(ctx context.Context, id pgtype.UUID) (Task, error) {
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.Version,
+		&i.Pool,
+		&i.ReqHarness,
+		&i.ReqIsolation,
+		&i.LeaseID,
+		&i.CompleteKey,
 	)
 	return i, err
 }
 
 const getTaskForUpdate = `-- name: GetTaskForUpdate :one
-SELECT id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version FROM tasks WHERE id = $1 FOR UPDATE
+SELECT id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key FROM tasks WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetTaskForUpdate(ctx context.Context, id pgtype.UUID) (Task, error) {
@@ -323,6 +333,11 @@ func (q *Queries) GetTaskForUpdate(ctx context.Context, id pgtype.UUID) (Task, e
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.Version,
+		&i.Pool,
+		&i.ReqHarness,
+		&i.ReqIsolation,
+		&i.LeaseID,
+		&i.CompleteKey,
 	)
 	return i, err
 }
@@ -585,13 +600,15 @@ func (q *Queries) InsertSignal(ctx context.Context, arg InsertSignalParams) (Sig
 }
 
 const insertTask = `-- name: InsertTask :one
-INSERT INTO tasks (node_id, run_id, kind, status, jobspec, jobspec_digest, attempt, idempotency_key, created_at)
-VALUES ($1, $2, $3, 'queued', $4, $5, $6, $7, $8)
+INSERT INTO tasks (id, node_id, run_id, kind, status, jobspec, jobspec_digest, attempt, idempotency_key,
+                   created_at, req_harness, req_isolation)
+VALUES ($1, $2, $3, $4, 'queued', $5, $6, $7, $8, $9, $10, $11)
 ON CONFLICT (idempotency_key) DO NOTHING
-RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version
+RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key
 `
 
 type InsertTaskParams struct {
+	ID             pgtype.UUID
 	NodeID         pgtype.UUID
 	RunID          pgtype.UUID
 	Kind           string
@@ -600,10 +617,13 @@ type InsertTaskParams struct {
 	Attempt        int32
 	IdempotencyKey string
 	CreatedAt      pgtype.Timestamptz
+	ReqHarness     string
+	ReqIsolation   int32
 }
 
 func (q *Queries) InsertTask(ctx context.Context, arg InsertTaskParams) (Task, error) {
 	row := q.db.QueryRow(ctx, insertTask,
+		arg.ID,
 		arg.NodeID,
 		arg.RunID,
 		arg.Kind,
@@ -612,6 +632,8 @@ func (q *Queries) InsertTask(ctx context.Context, arg InsertTaskParams) (Task, e
 		arg.Attempt,
 		arg.IdempotencyKey,
 		arg.CreatedAt,
+		arg.ReqHarness,
+		arg.ReqIsolation,
 	)
 	var i Task
 	err := row.Scan(
@@ -634,58 +656,11 @@ func (q *Queries) InsertTask(ctx context.Context, arg InsertTaskParams) (Task, e
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.Version,
-	)
-	return i, err
-}
-
-const leaseTask = `-- name: LeaseTask :one
-UPDATE tasks SET status = 'leased', runner_id = $2, lease_expires_at = $3, started_at = $4, version = version + 1
-WHERE id = (
-    SELECT t.id FROM tasks t
-    WHERE t.kind = $1 AND t.status = 'queued'
-    ORDER BY t.created_at, t.id
-    LIMIT 1
-    FOR UPDATE SKIP LOCKED
-)
-RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version
-`
-
-type LeaseTaskParams struct {
-	Kind           string
-	RunnerID       pgtype.UUID
-	LeaseExpiresAt pgtype.Timestamptz
-	StartedAt      pgtype.Timestamptz
-}
-
-// Takes the oldest queued task of a kind (DESIGN §12.2).
-func (q *Queries) LeaseTask(ctx context.Context, arg LeaseTaskParams) (Task, error) {
-	row := q.db.QueryRow(ctx, leaseTask,
-		arg.Kind,
-		arg.RunnerID,
-		arg.LeaseExpiresAt,
-		arg.StartedAt,
-	)
-	var i Task
-	err := row.Scan(
-		&i.ID,
-		&i.NodeID,
-		&i.RunID,
-		&i.Kind,
-		&i.Status,
-		&i.Jobspec,
-		&i.JobspecDigest,
-		&i.RunnerID,
-		&i.LeaseExpiresAt,
-		&i.LeaseCount,
-		&i.Attempt,
-		&i.IdempotencyKey,
-		&i.Result,
-		&i.Error,
-		&i.CostUsd,
-		&i.CreatedAt,
-		&i.StartedAt,
-		&i.FinishedAt,
-		&i.Version,
+		&i.Pool,
+		&i.ReqHarness,
+		&i.ReqIsolation,
+		&i.LeaseID,
+		&i.CompleteKey,
 	)
 	return i, err
 }
@@ -1032,7 +1007,7 @@ func (q *Queries) ListSignals(ctx context.Context, runID pgtype.UUID) ([]Signal,
 }
 
 const listTasks = `-- name: ListTasks :many
-SELECT id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version FROM tasks WHERE run_id = $1 ORDER BY created_at, id
+SELECT id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key FROM tasks WHERE run_id = $1 ORDER BY created_at, id
 `
 
 func (q *Queries) ListTasks(ctx context.Context, runID pgtype.UUID) ([]Task, error) {
@@ -1064,6 +1039,11 @@ func (q *Queries) ListTasks(ctx context.Context, runID pgtype.UUID) ([]Task, err
 			&i.StartedAt,
 			&i.FinishedAt,
 			&i.Version,
+			&i.Pool,
+			&i.ReqHarness,
+			&i.ReqIsolation,
+			&i.LeaseID,
+			&i.CompleteKey,
 		); err != nil {
 			return nil, err
 		}
@@ -1148,7 +1128,7 @@ func (q *Queries) RequestRunCancel(ctx context.Context, arg RequestRunCancelPara
 }
 
 const requeueTask = `-- name: RequeueTask :execrows
-UPDATE tasks SET status = 'queued', runner_id = NULL, lease_expires_at = NULL, started_at = NULL,
+UPDATE tasks SET status = 'queued', runner_id = NULL, lease_id = NULL, lease_expires_at = NULL, started_at = NULL,
     lease_count = lease_count + 1, version = version + 1
 WHERE id = $1 AND status IN ('leased', 'running')
 `

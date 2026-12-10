@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -348,6 +349,16 @@ func NewID() pgtype.UUID {
 	return u
 }
 
+// RunBranch is the run's integration branch: bloomery/run-<first 12 hex
+// digits of the run id> (DESIGN §18.1, ADR 0012).
+func RunBranch(runID string) string {
+	short := strings.ReplaceAll(runID, "-", "")
+	if len(short) > 12 {
+		short = short[:12]
+	}
+	return "bloomery/run-" + short
+}
+
 // NewRun is what CreateRun needs.
 type NewRun struct {
 	OrgID, ProjectID, WorkflowRevID pgtype.UUID
@@ -376,7 +387,7 @@ func CreateRun(ctx context.Context, q *db.Queries, nr NewRun, now time.Time) (db
 	row, err := q.InsertRun(ctx, db.InsertRunParams{
 		ID: id, OrgID: nr.OrgID, ProjectID: nr.ProjectID, Project: nr.Project, Workflow: nr.Workflow,
 		WorkflowRevID: nr.WorkflowRevID, Snapshot: snap, Inputs: rawInputs, TriggeredBy: nr.TriggeredBy,
-		Branch: "run/" + idString(id), CreatedAt: ts(now),
+		Branch: RunBranch(idString(id)), CreatedAt: ts(now),
 	})
 	if err != nil {
 		return row, fmt.Errorf("insert run: %w", err)

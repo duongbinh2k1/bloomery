@@ -95,7 +95,7 @@ Câu hỏi còn mở (không chặn v0.1):
 
 1. **Lõi giữ ngữ nghĩa, plugin giữ tích hợp.** Lõi định nghĩa run/node/task chạy thế nào, chính sách gộp ra sao, bằng chứng trông thế nào. Mọi thứ chạm vào hệ thống bên ngoài đều là plugin.
 2. **Khai báo trước, code sau.** Phần lớn người dùng chỉ viết YAML (workflow, policy, pack). Viết code chỉ cần khi làm plugin.
-3. **Snapshot bất biến.** Lúc tạo run, workflow, chính sách hiệu lực, pack và skill được "đóng băng". Sửa cấu hình sau đó không ảnh hưởng run đang chạy.
+3. **Snapshot bất biến.** Lúc tạo run, workflow, chính sách hiệu lực, pack, skill, các agent profile, sandbox template, data plan mà workflow tham chiếu, và `baseCommit` của repo được "đóng băng". Sửa cấu hình sau đó không ảnh hưởng run đang chạy.
 4. **Không tin agent.** Agent chạy trong sandbox. Khóa ký, credential gốc và kết quả kiểm chứng có giá trị đều nằm ngoài sandbox.
 5. **Mọi chuyển trạng thái nằm trong transaction.** Đổi trạng thái, ghi outbox event và ghi audit cùng một transaction Postgres.
 6. **Idempotent ở mọi ranh giới.** Mọi lệnh từ runner và từ API đều có idempotency key.
@@ -627,7 +627,7 @@ CompleteTask(taskId, result, attestation, idempotencyKey)
 }
 ```
 
-`jobspec_digest = sha256(JCS(JobSpec bỏ credentials))`, chuẩn hóa JSON theo RFC 8785. Digest này đi vào attestation.
+`jobspec_digest = sha256(JCS(JobSpec bỏ credentials))`, chuẩn hóa JSON theo RFC 8785. Digest này đi vào attestation. Reconciler dựng JobSpec từ snapshot của run; task id được gán trước khi tính digest nên digest bao gồm cả task id (ADR 0012).
 
 ### 12.4 Pipeline thực thi trên runner
 
@@ -813,7 +813,7 @@ Kết quả của runner phục vụ **sửa nhanh**. Nguồn sự thật là **
 
 ### 18.1 Nhánh
 
-- Mỗi run có nhánh tích hợp `bloomery/run-<shortid>`, tạo từ `project.defaultBranch` ở commit lúc tạo run (ghi vào snapshot là `baseCommit`).
+- Mỗi run có nhánh tích hợp `bloomery/run-<shortid>`, tạo từ `project.defaultBranch` ở commit lúc tạo run (ghi vào snapshot là `baseCommit`). Chỉ đọc `baseCommit` khi workflow có node `agent`, `script`, `foreach` hoặc `action`; lần push đầu tiên của runner tạo nhánh run từ commit đó (ADR 0012).
 - Node agent hoặc script tuần tự: làm việc trực tiếp trên nhánh run (`baseRef = pushRef = nhánh run`).
 - Node con của foreach: mỗi con một nhánh `bloomery/run-<id>/<node>-<index>` tạo từ nhánh run.
 - Sau khi mọi con của foreach thành công, engine enqueue một **task hệ thống `integrate`**. Runner merge tuần tự các nhánh con vào nhánh run (`git merge --no-ff`, theo thứ tự index).
@@ -1203,7 +1203,10 @@ Ghi trong `docs/adr/NNNN-<tên>.md` theo mẫu: Context, Decision, Consequences,
 | 0007 | Plugin: builtin + go-plugin gRPC + container step. Phân phối qua OCI có chữ ký |
 | 0008 | Dùng Agent Skills, MCP và AGENTS.md thay vì định dạng riêng |
 | 0009 | Postgres nhúng cho dev thay vì SQLite (một dialect duy nhất) |
-| 0010 | Egress chặn mặc định, model gateway là lối ra LLM duy nhất ở production |
+| 0010 | Claim wakeup, khóa run và lập lịch lại cho engine |
+| 0011 | File người dùng tĩnh và RBAC theo phạm vi trong v0.1 |
+| 0012 | Giao thức runner và workspace của run: JobSpec từ snapshot, lease id, không commit trùng |
+| dự kiến | Egress chặn mặc định, model gateway là lối ra LLM duy nhất ở production (đánh số khi viết) |
 
 ---
 

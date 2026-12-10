@@ -137,14 +137,23 @@ func JobSpecDigest(jobspec map[string]any) ([]byte, []byte, error) {
 	return canon, sum[:], nil
 }
 
+// enqueueTask assigns the task id, puts it in the JobSpec and then computes
+// the digest, so the digest covers the id (ADR 0012).
 func enqueueTask(ctx context.Context, q *db.Queries, runID pgtype.UUID, t TaskSpec, now time.Time) error {
-	canon, digest, err := JobSpecDigest(t.JobSpec)
+	id := NewID()
+	spec := make(map[string]any, len(t.JobSpec)+1)
+	for k, v := range t.JobSpec {
+		spec[k] = v
+	}
+	spec["taskId"] = idString(id)
+	canon, digest, err := JobSpecDigest(spec)
 	if err != nil {
 		return err
 	}
 	_, err = q.InsertTask(ctx, db.InsertTaskParams{
-		NodeID: mustID(t.NodeID), RunID: runID, Kind: t.Kind, Jobspec: canon, JobspecDigest: digest,
+		ID: id, NodeID: mustID(t.NodeID), RunID: runID, Kind: t.Kind, Jobspec: canon, JobspecDigest: digest,
 		Attempt: int32(t.Attempt), IdempotencyKey: t.IdempotencyKey, CreatedAt: ts(now),
+		ReqHarness: t.ReqHarness, ReqIsolation: int32(t.ReqIsolation),
 	})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) { // ErrNoRows: the task already exists (idempotent)
 		return fmt.Errorf("enqueue task %s: %w", t.IdempotencyKey, err)

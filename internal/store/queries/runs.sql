@@ -60,8 +60,9 @@ WHERE id = sqlc.arg(id) AND version = sqlc.arg(version)
 RETURNING *;
 
 -- name: InsertTask :one
-INSERT INTO tasks (node_id, run_id, kind, status, jobspec, jobspec_digest, attempt, idempotency_key, created_at)
-VALUES ($1, $2, $3, 'queued', $4, $5, $6, $7, $8)
+INSERT INTO tasks (id, node_id, run_id, kind, status, jobspec, jobspec_digest, attempt, idempotency_key,
+                   created_at, req_harness, req_isolation)
+VALUES ($1, $2, $3, $4, 'queued', $5, $6, $7, $8, $9, $10, $11)
 ON CONFLICT (idempotency_key) DO NOTHING
 RETURNING *;
 
@@ -75,18 +76,6 @@ SELECT * FROM tasks WHERE id = $1;
 UPDATE tasks SET status = 'canceled', finished_at = $2, version = version + 1
 WHERE id = $1 AND status IN ('queued', 'leased', 'running');
 
--- name: LeaseTask :one
--- Takes the oldest queued task of a kind (DESIGN §12.2).
-UPDATE tasks SET status = 'leased', runner_id = $2, lease_expires_at = $3, started_at = $4, version = version + 1
-WHERE id = (
-    SELECT t.id FROM tasks t
-    WHERE t.kind = $1 AND t.status = 'queued'
-    ORDER BY t.created_at, t.id
-    LIMIT 1
-    FOR UPDATE SKIP LOCKED
-)
-RETURNING *;
-
 -- name: FinishTask :one
 -- Completes a task that is still active; returns no row if it already finished.
 UPDATE tasks SET status = $2, result = $3, error = $4, finished_at = $5, lease_expires_at = NULL, version = version + 1
@@ -94,7 +83,7 @@ WHERE id = $1 AND status IN ('queued', 'leased', 'running')
 RETURNING *;
 
 -- name: RequeueTask :execrows
-UPDATE tasks SET status = 'queued', runner_id = NULL, lease_expires_at = NULL, started_at = NULL,
+UPDATE tasks SET status = 'queued', runner_id = NULL, lease_id = NULL, lease_expires_at = NULL, started_at = NULL,
     lease_count = lease_count + 1, version = version + 1
 WHERE id = $1 AND status IN ('leased', 'running');
 

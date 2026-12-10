@@ -12,7 +12,10 @@ import (
 
 type Querier interface {
 	CancelTask(ctx context.Context, arg CancelTaskParams) (int64, error)
+	// Uses a join token once; returns no row if it is unknown, used or expired.
+	ClaimJoinToken(ctx context.Context, arg ClaimJoinTokenParams) (JoinToken, error)
 	ClaimWakeups(ctx context.Context, arg ClaimWakeupsParams) ([]RunWakeup, error)
+	CompleteTask(ctx context.Context, arg CompleteTaskParams) (Task, error)
 	ConsumeSignal(ctx context.Context, arg ConsumeSignalParams) (int64, error)
 	CountLiveExceptKind(ctx context.Context, kind string) (int64, error)
 	// Live resources whose scope is exactly s or nested below s (s/...).
@@ -34,21 +37,29 @@ type Querier interface {
 	GetResourceAny(ctx context.Context, arg GetResourceAnyParams) (Resource, error)
 	GetRevision(ctx context.Context, arg GetRevisionParams) (ResourceRevision, error)
 	GetRun(ctx context.Context, id pgtype.UUID) (Run, error)
+	GetRunner(ctx context.Context, id pgtype.UUID) (Runner, error)
+	GetRunnerByCredential(ctx context.Context, credentialHash []byte) (Runner, error)
 	GetTask(ctx context.Context, id pgtype.UUID) (Task, error)
 	GetTaskForUpdate(ctx context.Context, id pgtype.UUID) (Task, error)
+	// Extends a live lease; returns no row if the lease is gone.
+	HeartbeatTask(ctx context.Context, arg HeartbeatTaskParams) (Task, error)
 	InsertApproval(ctx context.Context, arg InsertApprovalParams) (Approval, error)
 	InsertArtifact(ctx context.Context, arg InsertArtifactParams) (pgtype.UUID, error)
 	InsertAudit(ctx context.Context, arg InsertAuditParams) (int64, error)
 	InsertIdempotency(ctx context.Context, arg InsertIdempotencyParams) error
+	// Runners and the task lease protocol (DESIGN §12; ADR 0012).
+	InsertJoinToken(ctx context.Context, arg InsertJoinTokenParams) (JoinToken, error)
+	InsertMergeRequest(ctx context.Context, arg InsertMergeRequestParams) (MergeRequest, error)
 	InsertNode(ctx context.Context, arg InsertNodeParams) (NodeInstance, error)
 	InsertOutbox(ctx context.Context, arg InsertOutboxParams) error
 	InsertResource(ctx context.Context, arg InsertResourceParams) (Resource, error)
 	InsertRevision(ctx context.Context, arg InsertRevisionParams) error
 	InsertRun(ctx context.Context, arg InsertRunParams) (Run, error)
+	InsertRunner(ctx context.Context, arg InsertRunnerParams) (Runner, error)
 	InsertSignal(ctx context.Context, arg InsertSignalParams) (Signal, error)
 	InsertTask(ctx context.Context, arg InsertTaskParams) (Task, error)
+	InsertTaskLog(ctx context.Context, arg InsertTaskLogParams) error
 	LastAuditHash(ctx context.Context, orgID pgtype.UUID) ([]byte, error)
-	// Takes the oldest queued task of a kind (DESIGN §12.2).
 	LeaseTask(ctx context.Context, arg LeaseTaskParams) (Task, error)
 	ListApprovals(ctx context.Context, runID pgtype.UUID) ([]Approval, error)
 	ListArtifacts(ctx context.Context, runID pgtype.UUID) ([]ListArtifactsRow, error)
@@ -57,13 +68,17 @@ type Querier interface {
 	// Human nodes waiting for approval, in active runs.
 	ListInboxNodes(ctx context.Context, project string) ([]ListInboxNodesRow, error)
 	ListLiveByKindScopes(ctx context.Context, arg ListLiveByKindScopesParams) ([]Resource, error)
+	ListMergeRequests(ctx context.Context, runID pgtype.UUID) ([]MergeRequest, error)
 	ListNodes(ctx context.Context, runID pgtype.UUID) ([]NodeInstance, error)
 	// Keyset pagination over (kind, scope, name); empty filters match everything.
 	ListResources(ctx context.Context, arg ListResourcesParams) ([]Resource, error)
 	ListRevisions(ctx context.Context, resourceID pgtype.UUID) ([]ResourceRevision, error)
+	ListRunners(ctx context.Context) ([]Runner, error)
 	// Newest first; keyset on (created_at, id). Empty filters match everything.
 	ListRuns(ctx context.Context, arg ListRunsParams) ([]Run, error)
 	ListSignals(ctx context.Context, runID pgtype.UUID) ([]Signal, error)
+	ListTaskArtifacts(ctx context.Context, taskID pgtype.UUID) ([]Artifact, error)
+	ListTaskLogs(ctx context.Context, arg ListTaskLogsParams) ([]TaskLog, error)
 	ListTasks(ctx context.Context, runID pgtype.UUID) ([]Task, error)
 	// Serializes appends to one org's hash chain.
 	LockAuditChain(ctx context.Context, orgID pgtype.UUID) error
@@ -73,14 +88,20 @@ type Querier interface {
 	LockResourceWrites(ctx context.Context) error
 	// Serializes changes to one run between API calls and engine workers.
 	LockRun(ctx context.Context, runID pgtype.UUID) error
+	// The oldest queued task this runner can take (DESIGN §12.2). Locks the row;
+	// the caller then takes the run lock without waiting and leases it.
+	NextQueuedTask(ctx context.Context, arg NextQueuedTaskParams) (NextQueuedTaskRow, error)
 	NotifyWakeup(ctx context.Context, runID pgtype.UUID) error
 	// Round-trips a query through the pool; used by the health check.
 	Ping(ctx context.Context) (int32, error)
 	RequestRunCancel(ctx context.Context, arg RequestRunCancelParams) (Run, error)
 	RequeueTask(ctx context.Context, id pgtype.UUID) (int64, error)
+	RevokeRunner(ctx context.Context, arg RevokeRunnerParams) (int64, error)
 	// Replaces the due time of a wakeup the caller holds locked.
 	SetWakeup(ctx context.Context, arg SetWakeupParams) error
 	SoftDeleteResource(ctx context.Context, arg SoftDeleteResourceParams) (Resource, error)
+	TaskLogBytes(ctx context.Context, taskID pgtype.UUID) (TaskLogBytesRow, error)
+	TouchRunner(ctx context.Context, arg TouchRunnerParams) error
 	TryLockRun(ctx context.Context, runID pgtype.UUID) (bool, error)
 	// Optimistic: matches only the expected version.
 	UpdateNodeState(ctx context.Context, arg UpdateNodeStateParams) (NodeInstance, error)

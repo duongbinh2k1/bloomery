@@ -95,7 +95,7 @@ Open questions (not blocking v0.1):
 
 1. **The core owns semantics, plugins own integrations.** The core defines how runs/nodes/tasks execute, how policy merges, and what evidence looks like. Anything that touches an external system is a plugin.
 2. **Declaration first, code second.** Most users only write YAML (workflows, policies, packs). Code is only needed to build plugins.
-3. **Immutable snapshots.** When a run is created, its workflow, effective policy, packs and skills are "frozen". Later configuration changes do not affect running runs.
+3. **Immutable snapshots.** When a run is created, its workflow, effective policy, packs, skills, the agent profiles, sandbox templates and data plans it references, and the repository's `baseCommit` are "frozen". Later configuration changes do not affect running runs.
 4. **Don't trust the agent.** Agents run in a sandbox. Signing keys, root credentials and meaningful verification results all live outside the sandbox.
 5. **Every state transition is transactional.** State changes, outbox events and audit records are written in the same Postgres transaction.
 6. **Idempotent at every boundary.** Every command from runners and from the API carries an idempotency key.
@@ -627,7 +627,7 @@ CompleteTask(taskId, result, attestation, idempotencyKey)
 }
 ```
 
-`jobspec_digest = sha256(JCS(JobSpec without credentials))`, with JSON canonicalized per RFC 8785. This digest goes into the attestation.
+`jobspec_digest = sha256(JCS(JobSpec without credentials))`, with JSON canonicalized per RFC 8785. This digest goes into the attestation. The reconciler builds the JobSpec from the run snapshot; the task id is assigned before the digest is computed, so the digest covers it (ADR 0012).
 
 ### 12.4 Execution pipeline on the runner
 
@@ -813,7 +813,7 @@ Runner results serve **fast fixing**. The source of truth is **independent CI** 
 
 ### 18.1 Branches
 
-- Each run has an integration branch `bloomery/run-<shortid>`, created from `project.defaultBranch` at the commit current at run creation (recorded in the snapshot as `baseCommit`).
+- Each run has an integration branch `bloomery/run-<shortid>`, created from `project.defaultBranch` at the commit current at run creation (recorded in the snapshot as `baseCommit`). `baseCommit` is read only when the workflow has `agent`, `script`, `foreach` or `action` nodes; the first runner push creates the run branch from it (ADR 0012).
 - Sequential agent or script nodes work directly on the run branch (`baseRef = pushRef = run branch`).
 - Foreach children: each child gets a branch `bloomery/run-<id>/<node>-<index>` created from the run branch.
 - Once every foreach child succeeds, the engine enqueues a **system task `integrate`**. The runner merges the child branches into the run branch sequentially (`git merge --no-ff`, in index order).
@@ -1203,7 +1203,10 @@ Recorded in `docs/adr/NNNN-<name>.md` using the template: Context, Decision, Con
 | 0007 | Plugins: builtin + go-plugin gRPC + container step. Distributed via signed OCI |
 | 0008 | Use Agent Skills, MCP and AGENTS.md instead of custom formats |
 | 0009 | Embedded Postgres for dev instead of SQLite (single dialect) |
-| 0010 | Egress blocked by default; the model gateway is the only LLM exit in production |
+| 0010 | Wakeup claim, run locks and rescheduling for the engine |
+| 0011 | Static users file and scoped RBAC in v0.1 |
+| 0012 | Runner protocol and run workspace: JobSpec from the snapshot, lease ids, no duplicate commits |
+| planned | Egress blocked by default; the model gateway is the only LLM exit in production (number assigned when written) |
 
 ---
 

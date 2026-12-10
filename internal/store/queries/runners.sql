@@ -1,0 +1,91 @@
+-- Runners and the task lease protocol (DESIGN §12; ADR 0012).
+
+-- name: InsertJoinToken :one
+INSERT INTO join_tokens (id, token_hash, pool, created_by, created_at, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING *;
+
+-- name: ClaimJoinToken :one
+-- Uses a join token once; returns no row if it is unknown, used or expired.
+UPDATE join_tokens SET used_at = sqlc.arg(now), runner_id = sqlc.arg(runner_id)
+WHERE token_hash = sqlc.arg(token_hash) AND used_at IS NULL AND expires_at > sqlc.arg(now)
+RETURNING *;
+
+-- name: InsertRunner :one
+INSERT INTO runners (id, name, pool, public_key, key_id, credential_hash, labels, harnesses,
+                     isolation, isolation_rank, capabilities, created_at, last_seen_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)
+RETURNING *;
+
+-- name: GetRunnerByCredential :one
+SELECT * FROM runners WHERE credential_hash = $1 AND revoked_at IS NULL;
+
+-- name: GetRunner :one
+SELECT * FROM runners WHERE id = $1;
+
+-- name: TouchRunner :exec
+UPDATE runners SET last_seen_at = $2 WHERE id = $1;
+
+-- name: ListRunners :many
+SELECT * FROM runners ORDER BY created_at, id;
+
+-- name: RevokeRunner :execrows
+UPDATE runners SET revoked_at = $2 WHERE id = $1 AND revoked_at IS NULL;
+
+-- name: NextQueuedTask :one
+-- The oldest queued task this runner can take (DESIGN §12.2). Locks the row;
+-- the caller then takes the run lock without waiting and leases it.
+SELECT id, run_id FROM tasks
+WHERE status = 'queued' AND pool = sqlc.arg(pool) AND kind = ANY(sqlc.arg(kinds)::text[])
+  AND (req_harness = '' OR req_harness = ANY(sqlc.arg(harnesses)::text[]))
+  AND req_isolation <= sqlc.arg(isolation_rank)
+  AND NOT (id = ANY(sqlc.arg(skip)::uuid[]))
+ORDER BY created_at, id
+LIMIT 1
+FOR UPDATE SKIP LOCKED;
+
+-- name: LeaseTask :one
+UPDATE tasks SET status = 'leased', runner_id = sqlc.narg(runner_id), lease_id = sqlc.arg(lease_id),
+    lease_expires_at = sqlc.arg(expires_at), started_at = COALESCE(started_at, sqlc.arg(now)),
+    version = version + 1
+WHERE id = sqlc.arg(id) AND status = 'queued'
+RETURNING *;
+
+-- name: HeartbeatTask :one
+-- Extends a live lease; returns no row if the lease is gone.
+UPDATE tasks SET lease_expires_at = sqlc.arg(expires_at), status = 'running', version = version + 1
+WHERE id = sqlc.arg(id) AND lease_id = sqlc.arg(lease_id) AND status IN ('leased', 'running')
+  AND lease_expires_at > sqlc.arg(now)
+RETURNING *;
+
+-- name: CompleteTask :one
+UPDATE tasks SET status = sqlc.arg(status), result = sqlc.arg(result), error = sqlc.arg(error),
+    cost_usd = sqlc.arg(cost_usd), complete_key = sqlc.arg(complete_key), finished_at = sqlc.arg(now),
+    lease_expires_at = NULL, version = version + 1
+WHERE id = sqlc.arg(id) AND lease_id = sqlc.arg(lease_id) AND status IN ('leased', 'running')
+RETURNING *;
+
+-- name: InsertTaskLog :exec
+INSERT INTO task_logs (task_id, seq, stream, data, created_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (task_id, seq) DO NOTHING;
+
+-- name: TaskLogBytes :one
+SELECT COALESCE(sum(octet_length(data)), 0)::bigint AS bytes, COALESCE(max(seq), 0)::bigint AS last_seq
+FROM task_logs WHERE task_id = $1;
+
+-- name: ListTaskLogs :many
+SELECT * FROM task_logs WHERE task_id = $1 AND seq > $2 ORDER BY seq LIMIT $3;
+
+-- name: InsertMergeRequest :one
+INSERT INTO merge_requests (run_id, node_id, task_id, provider, external_id, url, source_branch,
+                            target_branch, source_sha, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+ON CONFLICT (task_id) DO UPDATE SET url = EXCLUDED.url
+RETURNING *;
+
+-- name: ListMergeRequests :many
+SELECT * FROM merge_requests WHERE run_id = $1 ORDER BY created_at, id;
+
+-- name: ListTaskArtifacts :many
+SELECT * FROM artifacts WHERE task_id = $1 ORDER BY created_at, id;

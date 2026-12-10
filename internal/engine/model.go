@@ -114,8 +114,25 @@ type Snapshot struct {
 	PolicyLayers []policy.Layer `json:"policyLayers"`
 	// Policy is the effective policy down to the Workflow layer.
 	Policy PolicyValues `json:"policy"`
-	// BaseCommit is the repository commit the run starts from (set in M3).
+	// BaseCommit is the head of Repo.DefaultBranch when the run started;
+	// empty for workflows that never touch the repository (ADR 0012).
 	BaseCommit string `json:"baseCommit"`
+	// Repo is the project's repository.
+	Repo RepoSnapshot `json:"repo"`
+	// AgentProfiles, SandboxTemplates and DataPlans are the resources the
+	// workflow references, frozen by name (ADR 0012).
+	AgentProfiles    map[string]api.AgentProfileSpec    `json:"agentProfiles,omitempty"`
+	SandboxTemplates map[string]api.SandboxTemplateSpec `json:"sandboxTemplates,omitempty"`
+	DataPlans        map[string]api.DataPlanSpec        `json:"dataPlans,omitempty"`
+	// Verify is the project's verification configuration (DESIGN §17).
+	Verify *api.ProjectVerify `json:"verify,omitempty"`
+}
+
+// RepoSnapshot is the repository a run works on.
+type RepoSnapshot struct {
+	Provider      string `json:"provider"`
+	URL           string `json:"url"`
+	DefaultBranch string `json:"defaultBranch"`
 }
 
 // PolicyValues is the stored part of an effective policy.
@@ -229,6 +246,10 @@ type TaskSpec struct {
 	Attempt        int
 	IdempotencyKey string
 	JobSpec        map[string]any
+	// ReqHarness and ReqIsolation are what a runner must offer to lease the
+	// task (DESIGN §12.2); ReqIsolation is a sandbox.Isolation rank.
+	ReqHarness   string
+	ReqIsolation int
 }
 
 // SignalConsumption marks a signal as consumed by a node.

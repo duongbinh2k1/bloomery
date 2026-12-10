@@ -292,7 +292,7 @@ func (b *builder) signalMatches(n Node, spec api.Node, sig Signal) bool {
 func (b *builder) stepTask(n Node, spec api.Node) error {
 	switch n.Status {
 	case NodeReady:
-		job, jerr := b.jobSpec(n, spec, 1)
+		j, jerr := b.jobSpec(n, spec, 1)
 		if jerr != nil {
 			b.failNode(n, jerr)
 			return nil
@@ -300,7 +300,8 @@ func (b *builder) stepTask(n Node, spec api.Node) error {
 		b.transition(NodeTransition{NodeID: n.ID, Version: n.Version, To: NodeRunning, Start: true})
 		b.d.EnqueueTasks = append(b.d.EnqueueTasks, TaskSpec{
 			NodeID: n.ID, Kind: taskKind(spec.Type), Attempt: 1,
-			IdempotencyKey: fmt.Sprintf("%s/%s/1", b.st.Run.ID, n.ID), JobSpec: job,
+			IdempotencyKey: fmt.Sprintf("%s/%s/1", b.st.Run.ID, n.ID), JobSpec: j.spec,
+			ReqHarness: j.reqHarness, ReqIsolation: j.reqIsolation,
 		})
 		return nil
 	case NodeRunning:

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -41,6 +42,30 @@ func testSnapshot() Snapshot {
 		},
 		PolicyLayers: []policy.Layer{{Name: "org", Body: api.PolicyBody{Mandatory: map[string]any{"agent": map[string]any{"maxTurns": 50}}}}},
 		Policy:       PolicyValues{Values: map[string]any{}},
+		BaseCommit:   "abc123",
+		Repo:         RepoSnapshot{Provider: "local", URL: "./repo.git", DefaultBranch: "main"},
+		AgentProfiles: map[string]api.AgentProfileSpec{
+			"default": {Harness: "mock", Model: "m1", MaxTurns: 80, AllowedTools: []string{"Read", "Edit", "Bash"}},
+		},
+		SandboxTemplates: map[string]api.SandboxTemplateSpec{"py": {Image: "python:3.12", Isolation: "container", CPU: 2}},
+		DataPlans:        map[string]api.DataPlanSpec{"seed": {Mode: "seed", Seed: &api.SeedData{Image: "postgres:16"}}},
+		Verify:           &api.ProjectVerify{Commands: map[string]string{"test": "make test"}},
+	}
+}
+
+// withPolicy adds an org layer of mandatory values to the test snapshot.
+func withPolicy(mandatory map[string]any) func(*Snapshot) {
+	return func(s *Snapshot) {
+		s.PolicyLayers = []policy.Layer{{Name: "org", Body: api.PolicyBody{Mandatory: mandatory}}}
+	}
+}
+
+// withNode replaces one node of the test workflow.
+func withNode(key string, n api.Node) func(*Snapshot) {
+	return func(s *Snapshot) {
+		nodes := maps.Clone(s.Spec.Nodes)
+		nodes[key] = n
+		s.Spec.Nodes = nodes
 	}
 }
 
@@ -154,6 +179,70 @@ func TestReconcile(t *testing.T) {
 				agent := task.JobSpec["agent"].(map[string]any)
 				require.Equal(t, "Build api. ", agent["prompt"])
 				require.EqualValues(t, 50, task.JobSpec["policy"].(map[string]any)["agent.maxTurns"])
+				require.EqualValues(t, 50, agent["maxTurns"], "profile 80 capped by the policy ceiling")
+				require.Equal(t, "mock", agent["harness"])
+				require.Equal(t, "mock", task.ReqHarness)
+				require.Equal(t, 1, task.ReqIsolation, "process by default")
+				require.Equal(t, map[string]any{"provider": "local", "url": "./repo.git", "defaultBranch": "main",
+					"baseCommit": "abc123", "baseRef": "run/r1", "pushRef": "run/r1"}, task.JobSpec["repo"])
+				require.Equal(t, map[string]any{"taskMinutes": int64(DefaultTaskMinutes)}, task.JobSpec["timeouts"])
+				require.Equal(t, map[string]any{"mode": "none"}, task.JobSpec["dataPlan"])
+				require.Equal(t, false, task.JobSpec["verify"].(map[string]any)["enabled"])
+				require.Equal(t, map[string]any{"test": "make test"}, task.JobSpec["verify"].(map[string]any)["commands"])
+				require.NotContains(t, task.JobSpec, "taskId", "Apply assigns the task id")
+			}},
+		{name: "agent profile meets the policy",
+			snap: func(s *Snapshot) {
+				withPolicy(map[string]any{
+					"agent":   map[string]any{"allowedTools": []any{"Read", "Bash", "Grep"}, "allowedHarnesses": []any{"mock"}},
+					"sandbox": map[string]any{"minIsolation": "process", "egressAllow": []any{"git:443"}},
+					"verify":  map[string]any{"required": true}, "evidence": map[string]any{"required": true},
+					"task": map[string]any{"timeoutMinutes": 10},
+				})(s)
+				withNode("design", api.Node{Type: api.NodeAgent, Agent: "default", Prompt: "x", Sandbox: "py", DataPlan: "seed", Next: "review"})(s)
+			},
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				onlyTransition(t, d, "n1", NodeRunning)
+				task := d.EnqueueTasks[0]
+				agent := task.JobSpec["agent"].(map[string]any)
+				require.Equal(t, []any{"Read", "Bash"}, agent["allowedTools"], "profile tools ∩ policy tools")
+				require.EqualValues(t, 80, agent["maxTurns"], "no ceiling: the profile value")
+				sbx := task.JobSpec["sandbox"].(map[string]any)
+				require.Equal(t, "container", sbx["minIsolation"], "the template asks for more than the policy")
+				require.Equal(t, []any{"git:443"}, sbx["egressAllow"])
+				require.Equal(t, "python:3.12", sbx["image"])
+				require.Equal(t, 2, task.ReqIsolation)
+				require.Equal(t, "seed", task.JobSpec["dataPlan"].(map[string]any)["mode"])
+				require.Equal(t, true, task.JobSpec["verify"].(map[string]any)["enabled"])
+				require.Equal(t, map[string]any{"required": true}, task.JobSpec["evidence"])
+				require.EqualValues(t, 10, task.JobSpec["timeouts"].(map[string]any)["taskMinutes"])
+			}},
+		{name: "policy forbids the profile's harness",
+			snap:  withPolicy(map[string]any{"agent": map[string]any{"allowedHarnesses": []any{"claude-code"}}}),
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				tr := onlyTransition(t, d, "n1", NodeFailed)
+				require.Contains(t, tr.Error.Message, `harness "mock" of agent profile "default" is not in agent.allowedHarnesses`)
+				require.Empty(t, d.EnqueueTasks)
+			}},
+		{name: "policy forbids the profile's model",
+			snap:  withPolicy(map[string]any{"models": map[string]any{"allowed": []any{"m2"}}}),
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				require.Contains(t, onlyTransition(t, d, "n1", NodeFailed).Error.Message, `model "m1"`)
+			}},
+		{name: "unknown agent profile fails the node",
+			snap:  withNode("design", api.Node{Type: api.NodeAgent, Agent: "ghost", Prompt: "x"}),
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				require.Contains(t, onlyTransition(t, d, "n1", NodeFailed).Error.Message, `agent profile "ghost" is not in the run snapshot`)
+			}},
+		{name: "unknown sandbox template fails the node",
+			snap:  withNode("build", api.Node{Type: api.NodeScript, Run: "make", Sandbox: "ghost"}),
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n5", "build", 1, api.NodeScript, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				require.Contains(t, onlyTransition(t, d, "n5", NodeFailed).Error.Message, `sandbox template "ghost"`)
 			}},
 		{name: "agent prompt includes feedback on a revisit",
 			state: RunState{Run: run(RunRunning), Nodes: []Node{func() Node {

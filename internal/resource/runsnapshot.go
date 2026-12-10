@@ -22,6 +22,85 @@ type RunInputs struct {
 	Project                         api.ProjectSpec
 	Layers                          []policy.Layer
 	Effective                       policy.Effective
+	// Referenced resources, nearest visible scope first (ADR 0012).
+	AgentProfiles    map[string]api.AgentProfileSpec
+	SandboxTemplates map[string]api.SandboxTemplateSpec
+	DataPlans        map[string]api.DataPlanSpec
+}
+
+// NeedsRepo reports whether the workflow touches the repository: agent,
+// script, foreach and action nodes do; approval-only workflows do not.
+func NeedsRepo(wf api.WorkflowSpec) bool {
+	for _, n := range wf.Nodes {
+		switch n.Type {
+		case api.NodeAgent, api.NodeScript, api.NodeForeach, api.NodeAction:
+			return true
+		}
+	}
+	return false
+}
+
+// workflowNodes lists the workflow's nodes and foreach templates.
+func workflowNodes(wf api.WorkflowSpec) []api.Node {
+	var out []api.Node
+	for _, key := range sortedMapKeys(wf.Nodes) {
+		n := wf.Nodes[key]
+		out = append(out, n)
+		for t := n.Template; t != nil; t = t.Template {
+			out = append(out, *t)
+		}
+	}
+	return out
+}
+
+// referenced loads every AgentProfile, SandboxTemplate and DataPlan the
+// workflow names, as visible from the project.
+func (l *loader) referenced(ctx context.Context, project, ref string, wf api.WorkflowSpec, in *RunInputs) error {
+	in.AgentProfiles = map[string]api.AgentProfileSpec{}
+	in.SandboxTemplates = map[string]api.SandboxTemplateSpec{}
+	in.DataPlans = map[string]api.DataPlanSpec{}
+	scope := api.Scope{Type: api.ScopeProject, Project: project}
+	find := func(kind, name string) (api.Object, error) {
+		obj, err := l.findVisible(ctx, scope, kind, name)
+		if err != nil {
+			return api.Object{}, fmt.Errorf("load %s %s: %w", kind, name, err)
+		}
+		if obj == nil {
+			return api.Object{}, &AdmissionError{Ref: ref,
+				Reason: ReasonReferenceNotFound, Problems: []Problem{{Message: fmt.Sprintf("%s %q is not visible from project %s", kind, name, project)}}}
+		}
+		return *obj, nil
+	}
+	for _, n := range workflowNodes(wf) {
+		if _, done := in.AgentProfiles[n.Agent]; n.Agent != "" && !done {
+			obj, err := find(api.KindAgentProfile, n.Agent)
+			if err != nil {
+				return err
+			}
+			if in.AgentProfiles[n.Agent], err = api.DecodeSpec[api.AgentProfileSpec](obj); err != nil {
+				return fmt.Errorf("decode agent profile %s: %w", n.Agent, err)
+			}
+		}
+		if _, done := in.SandboxTemplates[n.Sandbox]; n.Sandbox != "" && !done {
+			obj, err := find(api.KindSandboxTemplate, n.Sandbox)
+			if err != nil {
+				return err
+			}
+			if in.SandboxTemplates[n.Sandbox], err = api.DecodeSpec[api.SandboxTemplateSpec](obj); err != nil {
+				return fmt.Errorf("decode sandbox template %s: %w", n.Sandbox, err)
+			}
+		}
+		if _, done := in.DataPlans[n.DataPlan]; n.DataPlan != "" && !done {
+			obj, err := find(api.KindDataPlan, n.DataPlan)
+			if err != nil {
+				return err
+			}
+			if in.DataPlans[n.DataPlan], err = api.DecodeSpec[api.DataPlanSpec](obj); err != nil {
+				return fmt.Errorf("decode data plan %s: %w", n.DataPlan, err)
+			}
+		}
+	}
+	return nil
 }
 
 // RunInputs reads, with q (the caller's transaction), everything needed to
@@ -81,6 +160,9 @@ func (s *Service) RunInputs(ctx context.Context, q *db.Queries, project, workflo
 	}
 	if len(in.Effective.Violations) > 0 {
 		return in, &AdmissionError{Ref: ref, Reason: ReasonPolicyViolation, Violations: in.Effective.Violations}
+	}
+	if err := l.referenced(ctx, project, ref, in.Workflow, &in); err != nil {
+		return in, err
 	}
 	return in, nil
 }

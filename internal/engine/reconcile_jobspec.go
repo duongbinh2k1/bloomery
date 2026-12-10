@@ -2,66 +2,274 @@ package engine
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/duongbinh/bloomery/internal/expr"
 	"github.com/duongbinh/bloomery/internal/policy"
+	"github.com/duongbinh/bloomery/pkg/plugin/sandbox"
 	api "github.com/duongbinh/bloomery/pkg/resource"
 )
 
-// jobSpec builds the task payload for an agent, script or action node. The
-// effective policy is computed here with the Node layer added (DESIGN §10.3).
-// The full runner JobSpec (repo, credentials, sandbox details) is M3; this
-// carries what the engine knows.
-func (b *builder) jobSpec(n Node, spec api.Node, attempt int) (map[string]any, *Error) {
+// DefaultTaskMinutes applies when no policy sets task.timeoutMinutes.
+const DefaultTaskMinutes = 30
+
+// job is a task's JobSpec (DESIGN §12.3) plus what a runner must offer.
+type job struct {
+	spec         map[string]any
+	reqHarness   string
+	reqIsolation int
+}
+
+// jobSpec builds the JobSpec for an agent, script or action node from the
+// frozen snapshot (ADR 0012). The effective policy is computed here with the
+// Node layer added (DESIGN §10.3). The task id is added by Apply and
+// credentials at lease time.
+func (b *builder) jobSpec(n Node, spec api.Node, attempt int) (job, *Error) {
 	layers := append([]policy.Layer(nil), b.snap.PolicyLayers...)
 	if spec.Policy != nil {
 		layers = append(layers, policy.Layer{Name: "node/" + n.Key, Body: *spec.Policy})
 	}
 	eff, err := b.r.policy.Merge(layers)
 	if err != nil {
-		return nil, &Error{Code: ErrCodeNodeFailed, Message: fmt.Sprintf("policy: %v", err)}
+		return job{}, policyErr("policy: %v", err)
 	}
 	if len(eff.Violations) > 0 { // DESIGN §10.3: hit at runtime → blocked(policy); v0.1 fails the node
-		return nil, &Error{Code: ErrCodeNodeFailed, Message: "policy violation: " + eff.Violations[0].String()}
+		return job{}, policyErr("policy violation: %s", eff.Violations[0].String())
 	}
-	job := map[string]any{
+	pv := policyView(eff.Values)
+	repo := b.snap.Repo
+	j := job{spec: map[string]any{
 		"runId":   b.st.Run.ID,
 		"nodeKey": n.Key,
 		"visit":   int64(n.Visit),
 		"attempt": int64(attempt),
 		"kind":    taskKind(spec.Type),
 		"policy":  eff.Values,
-	}
+		"repo": map[string]any{
+			"provider": repo.Provider, "url": repo.URL, "defaultBranch": repo.DefaultBranch,
+			"baseCommit": b.snap.BaseCommit, "baseRef": b.st.Run.Branch, "pushRef": b.st.Run.Branch,
+		},
+		"timeouts": map[string]any{"taskMinutes": pv.int("task.timeoutMinutes", DefaultTaskMinutes)},
+		"evidence": map[string]any{"required": pv.bool("evidence.required")},
+	}}
 	vars := b.vars(n)
 	switch spec.Type {
 	case api.NodeAgent:
 		prompt, e := b.render(spec.Prompt, vars)
 		if e != nil {
-			return nil, e
+			return job{}, e
 		}
-		job["agent"] = map[string]any{"profile": spec.Agent, "prompt": prompt}
-		job["produces"] = toAny(spec.Produces)
-		job["verify"] = spec.Verify
-		job["sandbox"] = map[string]any{"template": spec.Sandbox}
-		job["dataPlan"] = spec.DataPlan
+		agent, harness, e := b.agentSection(spec, pv, prompt)
+		if e != nil {
+			return job{}, e
+		}
+		j.spec["agent"] = agent
+		j.reqHarness = harness
+		j.spec["verify"] = b.verifySection(spec, pv)
+		if e := b.workspaceSections(j, spec, pv); e != nil {
+			return job{}, e
+		}
 	case api.NodeScript:
 		run, e := b.render(spec.Run, vars)
 		if e != nil {
-			return nil, e
+			return job{}, e
 		}
-		job["script"] = map[string]any{"run": run}
-		job["produces"] = toAny(spec.Produces)
-		job["sandbox"] = map[string]any{"template": spec.Sandbox}
-		job["dataPlan"] = spec.DataPlan
+		j.spec["script"] = map[string]any{"run": run}
+		if e := b.workspaceSections(j, spec, pv); e != nil {
+			return job{}, e
+		}
 	case api.NodeAction:
 		with, e := b.renderValue(spec.With, vars)
 		if e != nil {
-			return nil, e
+			return job{}, e
 		}
 		withMap, _ := with.(map[string]any)
-		job["action"] = map[string]any{"name": spec.Action, "with": orEmpty(withMap)}
+		j.spec["action"] = map[string]any{"name": spec.Action, "with": orEmpty(withMap)}
 	}
-	return job, nil
+	if sb, ok := j.spec["sandbox"].(map[string]any); ok {
+		iso, _ := sb["minIsolation"].(string)
+		j.reqIsolation = sandbox.Isolation(iso).Rank()
+	}
+	return j, nil
+}
+
+func policyErr(format string, a ...any) *Error {
+	return &Error{Code: ErrCodeNodeFailed, Message: fmt.Sprintf(format, a...)}
+}
+
+// allowList is one profile list checked against one policy allow list.
+type allowList struct {
+	field, what string
+	want        []string
+}
+
+// agentSection meets the frozen AgentProfile with the effective policy
+// (ADR 0012) and returns the JobSpec `agent` section and the harness.
+func (b *builder) agentSection(spec api.Node, pv policyView, prompt string) (map[string]any, string, *Error) {
+	prof, ok := b.snap.AgentProfiles[spec.Agent]
+	if !ok {
+		return nil, "", policyErr("agent profile %q is not in the run snapshot", spec.Agent)
+	}
+	if allowed, set := pv.list("agent.allowedHarnesses"); set && !slices.Contains(allowed, prof.Harness) {
+		return nil, "", policyErr("policy: harness %q of agent profile %q is not in agent.allowedHarnesses %v", prof.Harness, spec.Agent, allowed)
+	}
+	if allowed, set := pv.list("models.allowed"); set && prof.Model != "" && !slices.Contains(allowed, prof.Model) {
+		return nil, "", policyErr("policy: model %q of agent profile %q is not in models.allowed %v", prof.Model, spec.Agent, allowed)
+	}
+	for _, c := range []allowList{
+		{"mcp.allowedServers", "MCP server", prof.McpServers},
+		{"skills.allowed", "skill", prof.Skills},
+	} {
+		allowed, set := pv.list(c.field)
+		if !set {
+			continue
+		}
+		for _, w := range c.want {
+			if !slices.Contains(allowed, w) {
+				return nil, "", policyErr("policy: %s %q of agent profile %q is not in %s %v", c.what, w, spec.Agent, c.field, allowed)
+			}
+		}
+	}
+	tools := nonNil(prof.AllowedTools)
+	if allowed, set := pv.list("agent.allowedTools"); set {
+		if len(prof.AllowedTools) == 0 {
+			tools = allowed
+		} else {
+			tools = intersect(prof.AllowedTools, allowed)
+		}
+	}
+	maxTurns := int64(prof.MaxTurns)
+	if limit, set := pv.intSet("agent.maxTurns"); set && (maxTurns == 0 || limit < maxTurns) {
+		maxTurns = limit
+	}
+	return map[string]any{
+		"profile": spec.Agent, "harness": prof.Harness, "model": prof.Model, "maxTurns": maxTurns,
+		"allowedTools": toAny(tools), "skills": toAny(nonNil(prof.Skills)), "mcpServers": toAny(nonNil(prof.McpServers)),
+		"prompt": prompt,
+	}, prof.Harness, nil
+}
+
+func (b *builder) verifySection(spec api.Node, pv policyView) map[string]any {
+	commands := map[string]any{}
+	if b.snap.Verify != nil {
+		for k, v := range b.snap.Verify.Commands {
+			commands[k] = v
+		}
+	}
+	checks, _ := pv.list("verify.requiredChecks")
+	return map[string]any{
+		"enabled":      spec.Verify || pv.bool("verify.required"),
+		"maxFixRounds": pv.int("verify.maxFixRounds", 0),
+		"checks":       toAny(nonNil(checks)),
+		"commands":     commands,
+	}
+}
+
+// workspaceSections adds sandbox, dataPlan and produces for nodes that run
+// in a sandbox.
+func (b *builder) workspaceSections(j job, spec api.Node, pv policyView) *Error {
+	sbx := map[string]any{"template": spec.Sandbox}
+	minIso, _ := pv.str("sandbox.minIsolation")
+	if spec.Sandbox != "" {
+		tmpl, ok := b.snap.SandboxTemplates[spec.Sandbox]
+		if !ok {
+			return policyErr("sandbox template %q is not in the run snapshot", spec.Sandbox)
+		}
+		sbx["image"], sbx["setup"], sbx["caches"] = tmpl.Image, toAny(nonNil(tmpl.Setup)), toAny(nonNil(tmpl.Caches))
+		sbx["cpu"], sbx["memoryMB"], sbx["diskMB"] = int64(tmpl.CPU), int64(tmpl.MemoryMB), int64(tmpl.DiskMB)
+		if sandbox.Isolation(tmpl.Isolation).Rank() > sandbox.Isolation(minIso).Rank() {
+			minIso = tmpl.Isolation
+		}
+	}
+	if minIso == "" {
+		minIso = string(sandbox.IsolationProcess)
+	}
+	egress, _ := pv.list("sandbox.egressAllow")
+	sbx["minIsolation"], sbx["egressAllow"] = minIso, toAny(nonNil(egress))
+	j.spec["sandbox"] = sbx
+
+	data := map[string]any{"mode": "none"}
+	if spec.DataPlan != "" {
+		dp, ok := b.snap.DataPlans[spec.DataPlan]
+		if !ok {
+			return policyErr("data plan %q is not in the run snapshot", spec.DataPlan)
+		}
+		data = map[string]any{"name": spec.DataPlan, "mode": dp.Mode}
+		if dp.Seed != nil {
+			data["seed"] = map[string]any{"image": dp.Seed.Image, "fixtures": toAny(nonNil(dp.Seed.Fixtures))}
+		}
+	}
+	j.spec["dataPlan"] = data
+	j.spec["produces"] = toAny(spec.Produces)
+	if spec.OutputsSchema != nil {
+		j.spec["outputsSchema"] = spec.OutputsSchema
+	}
+	return nil
+}
+
+// policyView reads typed values from a flat effective-policy map.
+type policyView map[string]any
+
+func (p policyView) list(key string) ([]string, bool) {
+	switch t := p[key].(type) {
+	case []string:
+		return t, true
+	case []any:
+		out := make([]string, 0, len(t))
+		for _, x := range t {
+			if s, ok := x.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out, true
+	}
+	return nil, false
+}
+
+func (p policyView) intSet(key string) (int64, bool) {
+	switch t := p[key].(type) {
+	case int:
+		return int64(t), true
+	case int64:
+		return t, true
+	case float64:
+		return int64(t), true
+	}
+	return 0, false
+}
+
+func (p policyView) int(key string, def int64) int64 {
+	if v, ok := p.intSet(key); ok {
+		return v
+	}
+	return def
+}
+
+func (p policyView) bool(key string) bool {
+	v, _ := p[key].(bool)
+	return v
+}
+
+func (p policyView) str(key string) (string, bool) {
+	v, ok := p[key].(string)
+	return v, ok
+}
+
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+func intersect(a, b []string) []string {
+	out := []string{}
+	for _, x := range a {
+		if slices.Contains(b, x) {
+			out = append(out, x)
+		}
+	}
+	return out
 }
 
 func (b *builder) render(tmpl string, vars expr.Vars) (string, *Error) {
