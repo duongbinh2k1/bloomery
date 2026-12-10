@@ -28,6 +28,7 @@ type Querier interface {
 	// Completes a task that is still active; returns no row if it already finished.
 	FinishTask(ctx context.Context, arg FinishTaskParams) (Task, error)
 	GetArtifactContent(ctx context.Context, id pgtype.UUID) ([]byte, error)
+	GetAttestation(ctx context.Context, arg GetAttestationParams) (Attestation, error)
 	GetIdempotency(ctx context.Context, arg GetIdempotencyParams) (IdempotencyKey, error)
 	GetLiveOrganization(ctx context.Context) (Resource, error)
 	GetLiveProject(ctx context.Context, name string) (Resource, error)
@@ -46,6 +47,7 @@ type Querier interface {
 	HeartbeatTask(ctx context.Context, arg HeartbeatTaskParams) (Task, error)
 	InsertApproval(ctx context.Context, arg InsertApprovalParams) (Approval, error)
 	InsertArtifact(ctx context.Context, arg InsertArtifactParams) (pgtype.UUID, error)
+	InsertAttestation(ctx context.Context, arg InsertAttestationParams) error
 	InsertAudit(ctx context.Context, arg InsertAuditParams) (int64, error)
 	InsertIdempotency(ctx context.Context, arg InsertIdempotencyParams) error
 	// Runners and the task lease protocol (DESIGN §12; ADR 0012).
@@ -76,9 +78,11 @@ type Querier interface {
 	ListRevisions(ctx context.Context, resourceID pgtype.UUID) ([]ResourceRevision, error)
 	// Artifacts with their node, for the API.
 	ListRunArtifacts(ctx context.Context, runID pgtype.UUID) ([]ListRunArtifactsRow, error)
+	ListRunAttestations(ctx context.Context, runID pgtype.UUID) ([]Attestation, error)
 	ListRunners(ctx context.Context) ([]Runner, error)
 	// Newest first; keyset on (created_at, id). Empty filters match everything.
 	ListRuns(ctx context.Context, arg ListRunsParams) ([]Run, error)
+	ListServerKeys(ctx context.Context) ([]ServerKey, error)
 	ListSignals(ctx context.Context, runID pgtype.UUID) ([]Signal, error)
 	ListTaskArtifacts(ctx context.Context, taskID pgtype.UUID) ([]Artifact, error)
 	ListTaskLogs(ctx context.Context, arg ListTaskLogsParams) ([]TaskLog, error)
@@ -112,6 +116,7 @@ type Querier interface {
 	UpdateResource(ctx context.Context, arg UpdateResourceParams) (Resource, error)
 	// Optimistic: matches only the expected version.
 	UpdateRunState(ctx context.Context, arg UpdateRunStateParams) (Run, error)
+	UpsertServerKey(ctx context.Context, arg UpsertServerKeyParams) error
 	// Keeps the earliest due time when a wakeup already exists.
 	UpsertWakeup(ctx context.Context, arg UpsertWakeupParams) error
 }

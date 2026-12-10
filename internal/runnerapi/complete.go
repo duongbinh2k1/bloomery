@@ -20,6 +20,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/engine"
 	"github.com/duongbinh2k1/bloomery/internal/resource"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
+	"github.com/duongbinh2k1/bloomery/pkg/evidence"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/artifact"
 )
 
@@ -95,6 +96,9 @@ type Result struct {
 	StartedAt    time.Time
 	FinishedAt   time.Time
 	ReusedCommit bool
+	// Attestation is the runner's signed task attestation (DSSE JSON).
+	// Required from runners; server-run actions have none.
+	Attestation []byte
 }
 
 // verifyArtifacts checks each named artifact is in the store with the
@@ -180,6 +184,12 @@ func (s *Service) complete(ctx context.Context, r *Runner, taskID, leaseID, key 
 	if err != nil {
 		return "", err
 	}
+	var att *taskAttestation
+	if r != nil {
+		if att, err = checkAttestation(r, first, res, arts); err != nil {
+			return "", err
+		}
+	}
 	var status string
 	err = s.store.InTx(ctx, func(q *db.Queries) error {
 		if err := q.LockRun(ctx, first.RunID); err != nil {
@@ -196,7 +206,7 @@ func (s *Service) complete(ctx context.Context, r *Runner, taskID, leaseID, key 
 		if !holds(t, r, lid) {
 			return ErrLeaseLost
 		}
-		status, err = s.record(ctx, q, r, t, key, res, arts, extra)
+		status, err = s.record(ctx, q, r, t, key, res, arts, att, extra)
 		return err
 	})
 	if err != nil {
@@ -216,7 +226,7 @@ func replayed(t db.Task, r *Runner, lid pgtype.UUID, key string) (string, bool) 
 	return t.Status, true
 }
 
-func (s *Service) record(ctx context.Context, q *db.Queries, r *Runner, t db.Task, key string, res Result, arts []ArtifactRef, extra extraFn) (string, error) {
+func (s *Service) record(ctx context.Context, q *db.Queries, r *Runner, t db.Task, key string, res Result, arts []ArtifactRef, att *taskAttestation, extra extraFn) (string, error) {
 	now := s.now()
 	status := string(engine.TaskSucceeded)
 	var errJSON []byte
@@ -259,6 +269,12 @@ func (s *Service) record(ctx context.Context, q *db.Queries, r *Runner, t db.Tas
 			Name: a.Name, Path: a.Path, Sha256: a.SHA256, Size: a.Size, StoreUri: a.uri, MediaType: a.MediaType,
 			CreatedAt: ts(now)}); err != nil {
 			return "", fmt.Errorf("insert artifact %s: %w", a.Path, err)
+		}
+	}
+	if att != nil {
+		if err := storeAttestation(ctx, q, row.RunID, SubjectKindTask, row.ID, evidence.TaskPredicateType,
+			att.envelope, att.digest, att.keyID, now); err != nil {
+			return "", err
 		}
 	}
 	if extra != nil {

@@ -70,6 +70,8 @@ message Lease {
   bytes jobspec_digest = 4;
   google.protobuf.Timestamp lease_expires_at = 5;
   Credentials credentials = 6;
+  // The leasing runner's id, named in its task attestation.
+  string runner_id = 7;
 }
 
 message Credentials {
@@ -161,6 +163,10 @@ message CompleteTaskRequest {
   // Must equal the lease's jobspec_digest.
   bytes jobspec_digest = 4;
   TaskResult result = 5;
+  // The task attestation (DESIGN §19.2): a DSSE envelope as JSON, signed by
+  // the runner's key, over an in-toto statement whose predicate matches the
+  // lease and the result.
+  bytes attestation = 6;
 }
 
 message CompleteTaskResponse {

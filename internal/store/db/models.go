@@ -41,6 +41,8 @@ type Attestation struct {
 	Envelope      []byte
 	Digest        []byte
 	CreatedAt     pgtype.Timestamptz
+	RunID         pgtype.UUID
+	KeyID         string
 }
 
 type AuditLog struct {
@@ -188,6 +190,12 @@ type Runner struct {
 	CreatedAt      pgtype.Timestamptz
 	LastSeenAt     pgtype.Timestamptz
 	RevokedAt      pgtype.Timestamptz
+}
+
+type ServerKey struct {
+	KeyID     string
+	PublicKey []byte
+	CreatedAt pgtype.Timestamptz
 }
 
 type Signal struct {

@@ -84,8 +84,8 @@ func (h *RunnerHandler) LeaseTask(ctx context.Context, req *connect.Request[bloo
 	if l != nil {
 		resp.Lease = &bloomeryv1.Lease{
 			TaskId: audit.UUIDString(l.Task.ID), LeaseId: l.LeaseID, Jobspec: l.JobSpec, JobspecDigest: l.JobSpecHash,
-			LeaseExpiresAt: timestamppb.New(l.ExpiresAt),
-			Credentials:    &bloomeryv1.Credentials{ScmToken: l.SCMToken.Value},
+			LeaseExpiresAt: timestamppb.New(l.ExpiresAt), RunnerId: audit.UUIDString(runnerFrom(ctx).ID),
+			Credentials: &bloomeryv1.Credentials{ScmToken: l.SCMToken.Value},
 		}
 		if !l.SCMToken.ExpiresAt.IsZero() {
 			resp.Lease.Credentials.ScmTokenExpiresAt = timestamppb.New(l.SCMToken.ExpiresAt)
@@ -130,7 +130,7 @@ func (h *RunnerHandler) UploadArtifact(ctx context.Context, req *connect.Request
 // CompleteTask implements RunnerService.CompleteTask.
 func (h *RunnerHandler) CompleteTask(ctx context.Context, req *connect.Request[bloomeryv1.CompleteTaskRequest]) (*connect.Response[bloomeryv1.CompleteTaskResponse], error) {
 	m, r := req.Msg, req.Msg.GetResult()
-	res := runnerapi.Result{
+	res := runnerapi.Result{Attestation: m.GetAttestation(),
 		Succeeded: r.GetSucceeded(), ErrorCode: r.GetErrorCode(), ErrorMessage: r.GetErrorMessage(),
 		Commit: r.GetCommitSha(), Branch: r.GetBranch(), ReusedCommit: r.GetReusedCommit(),
 		Usage:     runnerapi.Usage{InputTokens: r.GetUsage().GetInputTokens(), OutputTokens: r.GetUsage().GetOutputTokens(), CostUSD: r.GetUsage().GetCostUsd()},

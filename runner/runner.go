@@ -250,7 +250,14 @@ func (r *Runner) execute(ctx context.Context, l *bloomeryv1.Lease) {
 	if err != nil {
 		log.WarnContext(ctx, "task failed", "error", err)
 	}
-	r.complete(ctx, l, res, log)
+	att, aerr := x.attest(ctx, res)
+	if aerr != nil {
+		// Without an attestation the server refuses the result; the lease
+		// expires and the task is retried.
+		log.ErrorContext(ctx, "sign task attestation", "error", aerr)
+		return
+	}
+	r.complete(ctx, l, res, att, log)
 }
 
 var errLeaseLost = errors.New("lease lost")
@@ -276,9 +283,9 @@ func (r *Runner) heartbeats(ctx context.Context, l *bloomeryv1.Lease, cancel con
 	}
 }
 
-func (r *Runner) complete(ctx context.Context, l *bloomeryv1.Lease, res *bloomeryv1.TaskResult, log *slog.Logger) {
+func (r *Runner) complete(ctx context.Context, l *bloomeryv1.Lease, res *bloomeryv1.TaskResult, att []byte, log *slog.Logger) {
 	req := &bloomeryv1.CompleteTaskRequest{TaskId: l.GetTaskId(), LeaseId: l.GetLeaseId(),
-		IdempotencyKey: "complete/" + l.GetLeaseId(), JobspecDigest: l.GetJobspecDigest(), Result: res}
+		IdempotencyKey: "complete/" + l.GetLeaseId(), JobspecDigest: l.GetJobspecDigest(), Result: res, Attestation: att}
 	deadline := time.Now().Add(completeRetryTime)
 	backoff := retryMin
 	for {

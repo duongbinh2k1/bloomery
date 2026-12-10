@@ -3,16 +3,20 @@
 package runnerapi
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -26,6 +30,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/runs"
 	"github.com/duongbinh2k1/bloomery/internal/store"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
+	"github.com/duongbinh2k1/bloomery/pkg/evidence"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 	_ "github.com/duongbinh2k1/bloomery/plugins/action-scm"
@@ -129,7 +134,7 @@ func (f fx) register(t *testing.T, name string) Runner {
 	t.Helper()
 	tok, _, err := f.svc.CreateJoinToken(t.Context(), "root", "", 0)
 	require.NoError(t, err)
-	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
 	der, err := x509.MarshalPKIXPublicKey(pub)
 	require.NoError(t, err)
@@ -138,7 +143,53 @@ func (f fx) register(t *testing.T, name string) Runner {
 	require.NoError(t, err)
 	r, err := f.svc.Authenticate(t.Context(), reg.Credential)
 	require.NoError(t, err)
+	runnerKeys.Store(r.KeyID, priv)
 	return r
+}
+
+// runnerKeys holds the test runners' private keys by key id.
+var runnerKeys sync.Map
+
+type keySigner struct {
+	id  string
+	key ed25519.PrivateKey
+}
+
+func (k keySigner) KeyID() string { return k.id }
+func (k keySigner) Sign(_ context.Context, p []byte) ([]byte, error) {
+	return ed25519.Sign(k.key, p), nil
+}
+
+// attest signs res as runner `by` would, for the task leased in l; edit
+// changes the predicate first.
+func attest(t *testing.T, by Runner, l *Lease, res Result, edit func(*evidence.TaskPredicate)) Result {
+	t.Helper()
+	var subj []evidence.Subject
+	if res.Commit != "" {
+		subj = append(subj, evidence.Subject{Name: evidence.SubjectCommit, Digest: map[string]string{"gitCommit": res.Commit}})
+	}
+	for _, a := range res.Artifacts {
+		name := a.Name
+		if name == "" {
+			name = path.Base(a.Path)
+		}
+		subj = append(subj, evidence.Subject{Name: evidence.SubjectArtifact + name, Digest: map[string]string{"sha256": hex.EncodeToString(a.SHA256)}})
+	}
+	p := evidence.TaskPredicate{TaskID: audit.UUIDString(l.Task.ID), RunID: audit.UUIDString(l.Task.RunID),
+		RunnerID: audit.UUIDString(by.ID), JobSpecDigest: hex.EncodeToString(l.JobSpecHash), Isolation: by.Isolation,
+		Succeeded: res.Succeeded, Attempts: 1}
+	if edit != nil {
+		edit(&p)
+	}
+	st, err := evidence.NewStatement(evidence.TaskPredicateType, subj, p)
+	require.NoError(t, err)
+	key, ok := runnerKeys.Load(by.KeyID)
+	require.True(t, ok)
+	env, err := evidence.SignStatement(t.Context(), keySigner{id: by.KeyID, key: key.(ed25519.PrivateKey)}, st)
+	require.NoError(t, err)
+	res.Attestation, err = json.Marshal(env)
+	require.NoError(t, err)
+	return res
 }
 
 // pushRunBranch plays the runner's push: a commit on the run branch.
@@ -262,6 +313,31 @@ func TestLeaseCompleteAndOpenMergeRequest(t *testing.T) {
 
 	_, err = f.svc.Complete(ctx, r1, tid, l.LeaseID, "k1", []byte("bad"), res)
 	require.Equal(t, resource.ReasonInvalid, reason(err))
+	// The task attestation is required and must match lease and result.
+	for name, bad := range map[string]Result{
+		"missing":         res,
+		"other key":       func() Result { a := attest(t, r2, l, res, nil); return a }(),
+		"other runner id": attest(t, r1, l, res, func(p *evidence.TaskPredicate) { p.RunnerID = audit.UUIDString(r2.ID) }),
+		"wrong digest":    attest(t, r1, l, res, func(p *evidence.TaskPredicate) { p.JobSpecDigest = "00" }),
+		"wrong outcome":   attest(t, r1, l, res, func(p *evidence.TaskPredicate) { p.Succeeded = false }),
+		"other commit": func() Result {
+			other := res
+			other.Commit = "0000000000000000000000000000000000000000"
+			a := attest(t, r1, l, other, nil)
+			res2 := res
+			res2.Attestation = a.Attestation
+			return res2
+		}(),
+		"tampered": func() Result {
+			a := attest(t, r1, l, res, nil)
+			a.Attestation = []byte(strings.Replace(string(a.Attestation), `"payload":"ey`, `"payload":"ez`, 1))
+			return a
+		}(),
+	} {
+		_, err = f.svc.Complete(ctx, r1, tid, l.LeaseID, "k1", l.JobSpecHash, bad)
+		require.Equal(t, resource.ReasonInvalid, reason(err), name)
+	}
+	res = attest(t, r1, l, res, nil)
 	status, err := f.svc.Complete(ctx, r1, tid, l.LeaseID, "k1", l.JobSpecHash, res)
 	require.NoError(t, err)
 	require.Equal(t, "succeeded", status)
@@ -271,6 +347,11 @@ func TestLeaseCompleteAndOpenMergeRequest(t *testing.T) {
 	require.Equal(t, "succeeded", status)
 	_, err = f.svc.Complete(ctx, r1, tid, l.LeaseID, "k2", l.JobSpecHash, res)
 	require.ErrorIs(t, err, ErrLeaseLost)
+	atts, err := f.st.Queries().ListRunAttestations(ctx, l.Task.RunID)
+	require.NoError(t, err)
+	require.Len(t, atts, 1, "stored once despite the retry")
+	require.Equal(t, SubjectKindTask, atts[0].SubjectKind)
+	require.Equal(t, r1.KeyID, atts[0].KeyID)
 
 	q := f.st.Queries()
 	arts, err := q.ListTaskArtifacts(ctx, l.Task.ID)
@@ -324,9 +405,10 @@ func TestExpiredLeaseIsReleasedToAnotherRunner(t *testing.T) {
 	tid := audit.UUIDString(l1.Task.ID)
 	_, err = f.svc.Heartbeat(ctx, r1, tid, l1.LeaseID)
 	require.ErrorIs(t, err, ErrLeaseLost)
-	_, err = f.svc.Complete(ctx, r1, tid, l1.LeaseID, "k", l1.JobSpecHash, Result{Succeeded: true})
+	_, err = f.svc.Complete(ctx, r1, tid, l1.LeaseID, "k", l1.JobSpecHash, attest(t, r1, l1, Result{Succeeded: true}, nil))
 	require.ErrorIs(t, err, ErrLeaseLost)
-	status, err := f.svc.Complete(ctx, r2, tid, l2.LeaseID, "k", l2.JobSpecHash, Result{Succeeded: false, ErrorMessage: "boom"})
+	status, err := f.svc.Complete(ctx, r2, tid, l2.LeaseID, "k", l2.JobSpecHash,
+		attest(t, r2, l2, Result{Succeeded: false, ErrorMessage: "boom"}, nil))
 	require.NoError(t, err)
 	require.Equal(t, "failed", status)
 

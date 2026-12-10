@@ -192,3 +192,21 @@ SELECT pg_advisory_xact_lock(hashtextextended('bloomery.idem.' || sqlc.arg(key):
 
 -- name: GetNodeApproval :one
 SELECT * FROM approvals WHERE node_id = $1 AND user_id = $2;
+
+-- name: InsertAttestation :exec
+INSERT INTO attestations (run_id, subject_kind, subject_id, predicate_type, envelope, digest, key_id, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (subject_kind, subject_id, predicate_type) DO NOTHING;
+
+-- name: ListRunAttestations :many
+SELECT * FROM attestations WHERE run_id = $1 ORDER BY created_at, id;
+
+-- name: GetAttestation :one
+SELECT * FROM attestations WHERE subject_kind = $1 AND subject_id = $2 AND predicate_type = $3;
+
+-- name: UpsertServerKey :exec
+INSERT INTO server_keys (key_id, public_key, created_at) VALUES ($1, $2, $3)
+ON CONFLICT (key_id) DO NOTHING;
+
+-- name: ListServerKeys :many
+SELECT * FROM server_keys ORDER BY created_at;

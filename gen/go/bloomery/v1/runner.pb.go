@@ -345,8 +345,10 @@ type Lease struct {
 	JobspecDigest  []byte                 `protobuf:"bytes,4,opt,name=jobspec_digest,json=jobspecDigest,proto3" json:"jobspec_digest,omitempty"`
 	LeaseExpiresAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=lease_expires_at,json=leaseExpiresAt,proto3" json:"lease_expires_at,omitempty"`
 	Credentials    *Credentials           `protobuf:"bytes,6,opt,name=credentials,proto3" json:"credentials,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The leasing runner's id, named in its task attestation.
+	RunnerId      string `protobuf:"bytes,7,opt,name=runner_id,json=runnerId,proto3" json:"runner_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Lease) Reset() {
@@ -419,6 +421,13 @@ func (x *Lease) GetCredentials() *Credentials {
 		return x.Credentials
 	}
 	return nil
+}
+
+func (x *Lease) GetRunnerId() string {
+	if x != nil {
+		return x.RunnerId
+	}
+	return ""
 }
 
 type Credentials struct {
@@ -1147,6 +1156,10 @@ type CompleteTaskRequest struct {
 	// Must equal the lease's jobspec_digest.
 	JobspecDigest []byte      `protobuf:"bytes,4,opt,name=jobspec_digest,json=jobspecDigest,proto3" json:"jobspec_digest,omitempty"`
 	Result        *TaskResult `protobuf:"bytes,5,opt,name=result,proto3" json:"result,omitempty"`
+	// The task attestation (DESIGN §19.2): a DSSE envelope as JSON, signed by
+	// the runner's key, over an in-toto statement whose predicate matches the
+	// lease and the result.
+	Attestation   []byte `protobuf:"bytes,6,opt,name=attestation,proto3" json:"attestation,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1212,6 +1225,13 @@ func (x *CompleteTaskRequest) GetJobspecDigest() []byte {
 func (x *CompleteTaskRequest) GetResult() *TaskResult {
 	if x != nil {
 		return x.Result
+	}
+	return nil
+}
+
+func (x *CompleteTaskRequest) GetAttestation() []byte {
+	if x != nil {
+		return x.Attestation
 	}
 	return nil
 }
@@ -1290,14 +1310,15 @@ const file_bloomery_v1_runner_proto_rawDesc = "" +
 	"\x10LeaseTaskRequest\x12!\n" +
 	"\fwait_seconds\x18\x01 \x01(\x05R\vwaitSeconds\"=\n" +
 	"\x11LeaseTaskResponse\x12(\n" +
-	"\x05lease\x18\x01 \x01(\v2\x12.bloomery.v1.LeaseR\x05lease\"\xfe\x01\n" +
+	"\x05lease\x18\x01 \x01(\v2\x12.bloomery.v1.LeaseR\x05lease\"\x9b\x02\n" +
 	"\x05Lease\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x19\n" +
 	"\blease_id\x18\x02 \x01(\tR\aleaseId\x12\x18\n" +
 	"\ajobspec\x18\x03 \x01(\fR\ajobspec\x12%\n" +
 	"\x0ejobspec_digest\x18\x04 \x01(\fR\rjobspecDigest\x12D\n" +
 	"\x10lease_expires_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x0eleaseExpiresAt\x12:\n" +
-	"\vcredentials\x18\x06 \x01(\v2\x18.bloomery.v1.CredentialsR\vcredentials\"w\n" +
+	"\vcredentials\x18\x06 \x01(\v2\x18.bloomery.v1.CredentialsR\vcredentials\x12\x1b\n" +
+	"\trunner_id\x18\a \x01(\tR\brunnerId\"w\n" +
 	"\vCredentials\x12\x1b\n" +
 	"\tscm_token\x18\x01 \x01(\tR\bscmToken\x12K\n" +
 	"\x14scm_token_expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x11scmTokenExpiresAt\"b\n" +
@@ -1355,13 +1376,14 @@ const file_bloomery_v1_runner_proto_rawDesc = "" +
 	"\vfinished_at\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"finishedAt\x12#\n" +
-	"\rreused_commit\x18\v \x01(\bR\freusedCommit\"\xca\x01\n" +
+	"\rreused_commit\x18\v \x01(\bR\freusedCommit\"\xec\x01\n" +
 	"\x13CompleteTaskRequest\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x19\n" +
 	"\blease_id\x18\x02 \x01(\tR\aleaseId\x12'\n" +
 	"\x0fidempotency_key\x18\x03 \x01(\tR\x0eidempotencyKey\x12%\n" +
 	"\x0ejobspec_digest\x18\x04 \x01(\fR\rjobspecDigest\x12/\n" +
-	"\x06result\x18\x05 \x01(\v2\x17.bloomery.v1.TaskResultR\x06result\".\n" +
+	"\x06result\x18\x05 \x01(\v2\x17.bloomery.v1.TaskResultR\x06result\x12 \n" +
+	"\vattestation\x18\x06 \x01(\fR\vattestation\".\n" +
 	"\x14CompleteTaskResponse\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status2\xef\x03\n" +
 	"\rRunnerService\x12G\n" +

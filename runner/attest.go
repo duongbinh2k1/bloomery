@@ -1,0 +1,72 @@
+package runner
+
+import (
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+
+	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
+	"github.com/duongbinh2k1/bloomery/pkg/evidence"
+)
+
+// Protected-paths check results in the task predicate.
+const (
+	protectedPassed = "passed"
+	protectedFailed = "failed"
+)
+
+// attest signs the task attestation for res with the runner key (DESIGN
+// §19.2), outside the sandbox. Subjects are the commit and every artifact.
+func (x *execution) attest(ctx context.Context, res *bloomeryv1.TaskResult) ([]byte, error) {
+	st, err := x.statement(res)
+	if err != nil {
+		return nil, err
+	}
+	env, err := evidence.SignStatement(ctx, x.r.signer, st)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := json.Marshal(env)
+	if err != nil {
+		return nil, fmt.Errorf("encode attestation: %w", err)
+	}
+	return raw, nil
+}
+
+func (x *execution) statement(res *bloomeryv1.TaskResult) (evidence.Statement, error) {
+	var subjects []evidence.Subject
+	if c := res.GetCommitSha(); c != "" {
+		subjects = append(subjects, evidence.Subject{Name: evidence.SubjectCommit, Digest: map[string]string{"gitCommit": c}})
+	}
+	p := evidence.TaskPredicate{
+		RunID: x.spec.RunID, NodeKey: x.spec.NodeKey, TaskID: x.spec.TaskID,
+		JobSpecDigest: hex.EncodeToString(x.lease.GetJobspecDigest()),
+		RunnerID:      x.lease.GetRunnerId(), Isolation: string(x.r.sandbox.Info().Isolation),
+		Attempts: max(x.spec.Attempt, 1), Succeeded: res.GetSucceeded(), ErrorCode: res.GetErrorCode(),
+		Usage: evidence.Usage{InputTokens: res.GetUsage().GetInputTokens(), OutputTokens: res.GetUsage().GetOutputTokens(),
+			CostUSD: res.GetUsage().GetCostUsd()},
+		StartedAt: res.GetStartedAt().AsTime().UTC(), FinishedAt: res.GetFinishedAt().AsTime().UTC(),
+	}
+	for _, a := range res.GetArtifacts() {
+		subjects = append(subjects, evidence.Subject{Name: evidence.SubjectArtifact + a.GetName(),
+			Digest: map[string]string{"sha256": hex.EncodeToString(a.GetSha256())}})
+		if a.GetName() == VerifyReportArtifact && x.report != nil {
+			p.Verify = &evidence.VerifySummary{Digest: hex.EncodeToString(a.GetSha256()),
+				Passed: x.report.Result == "passed", FixRounds: x.report.FixRounds}
+		}
+	}
+	if a := x.spec.Agent; a != nil {
+		p.Harness, p.Model = a.Harness, a.Model
+		if h, ok := x.r.harnesses[a.Harness]; ok {
+			p.HarnessVer = h.Info().Version
+		}
+	}
+	if v := x.spec.Verify; v != nil && len(v.ProtectedPaths) > 0 {
+		p.ProtectedPaths = protectedPassed
+		if res.GetErrorCode() == "protected_path_modified" {
+			p.ProtectedPaths = protectedFailed
+		}
+	}
+	return evidence.NewStatement(evidence.TaskPredicateType, subjects, p)
+}

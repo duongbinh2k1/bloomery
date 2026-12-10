@@ -5,9 +5,11 @@ package runnerapi
 
 import (
 	"context"
+	"crypto"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"crypto/x509"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -98,6 +100,10 @@ type Runner struct {
 	Pool          string
 	Harnesses     []string
 	IsolationRank int
+	Isolation     string
+	// PublicKey verifies the runner's task attestations.
+	PublicKey crypto.PublicKey
+	KeyID     string
 }
 
 // actor is how a runner appears in the audit log.
@@ -248,5 +254,10 @@ func (s *Service) Authenticate(ctx context.Context, credential string) (Runner, 
 	if subtle.ConstantTimeCompare(row.CredentialHash, hash) != 1 {
 		return Runner{}, ErrUnauthenticated
 	}
-	return Runner{ID: row.ID, Name: row.Name, Pool: row.Pool, Harnesses: row.Harnesses, IsolationRank: int(row.IsolationRank)}, nil
+	pub, err := x509.ParsePKIXPublicKey(row.PublicKey)
+	if err != nil {
+		return Runner{}, fmt.Errorf("runner %s public key: %w", audit.UUIDString(row.ID), err)
+	}
+	return Runner{ID: row.ID, Name: row.Name, Pool: row.Pool, Harnesses: row.Harnesses, IsolationRank: int(row.IsolationRank),
+		Isolation: row.Isolation, PublicKey: pub, KeyID: row.KeyID}, nil
 }

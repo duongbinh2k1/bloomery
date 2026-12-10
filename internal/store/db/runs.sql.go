@@ -164,6 +164,33 @@ func (q *Queries) GetArtifactContent(ctx context.Context, id pgtype.UUID) ([]byt
 	return content, err
 }
 
+const getAttestation = `-- name: GetAttestation :one
+SELECT id, subject_kind, subject_id, predicate_type, envelope, digest, created_at, run_id, key_id FROM attestations WHERE subject_kind = $1 AND subject_id = $2 AND predicate_type = $3
+`
+
+type GetAttestationParams struct {
+	SubjectKind   string
+	SubjectID     pgtype.UUID
+	PredicateType string
+}
+
+func (q *Queries) GetAttestation(ctx context.Context, arg GetAttestationParams) (Attestation, error) {
+	row := q.db.QueryRow(ctx, getAttestation, arg.SubjectKind, arg.SubjectID, arg.PredicateType)
+	var i Attestation
+	err := row.Scan(
+		&i.ID,
+		&i.SubjectKind,
+		&i.SubjectID,
+		&i.PredicateType,
+		&i.Envelope,
+		&i.Digest,
+		&i.CreatedAt,
+		&i.RunID,
+		&i.KeyID,
+	)
+	return i, err
+}
+
 const getIdempotency = `-- name: GetIdempotency :one
 SELECT actor, method, key, request_hash, response, created_at FROM idempotency_keys WHERE actor = $1 AND method = $2 AND key = $3
 `
@@ -466,6 +493,37 @@ func (q *Queries) InsertArtifact(ctx context.Context, arg InsertArtifactParams) 
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const insertAttestation = `-- name: InsertAttestation :exec
+INSERT INTO attestations (run_id, subject_kind, subject_id, predicate_type, envelope, digest, key_id, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (subject_kind, subject_id, predicate_type) DO NOTHING
+`
+
+type InsertAttestationParams struct {
+	RunID         pgtype.UUID
+	SubjectKind   string
+	SubjectID     pgtype.UUID
+	PredicateType string
+	Envelope      []byte
+	Digest        []byte
+	KeyID         string
+	CreatedAt     pgtype.Timestamptz
+}
+
+func (q *Queries) InsertAttestation(ctx context.Context, arg InsertAttestationParams) error {
+	_, err := q.db.Exec(ctx, insertAttestation,
+		arg.RunID,
+		arg.SubjectKind,
+		arg.SubjectID,
+		arg.PredicateType,
+		arg.Envelope,
+		arg.Digest,
+		arg.KeyID,
+		arg.CreatedAt,
+	)
+	return err
 }
 
 const insertIdempotency = `-- name: InsertIdempotency :exec
@@ -1009,6 +1067,40 @@ func (q *Queries) ListRunArtifacts(ctx context.Context, runID pgtype.UUID) ([]Li
 	return items, nil
 }
 
+const listRunAttestations = `-- name: ListRunAttestations :many
+SELECT id, subject_kind, subject_id, predicate_type, envelope, digest, created_at, run_id, key_id FROM attestations WHERE run_id = $1 ORDER BY created_at, id
+`
+
+func (q *Queries) ListRunAttestations(ctx context.Context, runID pgtype.UUID) ([]Attestation, error) {
+	rows, err := q.db.Query(ctx, listRunAttestations, runID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Attestation{}
+	for rows.Next() {
+		var i Attestation
+		if err := rows.Scan(
+			&i.ID,
+			&i.SubjectKind,
+			&i.SubjectID,
+			&i.PredicateType,
+			&i.Envelope,
+			&i.Digest,
+			&i.CreatedAt,
+			&i.RunID,
+			&i.KeyID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRuns = `-- name: ListRuns :many
 SELECT id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status, inputs, triggered_by, parent_run_id, depth, branch, budget_usd, cost_usd, error, cancel_requested_by, cancel_reason, created_at, started_at, finished_at, version FROM runs
 WHERE ($1::text = '' OR project = $1)
@@ -1069,6 +1161,30 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]Run, erro
 			&i.FinishedAt,
 			&i.Version,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listServerKeys = `-- name: ListServerKeys :many
+SELECT key_id, public_key, created_at FROM server_keys ORDER BY created_at
+`
+
+func (q *Queries) ListServerKeys(ctx context.Context) ([]ServerKey, error) {
+	rows, err := q.db.Query(ctx, listServerKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ServerKey{}
+	for rows.Next() {
+		var i ServerKey
+		if err := rows.Scan(&i.KeyID, &i.PublicKey, &i.CreatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1383,6 +1499,22 @@ func (q *Queries) UpdateRunState(ctx context.Context, arg UpdateRunStateParams) 
 		&i.Version,
 	)
 	return i, err
+}
+
+const upsertServerKey = `-- name: UpsertServerKey :exec
+INSERT INTO server_keys (key_id, public_key, created_at) VALUES ($1, $2, $3)
+ON CONFLICT (key_id) DO NOTHING
+`
+
+type UpsertServerKeyParams struct {
+	KeyID     string
+	PublicKey []byte
+	CreatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) UpsertServerKey(ctx context.Context, arg UpsertServerKeyParams) error {
+	_, err := q.db.Exec(ctx, upsertServerKey, arg.KeyID, arg.PublicKey, arg.CreatedAt)
+	return err
 }
 
 const upsertWakeup = `-- name: UpsertWakeup :exec

@@ -37,6 +37,7 @@ const (
 // jobSpec is the part of the JobSpec the runner reads (DESIGN §12.3).
 type jobSpec struct {
 	TaskID  string `json:"taskId"`
+	Attempt int    `json:"attempt"`
 	RunID   string `json:"runId"`
 	NodeKey string `json:"nodeKey"`
 	Kind    string `json:"kind"`
