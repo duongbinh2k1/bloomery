@@ -1,0 +1,232 @@
+package runner
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+)
+
+// Commit trailers (ADR 0012).
+const (
+	TrailerTask    = "Bloomery-Task"
+	TrailerRun     = "Bloomery-Run"
+	TrailerNode    = "Bloomery-Node"
+	TrailerOutputs = "Bloomery-Outputs"
+	// maxTrailerOutputs bounds outputs carried in the commit message, which
+	// is how a re-leased task recovers them without re-running the agent.
+	maxTrailerOutputs = 8 << 10
+	outputsPath       = ".bloomery/outputs.json"
+)
+
+// gitCmd runs git on the host. Hooks, fsmonitor and user or system config
+// are disabled: the workspace is written by an untrusted agent, and git must
+// not execute anything it put there.
+type gitCmd struct {
+	env []string
+}
+
+func newGit(authorName, authorEmail, token string) gitCmd {
+	env := []string{
+		"PATH=" + os.Getenv("PATH"), "HOME=" + os.TempDir(), "LANG=C",
+		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0",
+		"GIT_AUTHOR_NAME=" + authorName, "GIT_AUTHOR_EMAIL=" + authorEmail,
+		"GIT_COMMITTER_NAME=" + authorName, "GIT_COMMITTER_EMAIL=" + authorEmail,
+	}
+	if token != "" {
+		// Through the environment, not argv, so it never shows in ps.
+		env = append(env, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http.extraHeader",
+			"GIT_CONFIG_VALUE_0=Authorization: Bearer "+token)
+	}
+	return gitCmd{env: env}
+}
+
+func (g gitCmd) run(ctx context.Context, dir string, args ...string) (string, error) {
+	full := append([]string{"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "safe.directory=*"}, args...)
+	cmd := exec.CommandContext(ctx, "git", full...)
+	cmd.Dir = dir
+	cmd.Env = g.env
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(errb.String()))
+	}
+	return strings.TrimSpace(out.String()), nil
+}
+
+// mirror keeps a bare mirror of url under cacheDir, so task clones fetch
+// only new objects (git clone --reference).
+func (g gitCmd) mirror(ctx context.Context, cacheDir, url string) (string, error) {
+	sum := sha256.Sum256([]byte(url))
+	dir := filepath.Join(cacheDir, "repos", hex.EncodeToString(sum[:8])+".git")
+	if err := os.MkdirAll(filepath.Dir(dir), 0o750); err != nil {
+		return "", fmt.Errorf("cache dir: %w", err)
+	}
+	unlock, err := flock(dir + ".lock")
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
+	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
+		if _, err := g.run(ctx, filepath.Dir(dir), "clone", "--mirror", "--quiet", url, dir); err != nil {
+			_ = os.RemoveAll(dir)
+			return "", err
+		}
+		return dir, nil
+	}
+	if _, err := g.run(ctx, dir, "fetch", "--prune", "--quiet", "origin"); err != nil {
+		return "", err
+	}
+	return dir, nil
+}
+
+func flock(path string) (func(), error) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600) //nolint:gosec // path is under the runner's cache dir
+	if err != nil {
+		return nil, fmt.Errorf("lock %s: %w", path, err)
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil { //nolint:gosec // fd fits in int
+		_ = f.Close()
+		return nil, fmt.Errorf("lock %s: %w", path, err)
+	}
+	return func() {
+		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) //nolint:gosec // fd fits in int
+		_ = f.Close()
+	}, nil
+}
+
+// workspace is a task checkout. The work tree (Dir) is mounted into the
+// sandbox; the git directory (GitDir) is a sibling that is never mounted, so
+// the agent cannot plant hooks or rewrite history.
+type workspace struct {
+	git     gitCmd
+	Dir     string
+	GitDir  string
+	PushRef string
+	Base    string // the commit the task started from
+}
+
+// prepareWorkspace clones the repository and checks out the push branch at
+// its current tip (if a previous node pushed) or at the run's base commit.
+func prepareWorkspace(ctx context.Context, g gitCmd, root, url, mirror, baseCommit, baseRef, pushRef string) (*workspace, error) {
+	w := &workspace{git: g, Dir: filepath.Join(root, "ws"), GitDir: filepath.Join(root, "git"), PushRef: pushRef}
+	if err := os.MkdirAll(root, 0o750); err != nil {
+		return nil, fmt.Errorf("workspace: %w", err)
+	}
+	args := []string{"clone", "--quiet", "--no-checkout", "--separate-git-dir", w.GitDir}
+	if mirror != "" {
+		args = append(args, "--reference", mirror)
+	}
+	if _, err := g.run(ctx, root, append(args, url, w.Dir)...); err != nil {
+		return nil, err
+	}
+	// Host git always names the git dir; drop the pointer file from the tree.
+	if err := os.Remove(filepath.Join(w.Dir, ".git")); err != nil {
+		return nil, fmt.Errorf("workspace: %w", err)
+	}
+	start := baseCommit
+	if baseRef != "" {
+		if sha, err := w.rev(ctx, "refs/remotes/origin/"+baseRef); err == nil {
+			start = sha
+		}
+	}
+	if start == "" {
+		return nil, errors.New("workspace: the JobSpec has no base commit")
+	}
+	if _, err := w.g(ctx, "checkout", "--quiet", "-B", pushRef, start); err != nil {
+		return nil, err
+	}
+	w.Base = start
+	return w, nil
+}
+
+func (w *workspace) g(ctx context.Context, args ...string) (string, error) {
+	return w.git.run(ctx, w.Dir, append([]string{"--git-dir", w.GitDir, "--work-tree", w.Dir}, args...)...)
+}
+
+func (w *workspace) rev(ctx context.Context, ref string) (string, error) {
+	return w.g(ctx, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
+}
+
+// previous finds this task's commit at the tip of the remote push branch:
+// a previous lease pushed it and then lost the lease before completing.
+func (w *workspace) previous(ctx context.Context, taskID string) (string, map[string]any, bool, error) {
+	tip, err := w.rev(ctx, "refs/remotes/origin/"+w.PushRef)
+	if err != nil {
+		return "", nil, false, nil //nolint:nilerr // the branch does not exist yet
+	}
+	msg, err := w.g(ctx, "log", "-1", "--format=%B", tip)
+	if err != nil {
+		return "", nil, false, err
+	}
+	tr := trailers(msg)
+	if tr[TrailerTask] != taskID {
+		return "", nil, false, nil
+	}
+	var outputs map[string]any
+	if enc := tr[TrailerOutputs]; enc != "" {
+		raw, err := base64.RawURLEncoding.DecodeString(enc)
+		if err == nil {
+			_ = json.Unmarshal(raw, &outputs)
+		}
+	}
+	return tip, outputs, true, nil
+}
+
+func trailers(msg string) map[string]string {
+	out := map[string]string{}
+	for _, line := range strings.Split(msg, "\n") {
+		k, v, ok := strings.Cut(line, ": ")
+		if ok && strings.HasPrefix(k, "Bloomery-") {
+			out[k] = strings.TrimSpace(v)
+		}
+	}
+	return out
+}
+
+// commitInfo is what goes in the commit message.
+type commitInfo struct {
+	TaskID, RunID, NodeKey string
+	Outputs                map[string]any
+}
+
+// commitAndPush commits every change except the outputs file and pushes the
+// push branch. It returns the branch tip and whether a commit was made.
+func (w *workspace) commitAndPush(ctx context.Context, ci commitInfo) (string, bool, error) {
+	if _, err := w.g(ctx, "add", "--all", "--", ".", ":(exclude)"+outputsPath); err != nil {
+		return "", false, err
+	}
+	changed := false
+	if _, err := w.g(ctx, "diff", "--cached", "--quiet"); err != nil {
+		changed = true // exit 1: staged changes
+	}
+	if changed {
+		msg := fmt.Sprintf("bloomery: %s\n\n%s: %s\n%s: %s\n%s: %s\n", ci.NodeKey,
+			TrailerTask, ci.TaskID, TrailerRun, ci.RunID, TrailerNode, ci.NodeKey)
+		if raw, err := json.Marshal(ci.Outputs); err == nil && len(ci.Outputs) > 0 && len(raw) <= maxTrailerOutputs {
+			msg += TrailerOutputs + ": " + base64.RawURLEncoding.EncodeToString(raw) + "\n"
+		}
+		if _, err := w.g(ctx, "commit", "--quiet", "--no-verify", "-m", msg); err != nil {
+			return "", false, err
+		}
+	}
+	head, err := w.rev(ctx, "HEAD")
+	if err != nil {
+		return "", false, err
+	}
+	// Push even without a commit, so the run branch exists for later nodes
+	// and merge requests. Never forced: a moved branch fails the task.
+	if _, err := w.g(ctx, "push", "--quiet", "origin", "HEAD:refs/heads/"+w.PushRef); err != nil {
+		return "", false, err
+	}
+	return head, changed, nil
+}

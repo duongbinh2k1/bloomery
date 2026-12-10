@@ -1,0 +1,188 @@
+//go:build integration
+
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/duongbinh/bloomery/pkg/plugin/scm"
+	scmlocal "github.com/duongbinh/bloomery/plugins/scm-local"
+	bloomeryrunner "github.com/duongbinh/bloomery/runner"
+)
+
+func gitE(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "git", args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com",
+		"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com", "GIT_CONFIG_GLOBAL=/dev/null")
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(out))
+	return strings.TrimSpace(string(out))
+}
+
+// e2eRepo is a bare repository whose main branch scripts the mock harness.
+func e2eRepo(t *testing.T, mock string) string {
+	t.Helper()
+	dir := t.TempDir()
+	bare := filepath.Join(dir, "code.git")
+	gitE(t, dir, "init", "--bare", "-b", "main", bare)
+	w := filepath.Join(dir, "w")
+	gitE(t, dir, "clone", bare, w)
+	require.NoError(t, os.MkdirAll(filepath.Join(w, ".bloomery"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(w, ".bloomery", "mock.yaml"), []byte(mock), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(w, "README.md"), []byte("# demo\n"), 0o600))
+	gitE(t, w, "add", ".")
+	gitE(t, w, "commit", "-m", "init")
+	gitE(t, w, "push", "origin", "HEAD:main")
+	return bare
+}
+
+func e2eResources(t *testing.T, bare string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "e2e.yaml")
+	doc := `apiVersion: bloomery.dev/v1alpha1
+kind: Organization
+metadata: {name: acme}
+spec: {admins: [admin]}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Unit
+metadata: {name: dev, scope: org}
+spec: {}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Project
+metadata: {name: code, scope: unit/dev}
+spec: {repo: {provider: local, url: "` + bare + `"}, members: [alice], defaultBranch: main}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: AgentProfile
+metadata: {name: coder, scope: unit/dev}
+spec: {harness: mock, maxTurns: 10}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: SandboxTemplate
+metadata: {name: box, scope: org}
+spec: {image: local, isolation: process}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Workflow
+metadata: {name: build, scope: project/code}
+spec:
+  start: impl
+  nodes:
+    impl: {type: agent, agent: coder, sandbox: box, prompt: "add a greeting", produces: [docs/notes.md], next: mr}
+    mr: {type: action, action: scm.openMergeRequest, with: {title: "Add greeting"}}
+`
+	require.NoError(t, os.WriteFile(p, []byte(doc), 0o600))
+	return p
+}
+
+// startRunner runs a runner in-process until the returned cancel is called.
+func startRunner(t *testing.T, server, dir, token string) context.CancelFunc {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	r, err := bloomeryrunner.New(ctx, bloomeryrunner.Config{
+		Server: server, Name: filepath.Base(dir), JoinToken: token,
+		CredentialFile: filepath.Join(dir, "secrets", "credential"), KeyFile: filepath.Join(dir, "secrets", "runner.key"),
+		CacheDir: filepath.Join(dir, "cache"), WorkDir: filepath.Join(dir, "work"),
+	}, slog.New(slog.DiscardHandler))
+	require.NoError(t, err)
+	done := make(chan struct{})
+	go func() { _ = r.Run(ctx); close(done) }()
+	stop := func() { cancel(); <-done }
+	t.Cleanup(stop)
+	return stop
+}
+
+func taskCommits(t *testing.T, bare, branch string) []string {
+	t.Helper()
+	out := gitE(t, bare, "log", "--format=%H %(trailers:key=Bloomery-Task,valueonly,separator=)", "main.."+branch)
+	var shas []string
+	for _, l := range strings.Split(out, "\n") {
+		if f := strings.Fields(l); len(f) == 2 {
+			shas = append(shas, l)
+		}
+	}
+	return shas
+}
+
+const greetMock = `nodes:
+  impl:
+    files:
+      - {path: greeting.txt, content: "hello from {{node}}\n"}
+      - {path: docs/notes.md, content: "# notes\n\n{{prompt}}\n"}
+    outputs: {summary: "added greeting"}
+`
+
+// The runner leases the agent task, runs the mock harness in a process
+// sandbox, commits with the task trailer and pushes the run branch; the
+// server's action worker then opens a local merge request.
+func TestRunnerEndToEnd(t *testing.T) {
+	server, users := startServerWithUsers(t)
+	r := runner{t: t, server: server, users: users}
+	bare := e2eRepo(t, greetMock)
+	r.must("admin", "apply", "-f", e2eResources(t, bare))
+	token := strings.Fields(r.must("admin", "runner-token", "create"))[0]
+	startRunner(t, server, t.TempDir(), token)
+
+	var v struct {
+		ID string `json:"id"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(r.must("alice", "run", "start", "--project", "code", "--workflow", "build", "-o", "json")), &v))
+	got := r.waitFor(v.ID, "success", func(rv runView) bool { return rv.Status == "succeeded" || rv.Status == "failed" })
+	require.Equal(t, "succeeded", got.Status, "%+v", got)
+
+	branch := "bloomery/run-" + strings.ReplaceAll(v.ID, "-", "")[:12]
+	commits := taskCommits(t, bare, branch)
+	require.Len(t, commits, 1)
+	require.Equal(t, "hello from impl", gitE(t, bare, "show", branch+":greeting.txt"))
+	mrs, err := scmlocal.New(scmlocal.Config{}).ListMergeRequests(t.Context(), scm.RepoRef{Provider: "local", URL: bare})
+	require.NoError(t, err)
+	require.Len(t, mrs, 1)
+	require.Equal(t, "Add greeting", mrs[0].Title)
+	require.Equal(t, branch, mrs[0].SourceBranch)
+}
+
+// M3 DoD 2: a runner dies mid-task; the lease expires, another runner
+// re-leases the task and completes it, with exactly one commit.
+func TestRunnerCrashReleasesTask(t *testing.T) {
+	server, users := startServerWith(t, func(c *serveConfig) { c.RunnerLease = 2 * time.Second })
+	r := runner{t: t, server: server, users: users}
+	bare := e2eRepo(t, strings.Replace(greetMock, "  impl:\n", "  impl:\n    sleep: 3s\n", 1))
+	r.must("admin", "apply", "-f", e2eResources(t, bare))
+
+	dirA := t.TempDir()
+	stopA := startRunner(t, server, dirA, strings.Fields(r.must("admin", "runner-token", "create"))[0])
+	var v struct {
+		ID string `json:"id"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(r.must("alice", "run", "start", "--project", "code", "--workflow", "build", "-o", "json")), &v))
+	// Wait until runner A is inside the task (its workspace exists), then kill it.
+	require.Eventually(t, func() bool {
+		entries, _ := os.ReadDir(filepath.Join(dirA, "work"))
+		return len(entries) > 0
+	}, 20*time.Second, 20*time.Millisecond)
+	stopA()
+
+	startRunner(t, server, t.TempDir(), strings.Fields(r.must("admin", "runner-token", "create"))[0])
+	var got runView
+	require.Eventually(t, func() bool {
+		got = r.get(v.ID)
+		return got.Status == "succeeded" || got.Status == "failed"
+	}, 45*time.Second, 100*time.Millisecond)
+	require.Equal(t, "succeeded", got.Status, "%+v", got)
+	branch := "bloomery/run-" + strings.ReplaceAll(v.ID, "-", "")[:12]
+	require.Len(t, taskCommits(t, bare, branch), 1, "no duplicate commits")
+}

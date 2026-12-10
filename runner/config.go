@@ -1,0 +1,149 @@
+package runner
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// PluginConfig selects a builtin plugin and its configuration.
+type PluginConfig struct {
+	Plugin string         `yaml:"plugin"`
+	Config map[string]any `yaml:"config"`
+}
+
+// Config is runner.yaml (DESIGN §27.2).
+type Config struct {
+	Server string `yaml:"server"`
+	Name   string `yaml:"name"`
+	// CredentialFile holds the runner credential once registered.
+	CredentialFile string `yaml:"credentialFile"`
+	// JoinToken registers the runner when CredentialFile does not exist yet.
+	// Prefer JoinTokenFile or BLOOMERY_JOIN_TOKEN over writing it here.
+	JoinToken     string `yaml:"joinToken"`
+	JoinTokenFile string `yaml:"joinTokenFile"`
+	// KeyFile is the Ed25519 signing key, created on first start. It must
+	// not be under WorkDir or CacheDir (both are mounted into sandboxes).
+	KeyFile   string       `yaml:"keyFile"`
+	Labels    []string     `yaml:"labels"`
+	Capacity  int          `yaml:"capacity"`
+	Sandbox   PluginConfig `yaml:"sandbox"`
+	Harnesses []string     `yaml:"harnesses"`
+	// HarnessConfig holds per-harness plugin configs, keyed by name.
+	HarnessConfig map[string]map[string]any `yaml:"harnessConfig"`
+	// CacheDir holds repository mirrors (mounted read-only later).
+	CacheDir string `yaml:"cacheDir"`
+	// WorkDir holds task workspaces (each mounted into its sandbox).
+	WorkDir string `yaml:"workDir"`
+	// GitAuthor is the commit identity (DESIGN §12.4: the service identity).
+	GitAuthorName  string `yaml:"gitAuthorName"`
+	GitAuthorEmail string `yaml:"gitAuthorEmail"`
+}
+
+// Defaults.
+const (
+	DefaultCapacity    = 1
+	DefaultAuthorName  = "Bloomery Runner"
+	DefaultAuthorEmail = "runner@bloomery.invalid"
+)
+
+// withDefaults fills unset fields and checks the result.
+func (c Config) withDefaults() (Config, error) {
+	if c.Server == "" {
+		return c, errors.New("runner config: server is required")
+	}
+	c.Server = strings.TrimRight(c.Server, "/")
+	if c.Name == "" {
+		h, err := os.Hostname()
+		if err != nil {
+			return c, fmt.Errorf("runner config: name: %w", err)
+		}
+		c.Name = h
+	}
+	if c.Capacity <= 0 {
+		c.Capacity = DefaultCapacity
+	}
+	if c.Sandbox.Plugin == "" {
+		c.Sandbox.Plugin = "process"
+	}
+	if len(c.Harnesses) == 0 {
+		c.Harnesses = []string{"mock"}
+	}
+	if c.GitAuthorName == "" {
+		c.GitAuthorName = DefaultAuthorName
+	}
+	if c.GitAuthorEmail == "" {
+		c.GitAuthorEmail = DefaultAuthorEmail
+	}
+	for _, f := range []struct{ name, val string }{
+		{"credentialFile", c.CredentialFile}, {"keyFile", c.KeyFile}, {"cacheDir", c.CacheDir}, {"workDir", c.WorkDir},
+	} {
+		if f.val == "" {
+			return c, fmt.Errorf("runner config: %s is required", f.name)
+		}
+	}
+	for _, p := range []*string{&c.CredentialFile, &c.KeyFile, &c.CacheDir, &c.WorkDir, &c.JoinTokenFile} {
+		if *p == "" {
+			continue
+		}
+		abs, err := filepath.Abs(*p)
+		if err != nil {
+			return c, fmt.Errorf("runner config: %w", err)
+		}
+		*p = abs
+	}
+	// Secrets never live where a sandbox can see them (CLAUDE.md, DESIGN §19.3).
+	mounted := []string{c.WorkDir, c.CacheDir}
+	for _, secret := range []string{c.KeyFile, c.CredentialFile} {
+		if err := outside(secret, mounted); err != nil {
+			return c, fmt.Errorf("runner config: %w", err)
+		}
+	}
+	return c, nil
+}
+
+// outside fails when path is inside any of dirs, after resolving symlinks.
+func outside(path string, dirs []string) error {
+	p, err := resolve(path)
+	if err != nil {
+		return err
+	}
+	for _, d := range dirs {
+		rd, err := resolve(d)
+		if err != nil {
+			return err
+		}
+		if p == rd || strings.HasPrefix(p, rd+string(filepath.Separator)) {
+			return fmt.Errorf("%s is inside %s, which is mounted into sandboxes", path, d)
+		}
+	}
+	return nil
+}
+
+// resolve makes path absolute and resolves symlinks in its longest existing
+// prefix, so a path that does not exist yet is still compared correctly.
+func resolve(path string) (string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", fmt.Errorf("resolve %s: %w", path, err)
+	}
+	rest := []string{}
+	cur := abs
+	for {
+		r, err := filepath.EvalSymlinks(cur)
+		if err == nil {
+			return filepath.Join(append([]string{r}, rest...)...), nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return "", fmt.Errorf("resolve %s: %w", path, err)
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return abs, nil
+		}
+		rest = append([]string{filepath.Base(cur)}, rest...)
+		cur = parent
+	}
+}

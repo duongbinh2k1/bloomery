@@ -11,3 +11,4 @@
 # UI build output
 /web/node_modules/
 /web/dist/
+/bloomery

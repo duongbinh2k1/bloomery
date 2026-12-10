@@ -649,6 +649,10 @@ CompleteTask(taskId, leaseId, digest, result, attestation, idempotencyKey)
 11. Hủy sandbox và dữ liệu (luôn chạy, kể cả khi lỗi)
 ```
 
+- Thư mục git của workspace nằm cạnh work tree và **không được mount** vào sandbox. Git trên host chạy với hook, fsmonitor và config của user/hệ thống đều bị tắt, nên không thứ gì agent ghi ra được thực thi bên ngoài sandbox. `.bloomery/outputs.json` không bao giờ được commit.
+- Trước bước 1, runner xem commit đầu của push branch: nếu nó đã mang `Bloomery-Task: <task này>` (một lease trước đã push rồi chết trước `CompleteTask`), runner bỏ qua phần việc và hoàn tất bằng commit đó (`reusedCommit: true`); outputs đi kèm trong trailer `Bloomery-Outputs` khi đủ nhỏ. Push không bao giờ dùng force, nên branch bị người khác đẩy lên trước sẽ làm task thất bại thay vì bị ghi đè.
+- Khi mất lease (heartbeat trả `FAILED_PRECONDITION`), runner hủy phần việc và không gọi complete. Khi runner dừng, nó bỏ task lại và lease tự hết hạn.
+
 ---
 
 ## 13. Sandbox
@@ -1128,15 +1132,20 @@ plugins: {dir: /var/lib/bloomery/plugins, trustPolicy: ./trust.yaml}
 ```yaml
 # runner.yaml
 server: "https://bloomery.example.com"
-credentialFile: /var/lib/bloomery-runner/credential
-keyFile: /var/lib/bloomery-runner/runner.key
-pools: [default]
+name: build-01                                         # mặc định: hostname
+credentialFile: /var/lib/bloomery-runner/credential    # ghi ra lúc đăng ký
+joinTokenFile: /etc/bloomery-runner/join-token          # hoặc joinToken, hoặc $BLOOMERY_JOIN_TOKEN; chỉ dùng lần đầu
+keyFile: /var/lib/bloomery-runner/runner.key            # Ed25519, sinh ra lần chạy đầu
 labels: [linux, java, maven]
 capacity: 4
 sandbox: {plugin: docker, config: {egressProxyImage: "...", network: bloomery-sbx}}
 harnesses: [claude-code, mock]
-cacheDir: /var/cache/bloomery
+harnessConfig: {claude-code: {binary: /usr/local/bin/claude}}
+cacheDir: /var/cache/bloomery                           # bản mirror của repo
+workDir: /var/lib/bloomery-runner/work                  # workspace của task
 ```
+
+Runner từ chối khởi động nếu `keyFile` hoặc `credentialFile` nằm trong `workDir` hay `cacheDir`, và từ chối tạo sandbox có mount chứa một trong hai file đó (đã giải symlink). Pool là ngầm định trong v0.1 (`default`).
 
 ### 27.3 Profile
 

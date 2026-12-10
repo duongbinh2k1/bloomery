@@ -649,6 +649,10 @@ CompleteTask(taskId, leaseId, digest, result, attestation, idempotencyKey)
 11. Destroy the sandbox and data (always runs, even on error)
 ```
 
+- The workspace's git directory is a sibling of the work tree and is **not mounted** into the sandbox. Host git runs with hooks, fsmonitor and user/system config disabled, so nothing the agent writes is executed outside the sandbox. `.bloomery/outputs.json` is never committed.
+- Before step 1 the runner checks the push branch tip: if it already carries `Bloomery-Task: <this task>` (a previous lease pushed and died before `CompleteTask`), the runner skips the work and completes with that commit (`reusedCommit: true`); outputs travel in a `Bloomery-Outputs` trailer when small. The push is never forced, so a branch moved by someone else fails the task instead of being overwritten.
+- When the lease is lost (heartbeat answers `FAILED_PRECONDITION`) the runner cancels the work and does not complete. When the runner stops, it abandons the task and the lease expires.
+
 ---
 
 ## 13. Sandbox
@@ -1128,15 +1132,20 @@ plugins: {dir: /var/lib/bloomery/plugins, trustPolicy: ./trust.yaml}
 ```yaml
 # runner.yaml
 server: "https://bloomery.example.com"
-credentialFile: /var/lib/bloomery-runner/credential
-keyFile: /var/lib/bloomery-runner/runner.key
-pools: [default]
+name: build-01                                         # default: hostname
+credentialFile: /var/lib/bloomery-runner/credential    # written at registration
+joinTokenFile: /etc/bloomery-runner/join-token          # or joinToken, or $BLOOMERY_JOIN_TOKEN; first start only
+keyFile: /var/lib/bloomery-runner/runner.key            # Ed25519, created on first start
 labels: [linux, java, maven]
 capacity: 4
 sandbox: {plugin: docker, config: {egressProxyImage: "...", network: bloomery-sbx}}
 harnesses: [claude-code, mock]
-cacheDir: /var/cache/bloomery
+harnessConfig: {claude-code: {binary: /usr/local/bin/claude}}
+cacheDir: /var/cache/bloomery                           # repository mirrors
+workDir: /var/lib/bloomery-runner/work                  # task workspaces
 ```
+
+The runner refuses to start when `keyFile` or `credentialFile` lies under `workDir` or `cacheDir`, and refuses to create a sandbox whose mounts would contain either (symlinks resolved). Pools are implicit in v0.1 (`default`).
 
 ### 27.3 Profiles
 

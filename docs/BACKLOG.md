@@ -19,3 +19,8 @@ or to an issue.
 | Error branches (`onError`) instead of failing the run | M2 | A failed node fails the run in v0.1. |
 | Node policy violation at task creation fails the node | DESIGN §10.3, M2 | DESIGN says `blocked(policy)` until unblocked; not implemented. |
 | `process` sandbox applies no rlimits and no read-only mounts | DESIGN §13.2, M3 | Dev/test only and recorded as `isolation: process`; DESIGN lists rlimits. Add `ulimit` wrapping or drop the claim. |
+| Runner labels and per-project pools | DESIGN §12.2, M3 | Leases match harness and isolation in the single `default` pool; labels are stored but not matched. |
+| Skills, MCP servers and AGENTS.md handed to the harness | DESIGN §12.4 step 3, M3 | The JobSpec names them; the runner passes model, turns and tools only. Comes with the Claude Code harness (M4). |
+| Runner fails tasks that ask for verify | DESIGN §17, M3 | The verification loop is M4; failing is safer than skipping a required check. |
+| Repo mirror cache is never pruned | M3 | `cacheDir/repos` grows with each repository URL. |
+| Presigned artifact uploads and streamed logs | DESIGN §12.2, M3 | v0.1: unary `StreamLogs` (4 MiB per task), `UploadArtifact` up to 8 MiB inline. |

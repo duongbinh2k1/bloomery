@@ -1,0 +1,329 @@
+package runner
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"mime"
+	"os"
+	"path"
+	"path/filepath"
+	"time"
+
+	"connectrpc.com/connect"
+	"google.golang.org/protobuf/types/known/structpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	bloomeryv1 "github.com/duongbinh/bloomery/gen/go/bloomery/v1"
+	"github.com/duongbinh/bloomery/pkg/plugin/harness"
+	"github.com/duongbinh/bloomery/pkg/plugin/sandbox"
+)
+
+// WorkspaceMount is where the workspace appears inside sandboxes.
+const WorkspaceMount = "/workspace"
+
+// Task kinds a runner executes.
+const (
+	kindAgent  = "agent"
+	kindScript = "script"
+)
+
+// jobSpec is the part of the JobSpec the runner reads (DESIGN §12.3).
+type jobSpec struct {
+	TaskID  string `json:"taskId"`
+	RunID   string `json:"runId"`
+	NodeKey string `json:"nodeKey"`
+	Kind    string `json:"kind"`
+	Repo    struct {
+		Provider   string `json:"provider"`
+		URL        string `json:"url"`
+		BaseCommit string `json:"baseCommit"`
+		BaseRef    string `json:"baseRef"`
+		PushRef    string `json:"pushRef"`
+	} `json:"repo"`
+	Timeouts struct {
+		TaskMinutes int `json:"taskMinutes"`
+	} `json:"timeouts"`
+	Agent *struct {
+		Harness      string   `json:"harness"`
+		Model        string   `json:"model"`
+		MaxTurns     int      `json:"maxTurns"`
+		AllowedTools []string `json:"allowedTools"`
+		Prompt       string   `json:"prompt"`
+	} `json:"agent"`
+	Verify *struct {
+		Enabled bool `json:"enabled"`
+	} `json:"verify"`
+	Sandbox *struct {
+		Setup       []string `json:"setup"`
+		CPU         int      `json:"cpu"`
+		MemoryMB    int      `json:"memoryMB"`
+		DiskMB      int      `json:"diskMB"`
+		EgressAllow []string `json:"egressAllow"`
+	} `json:"sandbox"`
+	Script *struct {
+		Run string `json:"run"`
+	} `json:"script"`
+	Produces []string `json:"produces"`
+}
+
+// taskError is a failure reported to the server, with a code.
+type taskError struct {
+	code string
+	msg  string
+}
+
+func (e *taskError) Error() string { return e.code + ": " + e.msg }
+
+func fail(code, format string, a ...any) *taskError {
+	return &taskError{code: code, msg: fmt.Sprintf(format, a...)}
+}
+
+// execution is one leased task.
+type execution struct {
+	r       *Runner
+	lease   *bloomeryv1.Lease
+	spec    jobSpec
+	log     *slog.Logger
+	logs    *logShipper
+	started time.Time
+}
+
+// outcome is what the pipeline produced.
+type outcome struct {
+	commit    string
+	reused    bool
+	outputs   map[string]any
+	artifacts []*bloomeryv1.ArtifactRef
+	usage     harness.Usage
+}
+
+// run executes the pipeline (DESIGN §12.4; no verify loop or signing in
+// M3). The sandbox and workspace are always removed.
+func (x *execution) run(ctx context.Context) (outcome, error) {
+	root := filepath.Join(x.r.cfg.WorkDir, x.spec.TaskID)
+	defer func() {
+		if err := os.RemoveAll(root); err != nil {
+			x.log.WarnContext(ctx, "remove workspace", "error", err)
+		}
+	}()
+	if x.spec.Verify != nil && x.spec.Verify.Enabled {
+		return outcome{}, fail("unsupported", "verify is not supported by this runner yet (M4)")
+	}
+	git := newGit(x.r.cfg.GitAuthorName, x.r.cfg.GitAuthorEmail, x.lease.GetCredentials().GetScmToken())
+	mirror, err := git.mirror(ctx, x.r.cfg.CacheDir, x.spec.Repo.URL)
+	if err != nil {
+		return outcome{}, fail("workspace_failed", "%v", err)
+	}
+	ws, err := prepareWorkspace(ctx, git, root, x.spec.Repo.URL, mirror, x.spec.Repo.BaseCommit, x.spec.Repo.BaseRef, x.spec.Repo.PushRef)
+	if err != nil {
+		return outcome{}, fail("workspace_failed", "%v", err)
+	}
+	// A previous lease pushed this task's commit and died before
+	// completing: report that commit instead of doing the work twice.
+	if sha, outputs, ok, err := ws.previous(ctx, x.spec.TaskID); err != nil {
+		return outcome{}, fail("workspace_failed", "%v", err)
+	} else if ok {
+		x.system(ctx, "this task's commit %s is already on %s; reusing it", sha, ws.PushRef)
+		return outcome{commit: sha, reused: true, outputs: outputs}, nil
+	}
+
+	sb, err := x.sandbox(ctx, ws.Dir)
+	if err != nil {
+		return outcome{}, fail("sandbox_failed", "%v", err)
+	}
+	defer func() {
+		if err := sb.Destroy(context.WithoutCancel(ctx)); err != nil {
+			x.log.WarnContext(ctx, "destroy sandbox", "error", err)
+		}
+	}()
+	out, err := x.work(ctx, sb)
+	if err != nil {
+		return outcome{}, err
+	}
+	sha, changed, err := ws.commitAndPush(ctx, commitInfo{TaskID: x.spec.TaskID, RunID: x.spec.RunID, NodeKey: x.spec.NodeKey, Outputs: out.outputs})
+	if err != nil {
+		return outcome{}, fail("push_failed", "%v", err)
+	}
+	if changed {
+		x.system(ctx, "committed %s and pushed %s", sha, ws.PushRef)
+	} else {
+		x.system(ctx, "no changes to commit")
+	}
+	out.commit = sha
+	if out.artifacts, err = x.upload(ctx, ws.Dir); err != nil {
+		return outcome{}, err
+	}
+	return out, nil
+}
+
+func (x *execution) system(ctx context.Context, format string, a ...any) {
+	_, _ = fmt.Fprintf(x.logs.stream("system"), format+"\n", a...)
+	x.log.InfoContext(ctx, fmt.Sprintf(format, a...), "task_id", x.spec.TaskID)
+}
+
+func (x *execution) sandbox(ctx context.Context, wsDir string) (sandbox.Sandbox, error) {
+	spec := sandbox.Spec{
+		Env:     map[string]string{"BLOOMERY_TASK_ID": x.spec.TaskID, "BLOOMERY_NODE": x.spec.NodeKey},
+		Mounts:  []sandbox.Mount{{Source: wsDir, Target: WorkspaceMount}},
+		Workdir: WorkspaceMount,
+		Timeout: time.Duration(max(x.spec.Timeouts.TaskMinutes, 1)) * time.Minute,
+	}
+	if s := x.spec.Sandbox; s != nil {
+		spec.CPU, spec.MemoryMB, spec.DiskMB = s.CPU, s.MemoryMB, s.DiskMB
+		spec.Egress = sandbox.EgressPolicy{Allow: s.EgressAllow}
+	}
+	if err := x.r.checkMounts(spec.Mounts); err != nil {
+		return nil, err
+	}
+	return x.r.sandbox.Create(ctx, spec)
+}
+
+// work runs setup and then the agent or the script inside the sandbox.
+func (x *execution) work(ctx context.Context, sb sandbox.Sandbox) (outcome, error) {
+	stdout, stderr := x.logs.stream("stdout"), x.logs.stream("stderr")
+	if s := x.spec.Sandbox; s != nil {
+		for _, c := range s.Setup {
+			res, err := sb.Exec(ctx, sandbox.ExecRequest{Cmd: []string{"sh", "-c", c}, Stdout: stdout, Stderr: stderr})
+			if err != nil {
+				return outcome{}, fail("setup_failed", "%q: %v", c, err)
+			}
+			if res.ExitCode != 0 {
+				return outcome{}, fail("setup_failed", "%q exited with %d", c, res.ExitCode)
+			}
+		}
+	}
+	var out outcome
+	switch x.spec.Kind {
+	case kindAgent:
+		if x.spec.Agent == nil {
+			return out, fail("invalid_jobspec", "agent task without an agent section")
+		}
+		h, ok := x.r.harnesses[x.spec.Agent.Harness]
+		if !ok {
+			return out, fail("unsupported", "harness %q is not installed on this runner", x.spec.Agent.Harness)
+		}
+		a := x.spec.Agent
+		if err := h.Prepare(ctx, sb, harness.Config{Model: a.Model, MaxTurns: a.MaxTurns, AllowedTools: a.AllowedTools}); err != nil {
+			return out, fail("harness_failed", "prepare: %v", err)
+		}
+		res, err := h.Run(ctx, sb, harness.RunRequest{Prompt: a.Prompt, TaskID: x.spec.TaskID, NodeKey: x.spec.NodeKey, Stdout: stdout, Stderr: stderr})
+		if err != nil {
+			return out, fail("harness_failed", "%v", err)
+		}
+		if res.ExitCode != 0 {
+			return out, fail("harness_failed", "harness exited with %d", res.ExitCode)
+		}
+		out.outputs, out.usage = res.Outputs, res.Usage
+	case kindScript:
+		if x.spec.Script == nil || x.spec.Script.Run == "" {
+			return out, fail("invalid_jobspec", "script task without script.run")
+		}
+		res, err := sb.Exec(ctx, sandbox.ExecRequest{Cmd: []string{"sh", "-c", x.spec.Script.Run}, Stdout: stdout, Stderr: stderr})
+		if err != nil {
+			return out, fail("script_failed", "%v", err)
+		}
+		if res.ExitCode != 0 {
+			return out, fail("script_failed", "script exited with %d", res.ExitCode)
+		}
+	default:
+		return out, fail("unsupported", "task kind %q is not supported by this runner", x.spec.Kind)
+	}
+	if out.outputs == nil {
+		outputs, err := readOutputs(ctx, sb)
+		if err != nil {
+			return out, err
+		}
+		out.outputs = outputs
+	}
+	return out, nil
+}
+
+func readOutputs(ctx context.Context, sb sandbox.Sandbox) (map[string]any, error) {
+	files, err := sb.GetFiles(ctx, []string{outputsPath})
+	if errors.Is(err, fs.ErrNotExist) {
+		return map[string]any{}, nil
+	}
+	if err != nil {
+		return nil, fail("outputs_invalid", "read %s: %v", outputsPath, err)
+	}
+	var out map[string]any
+	if err := json.Unmarshal(files[0].Data, &out); err != nil {
+		return nil, fail("outputs_invalid", "%s is not a JSON object: %v", outputsPath, err)
+	}
+	return out, nil
+}
+
+// upload sends the files the node declares in `produces` (DESIGN §15).
+func (x *execution) upload(ctx context.Context, wsDir string) ([]*bloomeryv1.ArtifactRef, error) {
+	refs := make([]*bloomeryv1.ArtifactRef, 0, len(x.spec.Produces))
+	root, err := os.OpenRoot(wsDir)
+	if err != nil {
+		return nil, fail("artifact_failed", "%v", err)
+	}
+	defer func() { _ = root.Close() }()
+	for _, p := range x.spec.Produces {
+		clean := path.Clean(p)
+		data, err := root.ReadFile(clean) // os.Root refuses paths escaping the workspace, symlinks included
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, fail("artifact_missing", "declared artifact %s was not produced", p)
+		}
+		if err != nil {
+			return nil, fail("artifact_failed", "read %s: %v", p, err)
+		}
+		sum := sha256.Sum256(data)
+		mt := mime.TypeByExtension(path.Ext(clean))
+		if _, err := x.r.client.UploadArtifact(ctx, connect.NewRequest(&bloomeryv1.UploadArtifactRequest{
+			TaskId: x.spec.TaskID, LeaseId: x.lease.GetLeaseId(), Path: clean, MediaType: mt, Sha256: sum[:], Content: data,
+		})); err != nil {
+			return nil, fmt.Errorf("upload %s: %w", clean, err)
+		}
+		refs = append(refs, &bloomeryv1.ArtifactRef{Name: path.Base(clean), Path: clean, Sha256: sum[:], Size: int64(len(data)), MediaType: mt})
+	}
+	return refs, nil
+}
+
+// result turns the pipeline's outcome into a TaskResult.
+func (x *execution) result(out outcome, err error) *bloomeryv1.TaskResult {
+	res := &bloomeryv1.TaskResult{
+		Succeeded: err == nil, CommitSha: out.commit, Branch: x.spec.Repo.PushRef, Artifacts: out.artifacts,
+		ReusedCommit: out.reused, StartedAt: timestamppb.New(x.started), FinishedAt: timestamppb.Now(),
+		Usage: &bloomeryv1.Usage{InputTokens: out.usage.InputTokens, OutputTokens: out.usage.OutputTokens, CostUsd: out.usage.CostUSD},
+	}
+	if err != nil {
+		var te *taskError
+		if errors.As(err, &te) {
+			res.ErrorCode, res.ErrorMessage = te.code, te.msg
+		} else {
+			res.ErrorCode, res.ErrorMessage = "runner_error", err.Error()
+		}
+		res.CommitSha = ""
+	}
+	if out.outputs != nil {
+		if s, serr := structpb.NewStruct(jsonSafe(out.outputs)); serr == nil {
+			res.Outputs = s
+		} else {
+			res.Succeeded, res.ErrorCode, res.ErrorMessage = false, "outputs_invalid", serr.Error()
+		}
+	}
+	return res
+}
+
+// jsonSafe round-trips through JSON so structpb accepts every value.
+func jsonSafe(m map[string]any) map[string]any {
+	raw, err := json.Marshal(m)
+	if err != nil {
+		return m
+	}
+	var out map[string]any
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if err := dec.Decode(&out); err != nil {
+		return m
+	}
+	return out
+}

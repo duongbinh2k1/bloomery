@@ -33,6 +33,12 @@ func startServer(t *testing.T) string {
 
 func startServerWithUsers(t *testing.T) (string, string) {
 	t.Helper()
+	return startServerWith(t, nil)
+}
+
+// startServerWith lets a test adjust the server config before it starts.
+func startServerWith(t *testing.T, adjust func(*serveConfig)) (string, string) {
+	t.Helper()
 	usersFile := filepath.Join(t.TempDir(), "users.yaml")
 	users, _, err := authn.EnsureDevUsers(usersFile, authn.DevUserIDs)
 	require.NoError(t, err)
@@ -45,9 +51,13 @@ func startServerWithUsers(t *testing.T) (string, string) {
 	require.NoError(t, err)
 	addrs := make(chan string, 1)
 	done := make(chan error, 1)
+	sc := serveConfig{Listen: "127.0.0.1:0", DatabaseURL: url, Users: users,
+		ArtifactStore: server.PluginConfig{Plugin: "fs", Config: map[string]any{"dir": t.TempDir()}}}
+	if adjust != nil {
+		adjust(&sc)
+	}
 	go func() {
-		done <- runServer(ctx, serveConfig{Listen: "127.0.0.1:0", DatabaseURL: url, Users: users,
-			ArtifactStore: server.PluginConfig{Plugin: "fs", Config: map[string]any{"dir": t.TempDir()}}},
+		done <- runServer(ctx, sc,
 			slog.New(slog.DiscardHandler), func(a string) { addrs <- a })
 	}()
 	t.Cleanup(func() {

@@ -1,0 +1,152 @@
+package runner
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/duongbinh/bloomery/pkg/plugin/sandbox"
+)
+
+func baseConfig(dir string) Config {
+	return Config{
+		Server:         "http://127.0.0.1:1",
+		Name:           "r",
+		CredentialFile: filepath.Join(dir, "secrets", "credential"),
+		KeyFile:        filepath.Join(dir, "secrets", "runner.key"),
+		CacheDir:       filepath.Join(dir, "cache"),
+		WorkDir:        filepath.Join(dir, "work"),
+	}
+}
+
+// CLAUDE.md: the runner's signing key never sits in a path mounted into a
+// sandbox. Both the config check and the per-sandbox check enforce it.
+func TestKeyNeverInsideSandboxMounts(t *testing.T) {
+	dir := t.TempDir()
+	_, err := baseConfig(dir).withDefaults()
+	require.NoError(t, err)
+
+	for name, mutate := range map[string]func(*Config){
+		"key in work dir":          func(c *Config) { c.KeyFile = filepath.Join(c.WorkDir, "runner.key") },
+		"key in cache dir":         func(c *Config) { c.KeyFile = filepath.Join(c.CacheDir, "nested", "runner.key") },
+		"credential in work dir":   func(c *Config) { c.CredentialFile = filepath.Join(c.WorkDir, "credential") },
+		"key is the work dir":      func(c *Config) { c.KeyFile = c.WorkDir },
+		"key via relative escapes": func(c *Config) { c.KeyFile = filepath.Join(c.WorkDir, "x", "..", "runner.key") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := baseConfig(dir)
+			mutate(&c)
+			_, err := c.withDefaults()
+			require.ErrorContains(t, err, "mounted into sandboxes")
+		})
+	}
+
+	t.Run("symlinked work dir", func(t *testing.T) {
+		secrets := filepath.Join(dir, "real-secrets")
+		require.NoError(t, os.MkdirAll(secrets, 0o700))
+		link := filepath.Join(dir, "work-link")
+		require.NoError(t, os.Symlink(secrets, link))
+		c := baseConfig(dir)
+		c.WorkDir = link
+		c.KeyFile = filepath.Join(secrets, "runner.key")
+		_, err := c.withDefaults()
+		require.ErrorContains(t, err, "mounted into sandboxes")
+	})
+
+	t.Run("sandbox mounts are checked at create", func(t *testing.T) {
+		c, err := baseConfig(dir).withDefaults()
+		require.NoError(t, err)
+		r := &Runner{cfg: c}
+		require.NoError(t, r.checkMounts([]sandbox.Mount{{Source: filepath.Join(c.WorkDir, "t1", "ws")}}))
+		err = r.checkMounts([]sandbox.Mount{{Source: filepath.Dir(c.KeyFile)}})
+		require.ErrorContains(t, err, "refusing to create sandbox")
+		err = r.checkMounts([]sandbox.Mount{{Source: dir}})
+		require.ErrorContains(t, err, "refusing to create sandbox")
+	})
+}
+
+func gitT(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "git", args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com",
+		"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com", "GIT_CONFIG_GLOBAL=/dev/null")
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(out))
+	return strings.TrimSpace(string(out))
+}
+
+func bare(t *testing.T) (string, string) {
+	dir := t.TempDir()
+	b := filepath.Join(dir, "code.git")
+	gitT(t, dir, "init", "--bare", "-b", "main", b)
+	w := filepath.Join(dir, "w")
+	gitT(t, dir, "clone", b, w)
+	require.NoError(t, os.WriteFile(filepath.Join(w, "README"), []byte("hi"), 0o600))
+	gitT(t, w, "add", ".")
+	gitT(t, w, "commit", "-m", "init")
+	gitT(t, w, "push", "origin", "HEAD:main")
+	return b, gitT(t, w, "rev-parse", "HEAD")
+}
+
+func TestWorkspaceCommitPushAndReuse(t *testing.T) {
+	ctx := t.Context()
+	repo, base := bare(t)
+	g := newGit("Bloomery Runner", "runner@bloomery.invalid", "")
+	cache := t.TempDir()
+	mirror, err := g.mirror(ctx, cache, repo)
+	require.NoError(t, err)
+	branch := "bloomery/run-abc"
+
+	ws, err := prepareWorkspace(ctx, g, filepath.Join(t.TempDir(), "t1"), repo, mirror, base, branch, branch)
+	require.NoError(t, err)
+	require.Equal(t, base, ws.Base)
+	_, err = os.Stat(filepath.Join(ws.Dir, ".git"))
+	require.ErrorIs(t, err, os.ErrNotExist, "the git dir stays out of the mounted tree")
+	_, _, ok, err := ws.previous(ctx, "task-1")
+	require.NoError(t, err)
+	require.False(t, ok)
+
+	// An agent's hook must not run on the host.
+	hook := filepath.Join(ws.GitDir, "hooks", "pre-commit")
+	require.NoError(t, os.MkdirAll(filepath.Dir(hook), 0o750))
+	marker := filepath.Join(t.TempDir(), "hook-ran")
+	require.NoError(t, os.WriteFile(hook, []byte("#!/bin/sh\ntouch "+marker+"\n"), 0o700)) //nolint:gosec // test hook
+	require.NoError(t, os.WriteFile(filepath.Join(ws.Dir, "feature.txt"), []byte("x"), 0o600))
+	require.NoError(t, os.MkdirAll(filepath.Join(ws.Dir, ".bloomery"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(ws.Dir, outputsPath), []byte(`{"a":1}`), 0o600))
+	sha, changed, err := ws.commitAndPush(ctx, commitInfo{TaskID: "task-1", RunID: "run-1", NodeKey: "impl", Outputs: map[string]any{"a": 1.0}})
+	require.NoError(t, err)
+	require.True(t, changed)
+	_, err = os.Stat(marker)
+	require.ErrorIs(t, err, os.ErrNotExist, "hooks are disabled")
+	require.Equal(t, sha, gitT(t, repo, "rev-parse", branch))
+	files := gitT(t, repo, "show", "--name-only", "--format=", sha)
+	require.Equal(t, "feature.txt", files, "the outputs file is not committed")
+	msg := gitT(t, repo, "log", "-1", "--format=%B", sha)
+	require.Contains(t, msg, "Bloomery-Task: task-1")
+
+	// A second lease of the same task finds the commit and reuses it.
+	ws2, err := prepareWorkspace(ctx, g, filepath.Join(t.TempDir(), "t1b"), repo, mirror, base, branch, branch)
+	require.NoError(t, err)
+	require.Equal(t, sha, ws2.Base, "later work starts from the run branch tip")
+	got, outputs, ok, err := ws2.previous(ctx, "task-1")
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Equal(t, sha, got)
+	require.Equal(t, map[string]any{"a": 1.0}, outputs)
+	_, _, ok, err = ws2.previous(ctx, "task-2")
+	require.NoError(t, err)
+	require.False(t, ok)
+
+	// No changes: nothing committed, the branch stays.
+	head, changed, err := ws2.commitAndPush(ctx, commitInfo{TaskID: "task-2", NodeKey: "n"})
+	require.NoError(t, err)
+	require.False(t, changed)
+	require.Equal(t, sha, head)
+	require.Equal(t, "2", gitT(t, repo, "rev-list", "--count", branch))
+}

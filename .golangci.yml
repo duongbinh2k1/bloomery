@@ -37,6 +37,13 @@ linters:
               desc: plugins/ may only import pkg/
             - pkg: github.com/duongbinh/bloomery/cmd
               desc: plugins/ may only import pkg/
+        # The runner trusts the server only through the protocol (DESIGN §4).
+        runner-not-internal:
+          files:
+            - "**/runner/**/*.go"
+          deny:
+            - pkg: github.com/duongbinh/bloomery/internal
+              desc: runner/ talks to the server through gen/ clients, never internal/
         # Reconcile is a pure function: no DB, network, filesystem or real clock (DESIGN §9.1).
         reconcile-is-pure:
           files:
