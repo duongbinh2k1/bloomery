@@ -1,0 +1,35 @@
+// Package harness is the conformance suite for harness.Harness (DESIGN §23.4).
+package harness
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/duongbinh/bloomery/pkg/plugin/harness"
+	"github.com/duongbinh/bloomery/pkg/plugin/sandbox"
+)
+
+// Run checks h against the harness contract, using sb (a fresh sandbox with
+// an empty workspace) to run in.
+func Run(t *testing.T, h harness.Harness, sb sandbox.Sandbox) {
+	t.Helper()
+	ctx := t.Context()
+	info := h.Info()
+	require.NotEmpty(t, info.Name)
+	require.NotEmpty(t, info.Version)
+
+	require.NoError(t, h.Prepare(ctx, sb, harness.Config{MaxTurns: 5}))
+	res, err := h.Run(ctx, sb, harness.RunRequest{Prompt: "Write a short note.", TaskID: "t-1", NodeKey: "note"})
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, res.Usage.CostUSD, 0.0)
+	require.GreaterOrEqual(t, res.Usage.InputTokens, int64(0))
+
+	_, err = h.Resume(ctx, sb, res.SessionID, "continue")
+	if !info.SupportsResume {
+		require.ErrorIs(t, err, harness.ErrResumeNotSupported)
+	} else {
+		require.False(t, errors.Is(err, harness.ErrResumeNotSupported))
+	}
+}

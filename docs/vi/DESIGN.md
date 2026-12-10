@@ -673,6 +673,7 @@ type Spec struct {
     Egress       EgressPolicy   // allowlist host:port. Rỗng = chặn hết
     Env          map[string]string
     Mounts       []Mount        // chỉ workspace và cache read-only
+    Workdir      string         // nơi lệnh bắt đầu chạy; thường là đích mount của workspace
     Timeout      time.Duration
 }
 ```
@@ -951,7 +952,7 @@ Chỉ số lọc được theo project, workflow, pack và khoảng thời gian.
 
 ### 23.2 Ba cách nạp plugin
 
-1. **Builtin:** biên dịch chung vào binary, tự đăng ký qua `plugin.Register(...)` trong `init()` của gói `plugins/...`. Dùng **đúng** interface công khai, không có đường tắt nội bộ.
+1. **Builtin:** biên dịch chung vào binary, tự đăng ký qua `<interface>.Builtins.Register(name, factory)` (một `plugin.Registry` có kiểu) trong `init()` của gói `plugins/...`. Dùng **đúng** interface công khai, không có đường tắt nội bộ.
 2. **Ngoài tiến trình (gRPC, go-plugin):** mỗi interface có một bản proto tương ứng trong `proto/bloomery/plugin/v1alpha1/`. Một gói adapter chuyển giữa Go interface và gRPC ở cả hai phía. Plugin chạy thành tiến trình con, giao tiếp qua handshake và mTLS do go-plugin cung cấp. Plugin crash thì lõi không chết, chỉ thao tác liên quan bị lỗi.
 3. **Container step:** node `script` hoặc check tùy chỉnh chạy một image bất kỳ trong sandbox. Không cần SDK.
 
@@ -967,6 +968,22 @@ Ngoài ra, mức không cần code là Pack, Workflow, Policy, Skill.
 
 - `conformance/<interface>/` là bộ test chạy được với mọi hiện thực: `go test ./conformance/sandbox -args -provider=docker` hoặc `-plugin=oci://…`.
 - Plugin builtin bắt buộc phải qua conformance trong CI.
+- Định nghĩa Go trong `pkg/plugin/<interface>/` là bản chuẩn; các phác thảo ở §13.1, §15.1, §18.2 và §19.3 chỉ tóm tắt. Hai interface chưa có phác thảo ở chỗ khác:
+
+```go
+// pkg/plugin/artifact
+type Store interface {
+    Info() Info
+    Put(ctx context.Context, key string, r io.Reader) (Object, error) // trả về kích thước và sha256
+    Get(ctx context.Context, key string) (io.ReadCloser, error)       // ErrNotFound
+    Delete(ctx context.Context, key string) error
+}
+// pkg/plugin/action: chạy trên server cho node `action`
+type Action interface {
+    Info() Info
+    Execute(ctx context.Context, req Request) (Result, error) // req: run, node, with, repo, nhánh run, SCM, khóa idempotency
+}
+```
 
 ### 23.5 Quy tắc tương thích
 

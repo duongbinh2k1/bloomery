@@ -673,6 +673,7 @@ type Spec struct {
     Egress       EgressPolicy   // host:port allowlist. Empty = block everything
     Env          map[string]string
     Mounts       []Mount        // only the workspace and read-only caches
+    Workdir      string         // where commands start; usually the workspace mount target
     Timeout      time.Duration
 }
 ```
@@ -951,7 +952,7 @@ Metrics can be filtered by project, workflow, pack and time range.
 
 ### 23.2 Three ways to load plugins
 
-1. **Builtin:** compiled into the binary, self-registered via `plugin.Register(...)` in the `init()` of `plugins/...` packages. Uses **exactly** the public interface; no internal shortcuts.
+1. **Builtin:** compiled into the binary, self-registered via `<interface>.Builtins.Register(name, factory)` (a typed `plugin.Registry`) in the `init()` of `plugins/...` packages. Uses **exactly** the public interface; no internal shortcuts.
 2. **Out-of-process (gRPC, go-plugin):** each interface has a matching proto in `proto/bloomery/plugin/v1alpha1/`. An adapter package converts between the Go interface and gRPC on both sides. Plugins run as child processes, communicating via the handshake and mTLS provided by go-plugin. A plugin crash does not kill the core; only the related operation fails.
 3. **Container step:** a `script` node or custom check runs an arbitrary image in the sandbox. No SDK needed.
 
@@ -967,6 +968,22 @@ Beyond that, the no-code level is Packs, Workflows, Policies and Skills.
 
 - `conformance/<interface>/` is a test suite that runs against any implementation: `go test ./conformance/sandbox -args -provider=docker` or `-plugin=oci://…`.
 - Builtin plugins must pass conformance in CI.
+- The Go definitions in `pkg/plugin/<interface>/` are authoritative; the sketches in §13.1, §15.1, §18.2 and §19.3 summarize them. Two interfaces have no sketch elsewhere:
+
+```go
+// pkg/plugin/artifact
+type Store interface {
+    Info() Info
+    Put(ctx context.Context, key string, r io.Reader) (Object, error) // returns size and sha256
+    Get(ctx context.Context, key string) (io.ReadCloser, error)       // ErrNotFound
+    Delete(ctx context.Context, key string) error
+}
+// pkg/plugin/action: runs on the server for `action` nodes
+type Action interface {
+    Info() Info
+    Execute(ctx context.Context, req Request) (Result, error) // req: run, node, with, repo, run branch, SCM, idempotency key
+}
+```
 
 ### 23.5 Compatibility rules
 
