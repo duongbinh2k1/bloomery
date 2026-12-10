@@ -1,0 +1,67 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GO_CACHE_DEPS: |
+    go.sum
+    tools/*/go.sum
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: ${{ env.GO_CACHE_DEPS }}
+      - run: make lint
+
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: ${{ env.GO_CACHE_DEPS }}
+      - run: make generate-check
+
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: ${{ env.GO_CACHE_DEPS }}
+      - run: make test
+      - run: make build
+
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: ${{ env.GO_CACHE_DEPS }}
+      # Embedded PostgreSQL: downloaded tarball and extracted binaries.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.embedded-postgres-go
+            ~/.cache/bloomery/postgres
+          key: embedded-postgres-${{ runner.os }}-${{ hashFiles('go.sum') }}
+      - run: make test-integration
