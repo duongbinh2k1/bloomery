@@ -1,0 +1,55 @@
+SHELL := /bin/bash
+
+GO        ?= go
+BIN       := $(CURDIR)/bin
+TOOLS_BIN := $(BIN)/tools
+VERSION   ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+LDFLAGS   := -s -w -X main.version=$(VERSION)
+
+# Dev tools are pinned per tool in tools/<name>/go.mod (one module each, so
+# their dependency graphs cannot conflict) and installed into bin/tools.
+TOOLS := buf protoc-gen-go protoc-gen-connect-go sqlc golangci-lint
+tool_pkg_buf                   := github.com/bufbuild/buf/cmd/buf
+tool_pkg_protoc-gen-go         := google.golang.org/protobuf/cmd/protoc-gen-go
+tool_pkg_protoc-gen-connect-go := connectrpc.com/connect/cmd/protoc-gen-connect-go
+tool_pkg_sqlc                  := github.com/sqlc-dev/sqlc/cmd/sqlc
+tool_pkg_golangci-lint         := github.com/golangci/golangci-lint/v2/cmd/golangci-lint
+
+.PHONY: all build test test-integration lint generate generate-check web e2e tools clean
+
+all: lint test build
+
+build:
+	$(GO) build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN)/bloomery ./cmd/bloomery
+
+test:
+	$(GO) test -race ./...
+
+test-integration:
+	$(GO) test -race -tags integration ./...
+
+lint: $(TOOLS_BIN)/golangci-lint
+	$(TOOLS_BIN)/golangci-lint run ./...
+
+generate: $(addprefix $(TOOLS_BIN)/,buf protoc-gen-go protoc-gen-connect-go sqlc)
+	PATH="$(TOOLS_BIN):$$PATH" $(TOOLS_BIN)/buf generate
+	$(TOOLS_BIN)/sqlc generate
+
+# Fails if generated code is out of date (used in CI).
+generate-check: generate
+	@git diff --exit-code -- gen internal/store/db || \
+		(echo "generated code is stale: run 'make generate' and commit" && exit 1)
+
+web:
+	@echo "web: no UI yet (arrives in M8)"
+
+e2e:
+	@echo "e2e: 'bloomery demo' arrives in M3"
+
+tools: $(addprefix $(TOOLS_BIN)/,$(TOOLS))
+
+$(TOOLS_BIN)/%: tools/%/go.mod tools/%/go.sum
+	GOBIN=$(TOOLS_BIN) $(GO) -C tools/$* install $(tool_pkg_$*)
+
+clean:
+	rm -rf $(BIN)

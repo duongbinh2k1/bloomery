@@ -1,0 +1,71 @@
+version: "2"
+
+run:
+  build-tags:
+    - integration
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - depguard
+    - errorlint
+    - misspell
+    - noctx
+    - sloglint
+    - unconvert
+  settings:
+    depguard:
+      rules:
+        # pkg/ is the public, stable API for plugin authors.
+        pkg-is-public:
+          files:
+            - "**/pkg/**/*.go"
+          deny:
+            - pkg: github.com/duongbinh/bloomery/internal
+              desc: pkg/ must not import internal/
+            - pkg: github.com/duongbinh/bloomery/runner
+              desc: pkg/ must not import runner/
+        # Builtin plugins use exactly the public interfaces (DESIGN §23.2).
+        plugins-only-pkg:
+          files:
+            - "**/plugins/**/*.go"
+          deny:
+            - pkg: github.com/duongbinh/bloomery/internal
+              desc: plugins/ may only import pkg/
+            - pkg: github.com/duongbinh/bloomery/runner
+              desc: plugins/ may only import pkg/
+            - pkg: github.com/duongbinh/bloomery/cmd
+              desc: plugins/ may only import pkg/
+        # Reconcile is a pure function: no DB, network, filesystem or real clock (DESIGN §9.1).
+        reconcile-is-pure:
+          files:
+            - "**/internal/engine/reconcile*.go"
+          deny:
+            - pkg: database/sql
+              desc: reconcile must not do I/O
+            - pkg: github.com/jackc/pgx
+              desc: reconcile must not do I/O
+            - pkg: net
+              desc: reconcile must not do I/O
+            - pkg: os
+              desc: reconcile must not do I/O
+            - pkg: io/ioutil
+              desc: reconcile must not do I/O
+            - pkg: github.com/duongbinh/bloomery/internal/store
+              desc: reconcile must not do I/O
+    sloglint:
+      kv-only: true
+  exclusions:
+    generated: lax
+    paths:
+      - gen/
+      - internal/store/db/
+
+formatters:
+  enable:
+    - gofmt
+  exclusions:
+    paths:
+      - gen/
+      - internal/store/db/
