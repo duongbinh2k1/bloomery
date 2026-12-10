@@ -95,12 +95,13 @@ func TestResourceCLI(t *testing.T) {
 		"Project unit/dev-center/team-a/core-gl created",
 		"Policy unit/dev-center/center-baseline created",
 		"Workflow project/core-gl/feature-delivery created",
+		"Workflow project/core-gl/release-approval created",
 	} {
 		require.Contains(t, out, want)
 	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	require.Equal(t, "Organization acme created", lines[0], "dependencies are applied first")
-	require.Equal(t, "Workflow project/core-gl/feature-delivery created", lines[len(lines)-1])
+	require.True(t, strings.HasPrefix(lines[len(lines)-1], "Workflow "), "workflows are applied last")
 
 	// Re-applying is a no-op.
 	out = mustCLI(t, "apply", "-f", "../../examples/getting-started.yaml")

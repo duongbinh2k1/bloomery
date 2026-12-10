@@ -183,6 +183,30 @@ func (q *Queries) GetIdempotency(ctx context.Context, arg GetIdempotencyParams) 
 	return i, err
 }
 
+const getNodeApproval = `-- name: GetNodeApproval :one
+SELECT id, node_id, run_id, user_id, decision, comment, created_at FROM approvals WHERE node_id = $1 AND user_id = $2
+`
+
+type GetNodeApprovalParams struct {
+	NodeID pgtype.UUID
+	UserID string
+}
+
+func (q *Queries) GetNodeApproval(ctx context.Context, arg GetNodeApprovalParams) (Approval, error) {
+	row := q.db.QueryRow(ctx, getNodeApproval, arg.NodeID, arg.UserID)
+	var i Approval
+	err := row.Scan(
+		&i.ID,
+		&i.NodeID,
+		&i.RunID,
+		&i.UserID,
+		&i.Decision,
+		&i.Comment,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getRevision = `-- name: GetRevision :one
 SELECT id, resource_id, generation, spec, labels, created_by, created_at FROM resource_revisions WHERE resource_id = $1 AND generation = $2
 `
@@ -1049,6 +1073,16 @@ func (q *Queries) ListTasks(ctx context.Context, runID pgtype.UUID) ([]Task, err
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockIdempotencyKey = `-- name: LockIdempotencyKey :exec
+SELECT pg_advisory_xact_lock(hashtextextended('bloomery.idem.' || $1::text, 0))
+`
+
+// Serializes requests sharing an Idempotency-Key.
+func (q *Queries) LockIdempotencyKey(ctx context.Context, key string) error {
+	_, err := q.db.Exec(ctx, lockIdempotencyKey, key)
+	return err
 }
 
 const lockRun = `-- name: LockRun :exec

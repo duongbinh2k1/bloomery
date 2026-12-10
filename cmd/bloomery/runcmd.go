@@ -1,0 +1,353 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/spf13/cobra"
+	"google.golang.org/protobuf/types/known/structpb"
+
+	bloomeryv1 "github.com/duongbinh/bloomery/gen/go/bloomery/v1"
+)
+
+func newRunCmd() *cobra.Command {
+	cmd := &cobra.Command{Use: "run", Short: "Start and inspect workflow runs"}
+	cmd.AddCommand(newRunStartCmd(), newRunGetCmd(), newRunListCmd(), newRunWatchCmd(), newRunCancelCmd(), newRunSignalCmd())
+	return cmd
+}
+
+// parseKV parses --input key=value flags; values are JSON when they parse
+// as JSON (numbers, booleans, objects), strings otherwise.
+func parseKV(pairs []string, raw string) (*structpb.Struct, error) {
+	m := map[string]any{}
+	if raw != "" {
+		if err := json.Unmarshal([]byte(raw), &m); err != nil {
+			return nil, fmt.Errorf("--inputs-json: %w", err)
+		}
+	}
+	for _, p := range pairs {
+		k, v, ok := strings.Cut(p, "=")
+		if !ok || k == "" {
+			return nil, fmt.Errorf("--input %q: want key=value", p)
+		}
+		var val any
+		if json.Unmarshal([]byte(v), &val) != nil {
+			val = v
+		}
+		m[k] = val
+	}
+	return structpb.NewStruct(m)
+}
+
+func newRunStartCmd() *cobra.Command {
+	var project, workflow, inputsJSON, idemKey, output string
+	var inputs []string
+	var watch bool
+	cmd := &cobra.Command{
+		Use:   "start",
+		Short: "Start a run of a workflow",
+		Args:  cobra.NoArgs,
+	}
+	newClients := serverFlag(cmd)
+	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
+		in, err := parseKV(inputs, inputsJSON)
+		if err != nil {
+			return err
+		}
+		c, err := newClients()
+		if err != nil {
+			return err
+		}
+		req := connect.NewRequest(&bloomeryv1.StartRunRequest{Project: project, Workflow: workflow, Inputs: in})
+		if idemKey != "" {
+			req.Header().Set("Idempotency-Key", idemKey)
+		}
+		resp, err := c.runs.StartRun(cmd.Context(), req)
+		if err != nil {
+			return rpcError("start run", err)
+		}
+		if watch {
+			return watchRun(cmd, c, resp.Msg.GetRun().GetId(), output)
+		}
+		return printRun(cmd.OutOrStdout(), resp.Msg.GetRun(), output)
+	}
+	cmd.Flags().StringVar(&project, "project", "", "project name (required)")
+	cmd.Flags().StringVar(&workflow, "workflow", "", "workflow name (required)")
+	cmd.Flags().StringArrayVar(&inputs, "input", nil, "run input key=value (repeatable; JSON values allowed)")
+	cmd.Flags().StringVar(&inputsJSON, "inputs-json", "", "run inputs as a JSON object")
+	cmd.Flags().StringVar(&idemKey, "idempotency-key", "", "makes retries return the same run")
+	cmd.Flags().BoolVar(&watch, "watch", false, "follow the run until it finishes")
+	cmd.Flags().StringVarP(&output, "output", "o", "table", "output format: table or json")
+	_ = cmd.MarkFlagRequired("project")
+	_ = cmd.MarkFlagRequired("workflow")
+	return cmd
+}
+
+func newRunGetCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{Use: "get <run-id>", Short: "Show a run and its nodes", Args: cobra.ExactArgs(1)}
+	newClients := serverFlag(cmd)
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		c, err := newClients()
+		if err != nil {
+			return err
+		}
+		resp, err := c.runs.GetRun(cmd.Context(), connect.NewRequest(&bloomeryv1.GetRunRequest{Id: args[0]}))
+		if err != nil {
+			return rpcError("get run", err)
+		}
+		return printRun(cmd.OutOrStdout(), resp.Msg.GetRun(), output)
+	}
+	cmd.Flags().StringVarP(&output, "output", "o", "table", "output format: table or json")
+	return cmd
+}
+
+func newRunListCmd() *cobra.Command {
+	var project, status string
+	var limit int
+	cmd := &cobra.Command{Use: "list", Short: "List runs, newest first", Args: cobra.NoArgs}
+	newClients := serverFlag(cmd)
+	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
+		c, err := newClients()
+		if err != nil {
+			return err
+		}
+		resp, err := c.runs.ListRuns(cmd.Context(), connect.NewRequest(&bloomeryv1.ListRunsRequest{
+			Project: project, Status: status, PageSize: int32(limit)}))
+		if err != nil {
+			return rpcError("list runs", err)
+		}
+		tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
+		_, _ = fmt.Fprintln(tw, "ID\tPROJECT\tWORKFLOW\tSTATUS\tTRIGGERED BY\tCREATED")
+		for _, r := range resp.Msg.GetRuns() {
+			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", r.GetId(), r.GetProject(), r.GetWorkflow(), r.GetStatus(),
+				r.GetTriggeredBy(), r.GetCreatedAt().AsTime().Local().Format(time.DateTime))
+		}
+		return tw.Flush()
+	}
+	cmd.Flags().StringVar(&project, "project", "", "only this project")
+	cmd.Flags().StringVar(&status, "status", "", "only runs in this status")
+	cmd.Flags().IntVar(&limit, "limit", 50, "maximum number of runs")
+	return cmd
+}
+
+func newRunWatchCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{Use: "watch <run-id>", Short: "Follow a run until it finishes", Args: cobra.ExactArgs(1)}
+	newClients := serverFlag(cmd)
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		c, err := newClients()
+		if err != nil {
+			return err
+		}
+		return watchRun(cmd, c, args[0], output)
+	}
+	cmd.Flags().StringVarP(&output, "output", "o", "table", "output format: table or json")
+	return cmd
+}
+
+func watchRun(cmd *cobra.Command, c clients, id, output string) error {
+	stream, err := c.runs.WatchRun(cmd.Context(), connect.NewRequest(&bloomeryv1.WatchRunRequest{Id: id}))
+	if err != nil {
+		return rpcError("watch run", err)
+	}
+	defer func() { _ = stream.Close() }()
+	var last *bloomeryv1.Run
+	for stream.Receive() {
+		last = stream.Msg().GetRun()
+		if err := printRun(cmd.OutOrStdout(), last, output); err != nil {
+			return err
+		}
+		if output != "json" {
+			_, _ = fmt.Fprintln(cmd.OutOrStdout())
+		}
+	}
+	if err := stream.Err(); err != nil {
+		return rpcError("watch run", err)
+	}
+	if last != nil && last.GetStatus() != "succeeded" {
+		return fmt.Errorf("run %s %s", id, last.GetStatus())
+	}
+	return nil
+}
+
+func newRunCancelCmd() *cobra.Command {
+	var reason string
+	cmd := &cobra.Command{Use: "cancel <run-id>", Short: "Cancel a run", Args: cobra.ExactArgs(1)}
+	newClients := serverFlag(cmd)
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		c, err := newClients()
+		if err != nil {
+			return err
+		}
+		resp, err := c.runs.CancelRun(cmd.Context(), connect.NewRequest(&bloomeryv1.CancelRunRequest{Id: args[0], Reason: reason}))
+		if err != nil {
+			return rpcError("cancel run", err)
+		}
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "run %s: cancel requested (status %s)\n", args[0], resp.Msg.GetRun().GetStatus())
+		return err
+	}
+	cmd.Flags().StringVar(&reason, "reason", "", "why the run is canceled")
+	return cmd
+}
+
+func newRunSignalCmd() *cobra.Command {
+	var payload, idemKey string
+	cmd := &cobra.Command{Use: "signal <run-id> <name>", Short: "Send a signal to a run's wait nodes", Args: cobra.ExactArgs(2)}
+	newClients := serverFlag(cmd)
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		p, err := parseKV(nil, payload)
+		if err != nil {
+			return errors.New(strings.Replace(err.Error(), "--inputs-json", "--payload", 1))
+		}
+		c, err := newClients()
+		if err != nil {
+			return err
+		}
+		req := connect.NewRequest(&bloomeryv1.SendSignalRequest{RunId: args[0], Name: args[1], Payload: p})
+		if idemKey != "" {
+			req.Header().Set("Idempotency-Key", idemKey)
+		}
+		resp, err := c.runs.SendSignal(cmd.Context(), req)
+		if err != nil {
+			return rpcError("send signal", err)
+		}
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "signal %s sent to run %s (%s)\n", args[1], args[0], resp.Msg.GetSignalId())
+		return err
+	}
+	cmd.Flags().StringVar(&payload, "payload", "", "signal payload as a JSON object")
+	cmd.Flags().StringVar(&idemKey, "idempotency-key", "", "makes retries deliver the signal once")
+	return cmd
+}
+
+func printRun(w io.Writer, r *bloomeryv1.Run, output string) error {
+	if output == "json" {
+		raw, err := json.MarshalIndent(runJSON(r), "", "  ")
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(w, string(raw))
+		return err
+	}
+	if output != "table" {
+		return fmt.Errorf("unknown output format %q", output)
+	}
+	_, _ = fmt.Fprintf(w, "Run %s  %s/%s (gen %d)  %s\n", r.GetId(), r.GetProject(), r.GetWorkflow(), r.GetWorkflowGeneration(), strings.ToUpper(r.GetStatus()))
+	_, _ = fmt.Fprintf(w, "Triggered by %s  branch %s\n", r.GetTriggeredBy(), r.GetBranch())
+	if e := r.GetError(); e != nil {
+		_, _ = fmt.Fprintf(w, "Error: [%s] %s (node %s)\n", e.GetCode(), e.GetMessage(), e.GetNode())
+	}
+	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "NODE\tVISIT\tTYPE\tSTATUS\tDETAIL")
+	for _, n := range r.GetNodes() {
+		detail := ""
+		switch {
+		case n.GetError() != nil:
+			detail = n.GetError().GetMessage()
+		case n.GetFeedback() != "":
+			detail = "feedback: " + strings.ReplaceAll(n.GetFeedback(), "\n", " / ")
+		}
+		_, _ = fmt.Fprintf(tw, "%s\t%d\t%s\t%s\t%s\n", n.GetKey(), n.GetVisit(), n.GetType(), n.GetStatus(), detail)
+	}
+	return tw.Flush()
+}
+
+// runJSON is the stable JSON shape printed by -o json.
+func runJSON(r *bloomeryv1.Run) map[string]any {
+	nodes := make([]map[string]any, 0, len(r.GetNodes()))
+	for _, n := range r.GetNodes() {
+		node := map[string]any{"id": n.GetId(), "key": n.GetKey(), "visit": n.GetVisit(), "type": n.GetType(),
+			"status": n.GetStatus(), "feedback": n.GetFeedback(), "outputs": n.GetOutputs().AsMap()}
+		if e := n.GetError(); e != nil {
+			node["error"] = map[string]any{"code": e.GetCode(), "message": e.GetMessage()}
+		}
+		nodes = append(nodes, node)
+	}
+	out := map[string]any{"id": r.GetId(), "project": r.GetProject(), "workflow": r.GetWorkflow(),
+		"workflowGeneration": r.GetWorkflowGeneration(), "status": r.GetStatus(), "triggeredBy": r.GetTriggeredBy(),
+		"branch": r.GetBranch(), "inputs": r.GetInputs().AsMap(), "nodes": nodes}
+	if e := r.GetError(); e != nil {
+		out["error"] = map[string]any{"code": e.GetCode(), "message": e.GetMessage(), "node": e.GetNode()}
+	}
+	return out
+}
+
+func newInboxCmd() *cobra.Command {
+	cmd := &cobra.Command{Use: "inbox", Short: "Approvals waiting for you"}
+	cmd.AddCommand(newInboxListCmd(), newInboxDecideCmd(true), newInboxDecideCmd(false))
+	return cmd
+}
+
+func newInboxListCmd() *cobra.Command {
+	var project string
+	cmd := &cobra.Command{Use: "list", Short: "List approvals you may decide", Args: cobra.NoArgs}
+	newClients := serverFlag(cmd)
+	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
+		c, err := newClients()
+		if err != nil {
+			return err
+		}
+		resp, err := c.inbox.ListInbox(cmd.Context(), connect.NewRequest(&bloomeryv1.ListInboxRequest{Project: project}))
+		if err != nil {
+			return rpcError("list inbox", err)
+		}
+		tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
+		_, _ = fmt.Fprintln(tw, "RUN\tPROJECT\tWORKFLOW\tNODE\tVISIT\tROLE\tAPPROVALS\tWAITING SINCE")
+		for _, it := range resp.Msg.GetItems() {
+			role := it.GetRole()
+			if role == "" {
+				role = "-"
+			}
+			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\t%d/%d\t%s\n", it.GetRunId(), it.GetProject(), it.GetWorkflow(),
+				it.GetNodeKey(), it.GetVisit(), role, it.GetApprovals(), it.GetRequired(),
+				it.GetWaitingSince().AsTime().Local().Format(time.DateTime))
+		}
+		return tw.Flush()
+	}
+	cmd.Flags().StringVar(&project, "project", "", "only this project")
+	return cmd
+}
+
+func newInboxDecideCmd(approve bool) *cobra.Command {
+	var comment string
+	use, short := "approve <run-id> <node>", "Approve a waiting node"
+	if !approve {
+		use, short = "reject <run-id> <node>", "Reject a waiting node (needs --comment)"
+	}
+	cmd := &cobra.Command{Use: use, Short: short, Args: cobra.ExactArgs(2)}
+	newClients := serverFlag(cmd)
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		c, err := newClients()
+		if err != nil {
+			return err
+		}
+		var run *bloomeryv1.Run
+		if approve {
+			resp, err := c.inbox.Approve(cmd.Context(), connect.NewRequest(&bloomeryv1.ApproveRequest{RunId: args[0], NodeKey: args[1], Comment: comment}))
+			if err != nil {
+				return rpcError("approve", err)
+			}
+			run = resp.Msg.GetRun()
+		} else {
+			resp, err := c.inbox.Reject(cmd.Context(), connect.NewRequest(&bloomeryv1.RejectRequest{RunId: args[0], NodeKey: args[1], Comment: comment}))
+			if err != nil {
+				return rpcError("reject", err)
+			}
+			run = resp.Msg.GetRun()
+		}
+		verb := "approved"
+		if !approve {
+			verb = "rejected"
+		}
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s %s on run %s (run %s)\n", verb, args[1], args[0], run.GetStatus())
+		return err
+	}
+	cmd.Flags().StringVar(&comment, "comment", "", "comment (required to reject; becomes the feedback)")
+	return cmd
+}

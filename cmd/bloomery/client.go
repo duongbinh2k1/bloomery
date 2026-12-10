@@ -62,6 +62,8 @@ func serverFlag(cmd *cobra.Command) func() (clients, error) {
 		return clients{
 			resources: bloomeryv1connect.NewResourceServiceClient(http.DefaultClient, url, opts...),
 			admin:     bloomeryv1connect.NewAdminServiceClient(http.DefaultClient, url, opts...),
+			runs:      bloomeryv1connect.NewRunServiceClient(http.DefaultClient, url, opts...),
+			inbox:     bloomeryv1connect.NewInboxServiceClient(http.DefaultClient, url, opts...),
 		}, nil
 	}
 }
@@ -93,6 +95,8 @@ func (b bearerInterceptor) WrapStreamingHandler(next connect.StreamingHandlerFun
 type clients struct {
 	resources bloomeryv1connect.ResourceServiceClient
 	admin     bloomeryv1connect.AdminServiceClient
+	runs      bloomeryv1connect.RunServiceClient
+	inbox     bloomeryv1connect.InboxServiceClient
 }
 
 // rpcError adds the ErrorDetail messages of a Connect error to its text,

@@ -9,7 +9,9 @@ import (
 
 	"github.com/duongbinh/bloomery/internal/authn"
 	"github.com/duongbinh/bloomery/internal/authz"
+	"github.com/duongbinh/bloomery/internal/engine"
 	"github.com/duongbinh/bloomery/internal/resource"
+	"github.com/duongbinh/bloomery/internal/runs"
 	"github.com/duongbinh/bloomery/internal/server"
 	"github.com/duongbinh/bloomery/internal/store"
 )
@@ -46,10 +48,24 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	}
 	svc := resource.NewService(st, resource.Options{Authorizer: az})
 	rbac.Source = svc
-	srv, err := server.Listen(ctx, cfg.Listen, server.Deps{DB: st, Version: version, Log: log, Resources: svc, Users: cfg.Users})
+	eng, err := engine.New(st, engine.Options{Log: log})
 	if err != nil {
 		return err
 	}
+	srv, err := server.Listen(ctx, cfg.Listen, server.Deps{DB: st, Version: version, Log: log, Resources: svc, Users: cfg.Users,
+		Runs: runs.New(st, svc, az, nil)})
+	if err != nil {
+		return err
+	}
+	engineCtx, stopEngine := context.WithCancel(ctx)
+	engineDone := make(chan error, 1)
+	go func() { engineDone <- eng.Run(engineCtx) }()
+	defer func() {
+		stopEngine() // also when Serve fails before ctx ends
+		if err := <-engineDone; err != nil {
+			log.ErrorContext(ctx, "engine stopped", "error", err)
+		}
+	}()
 	log.InfoContext(ctx, "server listening", "addr", srv.Addr().String(), "version", version)
 	if onListening != nil {
 		onListening(srv.Addr().String())

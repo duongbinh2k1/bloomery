@@ -1,0 +1,231 @@
+package api
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"log/slog"
+	"time"
+
+	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/structpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	bloomeryv1 "github.com/duongbinh/bloomery/gen/go/bloomery/v1"
+	"github.com/duongbinh/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
+	"github.com/duongbinh/bloomery/internal/audit"
+	"github.com/duongbinh/bloomery/internal/engine"
+	"github.com/duongbinh/bloomery/internal/runs"
+	"github.com/duongbinh/bloomery/internal/store/db"
+)
+
+// IdempotencyHeader carries the client's idempotency key (DESIGN §24).
+const IdempotencyHeader = "Idempotency-Key"
+
+// watchPoll is how often WatchRun checks for changes.
+const watchPoll = 250 * time.Millisecond
+
+// RunHandler serves RunService and InboxService.
+type RunHandler struct {
+	svc *runs.Service
+	log *slog.Logger
+}
+
+var (
+	_ bloomeryv1connect.RunServiceHandler   = (*RunHandler)(nil)
+	_ bloomeryv1connect.InboxServiceHandler = (*RunHandler)(nil)
+)
+
+// NewRunHandler creates the handler.
+func NewRunHandler(svc *runs.Service, log *slog.Logger) *RunHandler {
+	return &RunHandler{svc: svc, log: log}
+}
+
+func (h *RunHandler) fail(ctx context.Context, err error) error {
+	return toConnectError(ctx, h.log, err)
+}
+
+// StartRun implements RunService.
+func (h *RunHandler) StartRun(ctx context.Context, req *connect.Request[bloomeryv1.StartRunRequest]) (*connect.Response[bloomeryv1.StartRunResponse], error) {
+	v, err := h.svc.StartRun(ctx, actor(ctx), req.Header().Get(IdempotencyHeader), req.Msg.GetProject(), req.Msg.GetWorkflow(),
+		req.Msg.GetInputs().AsMap())
+	if err != nil {
+		return nil, h.fail(ctx, err)
+	}
+	return connect.NewResponse(&bloomeryv1.StartRunResponse{Run: toRun(v)}), nil
+}
+
+// GetRun implements RunService.
+func (h *RunHandler) GetRun(ctx context.Context, req *connect.Request[bloomeryv1.GetRunRequest]) (*connect.Response[bloomeryv1.GetRunResponse], error) {
+	v, err := h.svc.GetRun(ctx, actor(ctx), req.Msg.GetId())
+	if err != nil {
+		return nil, h.fail(ctx, err)
+	}
+	return connect.NewResponse(&bloomeryv1.GetRunResponse{Run: toRun(v)}), nil
+}
+
+// ListRuns implements RunService.
+func (h *RunHandler) ListRuns(ctx context.Context, req *connect.Request[bloomeryv1.ListRunsRequest]) (*connect.Response[bloomeryv1.ListRunsResponse], error) {
+	var after *runs.Cursor
+	if tok := req.Msg.GetPageToken(); tok != "" {
+		raw, err := base64.RawURLEncoding.DecodeString(tok)
+		after = &runs.Cursor{}
+		if err != nil || json.Unmarshal(raw, after) != nil {
+			return nil, invalidArgument("page_token", "invalid page token")
+		}
+	}
+	rows, next, err := h.svc.ListRuns(ctx, actor(ctx), req.Msg.GetProject(), req.Msg.GetStatus(), int(req.Msg.GetPageSize()), after)
+	if err != nil {
+		return nil, h.fail(ctx, err)
+	}
+	resp := &bloomeryv1.ListRunsResponse{}
+	for _, r := range rows {
+		resp.Runs = append(resp.Runs, toRunRow(r))
+	}
+	if next != nil {
+		raw, _ := json.Marshal(next)
+		resp.NextPageToken = base64.RawURLEncoding.EncodeToString(raw)
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// CancelRun implements RunService.
+func (h *RunHandler) CancelRun(ctx context.Context, req *connect.Request[bloomeryv1.CancelRunRequest]) (*connect.Response[bloomeryv1.CancelRunResponse], error) {
+	v, err := h.svc.CancelRun(ctx, actor(ctx), req.Msg.GetId(), req.Msg.GetReason())
+	if err != nil {
+		return nil, h.fail(ctx, err)
+	}
+	return connect.NewResponse(&bloomeryv1.CancelRunResponse{Run: toRun(v)}), nil
+}
+
+// SendSignal implements RunService.
+func (h *RunHandler) SendSignal(ctx context.Context, req *connect.Request[bloomeryv1.SendSignalRequest]) (*connect.Response[bloomeryv1.SendSignalResponse], error) {
+	id, err := h.svc.SendSignal(ctx, actor(ctx), req.Header().Get(IdempotencyHeader), req.Msg.GetRunId(), req.Msg.GetName(),
+		req.Msg.GetPayload().AsMap())
+	if err != nil {
+		return nil, h.fail(ctx, err)
+	}
+	return connect.NewResponse(&bloomeryv1.SendSignalResponse{SignalId: id}), nil
+}
+
+// WatchRun implements RunService: it sends the run whenever it changes and
+// returns after sending a finished run.
+func (h *RunHandler) WatchRun(ctx context.Context, req *connect.Request[bloomeryv1.WatchRunRequest], stream *connect.ServerStream[bloomeryv1.WatchRunResponse]) error {
+	who := actor(ctx)
+	var last *bloomeryv1.Run
+	t := time.NewTicker(watchPoll)
+	defer t.Stop()
+	for {
+		v, err := h.svc.GetRun(ctx, who, req.Msg.GetId())
+		if err != nil {
+			return h.fail(ctx, err)
+		}
+		run := toRun(v)
+		if last == nil || !proto.Equal(last, run) {
+			if err := stream.Send(&bloomeryv1.WatchRunResponse{Run: run}); err != nil {
+				return err
+			}
+			last = run
+		}
+		if engine.RunStatus(run.GetStatus()).Terminal() {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-t.C:
+		}
+	}
+}
+
+// ListInbox implements InboxService.
+func (h *RunHandler) ListInbox(ctx context.Context, req *connect.Request[bloomeryv1.ListInboxRequest]) (*connect.Response[bloomeryv1.ListInboxResponse], error) {
+	items, err := h.svc.ListInbox(ctx, actor(ctx), req.Msg.GetProject())
+	if err != nil {
+		return nil, h.fail(ctx, err)
+	}
+	resp := &bloomeryv1.ListInboxResponse{}
+	for _, it := range items {
+		resp.Items = append(resp.Items, &bloomeryv1.InboxItem{
+			RunId: it.RunID, Project: it.Project, Workflow: it.Workflow, NodeId: it.Node.ID, NodeKey: it.Node.Key,
+			Visit: int32(it.Node.Visit), Role: it.Role, Required: int32(it.Required), Approvals: int32(it.Approvals),
+			Feedback: it.Node.Feedback, WaitingSince: timestamppb.New(runs.WaitingSince(it.Node)),
+		})
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// Approve implements InboxService.
+func (h *RunHandler) Approve(ctx context.Context, req *connect.Request[bloomeryv1.ApproveRequest]) (*connect.Response[bloomeryv1.ApproveResponse], error) {
+	v, err := h.svc.Approve(ctx, actor(ctx), req.Msg.GetRunId(), req.Msg.GetNodeKey(), req.Msg.GetComment())
+	if err != nil {
+		return nil, h.fail(ctx, err)
+	}
+	return connect.NewResponse(&bloomeryv1.ApproveResponse{Run: toRun(v)}), nil
+}
+
+// Reject implements InboxService.
+func (h *RunHandler) Reject(ctx context.Context, req *connect.Request[bloomeryv1.RejectRequest]) (*connect.Response[bloomeryv1.RejectResponse], error) {
+	v, err := h.svc.Reject(ctx, actor(ctx), req.Msg.GetRunId(), req.Msg.GetNodeKey(), req.Msg.GetComment())
+	if err != nil {
+		return nil, h.fail(ctx, err)
+	}
+	return connect.NewResponse(&bloomeryv1.RejectResponse{Run: toRun(v)}), nil
+}
+
+func toRunRow(r db.Run) *bloomeryv1.Run {
+	out := &bloomeryv1.Run{
+		Id: audit.UUIDString(r.ID), Project: r.Project, Workflow: r.Workflow, Status: r.Status,
+		TriggeredBy: r.TriggeredBy, Branch: r.Branch, CreatedAt: timestamppb.New(r.CreatedAt.Time),
+		CancelRequested: r.CancelRequestedBy.Valid,
+	}
+	if snap, err := engine.DecodeSnapshot(r.Snapshot); err == nil {
+		out.WorkflowGeneration = snap.WorkflowGeneration
+	}
+	var inputs map[string]any
+	if json.Unmarshal(r.Inputs, &inputs) == nil {
+		out.Inputs, _ = structpb.NewStruct(inputs)
+	}
+	if r.StartedAt.Valid {
+		out.StartedAt = timestamppb.New(r.StartedAt.Time)
+	}
+	if r.FinishedAt.Valid {
+		out.FinishedAt = timestamppb.New(r.FinishedAt.Time)
+	}
+	if len(r.Error) > 0 {
+		var e engine.Error
+		if json.Unmarshal(r.Error, &e) == nil {
+			out.Error = toRunError(&e)
+		}
+	}
+	return out
+}
+
+func toRun(v runs.View) *bloomeryv1.Run {
+	out := toRunRow(v.Row)
+	for _, n := range v.State.Nodes {
+		pn := &bloomeryv1.NodeInstance{
+			Id: n.ID, Key: n.Key, Visit: int32(n.Visit), Type: n.Type, Status: string(n.Status),
+			Error: toRunError(n.Error), Feedback: n.Feedback, ReadyAt: timestamppb.New(n.ReadyAt),
+		}
+		if n.Outputs != nil {
+			pn.Outputs, _ = structpb.NewStruct(n.Outputs)
+		}
+		if n.StartedAt != nil {
+			pn.StartedAt = timestamppb.New(*n.StartedAt)
+		}
+		if n.FinishedAt != nil {
+			pn.FinishedAt = timestamppb.New(*n.FinishedAt)
+		}
+		out.Nodes = append(out.Nodes, pn)
+	}
+	return out
+}
+
+func toRunError(e *engine.Error) *bloomeryv1.RunError {
+	if e == nil {
+		return nil
+	}
+	return &bloomeryv1.RunError{Code: e.Code, Message: e.Message, Node: e.Node}
+}

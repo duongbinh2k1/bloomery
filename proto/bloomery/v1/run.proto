@@ -1,0 +1,187 @@
+syntax = "proto3";
+
+package bloomery.v1;
+
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+// RunService starts and observes workflow runs (DESIGN §7, §24).
+// State-changing RPCs accept an Idempotency-Key header.
+service RunService {
+  // StartRun freezes the workflow and effective policy into a snapshot and
+  // starts a run. With the same Idempotency-Key it returns the same run.
+  rpc StartRun(StartRunRequest) returns (StartRunResponse);
+  // GetRun returns a run with its node instances.
+  rpc GetRun(GetRunRequest) returns (GetRunResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // ListRuns returns runs, newest first.
+  rpc ListRuns(ListRunsRequest) returns (ListRunsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // CancelRun asks the engine to cancel a run. Cancelling twice is a no-op.
+  rpc CancelRun(CancelRunRequest) returns (CancelRunResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // SendSignal delivers an external event to a run's wait nodes.
+  rpc SendSignal(SendSignalRequest) returns (SendSignalResponse);
+  // WatchRun streams the run each time it changes, until it finishes.
+  rpc WatchRun(WatchRunRequest) returns (stream WatchRunResponse);
+}
+
+// InboxService holds what waits for people: approvals for now (DESIGN §11.3).
+service InboxService {
+  // ListInbox returns approvals the caller may decide.
+  rpc ListInbox(ListInboxRequest) returns (ListInboxResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // Approve records the caller's approval. Each person decides once per node.
+  rpc Approve(ApproveRequest) returns (ApproveResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // Reject records the caller's rejection with a comment.
+  rpc Reject(RejectRequest) returns (RejectResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+}
+
+message Run {
+  string id = 1;
+  string project = 2;
+  string workflow = 3;
+  int64 workflow_generation = 4;
+  // pending, running, succeeded, failed, canceled.
+  string status = 5;
+  google.protobuf.Struct inputs = 6;
+  string triggered_by = 7;
+  string branch = 8;
+  RunError error = 9;
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp started_at = 11;
+  google.protobuf.Timestamp finished_at = 12;
+  repeated NodeInstance nodes = 13;
+  bool cancel_requested = 14;
+}
+
+message RunError {
+  string code = 1;
+  string message = 2;
+  string node = 3;
+}
+
+message NodeInstance {
+  string id = 1;
+  string key = 2;
+  int32 visit = 3;
+  string type = 4;
+  string status = 5;
+  google.protobuf.Struct outputs = 6;
+  RunError error = 7;
+  string feedback = 8;
+  google.protobuf.Timestamp ready_at = 9;
+  google.protobuf.Timestamp started_at = 10;
+  google.protobuf.Timestamp finished_at = 11;
+}
+
+message StartRunRequest {
+  string project = 1;
+  string workflow = 2;
+  google.protobuf.Struct inputs = 3;
+}
+
+message StartRunResponse {
+  Run run = 1;
+}
+
+message GetRunRequest {
+  string id = 1;
+}
+
+message GetRunResponse {
+  Run run = 1;
+}
+
+message ListRunsRequest {
+  string project = 1;
+  string status = 2;
+  int32 page_size = 3;
+  string page_token = 4;
+}
+
+message ListRunsResponse {
+  // Runs without their nodes.
+  repeated Run runs = 1;
+  string next_page_token = 2;
+}
+
+message CancelRunRequest {
+  string id = 1;
+  string reason = 2;
+}
+
+message CancelRunResponse {
+  Run run = 1;
+}
+
+message SendSignalRequest {
+  string run_id = 1;
+  string name = 2;
+  google.protobuf.Struct payload = 3;
+}
+
+message SendSignalResponse {
+  string signal_id = 1;
+}
+
+message WatchRunRequest {
+  string id = 1;
+}
+
+message WatchRunResponse {
+  Run run = 1;
+}
+
+message InboxItem {
+  string run_id = 1;
+  string project = 2;
+  string workflow = 3;
+  string node_id = 4;
+  string node_key = 5;
+  int32 visit = 6;
+  // Job role required to decide; empty means any project member.
+  string role = 7;
+  int32 required = 8;
+  int32 approvals = 9;
+  string feedback = 10;
+  google.protobuf.Timestamp waiting_since = 11;
+}
+
+message ListInboxRequest {
+  string project = 1;
+}
+
+message ListInboxResponse {
+  repeated InboxItem items = 1;
+}
+
+message ApproveRequest {
+  string run_id = 1;
+  // The human node's key; the waiting visit is decided.
+  string node_key = 2;
+  string comment = 3;
+}
+
+message ApproveResponse {
+  Run run = 1;
+}
+
+message RejectRequest {
+  string run_id = 1;
+  string node_key = 2;
+  // Required: it becomes the feedback of the revisited node.
+  string comment = 3;
+}
+
+message RejectResponse {
+  Run run = 1;
+}

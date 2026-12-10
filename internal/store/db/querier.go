@@ -28,6 +28,7 @@ type Querier interface {
 	GetIdempotency(ctx context.Context, arg GetIdempotencyParams) (IdempotencyKey, error)
 	GetLiveOrganization(ctx context.Context) (Resource, error)
 	GetLiveProject(ctx context.Context, name string) (Resource, error)
+	GetNodeApproval(ctx context.Context, arg GetNodeApprovalParams) (Approval, error)
 	GetResource(ctx context.Context, arg GetResourceParams) (Resource, error)
 	// Live or soft-deleted, locked for update.
 	GetResourceAny(ctx context.Context, arg GetResourceAnyParams) (Resource, error)
@@ -66,6 +67,8 @@ type Querier interface {
 	ListTasks(ctx context.Context, runID pgtype.UUID) ([]Task, error)
 	// Serializes appends to one org's hash chain.
 	LockAuditChain(ctx context.Context, orgID pgtype.UUID) error
+	// Serializes requests sharing an Idempotency-Key.
+	LockIdempotencyKey(ctx context.Context, key string) error
 	// Serializes resource writes so admission sees a stable set of resources.
 	LockResourceWrites(ctx context.Context) error
 	// Serializes changes to one run between API calls and engine workers.

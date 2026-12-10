@@ -1,0 +1,254 @@
+package runs
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/duongbinh/bloomery/internal/audit"
+	"github.com/duongbinh/bloomery/internal/authz"
+	"github.com/duongbinh/bloomery/internal/engine"
+	"github.com/duongbinh/bloomery/internal/resource"
+	"github.com/duongbinh/bloomery/internal/store/db"
+	api "github.com/duongbinh/bloomery/pkg/resource"
+)
+
+// Approve records actor's approval of the waiting visit of nodeKey.
+func (s *Service) Approve(ctx context.Context, actor, runID, nodeKey, comment string) (View, error) {
+	return s.decide(ctx, actor, runID, nodeKey, engine.DecisionApprove, comment)
+}
+
+// Reject records actor's rejection; the comment is required because it
+// becomes the feedback of the node the run goes back to (DESIGN §11.3).
+func (s *Service) Reject(ctx context.Context, actor, runID, nodeKey, comment string) (View, error) {
+	if strings.TrimSpace(comment) == "" {
+		return View{}, reject("run/"+runID, resource.ReasonInvalid, "comment", "a rejection needs a comment")
+	}
+	return s.decide(ctx, actor, runID, nodeKey, engine.DecisionReject, comment)
+}
+
+func (s *Service) decide(ctx context.Context, actor, id, nodeKey, decision, comment string) (View, error) {
+	runID, err := engine.ParseID(id)
+	if err != nil {
+		return View{}, reject("run", resource.ReasonInvalid, "run_id", "%v", err)
+	}
+	if len(comment) > MaxCommentLength {
+		return View{}, reject("run/"+id, resource.ReasonInvalid, "comment", "must be at most %d characters", MaxCommentLength)
+	}
+	err = s.store.InTx(ctx, func(q *db.Queries) error {
+		row, snap, st, err := lockedRun(ctx, q, runID)
+		if err != nil {
+			return err
+		}
+		if err := s.authorize(ctx, actor, authz.ActionRunDecide, row.Project, row.TriggeredBy); err != nil {
+			return err
+		}
+		node, ok := waitingNode(st, nodeKey)
+		if !ok {
+			return reject("run/"+id, resource.ReasonConflict, "node_key", "node %q is not waiting for approval", nodeKey)
+		}
+		if err := s.mayDecide(ctx, actor, row, snap, st, node); err != nil {
+			return err
+		}
+		nodeID := mustUUID(node.ID)
+		prev, err := q.GetNodeApproval(ctx, db.GetNodeApprovalParams{NodeID: nodeID, UserID: actor})
+		switch {
+		case err == nil && prev.Decision == decision:
+			return nil // the same decision again: idempotent
+		case err == nil:
+			return reject("run/"+id, resource.ReasonConflict, "node_key", "%s already decided %q on %s", actor, prev.Decision, nodeKey)
+		case !errors.Is(err, pgx.ErrNoRows):
+			return fmt.Errorf("load approval: %w", err)
+		}
+		now := s.now()
+		if _, err := q.InsertApproval(ctx, db.InsertApprovalParams{NodeID: nodeID, RunID: runID, UserID: actor,
+			Decision: decision, Comment: comment, CreatedAt: pgtype.Timestamptz{Time: now, Valid: true}}); err != nil {
+			return fmt.Errorf("insert approval: %w", err)
+		}
+		return record(ctx, q, row, actor, "run."+decision, EventApprovalRecorded, map[string]any{
+			"runId": id, "node": nodeKey, "visit": node.Visit, "decision": decision}, now)
+	})
+	if err != nil {
+		return View{}, err
+	}
+	return s.view(ctx, runID)
+}
+
+func mustUUID(s string) pgtype.UUID {
+	u, err := engine.ParseID(s)
+	if err != nil {
+		panic(err) // ids come from rows we loaded
+	}
+	return u
+}
+
+// waitingNode returns the visit of key that waits for approval.
+func waitingNode(st engine.RunState, key string) (engine.Node, bool) {
+	for _, n := range st.Nodes {
+		if n.Key == key && n.Status == engine.NodeWaitingApproval {
+			return n, true
+		}
+	}
+	return engine.Node{}, false
+}
+
+// mayDecide checks the job role and separation of duties (DESIGN §11.2-11.3).
+func (s *Service) mayDecide(ctx context.Context, actor string, row db.Run, snap engine.Snapshot, st engine.RunState, node engine.Node) error {
+	ref := "run/" + audit.UUIDString(row.ID)
+	spec := snap.Spec.Nodes[node.Key]
+	if spec.Approvers != nil && spec.Approvers.Role != "" {
+		holders, err := s.roleHolders(ctx, row.Project, spec.Approvers.Role)
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(holders, actor) {
+			return reject(ref, resource.ReasonForbidden, "node_key", "%s does not hold job role %q required to decide %s", actor, spec.Approvers.Role, node.Key)
+		}
+	}
+	sod, _ := snap.Policy.Values["approval.separationOfDuties"].(bool)
+	if spec.SeparationOfDuties || sod {
+		if actor == row.TriggeredBy {
+			return reject(ref, resource.ReasonForbidden, "node_key", "separation of duties: %s triggered this run", actor)
+		}
+		if prev, ok := previousNode(st, node); ok && prev.TriggeredBy == actor {
+			return reject(ref, resource.ReasonForbidden, "node_key", "separation of duties: %s ran the previous node %s", actor, prev.Key)
+		}
+	}
+	return nil
+}
+
+// previousNode is the node that finished last before node became ready.
+func previousNode(st engine.RunState, node engine.Node) (engine.Node, bool) {
+	var best engine.Node
+	found := false
+	for _, n := range st.Nodes {
+		if n.ID == node.ID || n.FinishedAt == nil || n.FinishedAt.After(node.ReadyAt) {
+			continue
+		}
+		if !found || n.FinishedAt.After(*best.FinishedAt) {
+			best, found = n, true
+		}
+	}
+	return best, found
+}
+
+// roleHolders resolves a job role in project, following pack role mappings.
+func (s *Service) roleHolders(ctx context.Context, project, role string) ([]string, error) {
+	proj, err := s.projectSpec(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+	if users, ok := proj.JobRoles[role]; ok {
+		return users, nil
+	}
+	for _, use := range proj.Packs {
+		if mapped, ok := use.RoleMapping[role]; ok {
+			return proj.JobRoles[mapped], nil
+		}
+	}
+	return nil, nil
+}
+
+func (s *Service) projectSpec(ctx context.Context, project string) (api.ProjectSpec, error) {
+	row, err := s.store.Queries().GetLiveProject(ctx, project)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return api.ProjectSpec{}, notFound("project " + project)
+	}
+	if err != nil {
+		return api.ProjectSpec{}, fmt.Errorf("load project: %w", err)
+	}
+	return api.DecodeSpec[api.ProjectSpec](api.Object{Kind: row.Kind, Spec: row.Spec})
+}
+
+// InboxItem is one decision waiting for the caller.
+type InboxItem struct {
+	RunID, Project, Workflow string
+	Node                     engine.Node
+	Role                     string
+	Required, Approvals      int
+}
+
+// ListInbox returns the approvals actor may decide now.
+func (s *Service) ListInbox(ctx context.Context, actor, project string) ([]InboxItem, error) {
+	rows, err := s.store.Queries().ListInboxNodes(ctx, project)
+	if err != nil {
+		return nil, fmt.Errorf("list inbox: %w", err)
+	}
+	var out []InboxItem
+	views := map[string]View{}
+	for _, r := range rows {
+		runID := audit.UUIDString(r.RunID)
+		v, ok := views[runID]
+		if !ok {
+			if v, err = s.view(ctx, r.RunID); err != nil {
+				return nil, err
+			}
+			views[runID] = v
+		}
+		node, ok := findNode(v.State, audit.UUIDString(r.ID))
+		if !ok || s.authorize(ctx, actor, authz.ActionRunDecide, r.Project, r.RunTriggeredBy) != nil {
+			continue
+		}
+		if s.mayDecide(ctx, actor, v.Row, v.Snap, v.State, node) != nil || decided(v.State, node.ID, actor) {
+			continue
+		}
+		spec := v.Snap.Spec.Nodes[node.Key]
+		item := InboxItem{RunID: runID, Project: r.Project, Workflow: r.Workflow, Node: node,
+			Required: requiredApprovals(v.Snap, spec), Approvals: approvals(v.State, node.ID)}
+		if spec.Approvers != nil {
+			item.Role = spec.Approvers.Role
+		}
+		out = append(out, item)
+	}
+	return out, nil
+}
+
+func findNode(st engine.RunState, id string) (engine.Node, bool) {
+	for _, n := range st.Nodes {
+		if n.ID == id {
+			return n, true
+		}
+	}
+	return engine.Node{}, false
+}
+
+func decided(st engine.RunState, nodeID, user string) bool {
+	return slices.ContainsFunc(st.Approvals, func(a engine.Approval) bool { return a.NodeID == nodeID && a.UserID == user })
+}
+
+func approvals(st engine.RunState, nodeID string) int {
+	n := 0
+	for _, a := range st.Approvals {
+		if a.NodeID == nodeID && a.Decision == engine.DecisionApprove {
+			n++
+		}
+	}
+	return n
+}
+
+// requiredApprovals mirrors the reconciler: the node's count raised to the
+// policy's approval.minApprovers.
+func requiredApprovals(snap engine.Snapshot, spec api.Node) int {
+	need := 1
+	if spec.Approvers != nil && spec.Approvers.Count > 0 {
+		need = spec.Approvers.Count
+	}
+	if m, ok := snap.Policy.Values["approval.minApprovers"].(float64); ok && int(m) > need {
+		need = int(m)
+	}
+	return need
+}
+
+// WaitingSince is when the node started waiting.
+func WaitingSince(n engine.Node) time.Time {
+	if n.StartedAt != nil {
+		return *n.StartedAt
+	}
+	return n.ReadyAt
+}

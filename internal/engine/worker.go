@@ -110,11 +110,11 @@ func (e *Engine) workLoop(ctx context.Context) {
 	for ctx.Err() == nil {
 		did, err := e.Step(ctx)
 		switch {
+		case errors.Is(err, errBusy):
+			sleep(ctx, 20*time.Millisecond)
 		case err != nil && ctx.Err() == nil:
 			e.log.ErrorContext(ctx, "reconcile failed", "error", err)
 			sleep(ctx, e.opts.PollInterval)
-		case errors.Is(err, errBusy):
-			sleep(ctx, 20*time.Millisecond)
 		case did:
 			continue
 		default:

@@ -14,6 +14,7 @@ import (
 	"github.com/duongbinh/bloomery/internal/api"
 	"github.com/duongbinh/bloomery/internal/authn"
 	"github.com/duongbinh/bloomery/internal/resource"
+	"github.com/duongbinh/bloomery/internal/runs"
 )
 
 const (
@@ -30,6 +31,8 @@ type Deps struct {
 	Resources *resource.Service
 	// Users authenticates bearer tokens; nil disables authentication.
 	Users *authn.Users
+	// Runs serves RunService and InboxService; nil leaves them unmounted.
+	Runs *runs.Service
 }
 
 // Server serves the Connect API over HTTP/1.1 and cleartext HTTP/2 (for gRPC clients).
@@ -52,6 +55,11 @@ func Listen(ctx context.Context, listen string, deps Deps) (*Server, error) {
 		rh := api.NewResourceHandler(deps.Resources, deps.Log)
 		mux.Handle(bloomeryv1connect.NewResourceServiceHandler(rh))
 		mux.Handle(bloomeryv1connect.NewAdminServiceHandler(rh))
+	}
+	if deps.Runs != nil {
+		h := api.NewRunHandler(deps.Runs, deps.Log)
+		mux.Handle(bloomeryv1connect.NewRunServiceHandler(h))
+		mux.Handle(bloomeryv1connect.NewInboxServiceHandler(h))
 	}
 
 	protocols := new(http.Protocols)

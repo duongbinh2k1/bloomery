@@ -168,3 +168,34 @@ spec:
       type: action
       action: scm.openMergeRequest
       with: {title: "${{ inputs.requirement }}", target: main}
+---
+# A workflow with only gate, human and wait nodes: it runs without a runner
+# (M2). Try it:
+#   bloomery run start --project core-gl --workflow release-approval --input version=1.4.0 --as alice
+#   bloomery inbox approve <run-id> review --as bob
+#   bloomery run signal <run-id> deployed --payload '{"version":"1.4.0"}' --as dave
+apiVersion: bloomery.dev/v1alpha1
+kind: Workflow
+metadata: {name: release-approval, scope: project/core-gl}
+spec:
+  inputs:
+    version: {type: string, required: true}
+    hotfix: {type: boolean}
+  start: triage
+  nodes:
+    triage:
+      type: gate
+      when: 'has(inputs.hotfix) && inputs.hotfix'
+      then: deploy
+      else: review
+    review:
+      type: human
+      approvers: {role: SA, count: 1}
+      separationOfDuties: true
+      onReject: {goto: triage, maxRejects: 2}
+      next: deploy
+    deploy:
+      type: wait
+      signal: deployed
+      match: 'signal.payload.version == inputs.version'
+      timeout: 24h

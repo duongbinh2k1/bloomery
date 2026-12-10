@@ -7,8 +7,14 @@ or to an issue.
 |---|---|---|
 | Policy `spec.rules[]` (CEL conditions) | DESIGN §10.3, M1 | Not parsed yet; the schema has no `rules` field. |
 | `bloomery apply --prune` | DESIGN §6.2, M1 | Needs a label or file-set marker to know what a prune may delete. |
-| Idempotency-Key table for state-changing RPCs | CLAUDE.md, M1 | Apply/Delete are naturally idempotent; StartRun (M2) needs the table. |
 | Deleting a Pack still used by a project | M1 | Allowed today; the project's chain then skips the pack. Reject or warn. |
 | Signed audit checkpoints, no UPDATE/DELETE grant on `audit_log` | DESIGN §20 | M5 with roles and keys. |
 | Escaping a literal `${{` in templates | ADR 0005 | No escape syntax yet. |
 | Artifact types in `produces` checked against packs | DESIGN §17.3 | Workflow admission does not check `produces` yet. |
+| `PauseRun`, `ResumeRun`, `RaiseBudget`, `SubmitForm`; `paused` and `blocked(budget)` states | DESIGN §7.2, §24 | Not in the M2 work list; budget comes with M6, forms with the inbox UI. |
+| Run input types checked against `spec.inputs[].type` | DESIGN §8.1, M2 | StartRun checks required and unknown inputs only. |
+| `WatchRun` polls every 250 ms | M2 | Could use `LISTEN` on run changes instead. |
+| Idempotency keys never expire | M2 | `idempotency_keys` grows; add a TTL sweep. |
+| Separation of duties uses `triggered_by` of the previous node | DESIGN §11.3, M2 | Agent nodes record who ran them from M3 (`runBy`); revisit then. |
+| Error branches (`onError`) instead of failing the run | M2 | A failed node fails the run in v0.1. |
+| Node policy violation at task creation fails the node | DESIGN §10.3, M2 | DESIGN says `blocked(policy)` until unblocked; not implemented. |

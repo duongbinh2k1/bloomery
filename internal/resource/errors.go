@@ -50,3 +50,9 @@ func (e *AdmissionError) Error() string {
 func reject(ref string, reason Reason, path, format string, args ...any) *AdmissionError {
 	return &AdmissionError{Ref: ref, Reason: reason, Problems: []Problem{{Path: path, Message: fmt.Sprintf(format, args...)}}}
 }
+
+// Reject builds an AdmissionError with one problem, for other services that
+// report errors the same way (e.g. the run service).
+func Reject(ref string, reason Reason, path, format string, args ...any) *AdmissionError {
+	return reject(ref, reason, path, format, args...)
+}

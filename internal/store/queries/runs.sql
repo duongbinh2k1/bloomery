@@ -183,3 +183,10 @@ LIMIT $2;
 
 -- name: GetTaskForUpdate :one
 SELECT * FROM tasks WHERE id = $1 FOR UPDATE;
+
+-- name: LockIdempotencyKey :exec
+-- Serializes requests sharing an Idempotency-Key.
+SELECT pg_advisory_xact_lock(hashtextextended('bloomery.idem.' || sqlc.arg(key)::text, 0));
+
+-- name: GetNodeApproval :one
+SELECT * FROM approvals WHERE node_id = $1 AND user_id = $2;
