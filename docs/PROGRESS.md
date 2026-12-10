@@ -51,7 +51,7 @@ The test checks: 403 from the proxy for `https://example.com`, no route for a di
 $ go test -count=1 -race ./runner -run TestProtectedPath -v
 --- PASS: TestProtectedPathModified (0.00s)
 ```
-The mock agent edits a protected file; the task fails with reason `protected_path_modified` and nothing is pushed.
+The agent loop sees a modified protected file and fails with `protected_path_modified`, naming only that file; without a change lister it fails closed. A failing agent loop ends the task before commit and push.
 
 **3. The demo shows `fixRounds = 1` in the report.** ✅
 ```
