@@ -29,3 +29,5 @@ or to an issue.
 | Docker sandbox ignores `diskMB` | DESIGN §13.2, M4 | tmpfs sizes are fixed per config; the workspace bind mount has no quota. |
 | Egress for non-HTTP protocols | DESIGN §13.3, M4 | The proxy speaks HTTP CONNECT and plain HTTP only; SSH to `git` needs a CONNECT-capable client or an HTTPS remote. |
 | Built template images are never pruned | ADR 0017, M4 | `localhost/bloomery-template:*` accumulates per distinct setup. |
+| Pin the checkpoint key outside the database | DESIGN §20, M5 | `audit verify` trusts `server_keys`; push checkpoints to WORM storage through an EventSink (M6) and verify against a pinned key. |
+| Task attestations for server-run actions | ADR 0006, M5 | open-mr has none; its merge request is a run-attestation subject. |
