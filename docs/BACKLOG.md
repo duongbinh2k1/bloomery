@@ -11,7 +11,7 @@ or to an issue.
 | Signed audit checkpoints, no UPDATE/DELETE grant on `audit_log` | DESIGN §20 | M5 with roles and keys. |
 | Escaping a literal `${{` in templates | ADR 0005 | No escape syntax yet. |
 | Artifact types in `produces` checked against packs | DESIGN §17.3 | Workflow admission does not check `produces` yet. |
-| `PauseRun`, `ResumeRun`, `SubmitForm`; `paused` state | DESIGN §7.2, §24 | Not in the M2 work list; forms come with the inbox UI. `RaiseBudget` and `blocked(budget)` landed in M6. |
+| `PauseRun`, `ResumeRun`; `paused` state | DESIGN §7.2, §24 | Not in the M2 work list. `RaiseBudget` and `blocked(budget)` landed in M6, `SubmitForm` in M8. |
 | Run input types checked against `spec.inputs[].type` | DESIGN §8.1, M2 | StartRun checks required and unknown inputs only. |
 | `WatchRun` polls every 250 ms | M2 | Could use `LISTEN` on run changes instead. |
 | Idempotency keys never expire | M2 | `idempotency_keys` grows; add a TTL sweep. |

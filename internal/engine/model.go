@@ -215,6 +215,8 @@ type Approval struct {
 	Decision  string
 	Comment   string
 	CreatedAt time.Time
+	// Form holds the values submitted on a node with a form (SubmitForm).
+	Form map[string]any
 }
 
 // Signal is an external event sent to a run.

@@ -387,7 +387,7 @@ spec:
 | `agent` | runner | Chạy agent harness trong sandbox. Tùy chọn `verify` |
 | `script` | runner | Chạy lệnh trong sandbox |
 | `gate` | server | Đánh giá CEL, rẽ nhánh `then`/`else` |
-| `human` | server | Chờ phê duyệt hoặc nhập liệu (`form` với JSON Schema) |
+| `human` | server | Chờ phê duyệt hoặc nhập liệu (`form` với JSON Schema: duyệt qua `SubmitForm` với giá trị khớp schema, giá trị thành `outputs.form`) |
 | `wait` | server | Chờ signal (API hoặc webhook vào), có timeout |
 | `foreach` | server | Tạo NodeInstance con cho từng item, giới hạn song song, sau đó tích hợp |
 | `action` | server (plugin) | Gọi một hành động của plugin (`scm.openMergeRequest`, `notify.slack`…) |
@@ -1040,7 +1040,7 @@ Connect RPC, định nghĩa trong `proto/bloomery/v1/`. Mọi RPC đều có b�
 | Service | RPC chính |
 |---|---|
 | `ResourceService` | `Apply`, `Get`, `List`, `Delete`, `ListRevisions`, `ExplainPolicy`, `ExportSchema` |
-| `RunService` | `StartRun`, `GetRun`, `ListRuns`, `CancelRun`, `PauseRun`, `ResumeRun`, `SendSignal`, `RaiseBudget`, `WatchRun` (server stream), `ListArtifacts`, `GetArtifact` |
+| `RunService` | `StartRun`, `GetRun`, `ListRuns`, `CancelRun`, `PauseRun`, `ResumeRun`, `SendSignal`, `RaiseBudget`, `WatchRun` (server stream), `ListArtifacts`, `GetArtifact`, `ListTasks`, `GetTaskLogs` |
 | `InboxService` | `ListInbox`, `Approve`, `Reject`, `SubmitForm` |
 | `EvidenceService` | `GetAttestations`, `ExportBundle`, `VerifyRun` |
 | `ArtifactService` | `ListArtifacts`, `Download` (URL ký có hạn) |

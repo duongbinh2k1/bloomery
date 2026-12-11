@@ -6,12 +6,15 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/duongbinh2k1/bloomery/internal/authn"
 
 	"github.com/stretchr/testify/require"
 
@@ -143,6 +146,24 @@ func TestRunnerEndToEnd(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(r.must("alice", "run", "start", "--project", "code", "--workflow", "build", "-o", "json")), &v))
 	got := r.waitFor(v.ID, "success", func(rv runView) bool { return rv.Status == "succeeded" || rv.Status == "failed" })
 	require.Equal(t, "succeeded", got.Status, "%+v", got)
+
+	// M8: the UI reads the run's graph, tasks and their logs over the API.
+	alice, err := authn.TokenFor(users, "alice")
+	require.NoError(t, err)
+	api := newAuthClient(t, server)
+	bearer := map[string]string{"Authorization": "Bearer " + alice}
+	status, run := api.call("bloomery.v1.RunService/GetRun", `{"id":"`+v.ID+`"}`, bearer)
+	require.Equal(t, http.StatusOK, status, run)
+	require.NotEmpty(t, run["run"].(map[string]any)["graph"].(map[string]any)["edges"])
+	status, tl := api.call("bloomery.v1.RunService/ListTasks", `{"runId":"`+v.ID+`"}`, bearer)
+	require.Equal(t, http.StatusOK, status, tl)
+	tasks := tl["tasks"].([]any)
+	require.NotEmpty(t, tasks)
+	first := tasks[0].(map[string]any)
+	require.Equal(t, "succeeded", first["status"])
+	status, logs := api.call("bloomery.v1.RunService/GetTaskLogs", `{"runId":"`+v.ID+`","taskId":"`+first["id"].(string)+`"}`, bearer)
+	require.Equal(t, http.StatusOK, status, logs)
+	require.NotEmpty(t, logs["chunks"])
 
 	branch := "bloomery/run-" + strings.ReplaceAll(v.ID, "-", "")[:12]
 	commits := taskCommits(t, bare, branch)

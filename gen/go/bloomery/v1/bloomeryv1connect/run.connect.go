@@ -44,6 +44,10 @@ const (
 	RunServiceListArtifactsProcedure = "/bloomery.v1.RunService/ListArtifacts"
 	// RunServiceGetArtifactProcedure is the fully-qualified name of the RunService's GetArtifact RPC.
 	RunServiceGetArtifactProcedure = "/bloomery.v1.RunService/GetArtifact"
+	// RunServiceListTasksProcedure is the fully-qualified name of the RunService's ListTasks RPC.
+	RunServiceListTasksProcedure = "/bloomery.v1.RunService/ListTasks"
+	// RunServiceGetTaskLogsProcedure is the fully-qualified name of the RunService's GetTaskLogs RPC.
+	RunServiceGetTaskLogsProcedure = "/bloomery.v1.RunService/GetTaskLogs"
 	// RunServiceListRunsProcedure is the fully-qualified name of the RunService's ListRuns RPC.
 	RunServiceListRunsProcedure = "/bloomery.v1.RunService/ListRuns"
 	// RunServiceCancelRunProcedure is the fully-qualified name of the RunService's CancelRun RPC.
@@ -61,6 +65,8 @@ const (
 	// InboxServiceRaiseBudgetProcedure is the fully-qualified name of the InboxService's RaiseBudget
 	// RPC.
 	InboxServiceRaiseBudgetProcedure = "/bloomery.v1.InboxService/RaiseBudget"
+	// InboxServiceSubmitFormProcedure is the fully-qualified name of the InboxService's SubmitForm RPC.
+	InboxServiceSubmitFormProcedure = "/bloomery.v1.InboxService/SubmitForm"
 )
 
 // RunServiceClient is a client for the bloomery.v1.RunService service.
@@ -74,6 +80,10 @@ type RunServiceClient interface {
 	ListArtifacts(context.Context, *connect.Request[v1.ListArtifactsRequest]) (*connect.Response[v1.ListArtifactsResponse], error)
 	// GetArtifact returns one artifact with its content.
 	GetArtifact(context.Context, *connect.Request[v1.GetArtifactRequest]) (*connect.Response[v1.GetArtifactResponse], error)
+	// ListTasks returns the run's tasks in creation order.
+	ListTasks(context.Context, *connect.Request[v1.ListTasksRequest]) (*connect.Response[v1.ListTasksResponse], error)
+	// GetTaskLogs returns log chunks of a task after a sequence number.
+	GetTaskLogs(context.Context, *connect.Request[v1.GetTaskLogsRequest]) (*connect.Response[v1.GetTaskLogsResponse], error)
 	// ListRuns returns runs, newest first.
 	ListRuns(context.Context, *connect.Request[v1.ListRunsRequest]) (*connect.Response[v1.ListRunsResponse], error)
 	// CancelRun asks the engine to cancel a run. Cancelling twice is a no-op.
@@ -122,6 +132,20 @@ func NewRunServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		listTasks: connect.NewClient[v1.ListTasksRequest, v1.ListTasksResponse](
+			httpClient,
+			baseURL+RunServiceListTasksProcedure,
+			connect.WithSchema(runServiceMethods.ByName("ListTasks")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		getTaskLogs: connect.NewClient[v1.GetTaskLogsRequest, v1.GetTaskLogsResponse](
+			httpClient,
+			baseURL+RunServiceGetTaskLogsProcedure,
+			connect.WithSchema(runServiceMethods.ByName("GetTaskLogs")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		listRuns: connect.NewClient[v1.ListRunsRequest, v1.ListRunsResponse](
 			httpClient,
 			baseURL+RunServiceListRunsProcedure,
@@ -157,6 +181,8 @@ type runServiceClient struct {
 	getRun        *connect.Client[v1.GetRunRequest, v1.GetRunResponse]
 	listArtifacts *connect.Client[v1.ListArtifactsRequest, v1.ListArtifactsResponse]
 	getArtifact   *connect.Client[v1.GetArtifactRequest, v1.GetArtifactResponse]
+	listTasks     *connect.Client[v1.ListTasksRequest, v1.ListTasksResponse]
+	getTaskLogs   *connect.Client[v1.GetTaskLogsRequest, v1.GetTaskLogsResponse]
 	listRuns      *connect.Client[v1.ListRunsRequest, v1.ListRunsResponse]
 	cancelRun     *connect.Client[v1.CancelRunRequest, v1.CancelRunResponse]
 	sendSignal    *connect.Client[v1.SendSignalRequest, v1.SendSignalResponse]
@@ -181,6 +207,16 @@ func (c *runServiceClient) ListArtifacts(ctx context.Context, req *connect.Reque
 // GetArtifact calls bloomery.v1.RunService.GetArtifact.
 func (c *runServiceClient) GetArtifact(ctx context.Context, req *connect.Request[v1.GetArtifactRequest]) (*connect.Response[v1.GetArtifactResponse], error) {
 	return c.getArtifact.CallUnary(ctx, req)
+}
+
+// ListTasks calls bloomery.v1.RunService.ListTasks.
+func (c *runServiceClient) ListTasks(ctx context.Context, req *connect.Request[v1.ListTasksRequest]) (*connect.Response[v1.ListTasksResponse], error) {
+	return c.listTasks.CallUnary(ctx, req)
+}
+
+// GetTaskLogs calls bloomery.v1.RunService.GetTaskLogs.
+func (c *runServiceClient) GetTaskLogs(ctx context.Context, req *connect.Request[v1.GetTaskLogsRequest]) (*connect.Response[v1.GetTaskLogsResponse], error) {
+	return c.getTaskLogs.CallUnary(ctx, req)
 }
 
 // ListRuns calls bloomery.v1.RunService.ListRuns.
@@ -214,6 +250,10 @@ type RunServiceHandler interface {
 	ListArtifacts(context.Context, *connect.Request[v1.ListArtifactsRequest]) (*connect.Response[v1.ListArtifactsResponse], error)
 	// GetArtifact returns one artifact with its content.
 	GetArtifact(context.Context, *connect.Request[v1.GetArtifactRequest]) (*connect.Response[v1.GetArtifactResponse], error)
+	// ListTasks returns the run's tasks in creation order.
+	ListTasks(context.Context, *connect.Request[v1.ListTasksRequest]) (*connect.Response[v1.ListTasksResponse], error)
+	// GetTaskLogs returns log chunks of a task after a sequence number.
+	GetTaskLogs(context.Context, *connect.Request[v1.GetTaskLogsRequest]) (*connect.Response[v1.GetTaskLogsResponse], error)
 	// ListRuns returns runs, newest first.
 	ListRuns(context.Context, *connect.Request[v1.ListRunsRequest]) (*connect.Response[v1.ListRunsResponse], error)
 	// CancelRun asks the engine to cancel a run. Cancelling twice is a no-op.
@@ -258,6 +298,20 @@ func NewRunServiceHandler(svc RunServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	runServiceListTasksHandler := connect.NewUnaryHandler(
+		RunServiceListTasksProcedure,
+		svc.ListTasks,
+		connect.WithSchema(runServiceMethods.ByName("ListTasks")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	runServiceGetTaskLogsHandler := connect.NewUnaryHandler(
+		RunServiceGetTaskLogsProcedure,
+		svc.GetTaskLogs,
+		connect.WithSchema(runServiceMethods.ByName("GetTaskLogs")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	runServiceListRunsHandler := connect.NewUnaryHandler(
 		RunServiceListRunsProcedure,
 		svc.ListRuns,
@@ -294,6 +348,10 @@ func NewRunServiceHandler(svc RunServiceHandler, opts ...connect.HandlerOption) 
 			runServiceListArtifactsHandler.ServeHTTP(w, r)
 		case RunServiceGetArtifactProcedure:
 			runServiceGetArtifactHandler.ServeHTTP(w, r)
+		case RunServiceListTasksProcedure:
+			runServiceListTasksHandler.ServeHTTP(w, r)
+		case RunServiceGetTaskLogsProcedure:
+			runServiceGetTaskLogsHandler.ServeHTTP(w, r)
 		case RunServiceListRunsProcedure:
 			runServiceListRunsHandler.ServeHTTP(w, r)
 		case RunServiceCancelRunProcedure:
@@ -327,6 +385,14 @@ func (UnimplementedRunServiceHandler) GetArtifact(context.Context, *connect.Requ
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.RunService.GetArtifact is not implemented"))
 }
 
+func (UnimplementedRunServiceHandler) ListTasks(context.Context, *connect.Request[v1.ListTasksRequest]) (*connect.Response[v1.ListTasksResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.RunService.ListTasks is not implemented"))
+}
+
+func (UnimplementedRunServiceHandler) GetTaskLogs(context.Context, *connect.Request[v1.GetTaskLogsRequest]) (*connect.Response[v1.GetTaskLogsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.RunService.GetTaskLogs is not implemented"))
+}
+
 func (UnimplementedRunServiceHandler) ListRuns(context.Context, *connect.Request[v1.ListRunsRequest]) (*connect.Response[v1.ListRunsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.RunService.ListRuns is not implemented"))
 }
@@ -354,6 +420,9 @@ type InboxServiceClient interface {
 	// RaiseBudget sets a node's or the run's ceiling, up to the mandatory one,
 	// and unblocks nodes blocked(budget). Project owners only (DESIGN §16.2).
 	RaiseBudget(context.Context, *connect.Request[v1.RaiseBudgetRequest]) (*connect.Response[v1.RaiseBudgetResponse], error)
+	// SubmitForm approves a human node that has a form with values matching
+	// its JSON Schema; they become the node's outputs.form.
+	SubmitForm(context.Context, *connect.Request[v1.SubmitFormRequest]) (*connect.Response[v1.SubmitFormResponse], error)
 }
 
 // NewInboxServiceClient constructs a client for the bloomery.v1.InboxService service. By default,
@@ -395,6 +464,13 @@ func NewInboxServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithIdempotency(connect.IdempotencyIdempotent),
 			connect.WithClientOptions(opts...),
 		),
+		submitForm: connect.NewClient[v1.SubmitFormRequest, v1.SubmitFormResponse](
+			httpClient,
+			baseURL+InboxServiceSubmitFormProcedure,
+			connect.WithSchema(inboxServiceMethods.ByName("SubmitForm")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -404,6 +480,7 @@ type inboxServiceClient struct {
 	approve     *connect.Client[v1.ApproveRequest, v1.ApproveResponse]
 	reject      *connect.Client[v1.RejectRequest, v1.RejectResponse]
 	raiseBudget *connect.Client[v1.RaiseBudgetRequest, v1.RaiseBudgetResponse]
+	submitForm  *connect.Client[v1.SubmitFormRequest, v1.SubmitFormResponse]
 }
 
 // ListInbox calls bloomery.v1.InboxService.ListInbox.
@@ -426,6 +503,11 @@ func (c *inboxServiceClient) RaiseBudget(ctx context.Context, req *connect.Reque
 	return c.raiseBudget.CallUnary(ctx, req)
 }
 
+// SubmitForm calls bloomery.v1.InboxService.SubmitForm.
+func (c *inboxServiceClient) SubmitForm(ctx context.Context, req *connect.Request[v1.SubmitFormRequest]) (*connect.Response[v1.SubmitFormResponse], error) {
+	return c.submitForm.CallUnary(ctx, req)
+}
+
 // InboxServiceHandler is an implementation of the bloomery.v1.InboxService service.
 type InboxServiceHandler interface {
 	// ListInbox returns approvals the caller may decide.
@@ -437,6 +519,9 @@ type InboxServiceHandler interface {
 	// RaiseBudget sets a node's or the run's ceiling, up to the mandatory one,
 	// and unblocks nodes blocked(budget). Project owners only (DESIGN §16.2).
 	RaiseBudget(context.Context, *connect.Request[v1.RaiseBudgetRequest]) (*connect.Response[v1.RaiseBudgetResponse], error)
+	// SubmitForm approves a human node that has a form with values matching
+	// its JSON Schema; they become the node's outputs.form.
+	SubmitForm(context.Context, *connect.Request[v1.SubmitFormRequest]) (*connect.Response[v1.SubmitFormResponse], error)
 }
 
 // NewInboxServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -474,6 +559,13 @@ func NewInboxServiceHandler(svc InboxServiceHandler, opts ...connect.HandlerOpti
 		connect.WithIdempotency(connect.IdempotencyIdempotent),
 		connect.WithHandlerOptions(opts...),
 	)
+	inboxServiceSubmitFormHandler := connect.NewUnaryHandler(
+		InboxServiceSubmitFormProcedure,
+		svc.SubmitForm,
+		connect.WithSchema(inboxServiceMethods.ByName("SubmitForm")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/bloomery.v1.InboxService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case InboxServiceListInboxProcedure:
@@ -484,6 +576,8 @@ func NewInboxServiceHandler(svc InboxServiceHandler, opts ...connect.HandlerOpti
 			inboxServiceRejectHandler.ServeHTTP(w, r)
 		case InboxServiceRaiseBudgetProcedure:
 			inboxServiceRaiseBudgetHandler.ServeHTTP(w, r)
+		case InboxServiceSubmitFormProcedure:
+			inboxServiceSubmitFormHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -507,4 +601,8 @@ func (UnimplementedInboxServiceHandler) Reject(context.Context, *connect.Request
 
 func (UnimplementedInboxServiceHandler) RaiseBudget(context.Context, *connect.Request[v1.RaiseBudgetRequest]) (*connect.Response[v1.RaiseBudgetResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.InboxService.RaiseBudget is not implemented"))
+}
+
+func (UnimplementedInboxServiceHandler) SubmitForm(context.Context, *connect.Request[v1.SubmitFormRequest]) (*connect.Response[v1.SubmitFormResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.InboxService.SubmitForm is not implemented"))
 }

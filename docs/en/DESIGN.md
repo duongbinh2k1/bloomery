@@ -387,7 +387,7 @@ spec:
 | `agent` | runner | Runs an agent harness in a sandbox. Optional `verify` |
 | `script` | runner | Runs a command in a sandbox |
 | `gate` | server | Evaluates CEL, branches to `then`/`else` |
-| `human` | server | Waits for approval or input (`form` with JSON Schema) |
+| `human` | server | Waits for approval or input (`form` with JSON Schema: approved through `SubmitForm` with matching values, which become `outputs.form`) |
 | `wait` | server | Waits for a signal (API or inbound webhook), with timeout |
 | `foreach` | server | Creates a child NodeInstance per item, bounded parallelism, then integrates |
 | `action` | server (plugin) | Calls a plugin action (`scm.openMergeRequest`, `notify.slack`…) |
@@ -1040,7 +1040,7 @@ Connect RPC, defined in `proto/bloomery/v1/`. Every RPC has a JSON/HTTP equivale
 | Service | Main RPCs |
 |---|---|
 | `ResourceService` | `Apply`, `Get`, `List`, `Delete`, `ListRevisions`, `ExplainPolicy`, `ExportSchema` |
-| `RunService` | `StartRun`, `GetRun`, `ListRuns`, `CancelRun`, `PauseRun`, `ResumeRun`, `SendSignal`, `RaiseBudget`, `WatchRun` (server stream), `ListArtifacts`, `GetArtifact` |
+| `RunService` | `StartRun`, `GetRun`, `ListRuns`, `CancelRun`, `PauseRun`, `ResumeRun`, `SendSignal`, `RaiseBudget`, `WatchRun` (server stream), `ListArtifacts`, `GetArtifact`, `ListTasks`, `GetTaskLogs` |
 | `InboxService` | `ListInbox`, `Approve`, `Reject`, `SubmitForm` |
 | `EvidenceService` | `GetAttestations`, `ExportBundle`, `VerifyRun` |
 | `ArtifactService` | `ListArtifacts`, `Download` (expiring signed URL) |

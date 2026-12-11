@@ -88,8 +88,8 @@ UPDATE tasks SET status = 'queued', runner_id = NULL, lease_id = NULL, lease_exp
 WHERE id = $1 AND status IN ('leased', 'running');
 
 -- name: InsertApproval :one
-INSERT INTO approvals (node_id, run_id, user_id, decision, comment, created_at)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO approvals (node_id, run_id, user_id, decision, comment, created_at, form)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (node_id, user_id) DO NOTHING
 RETURNING *;
 

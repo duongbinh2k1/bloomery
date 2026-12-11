@@ -27,6 +27,7 @@ type Approval struct {
 	Decision  string
 	Comment   string
 	CreatedAt pgtype.Timestamptz
+	Form      []byte
 }
 
 type Artifact struct {

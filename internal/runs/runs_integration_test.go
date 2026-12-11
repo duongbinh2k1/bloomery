@@ -57,6 +57,17 @@ spec:
     done: {type: wait, signal: go}
 ---
 kind: Workflow
+metadata: {name: release, scope: project/p}
+spec:
+  start: ask
+  nodes:
+    ask:
+      type: human
+      next: done
+      form: {type: object, required: [env], properties: {env: {type: string, enum: [staging, prod]}}}
+    done: {type: wait, signal: go}
+---
+kind: Workflow
 metadata: {name: w, scope: project/other}
 spec:
   start: hold
@@ -306,4 +317,54 @@ func TestSnapshotIsFrozen(t *testing.T) {
 	next, err := f.svc.StartRun(ctx, "olga", "", "other", "w", nil)
 	require.NoError(t, err)
 	require.Equal(t, int64(2), next.Snap.WorkflowGeneration, "new runs use the new generation")
+}
+
+func TestSubmitFormGraphAndTasks(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	v, err := f.svc.StartRun(ctx, "mia", "", "p", "release", nil)
+	require.NoError(t, err)
+	sid := v.State.Run.ID
+	f.settle(t)
+
+	items, err := f.svc.ListInbox(ctx, "dan", "p")
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	require.Equal(t, InboxForm, items[0].Kind)
+	require.Equal(t, "object", items[0].Form["type"])
+
+	_, err = f.svc.Approve(ctx, "dan", sid, "ask", "")
+	require.ErrorContains(t, err, "SubmitForm")
+	_, err = f.svc.SubmitForm(ctx, "dan", sid, "ask", map[string]any{"env": "moon"}, "")
+	require.Equal(t, resource.ReasonInvalid, code(err))
+	_, err = f.svc.SubmitForm(ctx, "dan", sid, "ask", map[string]any{}, "")
+	require.Equal(t, resource.ReasonInvalid, code(err), "env is required")
+	_, err = f.svc.SubmitForm(ctx, "dan", sid, "ask", map[string]any{"env": "prod"}, "go")
+	require.NoError(t, err)
+	f.settle(t)
+
+	v, err = f.svc.GetRun(ctx, "mia", sid)
+	require.NoError(t, err)
+	require.Equal(t, engine.NodeSucceeded, v.State.Nodes[0].Status)
+	require.Equal(t, map[string]any{"env": "prod"}, v.State.Nodes[0].Outputs["form"])
+
+	// A node without a form refuses form values.
+	pv, err := f.svc.StartRun(ctx, "lea", "", "p", "pair", nil)
+	require.NoError(t, err)
+	f.settle(t)
+	_, err = f.svc.SubmitForm(ctx, "lou", pv.State.Run.ID, "review", map[string]any{"x": 1}, "")
+	require.ErrorContains(t, err, "has no form")
+
+	start, _, keys, edges := Graph(v.Snap.Spec)
+	require.Equal(t, "ask", start)
+	require.Equal(t, []string{"ask", "done"}, keys)
+	require.Equal(t, []GraphEdge{{From: "ask", To: "done", Kind: "next"}}, edges)
+
+	tasks, err := f.svc.ListTasks(ctx, "mia", sid)
+	require.NoError(t, err)
+	require.Empty(t, tasks, "human and wait nodes have no tasks")
+	_, err = f.svc.ListTasks(ctx, "olga", sid)
+	require.Error(t, err, "olga is not in the project")
+	_, err = f.svc.TaskLogs(ctx, "mia", sid, "00000000-0000-0000-0000-000000000001", 0, 0)
+	require.ErrorIs(t, err, resource.ErrNotFound)
 }

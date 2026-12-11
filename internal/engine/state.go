@@ -140,8 +140,13 @@ func loadState(ctx context.Context, q *db.Queries, row db.Run) (RunState, error)
 		return st, fmt.Errorf("list approvals: %w", err)
 	}
 	for _, a := range approvals {
-		st.Approvals = append(st.Approvals, Approval{NodeID: idString(a.NodeID), UserID: a.UserID,
-			Decision: a.Decision, Comment: a.Comment, CreatedAt: a.CreatedAt.Time})
+		ap := Approval{NodeID: idString(a.NodeID), UserID: a.UserID, Decision: a.Decision, Comment: a.Comment, CreatedAt: a.CreatedAt.Time}
+		if len(a.Form) > 0 {
+			if err := json.Unmarshal(a.Form, &ap.Form); err != nil {
+				return st, fmt.Errorf("decode approval form: %w", err)
+			}
+		}
+		st.Approvals = append(st.Approvals, ap)
 	}
 	signals, err := q.ListSignals(ctx, row.ID)
 	if err != nil {

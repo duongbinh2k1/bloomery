@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"log/slog"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -154,6 +155,11 @@ func (h *RunHandler) ListInbox(ctx context.Context, req *connect.Request[bloomer
 			Feedback: it.Node.Feedback, WaitingSince: timestamppb.New(runs.WaitingSince(it.Node)),
 			Kind: it.Kind, CostUsd: it.Node.CostUSD,
 		})
+		if it.Form != nil {
+			if f, err := structpb.NewStruct(it.Form); err == nil {
+				resp.Items[len(resp.Items)-1].Form = f
+			}
+		}
 		if it.Node.Error != nil && it.Kind == runs.InboxBudget {
 			resp.Items[len(resp.Items)-1].Reason = it.Node.Error.Message
 		}
@@ -168,6 +174,15 @@ func (h *RunHandler) Approve(ctx context.Context, req *connect.Request[bloomeryv
 		return nil, h.fail(ctx, err)
 	}
 	return connect.NewResponse(&bloomeryv1.ApproveResponse{Run: toRun(v)}), nil
+}
+
+// SubmitForm implements InboxService.
+func (h *RunHandler) SubmitForm(ctx context.Context, req *connect.Request[bloomeryv1.SubmitFormRequest]) (*connect.Response[bloomeryv1.SubmitFormResponse], error) {
+	v, err := h.svc.SubmitForm(ctx, actor(ctx), req.Msg.GetRunId(), req.Msg.GetNodeKey(), req.Msg.GetValues().AsMap(), req.Msg.GetComment())
+	if err != nil {
+		return nil, h.fail(ctx, err)
+	}
+	return connect.NewResponse(&bloomeryv1.SubmitFormResponse{Run: toRun(v)}), nil
 }
 
 // RaiseBudget implements InboxService.
@@ -241,7 +256,56 @@ func toRun(v runs.View) *bloomeryv1.Run {
 		}
 		out.Nodes = append(out.Nodes, pn)
 	}
+	start, nodes, keys, edges := runs.Graph(v.Snap.Spec)
+	g := &bloomeryv1.RunGraph{Start: start}
+	for i, n := range nodes {
+		g.Nodes = append(g.Nodes, &bloomeryv1.GraphNode{Key: keys[i], Type: n.Type})
+	}
+	for _, e := range edges {
+		g.Edges = append(g.Edges, &bloomeryv1.GraphEdge{From: e.From, To: e.To, Kind: e.Kind})
+	}
+	out.Graph = g
 	return out
+}
+
+// ListTasks implements RunService.
+func (h *RunHandler) ListTasks(ctx context.Context, req *connect.Request[bloomeryv1.ListTasksRequest]) (*connect.Response[bloomeryv1.ListTasksResponse], error) {
+	tasks, err := h.svc.ListTasks(ctx, actor(ctx), req.Msg.GetRunId())
+	if err != nil {
+		return nil, h.fail(ctx, err)
+	}
+	resp := &bloomeryv1.ListTasksResponse{}
+	for _, t := range tasks {
+		r := t.Row
+		pt := &bloomeryv1.Task{Id: audit.UUIDString(r.ID), NodeId: audit.UUIDString(r.NodeID), Kind: r.Kind, Status: r.Status,
+			Attempt: r.Attempt, Error: toRunError(t.Error), Commit: t.Commit, CreatedAt: timestamppb.New(r.CreatedAt.Time)}
+		if f, err := r.CostUsd.Float64Value(); err == nil && f.Valid {
+			pt.CostUsd = f.Float64
+		}
+		if r.StartedAt.Valid {
+			pt.StartedAt = timestamppb.New(r.StartedAt.Time)
+		}
+		if r.FinishedAt.Valid {
+			pt.FinishedAt = timestamppb.New(r.FinishedAt.Time)
+		}
+		resp.Tasks = append(resp.Tasks, pt)
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// GetTaskLogs implements RunService.
+func (h *RunHandler) GetTaskLogs(ctx context.Context, req *connect.Request[bloomeryv1.GetTaskLogsRequest]) (*connect.Response[bloomeryv1.GetTaskLogsResponse], error) {
+	m := req.Msg
+	rows, err := h.svc.TaskLogs(ctx, actor(ctx), m.GetRunId(), m.GetTaskId(), m.GetAfterSeq(), m.GetLimit())
+	if err != nil {
+		return nil, h.fail(ctx, err)
+	}
+	resp := &bloomeryv1.GetTaskLogsResponse{}
+	for _, r := range rows {
+		resp.Chunks = append(resp.Chunks, &bloomeryv1.TaskLogLine{Seq: r.Seq, Stream: r.Stream,
+			Data: strings.ToValidUTF8(string(r.Data), "\uFFFD"), Time: timestamppb.New(r.CreatedAt.Time)})
+	}
+	return connect.NewResponse(resp), nil
 }
 
 func toRunError(e *engine.Error) *bloomeryv1.RunError {

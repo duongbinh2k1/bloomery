@@ -170,6 +170,7 @@ func (b *builder) stepHuman(n Node, spec api.Node) error {
 	}
 	var approvedBy []string
 	var rejects []Approval
+	var form *Approval // the first submitted form wins
 	for _, a := range b.st.Approvals {
 		if a.NodeID != n.ID {
 			continue
@@ -178,6 +179,9 @@ func (b *builder) stepHuman(n Node, spec api.Node) error {
 			rejects = append(rejects, a)
 		} else if a.Decision == DecisionApprove && !slices.Contains(approvedBy, a.UserID) {
 			approvedBy = append(approvedBy, a.UserID)
+			if a.Form != nil && (form == nil || a.CreatedAt.Before(form.CreatedAt)) {
+				form = &a
+			}
 		}
 	}
 	if len(rejects) > 0 {
@@ -185,7 +189,11 @@ func (b *builder) stepHuman(n Node, spec api.Node) error {
 	}
 	if len(approvedBy) >= b.requiredApprovals(spec) {
 		sort.Strings(approvedBy)
-		b.succeed(n, map[string]any{"decision": "approved", "approvedBy": toAny(approvedBy)}, false)
+		out := map[string]any{"decision": "approved", "approvedBy": toAny(approvedBy)}
+		if form != nil {
+			out["form"] = form.Form
+		}
+		b.succeed(n, out, false)
 		return b.next(n, spec)
 	}
 	return nil

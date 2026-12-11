@@ -23,6 +23,14 @@ service RunService {
   rpc GetArtifact(GetArtifactRequest) returns (GetArtifactResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
+  // ListTasks returns the run's tasks in creation order.
+  rpc ListTasks(ListTasksRequest) returns (ListTasksResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // GetTaskLogs returns log chunks of a task after a sequence number.
+  rpc GetTaskLogs(GetTaskLogsRequest) returns (GetTaskLogsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
   // ListRuns returns runs, newest first.
   rpc ListRuns(ListRunsRequest) returns (ListRunsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
@@ -56,6 +64,22 @@ service InboxService {
   rpc RaiseBudget(RaiseBudgetRequest) returns (RaiseBudgetResponse) {
     option idempotency_level = IDEMPOTENT;
   }
+  // SubmitForm approves a human node that has a form with values matching
+  // its JSON Schema; they become the node's outputs.form.
+  rpc SubmitForm(SubmitFormRequest) returns (SubmitFormResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+}
+
+message SubmitFormRequest {
+  string run_id = 1;
+  string node_key = 2;
+  google.protobuf.Struct values = 3;
+  string comment = 4;
+}
+
+message SubmitFormResponse {
+  Run run = 1;
 }
 
 message Run {
@@ -78,6 +102,73 @@ message Run {
   double cost_usd = 15;
   // A raised run ceiling; unset means budget.runUsdMax of the policy.
   optional double budget_usd = 16;
+  // The workflow as frozen in the run's snapshot, for drawing.
+  RunGraph graph = 17;
+}
+
+// RunGraph is the workflow's node graph.
+message RunGraph {
+  string start = 1;
+  repeated GraphNode nodes = 2;
+  repeated GraphEdge edges = 3;
+}
+
+message GraphNode {
+  string key = 1;
+  string type = 2;
+}
+
+message GraphEdge {
+  string from = 1;
+  string to = 2;
+  // next, then, else, reject.
+  string kind = 3;
+}
+
+message ListTasksRequest {
+  string run_id = 1;
+}
+
+message ListTasksResponse {
+  repeated Task tasks = 1;
+}
+
+// Task is one unit of work leased by a runner or the server's action worker.
+message Task {
+  string id = 1;
+  string node_id = 2;
+  // agent, script, integrate or action.
+  string kind = 3;
+  string status = 4;
+  int32 attempt = 5;
+  RunError error = 6;
+  double cost_usd = 7;
+  google.protobuf.Timestamp created_at = 8;
+  google.protobuf.Timestamp started_at = 9;
+  google.protobuf.Timestamp finished_at = 10;
+  string commit = 11;
+}
+
+message GetTaskLogsRequest {
+  string run_id = 1;
+  string task_id = 2;
+  // Return chunks with seq above this; zero starts at the beginning.
+  int64 after_seq = 3;
+  // At most 1000; zero means 500.
+  int32 limit = 4;
+}
+
+message GetTaskLogsResponse {
+  repeated TaskLogLine chunks = 1;
+}
+
+// TaskLogLine is a stored log chunk, decoded as UTF-8 text.
+message TaskLogLine {
+  int64 seq = 1;
+  // stdout, stderr or system.
+  string stream = 2;
+  string data = 3;
+  google.protobuf.Timestamp time = 4;
 }
 
 message RunError {
@@ -182,6 +273,8 @@ message InboxItem {
   // For budget items: why the node is blocked, and what it spent.
   string reason = 13;
   double cost_usd = 14;
+  // For form items: the JSON Schema to fill in (SubmitForm).
+  google.protobuf.Struct form = 15;
 }
 
 message ListInboxRequest {

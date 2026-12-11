@@ -339,6 +339,11 @@ func TestReconcile(t *testing.T) {
 				require.Equal(t, []any{"bob"}, tr.Outputs["approvedBy"])
 				spawned(t, d, "deployed", 1)
 			}},
+		{name: "a submitted form becomes outputs.form", state: RunState{Run: run(RunRunning), Nodes: []Node{review},
+			Approvals: []Approval{{NodeID: "n2", UserID: "bob", Decision: DecisionApprove, Form: map[string]any{"env": "prod"}}}},
+			check: func(t *testing.T, d Decision) {
+				require.Equal(t, map[string]any{"env": "prod"}, onlyTransition(t, d, "n2", NodeSucceeded).Outputs["form"])
+			}},
 		{name: "approvals for another node are ignored", state: RunState{Run: run(RunRunning), Nodes: []Node{review},
 			Approvals: []Approval{{NodeID: "old", UserID: "bob", Decision: DecisionReject}}},
 			check: func(t *testing.T, d Decision) { require.True(t, d.Empty()) }},

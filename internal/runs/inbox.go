@@ -21,7 +21,17 @@ import (
 
 // Approve records actor's approval of the waiting visit of nodeKey.
 func (s *Service) Approve(ctx context.Context, actor, runID, nodeKey, comment string) (View, error) {
-	return s.decide(ctx, actor, runID, nodeKey, engine.DecisionApprove, comment)
+	return s.decide(ctx, actor, runID, nodeKey, engine.DecisionApprove, comment, nil)
+}
+
+// SubmitForm approves a human node that has a form with the values actor
+// filled in; they must satisfy the node's JSON Schema and become the node's
+// outputs.form (DESIGN §8.2, §11.3).
+func (s *Service) SubmitForm(ctx context.Context, actor, runID, nodeKey string, values map[string]any, comment string) (View, error) {
+	if values == nil {
+		values = map[string]any{}
+	}
+	return s.decide(ctx, actor, runID, nodeKey, engine.DecisionApprove, comment, values)
 }
 
 // Reject records actor's rejection; the comment is required because it
@@ -30,10 +40,10 @@ func (s *Service) Reject(ctx context.Context, actor, runID, nodeKey, comment str
 	if strings.TrimSpace(comment) == "" {
 		return View{}, reject("run/"+runID, resource.ReasonInvalid, "comment", "a rejection needs a comment")
 	}
-	return s.decide(ctx, actor, runID, nodeKey, engine.DecisionReject, comment)
+	return s.decide(ctx, actor, runID, nodeKey, engine.DecisionReject, comment, nil)
 }
 
-func (s *Service) decide(ctx context.Context, actor, id, nodeKey, decision, comment string) (View, error) {
+func (s *Service) decide(ctx context.Context, actor, id, nodeKey, decision, comment string, form map[string]any) (View, error) {
 	runID, err := engine.ParseID(id)
 	if err != nil {
 		return View{}, reject("run", resource.ReasonInvalid, "run_id", "%v", err)
@@ -56,6 +66,10 @@ func (s *Service) decide(ctx context.Context, actor, id, nodeKey, decision, comm
 		if err := s.mayDecide(ctx, actor, row, snap, st, node); err != nil {
 			return err
 		}
+		formJSON, err := checkForm(id, nodeKey, snap.Spec.Nodes[node.Key].Form, decision, form)
+		if err != nil {
+			return err
+		}
 		nodeID := mustUUID(node.ID)
 		prev, err := q.GetNodeApproval(ctx, db.GetNodeApprovalParams{NodeID: nodeID, UserID: actor})
 		switch {
@@ -68,7 +82,7 @@ func (s *Service) decide(ctx context.Context, actor, id, nodeKey, decision, comm
 		}
 		now := s.now()
 		if _, err := q.InsertApproval(ctx, db.InsertApprovalParams{NodeID: nodeID, RunID: runID, UserID: actor,
-			Decision: decision, Comment: comment, CreatedAt: pgtype.Timestamptz{Time: now, Valid: true}}); err != nil {
+			Decision: decision, Comment: comment, CreatedAt: pgtype.Timestamptz{Time: now, Valid: true}, Form: formJSON}); err != nil {
 			return fmt.Errorf("insert approval: %w", err)
 		}
 		return record(ctx, q, row, actor, "run."+decision, EventApprovalRecorded, map[string]any{
@@ -168,8 +182,10 @@ func (s *Service) projectSpec(ctx context.Context, project string) (api.ProjectS
 
 // InboxItem is one decision waiting for the caller.
 type InboxItem struct {
-	// Kind is InboxApproval or InboxBudget.
-	Kind                     string
+	// Kind is InboxApproval, InboxForm or InboxBudget.
+	Kind string
+	// Form is the JSON Schema of a form item.
+	Form                     map[string]any
 	RunID, Project, Workflow string
 	Node                     engine.Node
 	Role                     string
@@ -180,6 +196,7 @@ type InboxItem struct {
 const (
 	InboxApproval = "approval"
 	InboxBudget   = "budget"
+	InboxForm     = "form"
 )
 
 // ListInbox returns the approvals actor may decide now.
@@ -220,6 +237,9 @@ func (s *Service) ListInbox(ctx context.Context, actor, project string) ([]Inbox
 			Required: requiredApprovals(v.Snap, spec), Approvals: approvals(v.State, node.ID)}
 		if spec.Approvers != nil {
 			item.Role = spec.Approvers.Role
+		}
+		if spec.Form != nil {
+			item.Kind, item.Form = InboxForm, spec.Form
 		}
 		out = append(out, item)
 	}
