@@ -269,6 +269,12 @@ func since(t time.Time) string { return time.Since(t).Round(100 * time.Milliseco
 
 // demoRepo writes examples/demo-repo as a bare repository with one commit.
 func demoRepo(ctx context.Context, dir string) (string, error) {
+	// git runs inside work, so a relative dir would put the bare
+	// repository under it.
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return "", fmt.Errorf("demo repo: %w", err)
+	}
 	work := filepath.Join(dir, "demo-repo")
 	sub, err := fs.Sub(examples.Demo, "demo-repo")
 	if err != nil {
