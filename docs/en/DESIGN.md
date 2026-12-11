@@ -775,6 +775,8 @@ The agent is instructed (via a system prompt added by Bloomery) to write `.bloom
 ```go
 // pkg/plugin/gateway
 type Gateway interface {
+    Info() Info                                                 // name, authoritativeUsage
+    Info() Info                                                 // name, authoritativeUsage
     IssueKey(ctx context.Context, req KeyRequest) (Key, error)  // per task: maxBudgetUsd, allowedModels, ttl
     Usage(ctx context.Context, keyID string) (Usage, error)
     RevokeKey(ctx context.Context, keyID string) error
@@ -783,6 +785,8 @@ type Gateway interface {
 
 - `passthrough` (v0.1): no real gateway. The runner uses a preconfigured provider key. Cost comes from the harness. Dev only.
 - `litellm` (v0.1): uses LiteLLM's admin API to create virtual keys with a budget ceiling and model list. Usage from the gateway is the **authoritative cost source**.
+- As built (M6): the server issues the key when a runner leases an agent task, never in the JobSpec: it travels in the lease's `Credentials` (`gatewayUrl`, `gatewayKey`), outside the signed digest. The cap is the JobSpec's `budget.maxUsd` and the model list the agent's model. The task stores only the key's id (`tasks.gateway_key_id`, LiteLLM's hashed token); a new lease revokes the previous lease's key. At `CompleteTask`, when `Info().AuthoritativeUsage` is true, the key's spend replaces the harness's cost (both are kept in the task result) and the key is revoked afterwards. The runner gives the URL and key to the harness and resolves the egress name `gateway` to the URL's host when `egressNames` does not name it. The LiteLLM master key comes from an environment variable (`masterKeyEnv`, default `LITELLM_MASTER_KEY`).
+- As built (M6): the server issues the key when a runner leases an agent task, never in the JobSpec: it travels in the lease's `Credentials` (`gatewayUrl`, `gatewayKey`), outside the signed digest. The cap is the JobSpec's `budget.maxUsd` and the model list the agent's model. The task stores only the key's id (`tasks.gateway_key_id`, LiteLLM's hashed token); a new lease revokes the previous lease's key. At `CompleteTask`, when `Info().AuthoritativeUsage` is true, the key's spend replaces the harness's cost (both are kept in the task result) and the key is revoked afterwards. The runner gives the URL and key to the harness and resolves the egress name `gateway` to the URL's host when `egressNames` does not name it. The LiteLLM master key comes from an environment variable (`masterKeyEnv`, default `LITELLM_MASTER_KEY`).
 
 ### 16.2 Budget
 
@@ -1142,6 +1146,8 @@ auth:
   oidc: {issuer: "...", clientId: "...", clientSecretEnv: OIDC_SECRET}   # planned
 signer: {plugin: file, config: {path: /var/lib/bloomery/server.key}}   # default: {plugin: file, config: {path: .bloomery/server-key.pem, create: true}}
 audit: {checkpointInterval: 1h}          # default 1h (DESIGN §20)
+gateway: {plugin: litellm, config: {url: http://litellm.internal:4000, masterKeyEnv: LITELLM_MASTER_KEY}}   # default: passthrough (DESIGN §16)
+gateway: {plugin: litellm, config: {url: http://litellm.internal:4000, masterKeyEnv: LITELLM_MASTER_KEY}}   # default: passthrough (DESIGN §16)
 engine: {workers: 8, pollInterval: 1s}
 telemetry: {otlpEndpoint: "otel-collector:4317"}
 plugins: {dir: /var/lib/bloomery/plugins, trustPolicy: ./trust.yaml}

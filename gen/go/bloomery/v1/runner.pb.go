@@ -435,8 +435,13 @@ type Credentials struct {
 	// Empty when the SCM needs no token (local).
 	ScmToken          string                 `protobuf:"bytes,1,opt,name=scm_token,json=scmToken,proto3" json:"scm_token,omitempty"`
 	ScmTokenExpiresAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=scm_token_expires_at,json=scmTokenExpiresAt,proto3" json:"scm_token_expires_at,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// The task's model gateway endpoint and virtual key (DESIGN §16); empty
+	// when the gateway issues none (passthrough).
+	GatewayUrl          string                 `protobuf:"bytes,3,opt,name=gateway_url,json=gatewayUrl,proto3" json:"gateway_url,omitempty"`
+	GatewayKey          string                 `protobuf:"bytes,4,opt,name=gateway_key,json=gatewayKey,proto3" json:"gateway_key,omitempty"`
+	GatewayKeyExpiresAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=gateway_key_expires_at,json=gatewayKeyExpiresAt,proto3" json:"gateway_key_expires_at,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *Credentials) Reset() {
@@ -479,6 +484,27 @@ func (x *Credentials) GetScmToken() string {
 func (x *Credentials) GetScmTokenExpiresAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.ScmTokenExpiresAt
+	}
+	return nil
+}
+
+func (x *Credentials) GetGatewayUrl() string {
+	if x != nil {
+		return x.GatewayUrl
+	}
+	return ""
+}
+
+func (x *Credentials) GetGatewayKey() string {
+	if x != nil {
+		return x.GatewayKey
+	}
+	return ""
+}
+
+func (x *Credentials) GetGatewayKeyExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.GatewayKeyExpiresAt
 	}
 	return nil
 }
@@ -1318,10 +1344,15 @@ const file_bloomery_v1_runner_proto_rawDesc = "" +
 	"\x0ejobspec_digest\x18\x04 \x01(\fR\rjobspecDigest\x12D\n" +
 	"\x10lease_expires_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x0eleaseExpiresAt\x12:\n" +
 	"\vcredentials\x18\x06 \x01(\v2\x18.bloomery.v1.CredentialsR\vcredentials\x12\x1b\n" +
-	"\trunner_id\x18\a \x01(\tR\brunnerId\"w\n" +
+	"\trunner_id\x18\a \x01(\tR\brunnerId\"\x8a\x02\n" +
 	"\vCredentials\x12\x1b\n" +
 	"\tscm_token\x18\x01 \x01(\tR\bscmToken\x12K\n" +
-	"\x14scm_token_expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x11scmTokenExpiresAt\"b\n" +
+	"\x14scm_token_expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x11scmTokenExpiresAt\x12\x1f\n" +
+	"\vgateway_url\x18\x03 \x01(\tR\n" +
+	"gatewayUrl\x12\x1f\n" +
+	"\vgateway_key\x18\x04 \x01(\tR\n" +
+	"gatewayKey\x12O\n" +
+	"\x16gateway_key_expires_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x13gatewayKeyExpiresAt\"b\n" +
 	"\x10HeartbeatRequest\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x19\n" +
 	"\blease_id\x18\x02 \x01(\tR\aleaseId\x12\x1a\n" +
@@ -1438,31 +1469,32 @@ var file_bloomery_v1_runner_proto_depIdxs = []int32{
 	19, // 2: bloomery.v1.Lease.lease_expires_at:type_name -> google.protobuf.Timestamp
 	6,  // 3: bloomery.v1.Lease.credentials:type_name -> bloomery.v1.Credentials
 	19, // 4: bloomery.v1.Credentials.scm_token_expires_at:type_name -> google.protobuf.Timestamp
-	19, // 5: bloomery.v1.HeartbeatResponse.lease_expires_at:type_name -> google.protobuf.Timestamp
-	9,  // 6: bloomery.v1.StreamLogsRequest.chunks:type_name -> bloomery.v1.LogChunk
-	20, // 7: bloomery.v1.TaskResult.outputs:type_name -> google.protobuf.Struct
-	14, // 8: bloomery.v1.TaskResult.artifacts:type_name -> bloomery.v1.ArtifactRef
-	15, // 9: bloomery.v1.TaskResult.usage:type_name -> bloomery.v1.Usage
-	19, // 10: bloomery.v1.TaskResult.started_at:type_name -> google.protobuf.Timestamp
-	19, // 11: bloomery.v1.TaskResult.finished_at:type_name -> google.protobuf.Timestamp
-	16, // 12: bloomery.v1.CompleteTaskRequest.result:type_name -> bloomery.v1.TaskResult
-	1,  // 13: bloomery.v1.RunnerService.Register:input_type -> bloomery.v1.RegisterRequest
-	3,  // 14: bloomery.v1.RunnerService.LeaseTask:input_type -> bloomery.v1.LeaseTaskRequest
-	7,  // 15: bloomery.v1.RunnerService.Heartbeat:input_type -> bloomery.v1.HeartbeatRequest
-	10, // 16: bloomery.v1.RunnerService.StreamLogs:input_type -> bloomery.v1.StreamLogsRequest
-	12, // 17: bloomery.v1.RunnerService.UploadArtifact:input_type -> bloomery.v1.UploadArtifactRequest
-	17, // 18: bloomery.v1.RunnerService.CompleteTask:input_type -> bloomery.v1.CompleteTaskRequest
-	2,  // 19: bloomery.v1.RunnerService.Register:output_type -> bloomery.v1.RegisterResponse
-	4,  // 20: bloomery.v1.RunnerService.LeaseTask:output_type -> bloomery.v1.LeaseTaskResponse
-	8,  // 21: bloomery.v1.RunnerService.Heartbeat:output_type -> bloomery.v1.HeartbeatResponse
-	11, // 22: bloomery.v1.RunnerService.StreamLogs:output_type -> bloomery.v1.StreamLogsResponse
-	13, // 23: bloomery.v1.RunnerService.UploadArtifact:output_type -> bloomery.v1.UploadArtifactResponse
-	18, // 24: bloomery.v1.RunnerService.CompleteTask:output_type -> bloomery.v1.CompleteTaskResponse
-	19, // [19:25] is the sub-list for method output_type
-	13, // [13:19] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	19, // 5: bloomery.v1.Credentials.gateway_key_expires_at:type_name -> google.protobuf.Timestamp
+	19, // 6: bloomery.v1.HeartbeatResponse.lease_expires_at:type_name -> google.protobuf.Timestamp
+	9,  // 7: bloomery.v1.StreamLogsRequest.chunks:type_name -> bloomery.v1.LogChunk
+	20, // 8: bloomery.v1.TaskResult.outputs:type_name -> google.protobuf.Struct
+	14, // 9: bloomery.v1.TaskResult.artifacts:type_name -> bloomery.v1.ArtifactRef
+	15, // 10: bloomery.v1.TaskResult.usage:type_name -> bloomery.v1.Usage
+	19, // 11: bloomery.v1.TaskResult.started_at:type_name -> google.protobuf.Timestamp
+	19, // 12: bloomery.v1.TaskResult.finished_at:type_name -> google.protobuf.Timestamp
+	16, // 13: bloomery.v1.CompleteTaskRequest.result:type_name -> bloomery.v1.TaskResult
+	1,  // 14: bloomery.v1.RunnerService.Register:input_type -> bloomery.v1.RegisterRequest
+	3,  // 15: bloomery.v1.RunnerService.LeaseTask:input_type -> bloomery.v1.LeaseTaskRequest
+	7,  // 16: bloomery.v1.RunnerService.Heartbeat:input_type -> bloomery.v1.HeartbeatRequest
+	10, // 17: bloomery.v1.RunnerService.StreamLogs:input_type -> bloomery.v1.StreamLogsRequest
+	12, // 18: bloomery.v1.RunnerService.UploadArtifact:input_type -> bloomery.v1.UploadArtifactRequest
+	17, // 19: bloomery.v1.RunnerService.CompleteTask:input_type -> bloomery.v1.CompleteTaskRequest
+	2,  // 20: bloomery.v1.RunnerService.Register:output_type -> bloomery.v1.RegisterResponse
+	4,  // 21: bloomery.v1.RunnerService.LeaseTask:output_type -> bloomery.v1.LeaseTaskResponse
+	8,  // 22: bloomery.v1.RunnerService.Heartbeat:output_type -> bloomery.v1.HeartbeatResponse
+	11, // 23: bloomery.v1.RunnerService.StreamLogs:output_type -> bloomery.v1.StreamLogsResponse
+	13, // 24: bloomery.v1.RunnerService.UploadArtifact:output_type -> bloomery.v1.UploadArtifactResponse
+	18, // 25: bloomery.v1.RunnerService.CompleteTask:output_type -> bloomery.v1.CompleteTaskResponse
+	20, // [20:26] is the sub-list for method output_type
+	14, // [14:20] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_bloomery_v1_runner_proto_init() }

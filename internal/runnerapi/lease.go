@@ -21,6 +21,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/outbox"
 	"github.com/duongbinh2k1/bloomery/internal/resource"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/gateway"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/signer"
@@ -132,10 +133,12 @@ func nonNil(s []string) []string {
 
 // Lease is a leased task as handed to a runner.
 type Lease struct {
-	Task        db.Task
-	LeaseID     string
-	ExpiresAt   time.Time
-	SCMToken    scm.Token
+	Task      db.Task
+	LeaseID   string
+	ExpiresAt time.Time
+	SCMToken  scm.Token
+	// GatewayKey is the task's model key; zero when the gateway issues none.
+	GatewayKey  gateway.Key
 	JobSpec     []byte
 	JobSpecHash []byte
 }
@@ -238,6 +241,12 @@ func (s *Service) lease(ctx context.Context, t db.Task) (*Lease, error) {
 			URL      string `json:"url"`
 			PushRef  string `json:"pushRef"`
 		} `json:"repo"`
+		Agent *struct {
+			Model string `json:"model"`
+		} `json:"agent"`
+		Budget struct {
+			MaxUSD float64 `json:"maxUsd"`
+		} `json:"budget"`
 	}
 	if err := json.Unmarshal(t.Jobspec, &spec); err != nil {
 		return nil, fmt.Errorf("decode jobspec: %w", err)
@@ -262,7 +271,54 @@ func (s *Service) lease(ctx context.Context, t db.Task) (*Lease, error) {
 			return nil, fmt.Errorf("issue scm token: %w", err)
 		}
 	}
+	if spec.Agent != nil {
+		if err := s.issueGatewayKey(ctx, l, spec.Agent.Model, spec.Budget.MaxUSD); err != nil {
+			return nil, err
+		}
+	}
 	return l, nil
+}
+
+// issueGatewayKey gives an agent task its own model key, capped at the
+// budget the JobSpec carries, and remembers the key's id on the task. The
+// previous lease's key, if any, is revoked.
+func (s *Service) issueGatewayKey(ctx context.Context, l *Lease, model string, maxUSD float64) error {
+	gw := s.opts.Gateway
+	if gw == nil {
+		return nil
+	}
+	req := gateway.KeyRequest{TaskID: audit.UUIDString(l.Task.ID), RunID: audit.UUIDString(l.Task.RunID),
+		MaxBudgetUSD: maxUSD, TTL: time.Until(l.ExpiresAt) + time.Hour}
+	if model != "" {
+		req.Models = []string{model}
+	}
+	k, err := gw.IssueKey(ctx, req)
+	if err != nil {
+		return fmt.Errorf("issue gateway key: %w", err)
+	}
+	if k.ID == "" {
+		return nil
+	}
+	if err := s.store.Queries().SetTaskGatewayKey(ctx, db.SetTaskGatewayKeyParams{
+		KeyID: pgtype.Text{String: k.ID, Valid: true}, ID: l.Task.ID, LeaseID: l.Task.LeaseID}); err != nil {
+		_ = gw.RevokeKey(ctx, k.ID)
+		return fmt.Errorf("record gateway key: %w", err)
+	}
+	if old := l.Task.GatewayKeyID; old.Valid && old.String != k.ID {
+		s.revokeKey(ctx, l.Task, old.String)
+	}
+	l.GatewayKey = k
+	return nil
+}
+
+// revokeKey revokes a gateway key, logging a failure: the key expires anyway.
+func (s *Service) revokeKey(ctx context.Context, t db.Task, keyID string) {
+	if s.opts.Gateway == nil || keyID == "" {
+		return
+	}
+	if err := s.opts.Gateway.RevokeKey(ctx, keyID); err != nil {
+		s.log.WarnContext(ctx, "revoke gateway key", "task_id", audit.UUIDString(t.ID), "run_id", audit.UUIDString(t.RunID), "error", err)
+	}
 }
 
 // leased loads a task and checks the caller holds its live lease.

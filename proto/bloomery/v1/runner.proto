@@ -78,6 +78,11 @@ message Credentials {
   // Empty when the SCM needs no token (local).
   string scm_token = 1;
   google.protobuf.Timestamp scm_token_expires_at = 2;
+  // The task's model gateway endpoint and virtual key (DESIGN §16); empty
+  // when the gateway issues none (passthrough).
+  string gateway_url = 3;
+  string gateway_key = 4;
+  google.protobuf.Timestamp gateway_key_expires_at = 5;
 }
 
 message HeartbeatRequest {

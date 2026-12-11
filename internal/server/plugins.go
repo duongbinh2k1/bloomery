@@ -7,6 +7,7 @@ import (
 
 	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/artifact"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/gateway"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/signer"
 )
@@ -48,6 +49,18 @@ func NewSigner(c PluginConfig) (signer.Signer, error) {
 		return nil, fmt.Errorf("signer: %w", err)
 	}
 	return s, nil
+}
+
+// NewGateway builds the configured model gateway; unset means passthrough.
+func NewGateway(c PluginConfig) (gateway.Gateway, error) {
+	if c.Plugin == "" {
+		c.Plugin = "passthrough"
+	}
+	g, err := gateway.Builtins.New(c.Plugin, plugin.Config(c.Config))
+	if err != nil {
+		return nil, fmt.Errorf("gateway: %w", err)
+	}
+	return g, nil
 }
 
 // NewArtifactStore builds the configured artifact store.

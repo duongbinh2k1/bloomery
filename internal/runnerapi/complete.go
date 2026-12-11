@@ -23,6 +23,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
 	"github.com/duongbinh2k1/bloomery/pkg/evidence"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/artifact"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/gateway"
 )
 
 // artifactKey is where a task's artifact lives in the store.
@@ -191,6 +192,10 @@ func (s *Service) complete(ctx context.Context, r *Runner, taskID, leaseID, key 
 			return "", err
 		}
 	}
+	gwUsage, err := s.gatewayUsage(ctx, first)
+	if err != nil {
+		return "", err
+	}
 	var status string
 	err = s.store.InTx(ctx, func(q *db.Queries) error {
 		if err := q.LockRun(ctx, first.RunID); err != nil {
@@ -207,13 +212,30 @@ func (s *Service) complete(ctx context.Context, r *Runner, taskID, leaseID, key 
 		if !holds(t, r, lid) {
 			return ErrLeaseLost
 		}
-		status, err = s.record(ctx, q, r, t, key, res, arts, att, extra)
+		status, err = s.record(ctx, q, r, t, key, res, gwUsage, arts, att, extra)
 		return err
 	})
 	if err != nil {
 		return "", err
 	}
+	if first.GatewayKeyID.Valid {
+		s.revokeKey(ctx, first, first.GatewayKeyID.String)
+	}
 	return status, nil
+}
+
+// gatewayUsage reads what the task's key spent, when the gateway's figures
+// are authoritative (DESIGN §16.2); nil otherwise.
+func (s *Service) gatewayUsage(ctx context.Context, t db.Task) (*gateway.Usage, error) {
+	gw := s.opts.Gateway
+	if gw == nil || !t.GatewayKeyID.Valid || !gw.Info().AuthoritativeUsage {
+		return nil, nil
+	}
+	u, err := gw.Usage(ctx, t.GatewayKeyID.String)
+	if err != nil {
+		return nil, fmt.Errorf("read gateway usage: %w", err)
+	}
+	return &u, nil
 }
 
 // replayed reports a CompleteTask retry of an already recorded result.
@@ -227,7 +249,7 @@ func replayed(t db.Task, r *Runner, lid pgtype.UUID, key string) (string, bool) 
 	return t.Status, true
 }
 
-func (s *Service) record(ctx context.Context, q *db.Queries, r *Runner, t db.Task, key string, res Result, arts []ArtifactRef, att *taskAttestation, extra extraFn) (string, error) {
+func (s *Service) record(ctx context.Context, q *db.Queries, r *Runner, t db.Task, key string, res Result, gwUsage *gateway.Usage, arts []ArtifactRef, att *taskAttestation, extra extraFn) (string, error) {
 	now := s.now()
 	status := string(engine.TaskSucceeded)
 	var errJSON []byte
@@ -246,15 +268,21 @@ func (s *Service) record(ctx context.Context, q *db.Queries, r *Runner, t db.Tas
 	if outputs == nil {
 		outputs = map[string]any{}
 	}
-	resJSON, err := json.Marshal(map[string]any{
+	result := map[string]any{
 		"outputs": outputs, "commit": res.Commit, "branch": res.Branch, "artifacts": arts,
 		"usage": res.Usage, "startedAt": res.StartedAt, "finishedAt": res.FinishedAt, "reusedCommit": res.ReusedCommit,
-	})
+	}
+	costUSD := res.Usage.CostUSD
+	if gwUsage != nil {
+		result["gatewayUsage"] = gwUsage
+		costUSD = gwUsage.SpendUSD
+	}
+	resJSON, err := json.Marshal(result)
 	if err != nil {
 		return "", fmt.Errorf("encode result: %w", err)
 	}
 	var cost pgtype.Numeric
-	if err := cost.Scan(fmt.Sprintf("%.6f", max(res.Usage.CostUSD, 0))); err != nil {
+	if err := cost.Scan(fmt.Sprintf("%.6f", max(costUSD, 0))); err != nil {
 		return "", fmt.Errorf("encode cost: %w", err)
 	}
 	row, err := q.CompleteTask(ctx, db.CompleteTaskParams{Status: status, Result: resJSON, Error: errJSON, CostUsd: cost,
@@ -296,7 +324,7 @@ func (s *Service) record(ctx context.Context, q *db.Queries, r *Runner, t db.Tas
 	}
 	tid := audit.UUIDString(row.ID)
 	data := map[string]any{"taskId": tid, "runId": audit.UUIDString(row.RunID), "status": status,
-		"commit": res.Commit, "artifacts": len(arts), "costUsd": res.Usage.CostUSD, "reusedCommit": res.ReusedCommit}
+		"commit": res.Commit, "artifacts": len(arts), "costUsd": costUSD, "reusedCommit": res.ReusedCommit}
 	if !res.Succeeded {
 		data["error"] = res.ErrorMessage
 	}

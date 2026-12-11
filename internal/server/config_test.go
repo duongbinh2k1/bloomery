@@ -102,6 +102,9 @@ func TestResolveConfig(t *testing.T) {
 			if want.Signer.Plugin == "" {
 				want.Signer = DefaultSigner(DefaultServerKey)
 			}
+			if want.Gateway.Plugin == "" {
+				want.Gateway = PluginConfig{Plugin: "passthrough"}
+			}
 			if want.ArtifactStore.Plugin == "" {
 				want.ArtifactStore = PluginConfig{Plugin: "fs", Config: map[string]any{"dir": DefaultArtifactDir}}
 			}

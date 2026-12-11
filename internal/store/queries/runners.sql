@@ -89,3 +89,7 @@ SELECT * FROM merge_requests WHERE run_id = $1 ORDER BY created_at, id;
 
 -- name: ListTaskArtifacts :many
 SELECT * FROM artifacts WHERE task_id = $1 ORDER BY created_at, id;
+
+-- name: SetTaskGatewayKey :exec
+UPDATE tasks SET gateway_key_id = sqlc.narg(key_id)
+WHERE id = sqlc.arg(id) AND lease_id = sqlc.arg(lease_id);

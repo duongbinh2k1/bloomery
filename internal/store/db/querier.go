@@ -109,6 +109,7 @@ type Querier interface {
 	RequestRunCancel(ctx context.Context, arg RequestRunCancelParams) (Run, error)
 	RequeueTask(ctx context.Context, id pgtype.UUID) (int64, error)
 	RevokeRunner(ctx context.Context, arg RevokeRunnerParams) (int64, error)
+	SetTaskGatewayKey(ctx context.Context, arg SetTaskGatewayKeyParams) error
 	// Replaces the due time of a wakeup the caller holds locked.
 	SetWakeup(ctx context.Context, arg SetWakeupParams) error
 	SoftDeleteResource(ctx context.Context, arg SoftDeleteResourceParams) (Resource, error)

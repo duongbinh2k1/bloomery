@@ -33,7 +33,9 @@ type Config struct {
 	// means the file signer with a key at ./.bloomery/server-key.pem,
 	// created on first start.
 	Signer PluginConfig `yaml:"signer"`
-	Audit  AuditConfig  `yaml:"audit"`
+	// Gateway issues per-task model keys (DESIGN §16). Unset means passthrough.
+	Gateway PluginConfig `yaml:"gateway"`
+	Audit   AuditConfig  `yaml:"audit"`
 }
 
 // AuditConfig configures the audit log (DESIGN §20).
@@ -125,6 +127,9 @@ func ResolveConfig(path string, getenv func(string) string, flags Overrides) (Co
 	}
 	if cfg.Signer.Plugin == "" {
 		cfg.Signer = DefaultSigner(DefaultServerKey)
+	}
+	if cfg.Gateway.Plugin == "" {
+		cfg.Gateway = PluginConfig{Plugin: "passthrough"}
 	}
 	if cfg.Database.URL == "" {
 		return Config{}, fmt.Errorf("database url is required: set database.url, %s or --database-url", EnvDatabaseURL)

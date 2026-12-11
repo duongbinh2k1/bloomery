@@ -40,6 +40,8 @@ type serveConfig struct {
 	// Signer signs attestations; zero means the file signer at
 	// ./.bloomery/server-key.pem.
 	Signer server.PluginConfig
+	// Gateway issues per-task model keys; unset means passthrough.
+	Gateway server.PluginConfig
 	// CheckpointInterval is how often audit checkpoints are signed; zero
 	// means audit.DefaultCheckpointInterval.
 	CheckpointInterval time.Duration
@@ -99,7 +101,11 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	if err != nil {
 		return err
 	}
-	runners := runnerapi.New(st, az, arts, runnerapi.SCMResolver(scmFor), runnerapi.Options{Lease: cfg.RunnerLease}, log)
+	gw, err := server.NewGateway(cfg.Gateway)
+	if err != nil {
+		return err
+	}
+	runners := runnerapi.New(st, az, arts, runnerapi.SCMResolver(scmFor), runnerapi.Options{Lease: cfg.RunnerLease, Gateway: gw}, log)
 	srv, err := server.Listen(ctx, cfg.Listen, server.Deps{DB: st, Version: version, Log: log, Resources: svc, Users: cfg.Users,
 		Runs: runs.New(st, svc, az, nil, runs.WithSCM(runs.SCMResolver(scmFor)), runs.WithArtifacts(arts)), Runners: runners})
 	if err != nil {

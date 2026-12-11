@@ -209,7 +209,8 @@ func (x *execution) sandbox(ctx context.Context, wsDir string) (sandbox.Sandbox,
 			}
 			spec.Template, x.baked = ref, true
 		}
-		allow, dropped := resolveEgress(s.EgressAllow, x.r.cfg.EgressNames, x.spec.Repo.URL)
+		allow, dropped := resolveEgress(s.EgressAllow, x.r.cfg.EgressNames, x.spec.Repo.URL,
+			x.lease.GetCredentials().GetGatewayUrl())
 		for _, d := range dropped {
 			x.system(ctx, "egress: %q has no address on this runner; left out of the allowlist", d)
 		}
@@ -266,7 +267,8 @@ func (x *execution) work(ctx context.Context, sb sandbox.Sandbox) (outcome, erro
 			return out, fail("unsupported", "harness %q is not installed on this runner", x.spec.Agent.Harness)
 		}
 		a := x.spec.Agent
-		if err := h.Prepare(ctx, sb, harness.Config{Model: a.Model, MaxTurns: a.MaxTurns, AllowedTools: a.AllowedTools}); err != nil {
+		if err := h.Prepare(ctx, sb, harness.Config{Model: a.Model, MaxTurns: a.MaxTurns, AllowedTools: a.AllowedTools,
+			GatewayURL: x.lease.GetCredentials().GetGatewayUrl(), VirtualKey: x.lease.GetCredentials().GetGatewayKey()}); err != nil {
 			return out, fail("harness_failed", "prepare: %v", err)
 		}
 		res, err := x.agentLoop(ctx, sb, h, harness.RunRequest{Prompt: a.Prompt, SystemPrompt: systemPrompt,

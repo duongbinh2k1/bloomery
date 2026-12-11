@@ -775,6 +775,7 @@ Agent được hướng dẫn (qua prompt hệ thống do Bloomery thêm) ghi `.
 ```go
 // pkg/plugin/gateway
 type Gateway interface {
+    Info() Info                                                 // name, authoritativeUsage
     IssueKey(ctx context.Context, req KeyRequest) (Key, error)  // theo task: maxBudgetUsd, allowedModels, ttl
     Usage(ctx context.Context, keyID string) (Usage, error)
     RevokeKey(ctx context.Context, keyID string) error
@@ -783,6 +784,7 @@ type Gateway interface {
 
 - `passthrough` (v0.1): không có gateway thật. Runner dùng khóa nhà cung cấp cấu hình sẵn. Chi phí lấy từ harness. Chỉ dùng cho dev.
 - `litellm` (v0.1): dùng admin API của LiteLLM để tạo virtual key có trần ngân sách và danh sách model. Usage lấy từ gateway là **nguồn chi phí chính thức**.
+- Cách hiện thực (M6): server cấp key khi runner lease một task agent, không bao giờ nằm trong JobSpec: key đi trong `Credentials` của lease (`gatewayUrl`, `gatewayKey`), ngoài digest được ký. Trần là `budget.maxUsd` của JobSpec, danh sách model là model của agent. Task chỉ lưu id của key (`tasks.gateway_key_id`, token đã băm của LiteLLM); lease mới thu hồi key của lease trước. Lúc `CompleteTask`, nếu `Info().AuthoritativeUsage` là true, số tiền key đã tiêu thay cho chi phí harness báo (cả hai được giữ trong kết quả task) và key bị thu hồi sau đó. Runner đưa URL và key cho harness, và phân giải tên egress `gateway` thành host của URL nếu `egressNames` không khai báo. Master key của LiteLLM lấy từ biến môi trường (`masterKeyEnv`, mặc định `LITELLM_MASTER_KEY`).
 
 ### 16.2 Ngân sách
 
@@ -1142,6 +1144,7 @@ auth:
   oidc: {issuer: "...", clientId: "...", clientSecretEnv: OIDC_SECRET}   # dự kiến
 signer: {plugin: file, config: {path: /var/lib/bloomery/server.key}}   # mặc định: {plugin: file, config: {path: .bloomery/server-key.pem, create: true}}
 audit: {checkpointInterval: 1h}          # mặc định 1h (DESIGN §20)
+gateway: {plugin: litellm, config: {url: http://litellm.internal:4000, masterKeyEnv: LITELLM_MASTER_KEY}}   # mặc định: passthrough (DESIGN §16)
 engine: {workers: 8, pollInterval: 1s}
 telemetry: {otlpEndpoint: "otel-collector:4317"}
 plugins: {dir: /var/lib/bloomery/plugins, trustPolicy: ./trust.yaml}

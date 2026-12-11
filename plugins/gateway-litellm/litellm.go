@@ -1,0 +1,212 @@
+// Package gatewaylitellm is the builtin `litellm` gateway (DESIGN §16.1). It
+// creates one LiteLLM virtual key per task lease through the proxy's admin
+// API, with `max_budget` and `models` set, so the proxy stops the agent at
+// the budget. The key's spend is the authoritative cost of the task.
+//
+// The master key is read from an environment variable, never from the
+// config file. It may only import pkg/.
+package gatewaylitellm
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/gateway"
+)
+
+// Name is the gateway's registered name.
+const Name = "litellm"
+
+// DefaultMasterKeyEnv holds the LiteLLM master key unless MasterKeyEnv says otherwise.
+const DefaultMasterKeyEnv = "LITELLM_MASTER_KEY"
+
+const defaultTimeout = 15 * time.Second
+
+func init() {
+	gateway.Builtins.Register(Name, func(cfg plugin.Config) (gateway.Gateway, error) {
+		var c Config
+		if err := cfg.Decode(&c); err != nil {
+			return nil, err
+		}
+		return New(c)
+	})
+}
+
+// Config configures the gateway.
+type Config struct {
+	// URL is the LiteLLM proxy as the server reaches it (admin API).
+	URL string `json:"url"`
+	// PublicURL is the proxy as sandboxes reach it; defaults to URL.
+	PublicURL string `json:"publicUrl,omitempty"`
+	// MasterKeyEnv names the environment variable with the master key.
+	MasterKeyEnv string `json:"masterKeyEnv,omitempty"`
+	// Timeout bounds each admin call; default 15s.
+	Timeout string `json:"timeout,omitempty"`
+}
+
+// Gateway talks to one LiteLLM proxy.
+type Gateway struct {
+	base, public string
+	master       string
+	http         *http.Client
+}
+
+// New checks c and reads the master key.
+func New(c Config) (*Gateway, error) {
+	u, err := url.Parse(c.URL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, fmt.Errorf("litellm: url %q must be an http(s) URL", c.URL)
+	}
+	env := c.MasterKeyEnv
+	if env == "" {
+		env = DefaultMasterKeyEnv
+	}
+	master := os.Getenv(env)
+	if master == "" {
+		return nil, fmt.Errorf("litellm: environment variable %s with the master key is not set", env)
+	}
+	timeout := defaultTimeout
+	if c.Timeout != "" {
+		if timeout, err = time.ParseDuration(c.Timeout); err != nil || timeout <= 0 {
+			return nil, fmt.Errorf("litellm: timeout %q is not a positive duration", c.Timeout)
+		}
+	}
+	public := c.PublicURL
+	if public == "" {
+		public = c.URL
+	}
+	return &Gateway{base: strings.TrimRight(c.URL, "/"), public: strings.TrimRight(public, "/"),
+		master: master, http: &http.Client{Timeout: timeout}}, nil
+}
+
+// Info implements gateway.Gateway.
+func (g *Gateway) Info() gateway.Info { return gateway.Info{Name: Name, AuthoritativeUsage: true} }
+
+type generateRequest struct {
+	Models    []string          `json:"models,omitempty"`
+	MaxBudget *float64          `json:"max_budget,omitempty"`
+	Duration  string            `json:"duration,omitempty"`
+	KeyAlias  string            `json:"key_alias,omitempty"`
+	Metadata  map[string]string `json:"metadata,omitempty"`
+}
+
+type generateResponse struct {
+	Key     string `json:"key"`
+	Token   string `json:"token"`
+	Expires string `json:"expires"`
+}
+
+// IssueKey creates a virtual key. Its ID is LiteLLM's hashed token, so the
+// secret itself is never stored by the server.
+func (g *Gateway) IssueKey(ctx context.Context, req gateway.KeyRequest) (gateway.Key, error) {
+	body := generateRequest{Models: req.Models, KeyAlias: "bloomery-" + req.TaskID + "-" + fmt.Sprint(time.Now().UnixNano()),
+		Metadata: map[string]string{"bloomery_task_id": req.TaskID, "bloomery_run_id": req.RunID}}
+	if req.MaxBudgetUSD > 0 {
+		b := req.MaxBudgetUSD
+		body.MaxBudget = &b
+	}
+	if req.TTL > 0 {
+		body.Duration = fmt.Sprintf("%ds", int(req.TTL.Seconds()))
+	}
+	var out generateResponse
+	if err := g.call(ctx, http.MethodPost, "/key/generate", body, &out); err != nil {
+		return gateway.Key{}, fmt.Errorf("litellm: generate key: %w", err)
+	}
+	if out.Key == "" || out.Token == "" {
+		return gateway.Key{}, errors.New("litellm: generate key: response has no key or token")
+	}
+	k := gateway.Key{ID: out.Token, Value: out.Key, BaseURL: g.public}
+	if out.Expires != "" {
+		if t, err := time.Parse(time.RFC3339Nano, out.Expires); err == nil {
+			k.ExpiresAt = t
+		}
+	}
+	if k.ExpiresAt.IsZero() && req.TTL > 0 {
+		k.ExpiresAt = time.Now().Add(req.TTL)
+	}
+	return k, nil
+}
+
+type infoResponse struct {
+	Info struct {
+		Spend float64 `json:"spend"`
+	} `json:"info"`
+}
+
+// Usage reads the key's spend.
+func (g *Gateway) Usage(ctx context.Context, keyID string) (gateway.Usage, error) {
+	var out infoResponse
+	if err := g.call(ctx, http.MethodGet, "/key/info?key="+url.QueryEscape(keyID), nil, &out); err != nil {
+		return gateway.Usage{}, fmt.Errorf("litellm: key info: %w", err)
+	}
+	return gateway.Usage{SpendUSD: out.Info.Spend}, nil
+}
+
+// RevokeKey deletes the key; an unknown key counts as revoked.
+func (g *Gateway) RevokeKey(ctx context.Context, keyID string) error {
+	err := g.call(ctx, http.MethodPost, "/key/delete", map[string][]string{"keys": {keyID}}, nil)
+	if err != nil && !errors.Is(err, gateway.ErrUnknownKey) {
+		return fmt.Errorf("litellm: delete key: %w", err)
+	}
+	return nil
+}
+
+func (g *Gateway) call(ctx context.Context, method, path string, in, out any) error {
+	var body io.Reader
+	if in != nil {
+		raw, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, g.base+path, body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+g.master)
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := g.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return err
+	}
+	switch {
+	case resp.StatusCode == http.StatusNotFound:
+		return gateway.ErrUnknownKey
+	case resp.StatusCode >= 300:
+		return fmt.Errorf("%s %s: HTTP %d: %s", method, strings.SplitN(path, "?", 2)[0], resp.StatusCode, snippet(raw))
+	}
+	if out == nil {
+		return nil
+	}
+	if err := json.Unmarshal(raw, out); err != nil {
+		return fmt.Errorf("decode response: %w", err)
+	}
+	return nil
+}
+
+// snippet keeps error bodies short; LiteLLM errors carry no secrets but may be long.
+func snippet(b []byte) string {
+	s := strings.TrimSpace(string(b))
+	if len(s) > 200 {
+		s = s[:200] + "…"
+	}
+	return s
+}

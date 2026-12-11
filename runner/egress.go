@@ -15,7 +15,7 @@ const (
 
 // resolveEgress replaces special names with this runner's addresses. A
 // special name without an address is dropped (fail closed) and reported.
-func resolveEgress(allow []string, names map[string]string, repoURL string) (out, dropped []string) {
+func resolveEgress(allow []string, names map[string]string, repoURL, gatewayURL string) (out, dropped []string) {
 	for _, e := range allow {
 		name := strings.TrimSpace(e)
 		switch name {
@@ -27,6 +27,9 @@ func resolveEgress(allow []string, names map[string]string, repoURL string) (out
 		addr := names[name]
 		if addr == "" && name == EgressGit {
 			addr = repoHost(repoURL)
+		}
+		if addr == "" && name == EgressGateway {
+			addr = repoHost(gatewayURL)
 		}
 		if addr == "" {
 			dropped = append(dropped, name)

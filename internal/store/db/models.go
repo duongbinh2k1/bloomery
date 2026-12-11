@@ -243,6 +243,7 @@ type Task struct {
 	ReqIsolation   int32
 	LeaseID        pgtype.UUID
 	CompleteKey    pgtype.Text
+	GatewayKeyID   pgtype.Text
 }
 
 type TaskLog struct {

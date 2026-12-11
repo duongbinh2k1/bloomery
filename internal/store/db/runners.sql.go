@@ -45,7 +45,7 @@ UPDATE tasks SET status = $1, result = $2, error = $3,
     cost_usd = $4, complete_key = $5, finished_at = $6,
     lease_expires_at = NULL, version = version + 1
 WHERE id = $7 AND lease_id = $8 AND status IN ('leased', 'running')
-RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key
+RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id
 `
 
 type CompleteTaskParams struct {
@@ -96,6 +96,7 @@ func (q *Queries) CompleteTask(ctx context.Context, arg CompleteTaskParams) (Tas
 		&i.ReqIsolation,
 		&i.LeaseID,
 		&i.CompleteKey,
+		&i.GatewayKeyID,
 	)
 	return i, err
 }
@@ -156,7 +157,7 @@ const heartbeatTask = `-- name: HeartbeatTask :one
 UPDATE tasks SET lease_expires_at = $1, status = 'running', version = version + 1
 WHERE id = $2 AND lease_id = $3 AND status IN ('leased', 'running')
   AND lease_expires_at > $4
-RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key
+RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id
 `
 
 type HeartbeatTaskParams struct {
@@ -200,6 +201,7 @@ func (q *Queries) HeartbeatTask(ctx context.Context, arg HeartbeatTaskParams) (T
 		&i.ReqIsolation,
 		&i.LeaseID,
 		&i.CompleteKey,
+		&i.GatewayKeyID,
 	)
 	return i, err
 }
@@ -382,7 +384,7 @@ UPDATE tasks SET status = 'leased', runner_id = $1, lease_id = $2,
     lease_expires_at = $3, started_at = COALESCE(started_at, $4),
     version = version + 1
 WHERE id = $5 AND status = 'queued'
-RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key
+RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id
 `
 
 type LeaseTaskParams struct {
@@ -427,6 +429,7 @@ func (q *Queries) LeaseTask(ctx context.Context, arg LeaseTaskParams) (Task, err
 		&i.ReqIsolation,
 		&i.LeaseID,
 		&i.CompleteKey,
+		&i.GatewayKeyID,
 	)
 	return i, err
 }
@@ -633,6 +636,22 @@ func (q *Queries) RevokeRunner(ctx context.Context, arg RevokeRunnerParams) (int
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setTaskGatewayKey = `-- name: SetTaskGatewayKey :exec
+UPDATE tasks SET gateway_key_id = $1
+WHERE id = $2 AND lease_id = $3
+`
+
+type SetTaskGatewayKeyParams struct {
+	KeyID   pgtype.Text
+	ID      pgtype.UUID
+	LeaseID pgtype.UUID
+}
+
+func (q *Queries) SetTaskGatewayKey(ctx context.Context, arg SetTaskGatewayKeyParams) error {
+	_, err := q.db.Exec(ctx, setTaskGatewayKey, arg.KeyID, arg.ID, arg.LeaseID)
+	return err
 }
 
 const taskLogBytes = `-- name: TaskLogBytes :one

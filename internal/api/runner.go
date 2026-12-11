@@ -90,6 +90,12 @@ func (h *RunnerHandler) LeaseTask(ctx context.Context, req *connect.Request[bloo
 		if !l.SCMToken.ExpiresAt.IsZero() {
 			resp.Lease.Credentials.ScmTokenExpiresAt = timestamppb.New(l.SCMToken.ExpiresAt)
 		}
+		if k := l.GatewayKey; k.Value != "" {
+			resp.Lease.Credentials.GatewayUrl, resp.Lease.Credentials.GatewayKey = k.BaseURL, k.Value
+			if !k.ExpiresAt.IsZero() {
+				resp.Lease.Credentials.GatewayKeyExpiresAt = timestamppb.New(k.ExpiresAt)
+			}
+		}
 		h.log.InfoContext(ctx, "task leased", "task_id", resp.Lease.TaskId, "runner_id", audit.UUIDString(runnerFrom(ctx).ID))
 	}
 	return connect.NewResponse(resp), nil

@@ -25,6 +25,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/store"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/artifact"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/gateway"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 )
 
@@ -63,6 +64,8 @@ type Options struct {
 	Lease        time.Duration
 	PollInterval time.Duration
 	MaxLogBytes  int64
+	// Gateway issues per-task model keys (DESIGN §16); nil issues none.
+	Gateway gateway.Gateway
 }
 
 // Service implements the runner protocol.
