@@ -22,7 +22,7 @@ import (
 
 // demoOptions vary `bloomery demo`.
 type demoOptions struct {
-	// NodeBudgetUSD caps implement; 0 runs the plain demo. The mock agent
+	// NodeBudgetUSD caps design; 0 runs the plain demo. The mock agent
 	// spends $0.015 per visit, so a cap below that blocks the rework.
 	NodeBudgetUSD float64
 }
@@ -73,7 +73,7 @@ func startDemoWebhook(ctx context.Context, opts demoOptions, out io.Writer) (*de
 		h.mu.Lock()
 		h.got = append(h.got, typ)
 		h.mu.Unlock()
-		_, _ = fmt.Fprintf(out, "    webhook   %s (signature ok)\n", typ)
+		_, _ = fmt.Fprintf(out, "    webhook    %s (signature ok)\n", typ)
 		select {
 		case h.news <- struct{}{}:
 		default:
@@ -123,20 +123,20 @@ func (h *demoWebhook) waitFor(ctx context.Context, typ string) error {
 }
 
 // raiseDemoBudget waits for budget.exceeded on the webhook, then the
-// project owner raises implement's ceiling so the rework can run.
+// project owner raises design's ceiling so the rework can run.
 func raiseDemoBudget(ctx context.Context, owner clients, hook *demoWebhook, runID string, opts demoOptions, out io.Writer) error {
 	if hook == nil {
-		return errors.New("implement is blocked but the budget scenario is off")
+		return errors.New("design is blocked but the budget scenario is off")
 	}
 	if err := hook.waitFor(ctx, "dev.bloomery.budget.exceeded"); err != nil {
 		return err
 	}
 	usd := opts.NodeBudgetUSD + 1
 	if _, err := owner.inbox.RaiseBudget(ctx, connect.NewRequest(&bloomeryv1.RaiseBudgetRequest{
-		RunId: runID, NodeKey: "implement", BudgetUsd: usd, Comment: "bloomery demo: allow the rework"})); err != nil {
+		RunId: runID, NodeKey: "design", BudgetUsd: usd, Comment: "bloomery demo: allow the rework"})); err != nil {
 		return rpcError("raise budget", err)
 	}
-	_, _ = fmt.Fprintf(out, "    %-9s ceiling raised to $%.2f by admin (project owner)\n", "implement", usd)
+	_, _ = fmt.Fprintf(out, "    %-10s ceiling raised to $%.2f by admin (project owner)\n", "design", usd)
 	// Deliveries are asynchronous: wait for this one too, so the demo's
 	// record of received events does not depend on timing.
 	return hook.waitFor(ctx, "dev.bloomery.budget.raised")

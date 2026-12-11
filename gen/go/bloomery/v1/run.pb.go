@@ -1574,18 +1574,20 @@ func (x *RejectResponse) GetRun() *Run {
 // Artifact is a file a task produced (DESIGN §17.3), or the runner's
 // verify-report.json.
 type Artifact struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	RunId         string                 `protobuf:"bytes,2,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
-	NodeKey       string                 `protobuf:"bytes,3,opt,name=node_key,json=nodeKey,proto3" json:"node_key,omitempty"`
-	Visit         int32                  `protobuf:"varint,4,opt,name=visit,proto3" json:"visit,omitempty"`
-	TaskId        string                 `protobuf:"bytes,5,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
-	Name          string                 `protobuf:"bytes,6,opt,name=name,proto3" json:"name,omitempty"`
-	Path          string                 `protobuf:"bytes,7,opt,name=path,proto3" json:"path,omitempty"`
-	Sha256        string                 `protobuf:"bytes,8,opt,name=sha256,proto3" json:"sha256,omitempty"`
-	Size          int64                  `protobuf:"varint,9,opt,name=size,proto3" json:"size,omitempty"`
-	MediaType     string                 `protobuf:"bytes,10,opt,name=media_type,json=mediaType,proto3" json:"media_type,omitempty"`
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Id        string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	RunId     string                 `protobuf:"bytes,2,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	NodeKey   string                 `protobuf:"bytes,3,opt,name=node_key,json=nodeKey,proto3" json:"node_key,omitempty"`
+	Visit     int32                  `protobuf:"varint,4,opt,name=visit,proto3" json:"visit,omitempty"`
+	TaskId    string                 `protobuf:"bytes,5,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	Name      string                 `protobuf:"bytes,6,opt,name=name,proto3" json:"name,omitempty"`
+	Path      string                 `protobuf:"bytes,7,opt,name=path,proto3" json:"path,omitempty"`
+	Sha256    string                 `protobuf:"bytes,8,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	Size      int64                  `protobuf:"varint,9,opt,name=size,proto3" json:"size,omitempty"`
+	MediaType string                 `protobuf:"bytes,10,opt,name=media_type,json=mediaType,proto3" json:"media_type,omitempty"`
+	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// Set for the artifacts of a foreach child.
+	ItemIndex     *int32 `protobuf:"varint,12,opt,name=item_index,json=itemIndex,proto3,oneof" json:"item_index,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1695,6 +1697,13 @@ func (x *Artifact) GetCreatedAt() *timestamppb.Timestamp {
 		return x.CreatedAt
 	}
 	return nil
+}
+
+func (x *Artifact) GetItemIndex() int32 {
+	if x != nil && x.ItemIndex != nil {
+		return *x.ItemIndex
+	}
+	return 0
 }
 
 type ListArtifactsRequest struct {
@@ -2017,7 +2026,7 @@ const file_bloomery_v1_run_proto_rawDesc = "" +
 	"\bnode_key\x18\x02 \x01(\tR\anodeKey\x12\x18\n" +
 	"\acomment\x18\x03 \x01(\tR\acomment\"4\n" +
 	"\x0eRejectResponse\x12\"\n" +
-	"\x03run\x18\x01 \x01(\v2\x10.bloomery.v1.RunR\x03run\"\xa9\x02\n" +
+	"\x03run\x18\x01 \x01(\v2\x10.bloomery.v1.RunR\x03run\"\xdc\x02\n" +
 	"\bArtifact\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06run_id\x18\x02 \x01(\tR\x05runId\x12\x19\n" +
@@ -2032,7 +2041,10 @@ const file_bloomery_v1_run_proto_rawDesc = "" +
 	"media_type\x18\n" +
 	" \x01(\tR\tmediaType\x129\n" +
 	"\n" +
-	"created_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"-\n" +
+	"created_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\"\n" +
+	"\n" +
+	"item_index\x18\f \x01(\x05H\x00R\titemIndex\x88\x01\x01B\r\n" +
+	"\v_item_index\"-\n" +
 	"\x14ListArtifactsRequest\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\"L\n" +
 	"\x15ListArtifactsResponse\x123\n" +
@@ -2172,6 +2184,7 @@ func file_bloomery_v1_run_proto_init() {
 	}
 	file_bloomery_v1_run_proto_msgTypes[0].OneofWrappers = []any{}
 	file_bloomery_v1_run_proto_msgTypes[2].OneofWrappers = []any{}
+	file_bloomery_v1_run_proto_msgTypes[24].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

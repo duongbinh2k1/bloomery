@@ -1227,6 +1227,8 @@ The runner refuses to start when `keyFile` or `credentialFile` lies under `workD
 | Chaos | Randomly kill the server during e2e; the final result must be identical to an unkilled run | e2e + flag |
 | Docker | Docker sandbox and egress (hosts outside the allowlist are blocked) | `testcontainers-go`, only when Docker is available |
 
+As built (M7): `bloomery demo` runs the E2E flow above (`examples/workflows/demo.yaml`: design → check → review → `stories` foreach over 2 stories, story 0 fixed in verify round 1 → integrate → test → `ci` wait, signaled by the demo as a CI pipeline would → open-mr), then checks the evidence bundle offline and the audit chain, and waits for the verification comment on the merge request. The chaos test (`TestChaosServerKills`, `make test-chaos`) runs the server as a subprocess, SIGKILLs and restarts it at random moments (at most `BLOOMERY_CHAOS_KILLS`, seed `BLOOMERY_CHAOS_SEED`), and compares the outcome with an unkilled run: run and node statuses, the run branch tree, task commits, merge requests and their comment, evidence counts and validity, and the audit chain. It found that the runner failed a task when an artifact upload met a restarting server; server calls that fail with a transient code are now retried.
+
 ---
 
 ## 30. v0.1 scope and out of scope

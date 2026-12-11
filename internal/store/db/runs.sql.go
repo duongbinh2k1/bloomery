@@ -1020,7 +1020,7 @@ func (q *Queries) ListNodes(ctx context.Context, runID pgtype.UUID) ([]NodeInsta
 
 const listRunArtifacts = `-- name: ListRunArtifacts :many
 SELECT a.id, a.run_id, a.task_id, a.name, a.path, a.sha256, a.size, a.store_uri, a.media_type, a.created_at,
-       n.node_key, n.visit
+       n.node_key, n.visit, n.item_index
 FROM artifacts a JOIN node_instances n ON n.id = a.node_id
 WHERE a.run_id = $1 ORDER BY a.created_at, a.id
 `
@@ -1038,6 +1038,7 @@ type ListRunArtifactsRow struct {
 	CreatedAt pgtype.Timestamptz
 	NodeKey   string
 	Visit     int32
+	ItemIndex pgtype.Int4
 }
 
 // Artifacts with their node, for the API.
@@ -1063,6 +1064,7 @@ func (q *Queries) ListRunArtifacts(ctx context.Context, runID pgtype.UUID) ([]Li
 			&i.CreatedAt,
 			&i.NodeKey,
 			&i.Visit,
+			&i.ItemIndex,
 		); err != nil {
 			return nil, err
 		}

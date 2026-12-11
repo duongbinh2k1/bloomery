@@ -1,17 +1,30 @@
 # Scripts the mock harness (plugins/harness-mock): what the "agent" writes
 # for each workflow node. {{prompt}}, {{node}} and {{round}} are substituted.
-# `fixes` are applied when the runner resumes the agent after a failed check.
+# A foreach child is looked up as key[index] first. `fixes` are applied when
+# the runner resumes the agent after a failed check.
 nodes:
-  implement:
+  design:
     files:
-      - path: greet/__init__.py
+      - path: docs/plan.md
         content: |
-          """Greetings."""
+          # Plan
 
+          Task: {{prompt}}
 
-          def greet(name: str) -> str:
-              """Return a greeting for name."""
-              return f"Hello, {name}!"
+          1. farewell: add `farewell(name)` returning "Goodbye, <name>!", with a unit test.
+          2. shout: add `shout(name)` returning "HELLO, <NAME>!", with a unit test.
+    outputs:
+      summary: Two stories, farewell and shout
+      readyForReview: true
+      stories:
+        - {id: farewell, title: "Add farewell(name)"}
+        - {id: shout, title: "Add shout(name)"}
+    costUsd: 0.015
+  stories[0]:
+    files:
+      - path: greet/farewell.py
+        content: |
+          """Farewells."""
 
 
           def farewell(name: str) -> str:
@@ -21,7 +34,7 @@ nodes:
         content: |
           import unittest
 
-          from greet import farewell
+          from greet.farewell import farewell
 
 
           class FarewellTest(unittest.TestCase):
@@ -31,30 +44,44 @@ nodes:
 
           if __name__ == "__main__":
               unittest.main()
-      - path: docs/notes.md
-        content: |
-          # Implementation notes
-
-          Task: {{prompt}}
-
-          Added `farewell(name)` next to `greet(name)`, with a unit test.
     outputs:
       summary: Added farewell() with a unit test
-      readyForReview: true
     costUsd: 0.01
     fixes:
       - files:
-          - path: greet/__init__.py
+          - path: greet/farewell.py
             content: |
-              """Greetings."""
-
-
-              def greet(name: str) -> str:
-                  """Return a greeting for name."""
-                  return f"Hello, {name}!"
+              """Farewells."""
 
 
               def farewell(name: str) -> str:
                   """Return a farewell for name."""
                   return f"Goodbye, {name}!"
         costUsd: 0.005
+  stories[1]:
+    files:
+      - path: greet/shout.py
+        content: |
+          """Shouting."""
+
+
+          def shout(name: str) -> str:
+              """Return a loud greeting for name."""
+              return f"HELLO, {name.upper()}!"
+      - path: tests/test_shout.py
+        content: |
+          import unittest
+
+          from greet.shout import shout
+
+
+          class ShoutTest(unittest.TestCase):
+              def test_shout(self):
+                  self.assertEqual(shout("Ada"), "HELLO, ADA!")
+
+
+          if __name__ == "__main__":
+              unittest.main()
+    outputs:
+      summary: Added shout() with a unit test
+    costUsd: 0.01

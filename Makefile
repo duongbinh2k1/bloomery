@@ -15,7 +15,7 @@ tool_pkg_protoc-gen-connect-go := connectrpc.com/connect/cmd/protoc-gen-connect-
 tool_pkg_sqlc                  := github.com/sqlc-dev/sqlc/cmd/sqlc
 tool_pkg_golangci-lint         := github.com/golangci/golangci-lint/v2/cmd/golangci-lint
 
-.PHONY: all build test test-integration test-stress lint generate generate-check web e2e tools clean
+.PHONY: test-chaos all build test test-integration test-stress lint generate generate-check web e2e tools clean
 
 all: lint test build
 
@@ -27,6 +27,12 @@ test:
 
 test-integration:
 	$(GO) test -race -tags integration ./...
+
+# Chaos: SIGKILL the server at random points of the demo workflow; the
+# result must equal an unkilled run (DESIGN §29). Seed via BLOOMERY_CHAOS_SEED.
+CHAOS_COUNT ?= 10
+test-chaos:
+	BLOOMERY_CHAOS_KILLS=10 $(GO) test -tags integration -count=$(CHAOS_COUNT) -timeout 30m -run TestChaosServerKills ./cmd/bloomery/
 
 # Engine crash and concurrency tests, repeated (nightly CI; DESIGN §9.3).
 STRESS_COUNT ?= 50

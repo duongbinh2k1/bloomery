@@ -119,7 +119,7 @@ FROM artifacts WHERE run_id = $1 ORDER BY created_at, id;
 -- name: ListRunArtifacts :many
 -- Artifacts with their node, for the API.
 SELECT a.id, a.run_id, a.task_id, a.name, a.path, a.sha256, a.size, a.store_uri, a.media_type, a.created_at,
-       n.node_key, n.visit
+       n.node_key, n.visit, n.item_index
 FROM artifacts a JOIN node_instances n ON n.id = a.node_id
 WHERE a.run_id = $1 ORDER BY a.created_at, a.id;
 

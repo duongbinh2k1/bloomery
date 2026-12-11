@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"google.golang.org/protobuf/types/known/structpb"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -51,9 +52,15 @@ type demoResult struct {
 	Evidence *evidence.Report
 	// Events are the event types the demo webhook received, in order.
 	Events []string
+	// Audit is the server's audit chain check after the run.
+	Audit *bloomeryv1.AuditVerifyResponse
 }
 
-// demoVerify is the part of the implement node's verify-report.json the
+// demoStory is the foreach child whose verification report the demo
+// prints: its first attempt fails the test check.
+const demoStory = 0
+
+// demoVerify is the part of the story's verify-report.json the
 // demo prints.
 type demoVerify struct {
 	Result    string `json:"result"`
@@ -65,14 +72,14 @@ type demoVerify struct {
 }
 
 // verifyReport reads the verify report the runner uploaded for node.
-func verifyReport(ctx context.Context, c clients, runID, node string) (*demoVerify, error) {
+func verifyReport(ctx context.Context, c clients, runID, node string, item int) (*demoVerify, error) {
 	list, err := c.runs.ListArtifacts(ctx, connect.NewRequest(&bloomeryv1.ListArtifactsRequest{RunId: runID}))
 	if err != nil {
 		return nil, rpcError("list artifacts", err)
 	}
 	var id string
 	for _, a := range list.Msg.GetArtifacts() {
-		if a.GetNodeKey() == node && a.GetName() == bloomeryrunner.VerifyReportArtifact {
+		if a.GetNodeKey() == node && a.ItemIndex != nil && int(a.GetItemIndex()) == item && a.GetName() == bloomeryrunner.VerifyReportArtifact {
 			id = a.GetId() // the last visit wins
 		}
 	}
@@ -131,7 +138,7 @@ func newDemoCmd() *cobra.Command {
 	cmd.Flags().StringVar(&dir, "dir", "", "directory for demo data (default: a temporary directory, removed afterwards)")
 	cmd.Flags().BoolVar(&keep, "keep", false, "keep the temporary directory (repository, database) after the demo")
 	cmd.Flags().DurationVar(&timeout, "timeout", 3*time.Minute, "give up after this long")
-	cmd.Flags().Float64Var(&opts.NodeBudgetUSD, "node-budget", 0, "cap implement at this many USD (e.g. 0.01): the reviewer rejects once,\n"+
+	cmd.Flags().Float64Var(&opts.NodeBudgetUSD, "node-budget", 0, "cap design at this many USD (e.g. 0.01): the reviewer rejects once,\n"+
 		"the rework is blocked on budget, a local webhook receives budget.exceeded and the owner raises the ceiling")
 	return cmd
 }
@@ -219,19 +226,24 @@ func runDemo(ctx context.Context, dir string, opts demoOptions, out io.Writer, l
 	defer stopRunner()
 	step("runner registered (process sandbox, mock harness)")
 
-	res, err := demoRun(ctx, as, out, opts, hook)
+	res, err := demoRun(ctx, as, out, opts, hook, repo)
 	if err != nil {
 		return res, err
 	}
 	res.Repo, res.Elapsed = repo, time.Since(start)
 	if trigger, err := as(demoTrigger); err == nil {
-		if res.Verify, err = verifyReport(ctx, trigger, res.RunID, "implement"); err != nil {
+		if res.Verify, err = verifyReport(ctx, trigger, res.RunID, "stories", demoStory); err != nil {
 			return res, err
 		}
 		if res.Bundle, res.Evidence, err = exportDemoEvidence(ctx, trigger, res.RunID, dir); err != nil {
 			return res, err
 		}
 	}
+	audit, err := admin.admin.AuditVerify(ctx, connect.NewRequest(&bloomeryv1.AuditVerifyRequest{}))
+	if err != nil {
+		return res, rpcError("audit verify", err)
+	}
+	res.Audit = audit.Msg
 	if res.Status == "succeeded" {
 		if res.Commit, err = gitOut(ctx, repo, "rev-parse", res.Branch); err != nil {
 			return res, err
@@ -242,6 +254,9 @@ func runDemo(ctx context.Context, dir string, opts demoOptions, out io.Writer, l
 		}
 		if len(mrs) > 0 {
 			res.MergeRequest = &mrs[len(mrs)-1]
+			if res.MergeRequest, err = waitMRComment(ctx, repo, len(mrs)-1); err != nil {
+				return res, err
+			}
 		}
 	}
 	printDemoResult(out, res)
@@ -344,7 +359,7 @@ func startDemoRunner(ctx context.Context, url, token, dir string, log *slog.Logg
 
 // demoRun starts the run, approves the review as the reviewer and follows
 // the nodes until the run ends.
-func demoRun(ctx context.Context, as func(string) (clients, error), out io.Writer, opts demoOptions, hook *demoWebhook) (demoResult, error) {
+func demoRun(ctx context.Context, as func(string) (clients, error), out io.Writer, opts demoOptions, hook *demoWebhook, repo string) (demoResult, error) {
 	trigger, err := as(demoTrigger)
 	if err != nil {
 		return demoResult{}, err
@@ -365,7 +380,7 @@ func demoRun(ctx context.Context, as func(string) (clients, error), out io.Write
 	run := started.Msg.GetRun()
 	_, _ = fmt.Fprintf(out, "▸ run %s started by %s on branch %s\n", run.GetId(), demoTrigger, run.GetBranch())
 	seen := map[string]string{}
-	approved := false
+	approved, signaled := false, false
 	for {
 		resp, err := trigger.runs.GetRun(ctx, connect.NewRequest(&bloomeryv1.GetRunRequest{Id: run.GetId()}))
 		if err != nil {
@@ -378,17 +393,23 @@ func demoRun(ctx context.Context, as func(string) (clients, error), out io.Write
 				continue
 			}
 			seen[key] = n.GetStatus()
-			_, _ = fmt.Fprintf(out, "    %-9s %s\n", nodeName(n), n.GetStatus())
+			_, _ = fmt.Fprintf(out, "    %-10s %s\n", nodeName(n), n.GetStatus())
 			if n.GetKey() == "review" && n.GetStatus() == "waiting_approval" && !rejected {
 				if _, err := reviewer.inbox.Reject(ctx, connect.NewRequest(&bloomeryv1.RejectRequest{
 					RunId: run.GetId(), NodeKey: "review", Comment: "please rework (bloomery demo --node-budget)"})); err != nil {
 					return demoResult{}, rpcError("reject review", err)
 				}
 				rejected = true
-				_, _ = fmt.Fprintf(out, "    %-9s rejected by %s (automatically)\n", "review", demoReviewer)
+				_, _ = fmt.Fprintf(out, "    %-10s rejected by %s (automatically)\n", "review", demoReviewer)
 				continue
 			}
-			if n.GetKey() == "implement" && n.GetStatus() == "blocked" && !raised {
+			if n.GetKey() == "ci" && n.GetStatus() == "waiting_signal" && !signaled {
+				if err := demoPipeline(ctx, trigger, repo, run, out); err != nil {
+					return demoResult{}, err
+				}
+				signaled = true
+			}
+			if n.GetKey() == "design" && n.GetStatus() == "blocked" && !raised {
 				if err := raiseDemoBudget(ctx, owner, hook, run.GetId(), opts, out); err != nil {
 					return demoResult{}, err
 				}
@@ -400,7 +421,7 @@ func demoRun(ctx context.Context, as func(string) (clients, error), out io.Write
 					return demoResult{}, rpcError("approve review", err)
 				}
 				approved = true
-				_, _ = fmt.Fprintf(out, "    %-9s approved by %s (automatically)\n", "review", demoReviewer)
+				_, _ = fmt.Fprintf(out, "    %-10s approved by %s (automatically)\n", "review", demoReviewer)
 			}
 		}
 		switch run.GetStatus() {
@@ -451,10 +472,14 @@ func printDemoResult(out io.Writer, r demoResult) {
 		for _, c := range v.Checks {
 			checks = append(checks, c.Name+" "+c.Status)
 		}
-		_, _ = fmt.Fprintf(out, "  verify (implement) %s, fixRounds = %d: %s\n", v.Result, v.FixRounds, strings.Join(checks, ", "))
+		_, _ = fmt.Fprintf(out, "  verify (stories[%d]) %s, fixRounds = %d: %s\n", demoStory, v.Result, v.FixRounds, strings.Join(checks, ", "))
 	}
 	if mr := r.MergeRequest; mr != nil {
 		_, _ = fmt.Fprintf(out, "  merge request !%d %q: %s → %s\n", mr.Number, mr.Title, mr.SourceBranch, mr.TargetBranch)
+		if len(mr.Comments) > 0 {
+			first, _, _ := strings.Cut(mr.Comments[0].Body, "\n")
+			_, _ = fmt.Fprintf(out, "    comment: %s\n", strings.ReplaceAll(first, "**", ""))
+		}
 	}
 	if e := r.Evidence; e != nil {
 		state, low := "valid", 0
@@ -468,5 +493,51 @@ func printDemoResult(out io.Writer, r demoResult) {
 		}
 		_, _ = fmt.Fprintf(out, "  evidence %s: %d attestations, %d task low-assurance (process sandbox): bloomery verify %s\n",
 			state, len(e.Entries), low, r.Bundle)
+	}
+	if a := r.Audit; a != nil {
+		if a.GetOk() {
+			_, _ = fmt.Fprintf(out, "  audit chain ok: %d entries\n", a.GetEntries())
+		} else {
+			_, _ = fmt.Fprintf(out, "  audit chain BROKEN at entry %d: %s\n", a.GetBrokenId(), a.GetBrokenReason())
+		}
+	}
+}
+
+// demoPipeline plays the CI system: once the run branch is tested it sends
+// ci.pipeline.succeeded with the payload an SCM webhook would carry.
+func demoPipeline(ctx context.Context, c clients, repo string, run *bloomeryv1.Run, out io.Writer) error {
+	sha, err := gitOut(ctx, repo, "rev-parse", run.GetBranch())
+	if err != nil {
+		return err
+	}
+	payload, err := structpb.NewStruct(map[string]any{"ref": run.GetBranch(), "sha": sha, "pipelineId": 1, "status": "success"})
+	if err != nil {
+		return fmt.Errorf("signal payload: %w", err)
+	}
+	if _, err := c.runs.SendSignal(ctx, connect.NewRequest(&bloomeryv1.SendSignalRequest{
+		RunId: run.GetId(), Name: "ci.pipeline.succeeded", Payload: payload})); err != nil {
+		return rpcError("send signal", err)
+	}
+	_, _ = fmt.Fprintf(out, "    %-10s ci.pipeline.succeeded sent for %s (as a CI pipeline would)\n", "ci", sha[:12])
+	return nil
+}
+
+// waitMRComment waits for the server's verification comment on the merge
+// request (DESIGN §18.2), which follows the run attestation.
+func waitMRComment(ctx context.Context, repo string, i int) (*scmlocal.MergeRequest, error) {
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		mrs, err := scmlocal.New(scmlocal.Config{}).ListMergeRequests(ctx, scm.RepoRef{Provider: scmlocal.Name, URL: repo})
+		if err != nil {
+			return nil, err
+		}
+		if len(mrs[i].Comments) > 0 || time.Now().After(deadline) {
+			return &mrs[i], nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
 	}
 }

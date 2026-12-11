@@ -240,6 +240,8 @@ message Artifact {
   int64 size = 9;
   string media_type = 10;
   google.protobuf.Timestamp created_at = 11;
+  // Set for the artifacts of a foreach child.
+  optional int32 item_index = 12;
 }
 
 message ListArtifactsRequest {

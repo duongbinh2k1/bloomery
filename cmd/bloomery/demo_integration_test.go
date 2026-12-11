@@ -28,11 +28,17 @@ func TestDemo(t *testing.T) {
 	require.Equal(t, "succeeded", res.Status, out.String())
 	require.Less(t, res.Elapsed, 60*time.Second)
 
+	// DESIGN §29: design → gate → approve → foreach over 2 stories →
+	// integrate → script → signal → local MR.
 	msg := gitE(t, res.Repo, "log", "-1", "--format=%B", res.Branch)
-	require.Contains(t, msg, "Bloomery-Node: implement")
-	require.Len(t, taskCommits(t, res.Repo, res.Branch), 1, "one agent commit; the script changed nothing tracked")
-	require.Contains(t, gitE(t, res.Repo, "show", res.Branch+":greet/__init__.py"), `return f"Goodbye, {name}!"`,
-		"the committed code is the fixed round, not the first attempt")
+	require.Contains(t, msg, "Bloomery-Node: stories", "the head is the integration merge")
+	require.Len(t, taskCommits(t, res.Repo, res.Branch), 5, "design, story 0 (attempt and fix), story 1 and the integration; the script changed nothing tracked")
+	require.Contains(t, gitE(t, res.Repo, "show", res.Branch+":greet/farewell.py"), `return f"Goodbye, {name}!"`,
+		"story 0 is committed at its fixed round, not the first attempt")
+	require.Contains(t, gitE(t, res.Repo, "show", res.Branch+":greet/shout.py"), "HELLO")
+	for _, want := range []string{"stories[0] succeeded", "stories[1] succeeded", "ci.pipeline.succeeded sent", "open-mr    succeeded"} {
+		require.Contains(t, out.String(), want)
+	}
 	require.NotNil(t, res.Verify, "the runner uploaded verify-report.json")
 	require.Equal(t, "passed", res.Verify.Result)
 	require.Equal(t, 1, res.Verify.FixRounds, "the first attempt fails the test check; round 1 fixes it")
@@ -43,6 +49,10 @@ func TestDemo(t *testing.T) {
 	require.Equal(t, "main", res.MergeRequest.TargetBranch)
 	require.Equal(t, res.Commit, res.MergeRequest.SourceSHA)
 	require.True(t, strings.Contains(out.String(), "approved by bob"), out.String())
+	require.NotEmpty(t, res.MergeRequest.Comments, "the server commented the verification result")
+	require.Contains(t, res.MergeRequest.Comments[0].Body, "Bloomery evidence verified")
+	require.NotNil(t, res.Audit)
+	require.True(t, res.Audit.GetOk(), "bloomery audit verify passes: %+v", res.Audit)
 
 	// M5 DoD 1: the bundle verifies; one changed byte in any envelope is
 	// reported on exactly that envelope.
@@ -52,7 +62,8 @@ func TestDemo(t *testing.T) {
 	for _, e := range res.Evidence.Entries {
 		kinds[e.Kind]++
 	}
-	require.Equal(t, map[string]int{"task": 2, "node": 5, "run": 1}, kinds, "implement and test tasks; open-mr runs on the server")
+	require.Equal(t, map[string]int{"task": 5, "node": 9, "run": 1}, kinds,
+		"design, 2 stories, integrate and test tasks; open-mr runs on the server")
 	var cli bytes.Buffer
 	verify := newVerifyCmd()
 	verify.SetOut(&cli)
@@ -88,7 +99,7 @@ func TestDemo(t *testing.T) {
 	require.Contains(t, cli.String(), "attestations[2] ("+b.Attestations[2].Kind+" "+b.Attestations[2].ID+"): signature")
 }
 
-// M6 DoD 1: with a low node ceiling the rework of implement is blocked on
+// M6 DoD 1: with a low node ceiling the rework of design is blocked on
 // budget, budget.exceeded reaches the webhook with a valid signature, and
 // once the owner raises the ceiling the run continues and succeeds.
 func TestDemoBudget(t *testing.T) {
@@ -98,9 +109,9 @@ func TestDemoBudget(t *testing.T) {
 	require.Equal(t, "succeeded", res.Status, out.String())
 	require.Equal(t, []string{"dev.bloomery.budget.exceeded", "dev.bloomery.budget.raised"}, res.Events, out.String())
 	s := out.String()
-	for _, want := range []string{"rejected by bob", "implement blocked", "webhook   dev.bloomery.budget.exceeded (signature ok)",
+	for _, want := range []string{"rejected by bob", "design     blocked", "webhook    dev.bloomery.budget.exceeded (signature ok)",
 		"ceiling raised to $1.01 by admin", "approved by bob"} {
 		require.Contains(t, s, want)
 	}
-	require.Less(t, strings.Index(s, "implement blocked"), strings.Index(s, "ceiling raised"))
+	require.Less(t, strings.Index(s, "design     blocked"), strings.Index(s, "ceiling raised"))
 }

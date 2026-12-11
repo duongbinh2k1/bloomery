@@ -282,5 +282,8 @@ func toArtifact(a runs.Artifact) *bloomeryv1.Artifact {
 	if a.TaskID.Valid {
 		out.TaskId = audit.UUIDString(a.TaskID)
 	}
+	if a.ItemIndex.Valid {
+		out.ItemIndex = &a.ItemIndex.Int32
+	}
 	return out
 }

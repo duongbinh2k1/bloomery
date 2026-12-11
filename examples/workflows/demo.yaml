@@ -1,13 +1,15 @@
 # The resources `bloomery demo` applies to a fresh installation. The demo
 # replaces __DEMO_REPO__ with the path of a bare copy of examples/demo-repo.
 #
-# Flow: implement (agent) → check (gate) → review (human) → test (script)
-#       → open-mr (action).
+# Flow (DESIGN §29): design (agent) → check (gate) → review (human)
+#   → stories (foreach over the design's 2 stories, then integrate)
+#   → test (script) → ci (wait for ci.pipeline.succeeded) → open-mr (action).
 #
-# implement runs with verification on: the scripted agent's first attempt
-# fails the project's `test` check, the runner resumes it with the failure,
-# and the fix passes (verify-report.json: fixRounds = 1). tests/test_greet.py
-# is protected: an agent that edits it fails the task.
+# Each story runs with verification on. The scripted agent's first attempt
+# at story 0 fails the project's `test` check, the runner resumes it with the
+# failure, and the fix passes (verify-report.json: fixRounds = 1). Story 1
+# passes at once. tests/test_greet.py is protected: an agent that edits it
+# fails the task.
 apiVersion: bloomery.dev/v1alpha1
 kind: Organization
 metadata: {name: demo}
@@ -45,34 +47,50 @@ apiVersion: bloomery.dev/v1alpha1
 kind: Workflow
 metadata: {name: demo, scope: project/greet}
 spec:
-  start: implement
+  start: design
   nodes:
-    implement:
+    design:
       type: agent
       agent: mock-coder
       sandbox: local-python
-      prompt: "Add a farewell(name) function next to greet(name), with a unit test."
-      produces: [docs/notes.md]
-      verify: true
+      prompt: "Split 'add farewell(name) and shout(name) next to greet(name)' into stories."
+      produces: [docs/plan.md]
       policy: {defaults: {verify: {maxFixRounds: 2}}}
       next: check
     check:
       type: gate
-      when: "nodes['implement'].outputs.readyForReview == true"
+      when: "nodes['design'].outputs.readyForReview == true"
       then: review
-      else: implement
+      else: design
       maxVisits: 2                # a second "not ready" fails the run
     review:
       type: human
       approvers: {role: Reviewer, count: 1}
-      onReject: {goto: implement, maxRejects: 1}   # used by `bloomery demo --node-budget`
+      onReject: {goto: design, maxRejects: 1}   # used by `bloomery demo --node-budget`
+      next: stories
+    stories:
+      type: foreach
+      items: "nodes['design'].outputs.stories"
+      maxParallel: 2
+      template:
+        type: agent
+        agent: mock-coder
+        sandbox: local-python
+        prompt: "Story ${{ item.id }}: ${{ item.title }}"
+        verify: true
+        policy: {defaults: {verify: {maxFixRounds: 2}}}
+      integrate: {strategy: sequential, onConflict: fail}
       next: test
     test:
       type: script
       sandbox: local-python
       run: python3 -m unittest discover -s tests -t . -v
+      next: ci
+    ci:
+      type: wait
+      signal: ci.pipeline.succeeded   # `bloomery demo` sends it, as a CI pipeline would
       next: open-mr
     open-mr:
       type: action
       action: scm.openMergeRequest
-      with: {title: "Add farewell()"}
+      with: {title: "Add farewell() and shout()"}

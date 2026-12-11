@@ -63,6 +63,6 @@ func TestDemoTrace(t *testing.T) {
 	require.Equal(t, []string{"sandbox.create", "runner.task", "task", "node", "run"}, found["sandbox.create"], "%v", names)
 	require.Equal(t, []string{"harness.run", "runner.task", "task", "node", "run"}, found["harness.run"])
 	require.Equal(t, []string{"verify.check", "runner.task", "task", "node", "run"}, found["verify.check"])
-	require.Equal(t, []string{"node", "run"}, found["node implement"])
+	require.Equal(t, []string{"node", "run"}, found["node design"])
 	require.Contains(t, found, "task agent")
 }

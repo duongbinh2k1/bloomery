@@ -1227,6 +1227,8 @@ Runner từ chối khởi động nếu `keyFile` hoặc `credentialFile` nằm 
 | Chaos | Kill server ngẫu nhiên khi e2e đang chạy, kết quả cuối phải giống hệt bản không bị kill | e2e + flag |
 | Docker | Sandbox docker và egress (chặn host ngoài allowlist) | `testcontainers-go`, chỉ chạy khi có Docker |
 
+Cách hiện thực (M7): `bloomery demo` chạy luồng E2E ở trên (`examples/workflows/demo.yaml`: design → check → review → foreach `stories` qua 2 story, story 0 được sửa ở vòng verify 1 → integrate → test → wait `ci`, demo gửi signal như một pipeline CI → open-mr), rồi kiểm bundle bằng chứng offline và chuỗi audit, và chờ comment xác minh trên merge request. Chaos test (`TestChaosServerKills`, `make test-chaos`) chạy server như một subprocess, SIGKILL rồi khởi động lại nó vào thời điểm ngẫu nhiên (tối đa `BLOOMERY_CHAOS_KILLS` lần, seed `BLOOMERY_CHAOS_SEED`), và so kết quả với một lần chạy không bị kill: trạng thái run và node, cây của nhánh run, các commit của task, merge request và comment của nó, số lượng và tính hợp lệ của bằng chứng, chuỗi audit. Test này phát hiện runner đánh fail task khi upload artifact gặp server đang khởi động lại; nay các lời gọi server lỗi với mã tạm thời được thử lại.
+
 ---
 
 ## 30. Phạm vi v0.1 và ngoài phạm vi
