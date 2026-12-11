@@ -1,0 +1,15 @@
+# server.yaml for the compose profile. Secrets come from the environment.
+listen: ":8080"
+auth:
+  usersFile: /data/users.yaml
+  tokenLogin: true          # sign in to the UI with a token from users.yaml
+scm:
+  local: {baseDir: /srv/git}
+artifactStore:
+  plugin: s3
+  config: {endpoint: "http://minio:9000", bucket: bloomery, pathStyle: true, createBucket: true,
+           accessKeyEnv: S3_ACCESS_KEY, secretKeyEnv: S3_SECRET_KEY}
+gateway:
+  plugin: litellm
+  config: {url: "http://litellm:4000", masterKeyEnv: LITELLM_MASTER_KEY}
+signer: {plugin: file, config: {path: /data/server-key.pem, create: true}}

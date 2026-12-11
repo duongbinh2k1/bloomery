@@ -37,6 +37,10 @@ make lint              # golangci-lint + buf lint
 make generate-check    # fail nếu code sinh ra bị cũ (CI dùng)
 ./bin/bloomery dev     # chạy cục bộ: Postgres nhúng ở ./.bloomery/pg, server ở 127.0.0.1:8080, kèm một runner (đăng ký khi đã có Organization)
 ./bin/bloomery dev --demo   # như trên, nạp sẵn project demo để chạy trọn §29 bằng UI (http://127.0.0.1:8080, đăng nhập bằng token trong .bloomery/users.yaml)
+./bin/bloomery users init --file users.yaml   # tạo users file với token ngẫu nhiên (admin là org-admin)
+./bin/bloomery dev seed --server URL --users-file F --repo-dir D   # nạp project demo vào một server đang chạy (compose dùng)
+./bin/bloomery plugin push oci://REG/REPO:TAG --manifest plugin.yaml --binary linux/amd64=PATH   # đóng gói plugin ngoài (ADR 0024)
+cd deploy/compose && cp .env.example .env && docker compose up -d --build   # profile compose: Postgres, server, runner, LiteLLM, MinIO
 ./bin/bloomery demo    # chạy trọn workflow mẫu §29 (agent → gate → review → foreach 2 story → integrate → test → chờ signal CI → MR) trong thư mục tạm, ~4s
 ./bin/bloomery demo --node-budget 0.01   # thêm kịch bản ngân sách: blocked(budget) → webhook budget.exceeded → owner nâng trần
 ./bin/bloomery runner --config runner.yaml                             # runner riêng; lần đầu cần join token (bloomery runner-token create)

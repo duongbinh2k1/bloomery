@@ -1,0 +1,6 @@
+.git
+.bloomery
+bin
+web/node_modules
+internal/webui/dist
+**/*.test

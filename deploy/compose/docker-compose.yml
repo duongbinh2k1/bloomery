@@ -1,0 +1,113 @@
+# Bloomery "compose" profile (DESIGN §27.3): PostgreSQL, server, one
+# runner, LiteLLM and MinIO. Team proof of concept, not production.
+#
+#   cp .env.example .env    # set the secrets
+#   docker compose up -d --build
+#   docker compose run --rm cli dev seed --server http://server:8080 \
+#       --users-file /data/users.yaml --repo-dir /srv/git
+#   open http://localhost:8080 (tokens in the bloomery-data volume: users.yaml)
+name: bloomery
+
+x-image: &image
+  image: bloomery:local
+  build: {context: ../.., args: {VERSION: compose}}
+
+services:
+  postgres:
+    image: docker.io/library/postgres:17-alpine
+    environment:
+      POSTGRES_USER: bloomery
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: bloomery
+    volumes:
+      - pg:/var/lib/postgresql/data
+      - ./initdb.sql:/docker-entrypoint-initdb.d/10-litellm.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bloomery"]
+      interval: 2s
+      retries: 30
+
+  minio:
+    image: docker.io/minio/minio:latest
+    command: server /data --console-address :9001
+    environment:
+      MINIO_ROOT_USER: bloomery
+      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD:?set MINIO_PASSWORD in .env}
+    volumes: [minio:/data]
+    ports: ["127.0.0.1:9001:9001"]   # console
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 2s
+      retries: 30
+
+  litellm:
+    image: ghcr.io/berriai/litellm:main-stable
+    command: ["--config", "/etc/litellm/config.yaml", "--port", "4000"]
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in .env}
+      DATABASE_URL: postgresql://bloomery:${POSTGRES_PASSWORD}@postgres:5432/litellm
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes: [./litellm.yaml:/etc/litellm/config.yaml:ro]
+    depends_on: {postgres: {condition: service_healthy}}
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://localhost:4000/health/liveliness')\""]
+      interval: 5s
+      retries: 60
+
+  # One-shot: users file (random tokens) and schema migrations.
+  init:
+    <<: *image
+    entrypoint: ["sh", "-c", "bloomery users init --file /data/users.yaml && bloomery migrate up"]
+    environment:
+      BLOOMERY_DATABASE_URL: postgres://bloomery:${POSTGRES_PASSWORD}@postgres:5432/bloomery?sslmode=disable
+    volumes: [data:/data]
+    depends_on: {postgres: {condition: service_healthy}}
+
+  server:
+    <<: *image
+    command: ["server", "--config", "/etc/bloomery/server.yaml"]
+    environment:
+      BLOOMERY_DATABASE_URL: postgres://bloomery:${POSTGRES_PASSWORD}@postgres:5432/bloomery?sslmode=disable
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+      S3_ACCESS_KEY: bloomery
+      S3_SECRET_KEY: ${MINIO_PASSWORD}
+    volumes:
+      - ./server.yaml:/etc/bloomery/server.yaml:ro
+      - data:/data
+      - git:/srv/git
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      init: {condition: service_completed_successfully}
+      minio: {condition: service_healthy}
+      litellm: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "--header", "Content-Type: application/json", "--post-data", "{}",
+             "http://localhost:8080/bloomery.v1.HealthService/Check"]
+      interval: 2s
+      retries: 30
+
+  # One-shot: a join token for the runner (kept in the data volume).
+  runner-token:
+    <<: *image
+    entrypoint: ["sh", "-c", "test -s /data/join-token || bloomery runner-token create --server http://server:8080 --as admin --users-file /data/users.yaml --ttl 24h | cut -d' ' -f1 > /data/join-token"]
+    volumes: [data:/data]
+    depends_on: {server: {condition: service_healthy}}
+
+  runner:
+    <<: *image
+    command: ["runner", "--config", "/etc/bloomery/runner.yaml"]
+    volumes:
+      - ./runner.yaml:/etc/bloomery/runner.yaml:ro
+      - data:/data:ro
+      - runner:/var/lib/bloomery-runner
+      - git:/srv/git
+    depends_on: {runner-token: {condition: service_completed_successfully}}
+
+  # `docker compose run --rm cli <args>`: the CLI against this stack.
+  cli:
+    <<: *image
+    profiles: [cli]
+    environment: {BLOOMERY_SERVER: "http://server:8080"}
+    volumes: [data:/data, git:/srv/git]
+
+volumes: {pg: {}, minio: {}, data: {}, runner: {}, git: {}}

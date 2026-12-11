@@ -90,40 +90,96 @@ func newDevCmd() *cobra.Command {
 	cmd.Flags().StringVar(&listen, "listen", defaultDevListen, "listen address")
 	cmd.Flags().BoolVar(&withRunner, "runner", true, "also run a runner (process sandbox, mock harness) with data in --dir/runner")
 	cmd.Flags().BoolVar(&withDemo, "demo", false, "apply the demo project (examples/workflows/demo.yaml) with a sample repository in --dir, to drive it from the UI")
+	cmd.AddCommand(newDevSeedCmd())
 	return cmd
 }
 
 // devDemo creates the demo repository once and applies the demo resources
 // (again on every start; applying is idempotent).
 func devDemo(ctx context.Context, url, usersFile, dir string, out io.Writer, log *slog.Logger) {
-	repo := filepath.Join(dir, "demo-repo.git")
-	if _, err := os.Stat(repo); errors.Is(err, os.ErrNotExist) {
-		if err := os.RemoveAll(filepath.Join(dir, "demo-repo")); err != nil {
-			log.ErrorContext(ctx, "demo", "error", err)
-			return
-		}
-		if repo, err = demoRepo(ctx, dir); err != nil {
-			log.ErrorContext(ctx, "demo", "error", err)
-			return
-		}
-	}
-	tok, err := authn.TokenFor(usersFile, "admin")
-	if err != nil {
-		log.ErrorContext(ctx, "demo", "error", err)
-		return
-	}
-	abs, err := filepath.Abs(repo)
-	if err != nil {
-		log.ErrorContext(ctx, "demo", "error", err)
-		return
-	}
-	n, err := applyDemo(ctx, clientsFor(url, tok), abs, demoOptions{})
+	n, err := seedDemo(ctx, url, usersFile, dir)
 	if err != nil {
 		log.ErrorContext(ctx, "demo", "error", err)
 		return
 	}
 	_, _ = fmt.Fprintf(out, "Demo ready (%d resources): project greet, workflow demo.\n"+
 		"Open %s and sign in with a token from %s: alice starts runs, bob reviews, admin owns the project.\n", n, url, usersFile)
+}
+
+// seedDemo creates <dir>/demo-repo.git once and applies the demo
+// resources as admin. It returns how many resources were applied.
+func seedDemo(ctx context.Context, url, usersFile, dir string) (int, error) {
+	repo := filepath.Join(dir, "demo-repo.git")
+	if _, err := os.Stat(repo); errors.Is(err, os.ErrNotExist) {
+		if err := os.RemoveAll(filepath.Join(dir, "demo-repo")); err != nil {
+			return 0, err
+		}
+		if repo, err = demoRepo(ctx, dir); err != nil {
+			return 0, err
+		}
+	}
+	tok, err := authn.TokenFor(usersFile, "admin")
+	if err != nil {
+		return 0, err
+	}
+	abs, err := filepath.Abs(repo)
+	if err != nil {
+		return 0, err
+	}
+	return applyDemo(ctx, clientsFor(url, tok), abs, demoOptions{})
+}
+
+// newDevSeedCmd is `bloomery dev seed`: the demo project of `dev --demo`
+// against any server (the compose profile uses it).
+func newDevSeedCmd() *cobra.Command {
+	var server, usersFile, dir string
+	cmd := &cobra.Command{
+		Use:   "seed",
+		Short: "Create the demo repository and apply the demo project to a running server",
+		Long: "Create <repo-dir>/demo-repo.git (once) and apply the demo resources as admin, reading admin's token\n" +
+			"from --users-file. The server and its runners must see the repository at the same path.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			n, err := seedDemo(cmd.Context(), strings.TrimRight(server, "/"), usersFile, dir)
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Demo ready (%d resources): project greet, workflow demo.\n", n)
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&server, "server", defaultServer, "Bloomery server URL")
+	cmd.Flags().StringVar(&usersFile, "users-file", filepath.Join(defaultDevDir, devUsersFile), "users file holding admin's token")
+	cmd.Flags().StringVar(&dir, "repo-dir", defaultDevDir, "where the demo repository is created")
+	return cmd
+}
+
+// newUsersCmd is `bloomery users init`: a users file with random tokens.
+func newUsersCmd() *cobra.Command {
+	cmd := &cobra.Command{Use: "users", Short: "Manage the static users file (ADR 0011)"}
+	var file string
+	var ids []string
+	initCmd := &cobra.Command{
+		Use:   "init",
+		Short: "Create a users file with random tokens (admin is org-admin); keeps an existing file",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			_, created, err := authn.EnsureDevUsers(file, ids)
+			if err != nil {
+				return err
+			}
+			msg := "kept existing %s\n"
+			if created {
+				msg = "created %s (mode 0600); tokens are inside, keep it secret\n"
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), msg, file)
+			return err
+		},
+	}
+	initCmd.Flags().StringVar(&file, "file", "users.yaml", "users file to create")
+	initCmd.Flags().StringSliceVar(&ids, "users", authn.DevUserIDs, "user ids; admin becomes org-admin")
+	cmd.AddCommand(initCmd)
+	return cmd
 }
 
 // devRunnerRetry is how often the dev runner retries registration while

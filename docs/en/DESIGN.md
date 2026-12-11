@@ -1206,6 +1206,8 @@ The runner refuses to start when `keyFile` or `credentialFile` lies under `workD
 |---|---|---|
 | `dev` | `bloomery dev`: embedded Postgres, process sandbox (or docker if available), mock + claude-code harnesses, local scm, file signer | Experimentation, plugin development |
 | `compose` | docker-compose: Postgres, server, 1 docker runner, LiteLLM, MinIO | Team PoC |
+
+As built (M9): `deploy/compose/` (one image from the root `Dockerfile`, UI embedded). One-shot services create the users file (`bloomery users init`), migrate, and make the runner's join token; `bloomery dev seed` applies the demo project. Artifacts go to MinIO through the `s3` store and model keys through LiteLLM. The runner uses the process sandbox inside its own container by default; the docker sandbox needs the Docker socket and a workspace bind-mounted at the same host path.
 | `production` | HA Postgres (external), ≥2 servers behind a load balancer, runner pools on VMs or K8s, LiteLLM, S3, OIDC, OTel | Enterprise |
 
 ---

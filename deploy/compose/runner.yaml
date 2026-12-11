@@ -1,0 +1,14 @@
+# runner.yaml for the compose profile. The process sandbox runs inside this
+# container; for container isolation mount the Docker socket and use
+# sandbox: {plugin: docker} with workDir bind-mounted at the same host path.
+server: "http://server:8080"
+name: compose-runner
+joinTokenFile: /data/join-token
+credentialFile: /var/lib/bloomery-runner/secrets/credential
+keyFile: /var/lib/bloomery-runner/secrets/runner.key
+workDir: /var/lib/bloomery-runner/work
+cacheDir: /var/lib/bloomery-runner/cache
+capacity: 2
+sandbox: {plugin: process}
+harnesses: [mock]
+egressNames: {gateway: "litellm:4000"}

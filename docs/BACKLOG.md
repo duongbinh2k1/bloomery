@@ -48,3 +48,4 @@ or to an issue.
 | Keyless cosign (Fulcio + Rekor) and the bundle/referrers signature format | ADR 0024, M9 | Only the classic `sha256-<hex>.sig` tag with a public key is verified. |
 | Runners install plugins from `PluginInstall` resources | ADR 0024, M9 | Runners declare OCI plugins in runner.yaml today. |
 | Reload `PluginInstall` without a server restart | ADR 0024, M9 | Installs are read at start. |
+| Run the compose profile end to end in CI | M9 | CI builds the image and validates the compose file; the stack itself was not started (no container runtime on the development machine). |

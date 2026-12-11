@@ -1206,6 +1206,8 @@ Runner từ chối khởi động nếu `keyFile` hoặc `credentialFile` nằm 
 |---|---|---|
 | `dev` | `bloomery dev`: Postgres nhúng, sandbox process (hoặc docker nếu có), harness mock + claude-code, scm local, signer file | Thử nghiệm, phát triển plugin |
 | `compose` | docker-compose: Postgres, server, 1 runner docker, LiteLLM, MinIO | PoC trong đội |
+
+Cách hiện thực (M9): `deploy/compose/` (một image từ `Dockerfile` ở gốc repo, có nhúng UI). Các service chạy một lần tạo users file (`bloomery users init`), migrate, và tạo join token cho runner; `bloomery dev seed` nạp project demo. Artifact lưu vào MinIO qua store `s3`, model key cấp qua LiteLLM. Mặc định runner dùng process sandbox ngay trong container của nó; muốn dùng docker sandbox thì cần Docker socket và workspace được bind-mount cùng đường dẫn với máy host.
 | `production` | Postgres HA (bên ngoài), ≥2 server sau load balancer, runner pool trên VM hoặc K8s, LiteLLM, S3, OIDC, OTel | Doanh nghiệp |
 
 ---

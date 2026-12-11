@@ -17,3 +17,6 @@
 # Keys generated at runtime (tests, dev) anywhere in the tree.
 *.pem
 **/.bloomery/server-key.pem
+
+# compose secrets
+/deploy/compose/.env

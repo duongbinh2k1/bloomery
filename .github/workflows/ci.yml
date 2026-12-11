@@ -64,6 +64,16 @@ jobs:
       - run: cd web && pnpm install --frozen-lockfile && pnpm typecheck
       - run: make web
 
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build --build-arg VERSION=ci -t bloomery:ci .
+      - run: docker run --rm bloomery:ci version
+      - name: compose file is valid
+        working-directory: deploy/compose
+        run: POSTGRES_PASSWORD=x MINIO_PASSWORD=y LITELLM_MASTER_KEY=z docker compose config --quiet
+
   integration:
     runs-on: ubuntu-latest
     steps:
