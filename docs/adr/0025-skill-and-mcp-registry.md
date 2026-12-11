@@ -97,6 +97,20 @@ acceptance rate and cost of runs that loaded it; the UI gets a Skills
 catalog (owners, versions, tier, state, where used). A Pack may ship
 `evals` for its skills; running them is a v0.3 item.
 
+## As built
+
+- **Step A1 (bundles):** `pkg/skill` packs a directory into a canonical
+  tar (sorted paths, modes 0644/0755, no timestamps or owners) so equal
+  content has an equal digest; it requires a `SKILL.md` whose front matter
+  has a valid `name` and a `description`, at most 200 files and 4 MiB, no
+  symlinks. `bloomery skill push <dir> --scope S [--version V]` uploads it
+  (`ResourceService.PushSkillBundle`, stored in the artifact store under
+  `skills/sha256/<hex>.tar`) and applies a Skill named after the front
+  matter, pinned to the digest. An admission hook rejects a Skill whose
+  digest has no stored bundle or whose bundle names another skill.
+  `spec.ref` is informational until the server fetches OCI or git
+  sources.
+
 ## Consequences
 
 - Skills become auditable supply-chain artifacts: who published, who

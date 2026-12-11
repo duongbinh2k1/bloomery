@@ -52,17 +52,22 @@ come first, and applies them one by one. It stops at the first rejection.`,
 			if err != nil {
 				return err
 			}
-			op := strings.ToLower(strings.TrimPrefix(res.GetOperation().String(), "OPERATION_"))
-			if res.GetDryRun() {
-				op += " (dry run)"
-			}
-			if _, err := fmt.Fprintf(out, "%s %s\n", o.Ref(), op); err != nil {
+			if _, err := fmt.Fprintf(out, "%s %s\n", o.Ref(), opName(res)); err != nil {
 				return err
 			}
 		}
 		return nil
 	}
 	return cmd
+}
+
+// opName is how the CLI prints an apply result: created, updated, unchanged.
+func opName(res *bloomeryv1.ApplyResponse) string {
+	op := strings.ToLower(strings.TrimPrefix(res.GetOperation().String(), "OPERATION_"))
+	if res.GetDryRun() {
+		op += " (dry run)"
+	}
+	return op
 }
 
 func applyOne(cmd *cobra.Command, c clients, o api.Object, dryRun bool) (*bloomeryv1.ApplyResponse, error) {

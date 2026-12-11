@@ -42,6 +42,7 @@ make generate-check    # fail nếu code sinh ra bị cũ (CI dùng)
 ./bin/bloomery users init --file users.yaml   # tạo users file với token ngẫu nhiên (admin là org-admin)
 ./bin/bloomery dev seed --server URL --users-file F --repo-dir D   # nạp project demo vào một server đang chạy (compose dùng)
 ./bin/bloomery plugin push oci://REG/REPO:TAG --manifest plugin.yaml --binary linux/amd64=PATH   # đóng gói plugin ngoài (ADR 0024)
+./bin/bloomery skill push ./skills/api-standard --scope org --version 1.0.0 --as admin   # đóng gói thư mục có SKILL.md, tải lên và apply Skill ghim theo digest (ADR 0025)
 cd deploy/compose && cp .env.example .env && docker compose up -d --build   # profile compose: Postgres, server, runner, LiteLLM, MinIO
 ./bin/bloomery demo    # chạy trọn workflow mẫu §29 (agent → gate → review → foreach 2 story → integrate → test → chờ signal CI → MR) trong thư mục tạm, ~4s
 ./bin/bloomery demo --node-budget 0.01   # thêm kịch bản ngân sách: blocked(budget) → webhook budget.exceeded → owner nâng trần

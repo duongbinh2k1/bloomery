@@ -20,6 +20,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/resource"
 	"github.com/duongbinh2k1/bloomery/internal/runnerapi"
 	"github.com/duongbinh2k1/bloomery/internal/runs"
+	"github.com/duongbinh2k1/bloomery/internal/skills"
 )
 
 const (
@@ -34,6 +35,8 @@ type Deps struct {
 	Log     *slog.Logger
 	// Resources serves ResourceService and AdminService; nil leaves them unmounted.
 	Resources *resource.Service
+	// Skills stores skill bundles (PushSkillBundle); nil disables pushing.
+	Skills *skills.Store
 	// Auth authenticates requests; nil disables authentication.
 	Auth *authn.Auth
 	// AuthWeb serves sign-in under /auth/; nil leaves it unmounted.
@@ -75,7 +78,7 @@ func Listen(ctx context.Context, listen string, deps Deps) (*Server, error) {
 	mux := http.NewServeMux()
 	mux.Handle(bloomeryv1connect.NewHealthServiceHandler(api.NewHealthHandler(deps.DB, deps.Version, deps.Log)))
 	if deps.Resources != nil {
-		rh := api.NewResourceHandler(deps.Resources, deps.Log)
+		rh := api.NewResourceHandler(deps.Resources, deps.Log).WithSkills(deps.Skills)
 		mux.Handle(bloomeryv1connect.NewResourceServiceHandler(rh))
 		mux.Handle(bloomeryv1connect.NewAdminServiceHandler(api.NewAdminHandler(rh, deps.Runners, deps.Deliveries)))
 	}

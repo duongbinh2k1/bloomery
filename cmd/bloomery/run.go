@@ -28,6 +28,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/runnerapi"
 	"github.com/duongbinh2k1/bloomery/internal/runs"
 	"github.com/duongbinh2k1/bloomery/internal/server"
+	"github.com/duongbinh2k1/bloomery/internal/skills"
 	"github.com/duongbinh2k1/bloomery/internal/store"
 	"github.com/duongbinh2k1/bloomery/internal/webui"
 )
@@ -100,7 +101,15 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	} else {
 		log.WarnContext(ctx, "authentication is disabled: every caller may do everything")
 	}
-	svc := resource.NewService(st, resource.Options{Authorizer: az})
+	if cfg.ArtifactStore.Plugin == "" {
+		cfg.ArtifactStore = server.PluginConfig{Plugin: "fs", Config: map[string]any{"dir": server.DefaultArtifactDir}}
+	}
+	arts, err := server.NewArtifactStore(cfg.ArtifactStore)
+	if err != nil {
+		return err
+	}
+	skillStore := skills.NewStore(arts)
+	svc := resource.NewService(st, resource.Options{Authorizer: az, Hooks: []resource.AdmissionHook{skillStore}})
 	rbac.Source = svc
 	if cfg.Signer.Plugin == "" {
 		cfg.Signer = server.DefaultSigner(server.DefaultServerKey)
@@ -146,14 +155,7 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	if cfg.SCM == nil {
 		cfg.SCM = map[string]map[string]any{"local": {}}
 	}
-	if cfg.ArtifactStore.Plugin == "" {
-		cfg.ArtifactStore = server.PluginConfig{Plugin: "fs", Config: map[string]any{"dir": server.DefaultArtifactDir}}
-	}
 	scmFor, err := server.NewSCMResolver(ctx, plugins, cfg.SCM)
-	if err != nil {
-		return err
-	}
-	arts, err := server.NewArtifactStore(cfg.ArtifactStore)
 	if err != nil {
 		return err
 	}
@@ -172,7 +174,7 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 			return err
 		}
 	}
-	srv, err := server.Listen(ctx, cfg.Listen, server.Deps{DB: st, Version: version, Log: log, Resources: svc,
+	srv, err := server.Listen(ctx, cfg.Listen, server.Deps{DB: st, Version: version, Log: log, Resources: svc, Skills: skillStore,
 		Auth: auth, AuthWeb: authWeb, Authorizer: az, Metrics: metrics.New(st, az), UI: webui.Handler(),
 		Runs: runs.New(st, svc, az, nil, runs.WithSCM(runs.SCMResolver(scmFor)), runs.WithArtifacts(arts)), Runners: runners,
 		Deliveries: deliveries.New(st, az), SCM: runs.SCMResolver(scmFor)})

@@ -21,14 +21,16 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/authn"
 	"github.com/duongbinh2k1/bloomery/internal/policy"
 	"github.com/duongbinh2k1/bloomery/internal/resource"
+	"github.com/duongbinh2k1/bloomery/internal/skills"
 	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
 // ResourceHandler implements bloomery.v1.ResourceService and the audit part
 // of AdminService (see AdminHandler).
 type ResourceHandler struct {
-	svc *resource.Service
-	log *slog.Logger
+	svc    *resource.Service
+	skills *skills.Store
+	log    *slog.Logger
 }
 
 var _ bloomeryv1connect.ResourceServiceHandler = (*ResourceHandler)(nil)
@@ -36,6 +38,29 @@ var _ bloomeryv1connect.ResourceServiceHandler = (*ResourceHandler)(nil)
 // NewResourceHandler returns the resource and admin API over svc.
 func NewResourceHandler(svc *resource.Service, log *slog.Logger) *ResourceHandler {
 	return &ResourceHandler{svc: svc, log: log}
+}
+
+// WithSkills enables PushSkillBundle over st.
+func (h *ResourceHandler) WithSkills(st *skills.Store) *ResourceHandler {
+	h.skills = st
+	return h
+}
+
+// PushSkillBundle implements ResourceService.PushSkillBundle.
+func (h *ResourceHandler) PushSkillBundle(ctx context.Context, req *connect.Request[bloomeryv1.PushSkillBundleRequest]) (*connect.Response[bloomeryv1.PushSkillBundleResponse], error) {
+	if h.skills == nil {
+		return nil, connect.NewError(connect.CodeUnimplemented, errors.New("this server stores no skill bundles"))
+	}
+	if len(req.Msg.GetBundle()) == 0 {
+		return nil, invalidArgument("bundle", "is required")
+	}
+	b, err := h.skills.Put(ctx, req.Msg.GetBundle())
+	if err != nil {
+		return nil, invalidArgument("bundle", err.Error())
+	}
+	h.log.InfoContext(ctx, "skill bundle stored", "skill", b.Manifest.Name, "digest", b.Digest, "by", actor(ctx))
+	return connect.NewResponse(&bloomeryv1.PushSkillBundleResponse{Digest: b.Digest, Name: b.Manifest.Name,
+		Description: b.Manifest.Description}), nil
 }
 
 // actor is the authenticated caller (authn middleware), or anonymous.

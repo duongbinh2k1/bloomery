@@ -1338,6 +1338,113 @@ func (x *KindSchema) GetSchemaJson() string {
 	return ""
 }
 
+type PushSkillBundleRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The canonical tar produced by `bloomery skill push` (pkg/skill).
+	Bundle        []byte `protobuf:"bytes,1,opt,name=bundle,proto3" json:"bundle,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PushSkillBundleRequest) Reset() {
+	*x = PushSkillBundleRequest{}
+	mi := &file_bloomery_v1_resource_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PushSkillBundleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PushSkillBundleRequest) ProtoMessage() {}
+
+func (x *PushSkillBundleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_resource_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PushSkillBundleRequest.ProtoReflect.Descriptor instead.
+func (*PushSkillBundleRequest) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_resource_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *PushSkillBundleRequest) GetBundle() []byte {
+	if x != nil {
+		return x.Bundle
+	}
+	return nil
+}
+
+type PushSkillBundleResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// "sha256:<hex>" of the bundle.
+	Digest string `protobuf:"bytes,1,opt,name=digest,proto3" json:"digest,omitempty"`
+	// From the SKILL.md front matter.
+	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Description   string `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PushSkillBundleResponse) Reset() {
+	*x = PushSkillBundleResponse{}
+	mi := &file_bloomery_v1_resource_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PushSkillBundleResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PushSkillBundleResponse) ProtoMessage() {}
+
+func (x *PushSkillBundleResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_resource_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PushSkillBundleResponse.ProtoReflect.Descriptor instead.
+func (*PushSkillBundleResponse) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_resource_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *PushSkillBundleResponse) GetDigest() string {
+	if x != nil {
+		return x.Digest
+	}
+	return ""
+}
+
+func (x *PushSkillBundleResponse) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *PushSkillBundleResponse) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
 var File_bloomery_v1_resource_proto protoreflect.FileDescriptor
 
 const file_bloomery_v1_resource_proto_rawDesc = "" +
@@ -1452,7 +1559,13 @@ const file_bloomery_v1_resource_proto_rawDesc = "" +
 	"KindSchema\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x1f\n" +
 	"\vschema_json\x18\x02 \x01(\tR\n" +
-	"schemaJson2\xb3\x04\n" +
+	"schemaJson\"0\n" +
+	"\x16PushSkillBundleRequest\x12\x16\n" +
+	"\x06bundle\x18\x01 \x01(\fR\x06bundle\"g\n" +
+	"\x17PushSkillBundleResponse\x12\x16\n" +
+	"\x06digest\x18\x01 \x01(\tR\x06digest\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
+	"\vdescription\x18\x03 \x01(\tR\vdescription2\x96\x05\n" +
 	"\x0fResourceService\x12C\n" +
 	"\x05Apply\x12\x19.bloomery.v1.ApplyRequest\x1a\x1a.bloomery.v1.ApplyResponse\"\x03\x90\x02\x02\x12=\n" +
 	"\x03Get\x12\x17.bloomery.v1.GetRequest\x1a\x18.bloomery.v1.GetResponse\"\x03\x90\x02\x01\x12@\n" +
@@ -1460,7 +1573,8 @@ const file_bloomery_v1_resource_proto_rawDesc = "" +
 	"\x06Delete\x12\x1a.bloomery.v1.DeleteRequest\x1a\x1b.bloomery.v1.DeleteResponse\"\x03\x90\x02\x02\x12[\n" +
 	"\rListRevisions\x12!.bloomery.v1.ListRevisionsRequest\x1a\".bloomery.v1.ListRevisionsResponse\"\x03\x90\x02\x01\x12[\n" +
 	"\rExplainPolicy\x12!.bloomery.v1.ExplainPolicyRequest\x1a\".bloomery.v1.ExplainPolicyResponse\"\x03\x90\x02\x01\x12X\n" +
-	"\fExportSchema\x12 .bloomery.v1.ExportSchemaRequest\x1a!.bloomery.v1.ExportSchemaResponse\"\x03\x90\x02\x01B\xad\x01\n" +
+	"\fExportSchema\x12 .bloomery.v1.ExportSchemaRequest\x1a!.bloomery.v1.ExportSchemaResponse\"\x03\x90\x02\x01\x12a\n" +
+	"\x0fPushSkillBundle\x12#.bloomery.v1.PushSkillBundleRequest\x1a$.bloomery.v1.PushSkillBundleResponse\"\x03\x90\x02\x02B\xad\x01\n" +
 	"\x0fcom.bloomery.v1B\rResourceProtoP\x01Z>github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1;bloomeryv1\xa2\x02\x03BXX\xaa\x02\vBloomery.V1\xca\x02\vBloomery\\V1\xe2\x02\x17Bloomery\\V1\\GPBMetadata\xea\x02\fBloomery::V1b\x06proto3"
 
 var (
@@ -1476,43 +1590,45 @@ func file_bloomery_v1_resource_proto_rawDescGZIP() []byte {
 }
 
 var file_bloomery_v1_resource_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_bloomery_v1_resource_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_bloomery_v1_resource_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_bloomery_v1_resource_proto_goTypes = []any{
-	(ApplyResponse_Operation)(0),  // 0: bloomery.v1.ApplyResponse.Operation
-	(*Resource)(nil),              // 1: bloomery.v1.Resource
-	(*Metadata)(nil),              // 2: bloomery.v1.Metadata
-	(*ResourceStatus)(nil),        // 3: bloomery.v1.ResourceStatus
-	(*ApplyRequest)(nil),          // 4: bloomery.v1.ApplyRequest
-	(*ApplyResponse)(nil),         // 5: bloomery.v1.ApplyResponse
-	(*GetRequest)(nil),            // 6: bloomery.v1.GetRequest
-	(*GetResponse)(nil),           // 7: bloomery.v1.GetResponse
-	(*ListRequest)(nil),           // 8: bloomery.v1.ListRequest
-	(*ListResponse)(nil),          // 9: bloomery.v1.ListResponse
-	(*DeleteRequest)(nil),         // 10: bloomery.v1.DeleteRequest
-	(*DeleteResponse)(nil),        // 11: bloomery.v1.DeleteResponse
-	(*ListRevisionsRequest)(nil),  // 12: bloomery.v1.ListRevisionsRequest
-	(*ListRevisionsResponse)(nil), // 13: bloomery.v1.ListRevisionsResponse
-	(*Revision)(nil),              // 14: bloomery.v1.Revision
-	(*ExplainPolicyRequest)(nil),  // 15: bloomery.v1.ExplainPolicyRequest
-	(*ExplainPolicyResponse)(nil), // 16: bloomery.v1.ExplainPolicyResponse
-	(*PolicyField)(nil),           // 17: bloomery.v1.PolicyField
-	(*PolicyViolation)(nil),       // 18: bloomery.v1.PolicyViolation
-	(*ExportSchemaRequest)(nil),   // 19: bloomery.v1.ExportSchemaRequest
-	(*ExportSchemaResponse)(nil),  // 20: bloomery.v1.ExportSchemaResponse
-	(*KindSchema)(nil),            // 21: bloomery.v1.KindSchema
-	nil,                           // 22: bloomery.v1.Metadata.LabelsEntry
-	nil,                           // 23: bloomery.v1.Revision.LabelsEntry
-	(*structpb.Struct)(nil),       // 24: google.protobuf.Struct
-	(*timestamppb.Timestamp)(nil), // 25: google.protobuf.Timestamp
-	(*structpb.Value)(nil),        // 26: google.protobuf.Value
+	(ApplyResponse_Operation)(0),    // 0: bloomery.v1.ApplyResponse.Operation
+	(*Resource)(nil),                // 1: bloomery.v1.Resource
+	(*Metadata)(nil),                // 2: bloomery.v1.Metadata
+	(*ResourceStatus)(nil),          // 3: bloomery.v1.ResourceStatus
+	(*ApplyRequest)(nil),            // 4: bloomery.v1.ApplyRequest
+	(*ApplyResponse)(nil),           // 5: bloomery.v1.ApplyResponse
+	(*GetRequest)(nil),              // 6: bloomery.v1.GetRequest
+	(*GetResponse)(nil),             // 7: bloomery.v1.GetResponse
+	(*ListRequest)(nil),             // 8: bloomery.v1.ListRequest
+	(*ListResponse)(nil),            // 9: bloomery.v1.ListResponse
+	(*DeleteRequest)(nil),           // 10: bloomery.v1.DeleteRequest
+	(*DeleteResponse)(nil),          // 11: bloomery.v1.DeleteResponse
+	(*ListRevisionsRequest)(nil),    // 12: bloomery.v1.ListRevisionsRequest
+	(*ListRevisionsResponse)(nil),   // 13: bloomery.v1.ListRevisionsResponse
+	(*Revision)(nil),                // 14: bloomery.v1.Revision
+	(*ExplainPolicyRequest)(nil),    // 15: bloomery.v1.ExplainPolicyRequest
+	(*ExplainPolicyResponse)(nil),   // 16: bloomery.v1.ExplainPolicyResponse
+	(*PolicyField)(nil),             // 17: bloomery.v1.PolicyField
+	(*PolicyViolation)(nil),         // 18: bloomery.v1.PolicyViolation
+	(*ExportSchemaRequest)(nil),     // 19: bloomery.v1.ExportSchemaRequest
+	(*ExportSchemaResponse)(nil),    // 20: bloomery.v1.ExportSchemaResponse
+	(*KindSchema)(nil),              // 21: bloomery.v1.KindSchema
+	(*PushSkillBundleRequest)(nil),  // 22: bloomery.v1.PushSkillBundleRequest
+	(*PushSkillBundleResponse)(nil), // 23: bloomery.v1.PushSkillBundleResponse
+	nil,                             // 24: bloomery.v1.Metadata.LabelsEntry
+	nil,                             // 25: bloomery.v1.Revision.LabelsEntry
+	(*structpb.Struct)(nil),         // 26: google.protobuf.Struct
+	(*timestamppb.Timestamp)(nil),   // 27: google.protobuf.Timestamp
+	(*structpb.Value)(nil),          // 28: google.protobuf.Value
 }
 var file_bloomery_v1_resource_proto_depIdxs = []int32{
 	2,  // 0: bloomery.v1.Resource.metadata:type_name -> bloomery.v1.Metadata
-	24, // 1: bloomery.v1.Resource.spec:type_name -> google.protobuf.Struct
+	26, // 1: bloomery.v1.Resource.spec:type_name -> google.protobuf.Struct
 	3,  // 2: bloomery.v1.Resource.status:type_name -> bloomery.v1.ResourceStatus
-	22, // 3: bloomery.v1.Metadata.labels:type_name -> bloomery.v1.Metadata.LabelsEntry
-	25, // 4: bloomery.v1.ResourceStatus.create_time:type_name -> google.protobuf.Timestamp
-	25, // 5: bloomery.v1.ResourceStatus.update_time:type_name -> google.protobuf.Timestamp
+	24, // 3: bloomery.v1.Metadata.labels:type_name -> bloomery.v1.Metadata.LabelsEntry
+	27, // 4: bloomery.v1.ResourceStatus.create_time:type_name -> google.protobuf.Timestamp
+	27, // 5: bloomery.v1.ResourceStatus.update_time:type_name -> google.protobuf.Timestamp
 	1,  // 6: bloomery.v1.ApplyRequest.resource:type_name -> bloomery.v1.Resource
 	1,  // 7: bloomery.v1.ApplyResponse.resource:type_name -> bloomery.v1.Resource
 	0,  // 8: bloomery.v1.ApplyResponse.operation:type_name -> bloomery.v1.ApplyResponse.Operation
@@ -1520,15 +1636,15 @@ var file_bloomery_v1_resource_proto_depIdxs = []int32{
 	1,  // 10: bloomery.v1.ListResponse.resources:type_name -> bloomery.v1.Resource
 	1,  // 11: bloomery.v1.DeleteResponse.resource:type_name -> bloomery.v1.Resource
 	14, // 12: bloomery.v1.ListRevisionsResponse.revisions:type_name -> bloomery.v1.Revision
-	24, // 13: bloomery.v1.Revision.spec:type_name -> google.protobuf.Struct
-	23, // 14: bloomery.v1.Revision.labels:type_name -> bloomery.v1.Revision.LabelsEntry
-	25, // 15: bloomery.v1.Revision.create_time:type_name -> google.protobuf.Timestamp
+	26, // 13: bloomery.v1.Revision.spec:type_name -> google.protobuf.Struct
+	25, // 14: bloomery.v1.Revision.labels:type_name -> bloomery.v1.Revision.LabelsEntry
+	27, // 15: bloomery.v1.Revision.create_time:type_name -> google.protobuf.Timestamp
 	17, // 16: bloomery.v1.ExplainPolicyResponse.fields:type_name -> bloomery.v1.PolicyField
 	18, // 17: bloomery.v1.ExplainPolicyResponse.violations:type_name -> bloomery.v1.PolicyViolation
-	26, // 18: bloomery.v1.PolicyField.value:type_name -> google.protobuf.Value
-	26, // 19: bloomery.v1.PolicyField.mandatory:type_name -> google.protobuf.Value
-	26, // 20: bloomery.v1.PolicyViolation.value:type_name -> google.protobuf.Value
-	26, // 21: bloomery.v1.PolicyViolation.limit:type_name -> google.protobuf.Value
+	28, // 18: bloomery.v1.PolicyField.value:type_name -> google.protobuf.Value
+	28, // 19: bloomery.v1.PolicyField.mandatory:type_name -> google.protobuf.Value
+	28, // 20: bloomery.v1.PolicyViolation.value:type_name -> google.protobuf.Value
+	28, // 21: bloomery.v1.PolicyViolation.limit:type_name -> google.protobuf.Value
 	21, // 22: bloomery.v1.ExportSchemaResponse.schemas:type_name -> bloomery.v1.KindSchema
 	4,  // 23: bloomery.v1.ResourceService.Apply:input_type -> bloomery.v1.ApplyRequest
 	6,  // 24: bloomery.v1.ResourceService.Get:input_type -> bloomery.v1.GetRequest
@@ -1537,15 +1653,17 @@ var file_bloomery_v1_resource_proto_depIdxs = []int32{
 	12, // 27: bloomery.v1.ResourceService.ListRevisions:input_type -> bloomery.v1.ListRevisionsRequest
 	15, // 28: bloomery.v1.ResourceService.ExplainPolicy:input_type -> bloomery.v1.ExplainPolicyRequest
 	19, // 29: bloomery.v1.ResourceService.ExportSchema:input_type -> bloomery.v1.ExportSchemaRequest
-	5,  // 30: bloomery.v1.ResourceService.Apply:output_type -> bloomery.v1.ApplyResponse
-	7,  // 31: bloomery.v1.ResourceService.Get:output_type -> bloomery.v1.GetResponse
-	9,  // 32: bloomery.v1.ResourceService.List:output_type -> bloomery.v1.ListResponse
-	11, // 33: bloomery.v1.ResourceService.Delete:output_type -> bloomery.v1.DeleteResponse
-	13, // 34: bloomery.v1.ResourceService.ListRevisions:output_type -> bloomery.v1.ListRevisionsResponse
-	16, // 35: bloomery.v1.ResourceService.ExplainPolicy:output_type -> bloomery.v1.ExplainPolicyResponse
-	20, // 36: bloomery.v1.ResourceService.ExportSchema:output_type -> bloomery.v1.ExportSchemaResponse
-	30, // [30:37] is the sub-list for method output_type
-	23, // [23:30] is the sub-list for method input_type
+	22, // 30: bloomery.v1.ResourceService.PushSkillBundle:input_type -> bloomery.v1.PushSkillBundleRequest
+	5,  // 31: bloomery.v1.ResourceService.Apply:output_type -> bloomery.v1.ApplyResponse
+	7,  // 32: bloomery.v1.ResourceService.Get:output_type -> bloomery.v1.GetResponse
+	9,  // 33: bloomery.v1.ResourceService.List:output_type -> bloomery.v1.ListResponse
+	11, // 34: bloomery.v1.ResourceService.Delete:output_type -> bloomery.v1.DeleteResponse
+	13, // 35: bloomery.v1.ResourceService.ListRevisions:output_type -> bloomery.v1.ListRevisionsResponse
+	16, // 36: bloomery.v1.ResourceService.ExplainPolicy:output_type -> bloomery.v1.ExplainPolicyResponse
+	20, // 37: bloomery.v1.ResourceService.ExportSchema:output_type -> bloomery.v1.ExportSchemaResponse
+	23, // 38: bloomery.v1.ResourceService.PushSkillBundle:output_type -> bloomery.v1.PushSkillBundleResponse
+	31, // [31:39] is the sub-list for method output_type
+	23, // [23:31] is the sub-list for method input_type
 	23, // [23:23] is the sub-list for extension type_name
 	23, // [23:23] is the sub-list for extension extendee
 	0,  // [0:23] is the sub-list for field type_name
@@ -1562,7 +1680,7 @@ func file_bloomery_v1_resource_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bloomery_v1_resource_proto_rawDesc), len(file_bloomery_v1_resource_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   23,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

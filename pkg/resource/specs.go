@@ -239,8 +239,13 @@ type RunnerPoolSpec struct {
 
 // SkillSpec references an Agent Skills directory.
 type SkillSpec struct {
-	Ref    string `json:"ref" jsonschema:"required,minLength=1,description=oci:// or git reference"`
+	// Digest names the bundle pushed with `bloomery skill push` (ADR 0025).
 	Digest string `json:"digest,omitempty" jsonschema:"pattern=^sha256:[a-f0-9]{64}$"`
+	// Ref is where the bundle comes from (oci:// or git); informational
+	// until the server can fetch it.
+	Ref         string `json:"ref,omitempty" jsonschema:"description=oci:// or git reference"`
+	Version     string `json:"version,omitempty"`
+	Description string `json:"description,omitempty" jsonschema:"maxLength=1024"`
 }
 
 // McpServerSpec declares an allowed MCP server.

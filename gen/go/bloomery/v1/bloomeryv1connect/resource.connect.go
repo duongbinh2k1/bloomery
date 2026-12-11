@@ -50,6 +50,9 @@ const (
 	// ResourceServiceExportSchemaProcedure is the fully-qualified name of the ResourceService's
 	// ExportSchema RPC.
 	ResourceServiceExportSchemaProcedure = "/bloomery.v1.ResourceService/ExportSchema"
+	// ResourceServicePushSkillBundleProcedure is the fully-qualified name of the ResourceService's
+	// PushSkillBundle RPC.
+	ResourceServicePushSkillBundleProcedure = "/bloomery.v1.ResourceService/PushSkillBundle"
 )
 
 // ResourceServiceClient is a client for the bloomery.v1.ResourceService service.
@@ -69,6 +72,10 @@ type ResourceServiceClient interface {
 	ExplainPolicy(context.Context, *connect.Request[v1.ExplainPolicyRequest]) (*connect.Response[v1.ExplainPolicyResponse], error)
 	// ExportSchema returns the JSON Schema of each kind.
 	ExportSchema(context.Context, *connect.Request[v1.ExportSchemaRequest]) (*connect.Response[v1.ExportSchemaResponse], error)
+	// PushSkillBundle stores an Agent Skills bundle (a canonical tar with a
+	// SKILL.md, ADR 0025) by its sha256 digest. A Skill resource then names
+	// the digest. Storing the same bundle again is a no-op.
+	PushSkillBundle(context.Context, *connect.Request[v1.PushSkillBundleRequest]) (*connect.Response[v1.PushSkillBundleResponse], error)
 }
 
 // NewResourceServiceClient constructs a client for the bloomery.v1.ResourceService service. By
@@ -131,18 +138,26 @@ func NewResourceServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		pushSkillBundle: connect.NewClient[v1.PushSkillBundleRequest, v1.PushSkillBundleResponse](
+			httpClient,
+			baseURL+ResourceServicePushSkillBundleProcedure,
+			connect.WithSchema(resourceServiceMethods.ByName("PushSkillBundle")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // resourceServiceClient implements ResourceServiceClient.
 type resourceServiceClient struct {
-	apply         *connect.Client[v1.ApplyRequest, v1.ApplyResponse]
-	get           *connect.Client[v1.GetRequest, v1.GetResponse]
-	list          *connect.Client[v1.ListRequest, v1.ListResponse]
-	delete        *connect.Client[v1.DeleteRequest, v1.DeleteResponse]
-	listRevisions *connect.Client[v1.ListRevisionsRequest, v1.ListRevisionsResponse]
-	explainPolicy *connect.Client[v1.ExplainPolicyRequest, v1.ExplainPolicyResponse]
-	exportSchema  *connect.Client[v1.ExportSchemaRequest, v1.ExportSchemaResponse]
+	apply           *connect.Client[v1.ApplyRequest, v1.ApplyResponse]
+	get             *connect.Client[v1.GetRequest, v1.GetResponse]
+	list            *connect.Client[v1.ListRequest, v1.ListResponse]
+	delete          *connect.Client[v1.DeleteRequest, v1.DeleteResponse]
+	listRevisions   *connect.Client[v1.ListRevisionsRequest, v1.ListRevisionsResponse]
+	explainPolicy   *connect.Client[v1.ExplainPolicyRequest, v1.ExplainPolicyResponse]
+	exportSchema    *connect.Client[v1.ExportSchemaRequest, v1.ExportSchemaResponse]
+	pushSkillBundle *connect.Client[v1.PushSkillBundleRequest, v1.PushSkillBundleResponse]
 }
 
 // Apply calls bloomery.v1.ResourceService.Apply.
@@ -180,6 +195,11 @@ func (c *resourceServiceClient) ExportSchema(ctx context.Context, req *connect.R
 	return c.exportSchema.CallUnary(ctx, req)
 }
 
+// PushSkillBundle calls bloomery.v1.ResourceService.PushSkillBundle.
+func (c *resourceServiceClient) PushSkillBundle(ctx context.Context, req *connect.Request[v1.PushSkillBundleRequest]) (*connect.Response[v1.PushSkillBundleResponse], error) {
+	return c.pushSkillBundle.CallUnary(ctx, req)
+}
+
 // ResourceServiceHandler is an implementation of the bloomery.v1.ResourceService service.
 type ResourceServiceHandler interface {
 	// Apply creates or updates a resource. Re-applying the same content is a no-op.
@@ -197,6 +217,10 @@ type ResourceServiceHandler interface {
 	ExplainPolicy(context.Context, *connect.Request[v1.ExplainPolicyRequest]) (*connect.Response[v1.ExplainPolicyResponse], error)
 	// ExportSchema returns the JSON Schema of each kind.
 	ExportSchema(context.Context, *connect.Request[v1.ExportSchemaRequest]) (*connect.Response[v1.ExportSchemaResponse], error)
+	// PushSkillBundle stores an Agent Skills bundle (a canonical tar with a
+	// SKILL.md, ADR 0025) by its sha256 digest. A Skill resource then names
+	// the digest. Storing the same bundle again is a no-op.
+	PushSkillBundle(context.Context, *connect.Request[v1.PushSkillBundleRequest]) (*connect.Response[v1.PushSkillBundleResponse], error)
 }
 
 // NewResourceServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -255,6 +279,13 @@ func NewResourceServiceHandler(svc ResourceServiceHandler, opts ...connect.Handl
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	resourceServicePushSkillBundleHandler := connect.NewUnaryHandler(
+		ResourceServicePushSkillBundleProcedure,
+		svc.PushSkillBundle,
+		connect.WithSchema(resourceServiceMethods.ByName("PushSkillBundle")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/bloomery.v1.ResourceService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ResourceServiceApplyProcedure:
@@ -271,6 +302,8 @@ func NewResourceServiceHandler(svc ResourceServiceHandler, opts ...connect.Handl
 			resourceServiceExplainPolicyHandler.ServeHTTP(w, r)
 		case ResourceServiceExportSchemaProcedure:
 			resourceServiceExportSchemaHandler.ServeHTTP(w, r)
+		case ResourceServicePushSkillBundleProcedure:
+			resourceServicePushSkillBundleHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -306,4 +339,8 @@ func (UnimplementedResourceServiceHandler) ExplainPolicy(context.Context, *conne
 
 func (UnimplementedResourceServiceHandler) ExportSchema(context.Context, *connect.Request[v1.ExportSchemaRequest]) (*connect.Response[v1.ExportSchemaResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.ResourceService.ExportSchema is not implemented"))
+}
+
+func (UnimplementedResourceServiceHandler) PushSkillBundle(context.Context, *connect.Request[v1.PushSkillBundleRequest]) (*connect.Response[v1.PushSkillBundleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.ResourceService.PushSkillBundle is not implemented"))
 }

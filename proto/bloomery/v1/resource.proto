@@ -37,6 +37,12 @@ service ResourceService {
   rpc ExportSchema(ExportSchemaRequest) returns (ExportSchemaResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
+  // PushSkillBundle stores an Agent Skills bundle (a canonical tar with a
+  // SKILL.md, ADR 0025) by its sha256 digest. A Skill resource then names
+  // the digest. Storing the same bundle again is a no-op.
+  rpc PushSkillBundle(PushSkillBundleRequest) returns (PushSkillBundleResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
 }
 
 message Resource {
@@ -186,4 +192,17 @@ message KindSchema {
   string kind = 1;
   // JSON Schema (draft 2020-12) as JSON text.
   string schema_json = 2;
+}
+
+message PushSkillBundleRequest {
+  // The canonical tar produced by `bloomery skill push` (pkg/skill).
+  bytes bundle = 1;
+}
+
+message PushSkillBundleResponse {
+  // "sha256:<hex>" of the bundle.
+  string digest = 1;
+  // From the SKILL.md front matter.
+  string name = 2;
+  string description = 3;
 }
