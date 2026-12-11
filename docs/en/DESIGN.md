@@ -247,6 +247,7 @@ Agents draw on four kinds of company knowledge, each with its own resource:
 - **Governed publishing.** Unit- and org-scoped skills and MCP servers are pinned by digest, scanned, given a risk tier and approved by an owner other than the author before use; they can be deprecated and sunset.
 - **Permission-aware retrieval.** Queries carry the run's principal; results are filtered in the index by scope, policy, the document ACL mirrored from the source and data classification. Every passage read is listed in the task attestation.
 - **New policy fields:** `skills.required`, `skills.maxRiskTier`, `skills.maxActive`, `knowledge.allowedSources`, `knowledge.maxClassification`, `knowledge.requirePinned`.
+- **As built (ADR 0025 step A):** `bloomery skill push <dir>` uploads a canonical bundle and applies a Skill pinned to its digest; the run snapshot freezes `name → digest`; the runner fetches only bundles its leased JobSpec names (`FetchSkillBundle`), checks them against the digest, installs them through the harness and lists them in the task attestation. Approval, risk tiers, `sharedWith` and the new policy fields come next.
 
 ---
 

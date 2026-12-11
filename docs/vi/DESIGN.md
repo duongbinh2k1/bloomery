@@ -247,6 +247,7 @@ Agent dùng bốn loại tri thức doanh nghiệp, mỗi loại một resource:
 - **Đăng có kiểm soát.** Skill và MCP server ở scope unit/org được ghim theo digest, quét, xếp mức rủi ro và được một owner khác tác giả duyệt trước khi dùng; có thể đánh dấu ngừng dùng và hạn chót.
 - **Truy xuất theo quyền.** Truy vấn mang theo principal của run; kết quả được lọc ngay trong chỉ mục theo scope, policy, ACL tài liệu đồng bộ từ hệ thống gốc và mức phân loại dữ liệu. Mọi đoạn đã đọc được liệt kê trong attestation của task.
 - **Trường policy mới:** `skills.required`, `skills.maxRiskTier`, `skills.maxActive`, `knowledge.allowedSources`, `knowledge.maxClassification`, `knowledge.requirePinned`.
+- **Đã hiện thực (ADR 0025 bước A):** `bloomery skill push <dir>` tải lên bundle chuẩn hóa và apply một Skill ghim theo digest; snapshot của run đóng băng `tên → digest`; runner chỉ tải được bundle mà JobSpec của task nó đang giữ lease nhắc tới (`FetchSkillBundle`), kiểm tra theo digest, cài qua harness và ghi vào attestation của task. Duyệt, mức rủi ro, `sharedWith` và các trường policy mới làm tiếp sau.
 
 ---
 

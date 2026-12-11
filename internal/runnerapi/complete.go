@@ -20,6 +20,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/audit"
 	"github.com/duongbinh2k1/bloomery/internal/engine"
 	"github.com/duongbinh2k1/bloomery/internal/resource"
+	"github.com/duongbinh2k1/bloomery/internal/skills"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
 	"github.com/duongbinh2k1/bloomery/pkg/evidence"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/artifact"
@@ -65,6 +66,45 @@ func (s *Service) UploadArtifact(ctx context.Context, r Runner, taskID, leaseID,
 		return "", fmt.Errorf("store artifact: %w", err)
 	}
 	return obj.URI, nil
+}
+
+// FetchSkillBundle returns the bundle with digest if the leased task's
+// JobSpec names it (ADR 0025): a runner reads only what its task needs.
+func (s *Service) FetchSkillBundle(ctx context.Context, r Runner, taskID, leaseID, digest string) ([]byte, error) {
+	if s.artifacts == nil {
+		return nil, errors.New("no artifact store is configured")
+	}
+	t, err := leased(ctx, s.store.Queries(), &r, taskID, leaseID)
+	if err != nil {
+		return nil, err
+	}
+	var spec struct {
+		Agent *struct {
+			Skills []struct {
+				Digest string `json:"digest"`
+			} `json:"skills"`
+		} `json:"agent"`
+	}
+	if err := json.Unmarshal(t.Jobspec, &spec); err != nil {
+		return nil, fmt.Errorf("decode jobspec: %w", err)
+	}
+	named := false
+	if spec.Agent != nil {
+		for _, sk := range spec.Agent.Skills {
+			named = named || (sk.Digest != "" && sk.Digest == digest)
+		}
+	}
+	if !named {
+		return nil, resource.Reject("skill", resource.ReasonForbidden, "digest", "the task's JobSpec does not name skill bundle %s", digest)
+	}
+	b, err := skills.NewStore(s.artifacts).Get(ctx, digest)
+	if errors.Is(err, skills.ErrNotFound) {
+		return nil, fmt.Errorf("skill bundle %s: %w", digest, resource.ErrNotFound)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return b.Tar, nil
 }
 
 // ArtifactRef is an uploaded artifact named in a result.

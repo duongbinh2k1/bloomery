@@ -93,13 +93,7 @@ func TestWorkFailures(t *testing.T) {
 		}, "outputs_invalid"},
 		"unknown harness": {func(s *jobSpec) {
 			s.Kind = kindAgent
-			s.Agent = &struct {
-				Harness      string   `json:"harness"`
-				Model        string   `json:"model"`
-				MaxTurns     int      `json:"maxTurns"`
-				AllowedTools []string `json:"allowedTools"`
-				Prompt       string   `json:"prompt"`
-			}{Harness: "claude-code"}
+			s.Agent = &agentSection{Harness: "claude-code"}
 		}, "unsupported"},
 		"agent without section": {func(s *jobSpec) { s.Kind = kindAgent }, "invalid_jobspec"},
 		"unknown kind":          {func(s *jobSpec) { s.Kind = "integrate" }, "unsupported"},
@@ -125,13 +119,7 @@ func TestWorkFailures(t *testing.T) {
 func TestWorkAgentWithMockHarness(t *testing.T) {
 	var spec jobSpec
 	spec.Kind, spec.NodeKey = kindAgent, "impl"
-	spec.Agent = &struct {
-		Harness      string   `json:"harness"`
-		Model        string   `json:"model"`
-		MaxTurns     int      `json:"maxTurns"`
-		AllowedTools []string `json:"allowedTools"`
-		Prompt       string   `json:"prompt"`
-	}{Harness: "mock", Prompt: "hello"}
+	spec.Agent = &agentSection{Harness: "mock", Prompt: "hello"}
 	x, sb, _ := newExec(t, spec)
 	out, err := x.work(t.Context(), sb)
 	require.NoError(t, err)

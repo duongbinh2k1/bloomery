@@ -24,6 +24,9 @@ service RunnerService {
   rpc UploadArtifact(UploadArtifactRequest) returns (UploadArtifactResponse);
   // CompleteTask records the result. Idempotent per lease and key.
   rpc CompleteTask(CompleteTaskRequest) returns (CompleteTaskResponse);
+  // FetchSkillBundle returns a skill bundle the leased task's JobSpec names
+  // by digest (ADR 0025). Other digests are refused.
+  rpc FetchSkillBundle(FetchSkillBundleRequest) returns (FetchSkillBundleResponse);
 }
 
 message RunnerCapabilities {
@@ -177,4 +180,16 @@ message CompleteTaskRequest {
 message CompleteTaskResponse {
   // succeeded or failed.
   string status = 1;
+}
+
+message FetchSkillBundleRequest {
+  string task_id = 1;
+  string lease_id = 2;
+  // "sha256:<hex>" as in the JobSpec's agent.skills.
+  string digest = 3;
+}
+
+message FetchSkillBundleResponse {
+  // The canonical tar (pkg/skill); the runner checks it against the digest.
+  bytes bundle = 1;
 }

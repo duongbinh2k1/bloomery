@@ -110,6 +110,18 @@ catalog (owners, versions, tier, state, where used). A Pack may ship
   digest has no stored bundle or whose bundle names another skill.
   `spec.ref` is informational until the server fetches OCI or git
   sources.
+- **Step A2 (snapshot):** starting a run resolves each skill of the agent
+  profiles it uses to the nearest visible Skill and freezes `name → digest`
+  in the snapshot; a missing Skill or one without a digest rejects the run.
+  The JobSpec's `agent.skills` is `[{name, digest}]`.
+- **Step A3 (runner):** `RunnerService.FetchSkillBundle(task, lease,
+  digest)` returns a bundle only to the leaseholder and only if the task's
+  JobSpec names that digest. The runner checks the bytes against the
+  digest and the SKILL.md name, hands the files to `harness.Prepare`, and
+  lists `{name, digest}` under `skills` in the task attestation's
+  predicate. Any failure fails the task with `skill_failed`. JobSpec
+  entries without a digest (runs started before A2) are skipped with a
+  warning.
 
 ## Consequences
 

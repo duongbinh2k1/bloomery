@@ -32,6 +32,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/store"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
 	"github.com/duongbinh2k1/bloomery/pkg/evidence"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/artifact"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 	_ "github.com/duongbinh2k1/bloomery/plugins/action-scm"
@@ -40,6 +41,7 @@ import (
 )
 
 type fx struct {
+	arts artifact.Store
 	svc  *Service
 	runs *runs.Service
 	eng  *engine.Engine
@@ -116,7 +118,7 @@ func setup(t *testing.T, opts Options) fx {
 	return fx{
 		svc:  New(st, rbac, arts, localSCM, opts, nil),
 		runs: runs.New(st, res, rbac, nil, runs.WithSCM(localSCM)),
-		eng:  eng, st: st, res: res, bare: bare,
+		eng:  eng, st: st, res: res, bare: bare, arts: arts,
 	}
 }
 

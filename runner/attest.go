@@ -58,6 +58,9 @@ func (x *execution) statement(res *bloomeryv1.TaskResult) (evidence.Statement, e
 	}
 	if a := x.spec.Agent; a != nil {
 		p.Harness, p.Model = a.Harness, a.Model
+		for _, sk := range x.skills {
+			p.Skills = append(p.Skills, evidence.SkillRef{Name: sk.Name, Digest: sk.Digest})
+		}
 		if h, ok := x.r.harnesses[a.Harness]; ok {
 			p.HarnessVer = h.Info().Version
 		}

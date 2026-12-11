@@ -81,24 +81,32 @@ func NodeIDOf(nodeKey string, visit int, itemIndex *int) string {
 
 // TaskPredicate is signed by the runner that ran the task.
 type TaskPredicate struct {
-	RunID         string         `json:"runId"`
-	NodeKey       string         `json:"nodeKey"`
-	TaskID        string         `json:"taskId"`
-	JobSpecDigest string         `json:"jobspecDigest"` // hex sha256
-	RunnerID      string         `json:"runnerId"`
-	Isolation     string         `json:"isolation"`
-	Harness       string         `json:"harness,omitempty"`
-	HarnessVer    string         `json:"harnessVersion,omitempty"`
-	Model         string         `json:"model,omitempty"`
-	Attempts      int            `json:"attempts"`
-	Succeeded     bool           `json:"succeeded"`
-	ErrorCode     string         `json:"errorCode,omitempty"`
-	Verify        *VerifySummary `json:"verifyReport,omitempty"`
-	Usage         Usage          `json:"usage"`
-	StartedAt     time.Time      `json:"startedAt"`
-	FinishedAt    time.Time      `json:"finishedAt"`
+	RunID         string `json:"runId"`
+	NodeKey       string `json:"nodeKey"`
+	TaskID        string `json:"taskId"`
+	JobSpecDigest string `json:"jobspecDigest"` // hex sha256
+	RunnerID      string `json:"runnerId"`
+	Isolation     string `json:"isolation"`
+	Harness       string `json:"harness,omitempty"`
+	HarnessVer    string `json:"harnessVersion,omitempty"`
+	Model         string `json:"model,omitempty"`
+	// Skills are the skill bundles installed for the agent (ADR 0025).
+	Skills     []SkillRef     `json:"skills,omitempty"`
+	Attempts   int            `json:"attempts"`
+	Succeeded  bool           `json:"succeeded"`
+	ErrorCode  string         `json:"errorCode,omitempty"`
+	Verify     *VerifySummary `json:"verifyReport,omitempty"`
+	Usage      Usage          `json:"usage"`
+	StartedAt  time.Time      `json:"startedAt"`
+	FinishedAt time.Time      `json:"finishedAt"`
 	// ProtectedPaths is "passed", "failed" or "" when none were configured.
 	ProtectedPaths string `json:"protectedPathsCheck,omitempty"`
+}
+
+// SkillRef names an installed skill bundle by digest ("sha256:<hex>").
+type SkillRef struct {
+	Name   string `json:"name"`
+	Digest string `json:"digest"`
 }
 
 // VerifySummary summarizes the verify report artifact.

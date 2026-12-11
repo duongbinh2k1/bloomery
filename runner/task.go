@@ -57,13 +57,7 @@ type jobSpec struct {
 	Timeouts struct {
 		TaskMinutes int `json:"taskMinutes"`
 	} `json:"timeouts"`
-	Agent *struct {
-		Harness      string   `json:"harness"`
-		Model        string   `json:"model"`
-		MaxTurns     int      `json:"maxTurns"`
-		AllowedTools []string `json:"allowedTools"`
-		Prompt       string   `json:"prompt"`
-	} `json:"agent"`
+	Agent   *agentSection   `json:"agent"`
 	Verify  *verifySpec     `json:"verify"`
 	Sandbox *sandboxSection `json:"sandbox"`
 	Script  *struct {
@@ -130,6 +124,8 @@ type execution struct {
 	changed func(ctx context.Context) ([]string, error)
 	// report is the verify report, set once checks have run.
 	report *verifyReport
+	// skills are the bundles installed for the agent (ADR 0025).
+	skills []harness.Skill
 	// baked is true when the template's setup is part of the sandbox image.
 	baked bool
 	// dataEnv reaches every command in the sandbox: connection details of
@@ -297,7 +293,12 @@ func (x *execution) work(ctx context.Context, sb sandbox.Sandbox) (outcome, erro
 			return out, fail("unsupported", "harness %q is not installed on this runner", x.spec.Agent.Harness)
 		}
 		a := x.spec.Agent
-		if err := h.Prepare(ctx, sb, harness.Config{Model: a.Model, MaxTurns: a.MaxTurns, AllowedTools: a.AllowedTools,
+		skills, err := x.fetchSkills(ctx, a.Skills)
+		if err != nil {
+			return out, err
+		}
+		x.skills = skills
+		if err := h.Prepare(ctx, sb, harness.Config{Model: a.Model, MaxTurns: a.MaxTurns, AllowedTools: a.AllowedTools, Skills: x.skills,
 			GatewayURL: x.lease.GetCredentials().GetGatewayUrl(), VirtualKey: x.lease.GetCredentials().GetGatewayKey()}); err != nil {
 			return out, fail("harness_failed", "prepare: %v", err)
 		}
@@ -445,4 +446,14 @@ func jsonSafe(m map[string]any) map[string]any {
 		return m
 	}
 	return out
+}
+
+// agentSection is the JobSpec's agent section.
+type agentSection struct {
+	Harness      string     `json:"harness"`
+	Model        string     `json:"model"`
+	MaxTurns     int        `json:"maxTurns"`
+	AllowedTools []string   `json:"allowedTools"`
+	Prompt       string     `json:"prompt"`
+	Skills       []skillRef `json:"skills"`
 }

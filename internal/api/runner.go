@@ -135,6 +135,16 @@ func (h *RunnerHandler) UploadArtifact(ctx context.Context, req *connect.Request
 	return connect.NewResponse(&bloomeryv1.UploadArtifactResponse{Uri: uri}), nil
 }
 
+// FetchSkillBundle implements RunnerService.FetchSkillBundle.
+func (h *RunnerHandler) FetchSkillBundle(ctx context.Context, req *connect.Request[bloomeryv1.FetchSkillBundleRequest]) (*connect.Response[bloomeryv1.FetchSkillBundleResponse], error) {
+	m := req.Msg
+	data, err := h.svc.FetchSkillBundle(ctx, runnerFrom(ctx), m.GetTaskId(), m.GetLeaseId(), m.GetDigest())
+	if err != nil {
+		return nil, toConnectError(ctx, h.log, err)
+	}
+	return connect.NewResponse(&bloomeryv1.FetchSkillBundleResponse{Bundle: data}), nil
+}
+
 // CompleteTask implements RunnerService.CompleteTask.
 func (h *RunnerHandler) CompleteTask(ctx context.Context, req *connect.Request[bloomeryv1.CompleteTaskRequest]) (*connect.Response[bloomeryv1.CompleteTaskResponse], error) {
 	m, r := req.Msg, req.Msg.GetResult()

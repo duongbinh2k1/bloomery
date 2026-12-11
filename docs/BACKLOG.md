@@ -20,7 +20,7 @@ or to an issue.
 | Node policy violation at task creation fails the node | DESIGN §10.3, M2 | DESIGN says `blocked(policy)` until unblocked; not implemented. |
 | `process` sandbox applies no rlimits and no read-only mounts | DESIGN §13.2, M3 | Dev/test only and recorded as `isolation: process`; DESIGN lists rlimits. Add `ulimit` wrapping or drop the claim. |
 | Runner labels and per-project pools | DESIGN §12.2, M3 | Leases match harness and isolation in the single `default` pool; labels are stored but not matched. |
-| Skills, MCP servers and AGENTS.md handed to the harness | DESIGN §12.4 step 3, M3 | The JobSpec only names them (no bundle digests, commands or URLs), so the runner passes model, turns and tools; the `claude-code` harness already installs skills and MCP config it is given (ADR 0014). Needs skill bundles in the snapshot and an MCP server resource; designed in ADR 0025. |
+| MCP servers and AGENTS.md handed to the harness | DESIGN §12.4 step 3, M3 | Skill bundles reach the harness since ADR 0025 step A. MCP servers are names only until the `McpServer` resource and runner gateway (ADR 0025 step C); the repository's AGENTS.md is read by the harness itself. |
 | Policy that allows editing `verify.protectedPaths` | DESIGN §17.1, M4 | A protected-path hit always fails the task (ADR 0013). |
 | Verify loop ignores the budget | DESIGN §17.1, M4 | Fix rounds stop at `maxFixRounds` only. Since M6 a LiteLLM key caps spend inside the task (`max_budget`), but the runner does not stop the loop when the budget runs out, and harness-reported cost is only checked between visits. |
 | Agent outputs validated against `outputsSchema` | DESIGN §15.3 | The runner reads `.bloomery/outputs.json` without a schema check. |
@@ -62,7 +62,7 @@ expected within the first months, **P3** later or for specific sectors.
 
 | Item | Priority | Notes |
 |---|---|---|
-| Skill and MCP registry with approval, risk tiers, gateway | P1 | ADR 0025. Today skills are names only. |
+| Skill and MCP registry with approval, risk tiers, gateway | P1 | ADR 0025. Done: pushed bundles pinned by digest, frozen per run, installed by the runner, listed in the attestation. Left: approval and risk tiers, `sharedWith`, the new `skills.*` policy fields, OCI/git sources, MCP gateway, catalog UI. |
 | Knowledge sources with permission-aware retrieval and lessons | P1 | ADR 0026. |
 | Run triggers: schedules and events | P1 | Runs only start from the API, CLI or UI. Add a `Trigger` resource: cron, issue labeled or assigned, MR comment command, inbound webhook; runs started by a service account with the trigger recorded. |
 | Issue tracker integration (Jira, GitLab issues) | P1 | Start a run from a ticket, link the run and its MR back, post status and the evidence link. Most enterprise work is tracked there, not in git. |

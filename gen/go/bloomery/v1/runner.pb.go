@@ -1307,6 +1307,112 @@ func (x *CompleteTaskResponse) GetStatus() string {
 	return ""
 }
 
+type FetchSkillBundleRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	TaskId  string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	LeaseId string                 `protobuf:"bytes,2,opt,name=lease_id,json=leaseId,proto3" json:"lease_id,omitempty"`
+	// "sha256:<hex>" as in the JobSpec's agent.skills.
+	Digest        string `protobuf:"bytes,3,opt,name=digest,proto3" json:"digest,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FetchSkillBundleRequest) Reset() {
+	*x = FetchSkillBundleRequest{}
+	mi := &file_bloomery_v1_runner_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FetchSkillBundleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FetchSkillBundleRequest) ProtoMessage() {}
+
+func (x *FetchSkillBundleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_runner_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FetchSkillBundleRequest.ProtoReflect.Descriptor instead.
+func (*FetchSkillBundleRequest) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_runner_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *FetchSkillBundleRequest) GetTaskId() string {
+	if x != nil {
+		return x.TaskId
+	}
+	return ""
+}
+
+func (x *FetchSkillBundleRequest) GetLeaseId() string {
+	if x != nil {
+		return x.LeaseId
+	}
+	return ""
+}
+
+func (x *FetchSkillBundleRequest) GetDigest() string {
+	if x != nil {
+		return x.Digest
+	}
+	return ""
+}
+
+type FetchSkillBundleResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The canonical tar (pkg/skill); the runner checks it against the digest.
+	Bundle        []byte `protobuf:"bytes,1,opt,name=bundle,proto3" json:"bundle,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FetchSkillBundleResponse) Reset() {
+	*x = FetchSkillBundleResponse{}
+	mi := &file_bloomery_v1_runner_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FetchSkillBundleResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FetchSkillBundleResponse) ProtoMessage() {}
+
+func (x *FetchSkillBundleResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_runner_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FetchSkillBundleResponse.ProtoReflect.Descriptor instead.
+func (*FetchSkillBundleResponse) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_runner_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *FetchSkillBundleResponse) GetBundle() []byte {
+	if x != nil {
+		return x.Bundle
+	}
+	return nil
+}
+
 var File_bloomery_v1_runner_proto protoreflect.FileDescriptor
 
 const file_bloomery_v1_runner_proto_rawDesc = "" +
@@ -1416,7 +1522,13 @@ const file_bloomery_v1_runner_proto_rawDesc = "" +
 	"\x06result\x18\x05 \x01(\v2\x17.bloomery.v1.TaskResultR\x06result\x12 \n" +
 	"\vattestation\x18\x06 \x01(\fR\vattestation\".\n" +
 	"\x14CompleteTaskResponse\x12\x16\n" +
-	"\x06status\x18\x01 \x01(\tR\x06status2\xef\x03\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\"e\n" +
+	"\x17FetchSkillBundleRequest\x12\x17\n" +
+	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x19\n" +
+	"\blease_id\x18\x02 \x01(\tR\aleaseId\x12\x16\n" +
+	"\x06digest\x18\x03 \x01(\tR\x06digest\"2\n" +
+	"\x18FetchSkillBundleResponse\x12\x16\n" +
+	"\x06bundle\x18\x01 \x01(\fR\x06bundle2\xd0\x04\n" +
 	"\rRunnerService\x12G\n" +
 	"\bRegister\x12\x1c.bloomery.v1.RegisterRequest\x1a\x1d.bloomery.v1.RegisterResponse\x12J\n" +
 	"\tLeaseTask\x12\x1d.bloomery.v1.LeaseTaskRequest\x1a\x1e.bloomery.v1.LeaseTaskResponse\x12J\n" +
@@ -1424,7 +1536,8 @@ const file_bloomery_v1_runner_proto_rawDesc = "" +
 	"\n" +
 	"StreamLogs\x12\x1e.bloomery.v1.StreamLogsRequest\x1a\x1f.bloomery.v1.StreamLogsResponse\x12Y\n" +
 	"\x0eUploadArtifact\x12\".bloomery.v1.UploadArtifactRequest\x1a#.bloomery.v1.UploadArtifactResponse\x12S\n" +
-	"\fCompleteTask\x12 .bloomery.v1.CompleteTaskRequest\x1a!.bloomery.v1.CompleteTaskResponseB\xab\x01\n" +
+	"\fCompleteTask\x12 .bloomery.v1.CompleteTaskRequest\x1a!.bloomery.v1.CompleteTaskResponse\x12_\n" +
+	"\x10FetchSkillBundle\x12$.bloomery.v1.FetchSkillBundleRequest\x1a%.bloomery.v1.FetchSkillBundleResponseB\xab\x01\n" +
 	"\x0fcom.bloomery.v1B\vRunnerProtoP\x01Z>github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1;bloomeryv1\xa2\x02\x03BXX\xaa\x02\vBloomery.V1\xca\x02\vBloomery\\V1\xe2\x02\x17Bloomery\\V1\\GPBMetadata\xea\x02\fBloomery::V1b\x06proto3"
 
 var (
@@ -1439,44 +1552,46 @@ func file_bloomery_v1_runner_proto_rawDescGZIP() []byte {
 	return file_bloomery_v1_runner_proto_rawDescData
 }
 
-var file_bloomery_v1_runner_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_bloomery_v1_runner_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_bloomery_v1_runner_proto_goTypes = []any{
-	(*RunnerCapabilities)(nil),     // 0: bloomery.v1.RunnerCapabilities
-	(*RegisterRequest)(nil),        // 1: bloomery.v1.RegisterRequest
-	(*RegisterResponse)(nil),       // 2: bloomery.v1.RegisterResponse
-	(*LeaseTaskRequest)(nil),       // 3: bloomery.v1.LeaseTaskRequest
-	(*LeaseTaskResponse)(nil),      // 4: bloomery.v1.LeaseTaskResponse
-	(*Lease)(nil),                  // 5: bloomery.v1.Lease
-	(*Credentials)(nil),            // 6: bloomery.v1.Credentials
-	(*HeartbeatRequest)(nil),       // 7: bloomery.v1.HeartbeatRequest
-	(*HeartbeatResponse)(nil),      // 8: bloomery.v1.HeartbeatResponse
-	(*LogChunk)(nil),               // 9: bloomery.v1.LogChunk
-	(*StreamLogsRequest)(nil),      // 10: bloomery.v1.StreamLogsRequest
-	(*StreamLogsResponse)(nil),     // 11: bloomery.v1.StreamLogsResponse
-	(*UploadArtifactRequest)(nil),  // 12: bloomery.v1.UploadArtifactRequest
-	(*UploadArtifactResponse)(nil), // 13: bloomery.v1.UploadArtifactResponse
-	(*ArtifactRef)(nil),            // 14: bloomery.v1.ArtifactRef
-	(*Usage)(nil),                  // 15: bloomery.v1.Usage
-	(*TaskResult)(nil),             // 16: bloomery.v1.TaskResult
-	(*CompleteTaskRequest)(nil),    // 17: bloomery.v1.CompleteTaskRequest
-	(*CompleteTaskResponse)(nil),   // 18: bloomery.v1.CompleteTaskResponse
-	(*timestamppb.Timestamp)(nil),  // 19: google.protobuf.Timestamp
-	(*structpb.Struct)(nil),        // 20: google.protobuf.Struct
+	(*RunnerCapabilities)(nil),       // 0: bloomery.v1.RunnerCapabilities
+	(*RegisterRequest)(nil),          // 1: bloomery.v1.RegisterRequest
+	(*RegisterResponse)(nil),         // 2: bloomery.v1.RegisterResponse
+	(*LeaseTaskRequest)(nil),         // 3: bloomery.v1.LeaseTaskRequest
+	(*LeaseTaskResponse)(nil),        // 4: bloomery.v1.LeaseTaskResponse
+	(*Lease)(nil),                    // 5: bloomery.v1.Lease
+	(*Credentials)(nil),              // 6: bloomery.v1.Credentials
+	(*HeartbeatRequest)(nil),         // 7: bloomery.v1.HeartbeatRequest
+	(*HeartbeatResponse)(nil),        // 8: bloomery.v1.HeartbeatResponse
+	(*LogChunk)(nil),                 // 9: bloomery.v1.LogChunk
+	(*StreamLogsRequest)(nil),        // 10: bloomery.v1.StreamLogsRequest
+	(*StreamLogsResponse)(nil),       // 11: bloomery.v1.StreamLogsResponse
+	(*UploadArtifactRequest)(nil),    // 12: bloomery.v1.UploadArtifactRequest
+	(*UploadArtifactResponse)(nil),   // 13: bloomery.v1.UploadArtifactResponse
+	(*ArtifactRef)(nil),              // 14: bloomery.v1.ArtifactRef
+	(*Usage)(nil),                    // 15: bloomery.v1.Usage
+	(*TaskResult)(nil),               // 16: bloomery.v1.TaskResult
+	(*CompleteTaskRequest)(nil),      // 17: bloomery.v1.CompleteTaskRequest
+	(*CompleteTaskResponse)(nil),     // 18: bloomery.v1.CompleteTaskResponse
+	(*FetchSkillBundleRequest)(nil),  // 19: bloomery.v1.FetchSkillBundleRequest
+	(*FetchSkillBundleResponse)(nil), // 20: bloomery.v1.FetchSkillBundleResponse
+	(*timestamppb.Timestamp)(nil),    // 21: google.protobuf.Timestamp
+	(*structpb.Struct)(nil),          // 22: google.protobuf.Struct
 }
 var file_bloomery_v1_runner_proto_depIdxs = []int32{
 	0,  // 0: bloomery.v1.RegisterRequest.capabilities:type_name -> bloomery.v1.RunnerCapabilities
 	5,  // 1: bloomery.v1.LeaseTaskResponse.lease:type_name -> bloomery.v1.Lease
-	19, // 2: bloomery.v1.Lease.lease_expires_at:type_name -> google.protobuf.Timestamp
+	21, // 2: bloomery.v1.Lease.lease_expires_at:type_name -> google.protobuf.Timestamp
 	6,  // 3: bloomery.v1.Lease.credentials:type_name -> bloomery.v1.Credentials
-	19, // 4: bloomery.v1.Credentials.scm_token_expires_at:type_name -> google.protobuf.Timestamp
-	19, // 5: bloomery.v1.Credentials.gateway_key_expires_at:type_name -> google.protobuf.Timestamp
-	19, // 6: bloomery.v1.HeartbeatResponse.lease_expires_at:type_name -> google.protobuf.Timestamp
+	21, // 4: bloomery.v1.Credentials.scm_token_expires_at:type_name -> google.protobuf.Timestamp
+	21, // 5: bloomery.v1.Credentials.gateway_key_expires_at:type_name -> google.protobuf.Timestamp
+	21, // 6: bloomery.v1.HeartbeatResponse.lease_expires_at:type_name -> google.protobuf.Timestamp
 	9,  // 7: bloomery.v1.StreamLogsRequest.chunks:type_name -> bloomery.v1.LogChunk
-	20, // 8: bloomery.v1.TaskResult.outputs:type_name -> google.protobuf.Struct
+	22, // 8: bloomery.v1.TaskResult.outputs:type_name -> google.protobuf.Struct
 	14, // 9: bloomery.v1.TaskResult.artifacts:type_name -> bloomery.v1.ArtifactRef
 	15, // 10: bloomery.v1.TaskResult.usage:type_name -> bloomery.v1.Usage
-	19, // 11: bloomery.v1.TaskResult.started_at:type_name -> google.protobuf.Timestamp
-	19, // 12: bloomery.v1.TaskResult.finished_at:type_name -> google.protobuf.Timestamp
+	21, // 11: bloomery.v1.TaskResult.started_at:type_name -> google.protobuf.Timestamp
+	21, // 12: bloomery.v1.TaskResult.finished_at:type_name -> google.protobuf.Timestamp
 	16, // 13: bloomery.v1.CompleteTaskRequest.result:type_name -> bloomery.v1.TaskResult
 	1,  // 14: bloomery.v1.RunnerService.Register:input_type -> bloomery.v1.RegisterRequest
 	3,  // 15: bloomery.v1.RunnerService.LeaseTask:input_type -> bloomery.v1.LeaseTaskRequest
@@ -1484,14 +1599,16 @@ var file_bloomery_v1_runner_proto_depIdxs = []int32{
 	10, // 17: bloomery.v1.RunnerService.StreamLogs:input_type -> bloomery.v1.StreamLogsRequest
 	12, // 18: bloomery.v1.RunnerService.UploadArtifact:input_type -> bloomery.v1.UploadArtifactRequest
 	17, // 19: bloomery.v1.RunnerService.CompleteTask:input_type -> bloomery.v1.CompleteTaskRequest
-	2,  // 20: bloomery.v1.RunnerService.Register:output_type -> bloomery.v1.RegisterResponse
-	4,  // 21: bloomery.v1.RunnerService.LeaseTask:output_type -> bloomery.v1.LeaseTaskResponse
-	8,  // 22: bloomery.v1.RunnerService.Heartbeat:output_type -> bloomery.v1.HeartbeatResponse
-	11, // 23: bloomery.v1.RunnerService.StreamLogs:output_type -> bloomery.v1.StreamLogsResponse
-	13, // 24: bloomery.v1.RunnerService.UploadArtifact:output_type -> bloomery.v1.UploadArtifactResponse
-	18, // 25: bloomery.v1.RunnerService.CompleteTask:output_type -> bloomery.v1.CompleteTaskResponse
-	20, // [20:26] is the sub-list for method output_type
-	14, // [14:20] is the sub-list for method input_type
+	19, // 20: bloomery.v1.RunnerService.FetchSkillBundle:input_type -> bloomery.v1.FetchSkillBundleRequest
+	2,  // 21: bloomery.v1.RunnerService.Register:output_type -> bloomery.v1.RegisterResponse
+	4,  // 22: bloomery.v1.RunnerService.LeaseTask:output_type -> bloomery.v1.LeaseTaskResponse
+	8,  // 23: bloomery.v1.RunnerService.Heartbeat:output_type -> bloomery.v1.HeartbeatResponse
+	11, // 24: bloomery.v1.RunnerService.StreamLogs:output_type -> bloomery.v1.StreamLogsResponse
+	13, // 25: bloomery.v1.RunnerService.UploadArtifact:output_type -> bloomery.v1.UploadArtifactResponse
+	18, // 26: bloomery.v1.RunnerService.CompleteTask:output_type -> bloomery.v1.CompleteTaskResponse
+	20, // 27: bloomery.v1.RunnerService.FetchSkillBundle:output_type -> bloomery.v1.FetchSkillBundleResponse
+	21, // [21:28] is the sub-list for method output_type
+	14, // [14:21] is the sub-list for method input_type
 	14, // [14:14] is the sub-list for extension type_name
 	14, // [14:14] is the sub-list for extension extendee
 	0,  // [0:14] is the sub-list for field type_name
@@ -1508,7 +1625,7 @@ func file_bloomery_v1_runner_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bloomery_v1_runner_proto_rawDesc), len(file_bloomery_v1_runner_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   19,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

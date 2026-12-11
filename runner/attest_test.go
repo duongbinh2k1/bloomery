@@ -31,13 +31,7 @@ func TestTaskAttestation(t *testing.T) {
 	_, key, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
 	spec := jobSpec{TaskID: "t1", RunID: "run-1", NodeKey: "implement", Attempt: 2, Kind: kindAgent}
-	spec.Agent = &struct {
-		Harness      string   `json:"harness"`
-		Model        string   `json:"model"`
-		MaxTurns     int      `json:"maxTurns"`
-		AllowedTools []string `json:"allowedTools"`
-		Prompt       string   `json:"prompt"`
-	}{Harness: "mock", Model: "m1"}
+	spec.Agent = &agentSection{Harness: "mock", Model: "m1"}
 	spec.Verify = &verifySpec{ProtectedPaths: []string{"tests/**"}}
 	x, _, _ := newExec(t, spec)
 	sg := testSigner{key: key}

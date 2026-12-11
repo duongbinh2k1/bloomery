@@ -48,6 +48,9 @@ const (
 	// RunnerServiceCompleteTaskProcedure is the fully-qualified name of the RunnerService's
 	// CompleteTask RPC.
 	RunnerServiceCompleteTaskProcedure = "/bloomery.v1.RunnerService/CompleteTask"
+	// RunnerServiceFetchSkillBundleProcedure is the fully-qualified name of the RunnerService's
+	// FetchSkillBundle RPC.
+	RunnerServiceFetchSkillBundleProcedure = "/bloomery.v1.RunnerService/FetchSkillBundle"
 )
 
 // RunnerServiceClient is a client for the bloomery.v1.RunnerService service.
@@ -66,6 +69,9 @@ type RunnerServiceClient interface {
 	UploadArtifact(context.Context, *connect.Request[v1.UploadArtifactRequest]) (*connect.Response[v1.UploadArtifactResponse], error)
 	// CompleteTask records the result. Idempotent per lease and key.
 	CompleteTask(context.Context, *connect.Request[v1.CompleteTaskRequest]) (*connect.Response[v1.CompleteTaskResponse], error)
+	// FetchSkillBundle returns a skill bundle the leased task's JobSpec names
+	// by digest (ADR 0025). Other digests are refused.
+	FetchSkillBundle(context.Context, *connect.Request[v1.FetchSkillBundleRequest]) (*connect.Response[v1.FetchSkillBundleResponse], error)
 }
 
 // NewRunnerServiceClient constructs a client for the bloomery.v1.RunnerService service. By default,
@@ -115,17 +121,24 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("CompleteTask")),
 			connect.WithClientOptions(opts...),
 		),
+		fetchSkillBundle: connect.NewClient[v1.FetchSkillBundleRequest, v1.FetchSkillBundleResponse](
+			httpClient,
+			baseURL+RunnerServiceFetchSkillBundleProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("FetchSkillBundle")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // runnerServiceClient implements RunnerServiceClient.
 type runnerServiceClient struct {
-	register       *connect.Client[v1.RegisterRequest, v1.RegisterResponse]
-	leaseTask      *connect.Client[v1.LeaseTaskRequest, v1.LeaseTaskResponse]
-	heartbeat      *connect.Client[v1.HeartbeatRequest, v1.HeartbeatResponse]
-	streamLogs     *connect.Client[v1.StreamLogsRequest, v1.StreamLogsResponse]
-	uploadArtifact *connect.Client[v1.UploadArtifactRequest, v1.UploadArtifactResponse]
-	completeTask   *connect.Client[v1.CompleteTaskRequest, v1.CompleteTaskResponse]
+	register         *connect.Client[v1.RegisterRequest, v1.RegisterResponse]
+	leaseTask        *connect.Client[v1.LeaseTaskRequest, v1.LeaseTaskResponse]
+	heartbeat        *connect.Client[v1.HeartbeatRequest, v1.HeartbeatResponse]
+	streamLogs       *connect.Client[v1.StreamLogsRequest, v1.StreamLogsResponse]
+	uploadArtifact   *connect.Client[v1.UploadArtifactRequest, v1.UploadArtifactResponse]
+	completeTask     *connect.Client[v1.CompleteTaskRequest, v1.CompleteTaskResponse]
+	fetchSkillBundle *connect.Client[v1.FetchSkillBundleRequest, v1.FetchSkillBundleResponse]
 }
 
 // Register calls bloomery.v1.RunnerService.Register.
@@ -158,6 +171,11 @@ func (c *runnerServiceClient) CompleteTask(ctx context.Context, req *connect.Req
 	return c.completeTask.CallUnary(ctx, req)
 }
 
+// FetchSkillBundle calls bloomery.v1.RunnerService.FetchSkillBundle.
+func (c *runnerServiceClient) FetchSkillBundle(ctx context.Context, req *connect.Request[v1.FetchSkillBundleRequest]) (*connect.Response[v1.FetchSkillBundleResponse], error) {
+	return c.fetchSkillBundle.CallUnary(ctx, req)
+}
+
 // RunnerServiceHandler is an implementation of the bloomery.v1.RunnerService service.
 type RunnerServiceHandler interface {
 	// Register exchanges a single-use join token for a runner credential.
@@ -174,6 +192,9 @@ type RunnerServiceHandler interface {
 	UploadArtifact(context.Context, *connect.Request[v1.UploadArtifactRequest]) (*connect.Response[v1.UploadArtifactResponse], error)
 	// CompleteTask records the result. Idempotent per lease and key.
 	CompleteTask(context.Context, *connect.Request[v1.CompleteTaskRequest]) (*connect.Response[v1.CompleteTaskResponse], error)
+	// FetchSkillBundle returns a skill bundle the leased task's JobSpec names
+	// by digest (ADR 0025). Other digests are refused.
+	FetchSkillBundle(context.Context, *connect.Request[v1.FetchSkillBundleRequest]) (*connect.Response[v1.FetchSkillBundleResponse], error)
 }
 
 // NewRunnerServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -219,6 +240,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("CompleteTask")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceFetchSkillBundleHandler := connect.NewUnaryHandler(
+		RunnerServiceFetchSkillBundleProcedure,
+		svc.FetchSkillBundle,
+		connect.WithSchema(runnerServiceMethods.ByName("FetchSkillBundle")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/bloomery.v1.RunnerService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case RunnerServiceRegisterProcedure:
@@ -233,6 +260,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceUploadArtifactHandler.ServeHTTP(w, r)
 		case RunnerServiceCompleteTaskProcedure:
 			runnerServiceCompleteTaskHandler.ServeHTTP(w, r)
+		case RunnerServiceFetchSkillBundleProcedure:
+			runnerServiceFetchSkillBundleHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -264,4 +293,8 @@ func (UnimplementedRunnerServiceHandler) UploadArtifact(context.Context, *connec
 
 func (UnimplementedRunnerServiceHandler) CompleteTask(context.Context, *connect.Request[v1.CompleteTaskRequest]) (*connect.Response[v1.CompleteTaskResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.RunnerService.CompleteTask is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) FetchSkillBundle(context.Context, *connect.Request[v1.FetchSkillBundleRequest]) (*connect.Response[v1.FetchSkillBundleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.RunnerService.FetchSkillBundle is not implemented"))
 }
