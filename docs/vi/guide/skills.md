@@ -41,7 +41,8 @@ flowchart LR
    | 2 | ra mạng hoặc dùng tool MCP |
 
 3. **Duyệt.** Bundle chỉ dùng được khi một trong các `owners` của skill
-   duyệt nó. Nếu skill không khai owner, admin của scope chứa skill sẽ
+   duyệt nó. Owner có thể là một user, `unit:<đường dẫn>` (các admin của
+   unit đó) hoặc `project:<tên>` (các owner của project đó). Nếu skill không khai owner, admin của scope chứa skill sẽ
    duyệt. Người duyệt không được là người push bundle, cũng không được là
    tác giả revision hiện tại của Skill. Skill mức 0 ở scope project không
    cần duyệt. Duyệt bằng `bloomery skill approve api-standard --scope org`,
@@ -87,7 +88,10 @@ spec:
 | `skills.maxRiskTier` | giá trị nhỏ nhất thắng | không cho skill mức 2 trong project production |
 | `skills.maxActive` | giá trị nhỏ nhất thắng | tối đa 20 skill mỗi agent (mặc định) |
 
-Các trường này được kiểm lúc tạo task. Xem [policy](policies.md) để biết
+Các trường này được kiểm lúc tạo task. Tên nằm trong `skills.required`
+(mandatory) không thể bị che: Skill trùng tên ở dưới tầng đã bắt buộc nó bị
+từ chối khi apply, và Policy bắt buộc một tên đã có Skill ở tầng dưới cũng
+bị từ chối. Xem [policy](policies.md) để biết
 các tầng gộp với nhau thế nào.
 
 ## MCP server
@@ -122,8 +126,7 @@ Cách bật gateway trên runner nằm trong
 
 ## Chưa có
 
-- Owner dạng `team:`, và xem file trong bundle trên UI.
-- Từ chối skill ở scope thấp hơn trùng tên với skill trong `skills.required`.
+- Xem file trong bundle trên UI.
 - Lấy bundle từ OCI registry hoặc Git.
 - MCP server stdio dạng image ghim theo digest, và duyệt khi `McpServer`
   thay đổi.

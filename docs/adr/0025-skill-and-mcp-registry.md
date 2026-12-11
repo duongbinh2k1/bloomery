@@ -43,7 +43,7 @@ spec:
   source: oci://registry.internal/skills/payments-api-standard   # or git+https://…//path?ref=<commit>
   version: 1.4.0
   digest: sha256:…            # required outside project scope
-  owners: [alice, team:payments-platform]
+  owners: [alice, unit:payments/platform]   # a user, or a group (see As built)
   description: How payment APIs are designed and reviewed here.
   sharedWith: [unit/fintech/lending]    # read-only visibility to other subtrees
   sunset: 2027-06-30          # optional; see lifecycle
@@ -144,8 +144,18 @@ catalog (owners, versions, tier, state, where used). A Pack may ship
   - `skills.required` (superset), `skills.maxActive` (ceiling, default 20)
     and `skills.maxRiskTier` (ceiling) are checked when a task is created,
     with the tier frozen in the snapshot.
-  - CLI: `bloomery skill approve`, `bloomery skill list`. Not yet: `team:` owners, and admission refusing a lower-scope
-    Skill that shadows a name in `skills.required`.
+  - CLI: `bloomery skill approve`, `bloomery skill list`.
+- **Group owners and shadowing:**
+  - Bloomery has no team resource, and adding one would duplicate units
+    (the alternative rejected below). An owner entry is a user id,
+    `unit:<path>` (that unit's admins) or `project:<name>` (that project's
+    owners). Admission rejects any other `prefix:` form.
+  - A Skill is rejected when a policy layer strictly above its scope
+    (org, enclosing units, and for a project its packs) lists the name in
+    mandatory `skills.required`. The reverse is checked too: a Policy at
+    org or unit scope may not require a name already defined by a Skill
+    below it. A pack's requirement is checked only when the Skill is
+    applied.
 
 - **UI:** a Skills page lists every Skill with its risk tier, review state,
   bundle (digest, files, size, pusher) and owners, with an Approve button

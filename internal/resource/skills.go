@@ -144,12 +144,50 @@ func (s *Service) mayApprove(ctx context.Context, actor, ref, scope, name string
 		return reject(ref, ReasonForbidden, "", "%s wrote this version; another owner must approve it", actor)
 	}
 	if len(spec.Owners) > 0 {
-		if !slices.Contains(spec.Owners, actor) {
+		owner, err := s.isSkillOwner(ctx, spec.Owners, actor)
+		if err != nil {
+			return err
+		}
+		if !owner {
 			return reject(ref, ReasonForbidden, "spec.owners", "only the skill's owners %v may approve it", spec.Owners)
 		}
 		return nil
 	}
 	return s.authorize(ctx, actor, authz.ActionResourceApply, ref, authz.Target{Kind: api.KindSkill, Scope: scope, Name: name})
+}
+
+// Owner entries that name a group of people instead of one user (ADR 0025).
+const (
+	ownerUnitPrefix    = "unit:"    // the admins of a unit, e.g. unit:payments/platform
+	ownerProjectPrefix = "project:" // the owners of a project, e.g. project:shop
+)
+
+// isSkillOwner reports whether actor is one of owners: listed by name, an
+// admin of a listed unit, or an owner of a listed project.
+func (s *Service) isSkillOwner(ctx context.Context, owners []string, actor string) (bool, error) {
+	if slices.Contains(owners, actor) {
+		return true, nil
+	}
+	if !slices.ContainsFunc(owners, func(o string) bool { return strings.Contains(o, ":") }) {
+		return false, nil
+	}
+	dir, err := s.Directory(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, o := range owners {
+		switch {
+		case strings.HasPrefix(o, ownerUnitPrefix):
+			if slices.Contains(dir.UnitAdmins[strings.TrimPrefix(o, ownerUnitPrefix)], actor) {
+				return true, nil
+			}
+		case strings.HasPrefix(o, ownerProjectPrefix):
+			if slices.Contains(dir.Projects[strings.TrimPrefix(o, ownerProjectPrefix)].Owners, actor) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 // SkillReviews lists the Skills at scope (every scope when empty) with the

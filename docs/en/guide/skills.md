@@ -41,7 +41,8 @@ flowchart LR
    | 2 | reaches the network or MCP tools |
 
 3. **Review.** A bundle can be used only once one of the skill's `owners`
-   approves it. With no owners listed, an admin of the skill's scope
+   approves it. An owner is a user, `unit:<path>` (that unit's admins) or
+   `project:<name>` (that project's owners). With no owners listed, an admin of the skill's scope
    approves it. The approver can be neither the person who pushed the
    bundle nor the author of the Skill's current revision. A tier 0 skill at
    project scope needs no review. Approve with
@@ -89,7 +90,10 @@ spec:
 | `skills.maxRiskTier` | lowest wins | no tier 2 skills in production projects |
 | `skills.maxActive` | lowest wins | at most 20 skills per agent (the default) |
 
-These are checked when a task is created. See [policies](policies.md) for
+These are checked when a task is created. A name in mandatory
+`skills.required` cannot be shadowed: a Skill with that name below the
+layer that requires it is rejected when applied, and so is a Policy that
+requires a name already defined below it. See [policies](policies.md) for
 how layers merge.
 
 ## MCP servers
@@ -123,7 +127,6 @@ Setting up the gateway on a runner is covered in the
 
 ## Not yet
 
-- `team:` owners, and viewing a bundle's files in the UI.
-- Refusing a lower-scope skill that shadows a name in `skills.required`.
+- Viewing a bundle's files in the UI.
 - Pulling bundles from OCI registries or Git.
 - stdio MCP servers as pinned images, and approval of `McpServer` changes.

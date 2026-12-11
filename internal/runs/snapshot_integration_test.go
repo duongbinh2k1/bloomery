@@ -299,3 +299,71 @@ func TestStartRunFreezesMcpServers(t *testing.T) {
 	_, err = f.svc.StartRun(ctx, "cody", "", "code", "build", nil)
 	require.ErrorContains(t, err, `McpServer "ghost" is not visible`)
 }
+
+// TestRequiredSkillsCannotBeShadowed (ADR 0025): a Skill below a layer that
+// requires its name is rejected, and so is a policy that would require a
+// name already defined below it.
+func TestRequiredSkillsCannotBeShadowed(t *testing.T) {
+	f := setup(t, WithSCM(localSCM))
+	bare, _ := bareRepo(t)
+	codeProject(t, f, bare)
+	ctx := t.Context()
+	parse := func(doc string) api.Object {
+		var m map[string]any
+		require.NoError(t, json.Unmarshal([]byte(doc), &m))
+		m["apiVersion"] = api.APIVersion
+		obj, err := api.Parse(m)
+		require.NoError(t, err)
+		return obj
+	}
+	try := func(doc string) error {
+		_, err := f.res.Apply(ctx, "bootstrap", parse(doc), false)
+		return err
+	}
+	d := pushSkill(t, f, "root", "secure", "be careful\n")
+	lint := pushSkill(t, f, "root", "lint", "lint\n")
+	apply(t, f, `{"kind":"Skill","metadata":{"name":"lint","scope":"project/code"},"spec":{"digest":"`+lint+`"}}`)
+
+	err := try(`{"kind":"Policy","metadata":{"name":"base","scope":"org"},"spec":{"mandatory":{"skills":{"required":["secure","lint"]}}}}`)
+	require.Equal(t, resource.ReasonConflict, code(err))
+	require.ErrorContains(t, err, `skill "lint" is defined at project/code`)
+
+	apply(t, f, `{"kind":"Policy","metadata":{"name":"base","scope":"org"},"spec":{"mandatory":{"skills":{"required":["secure"]}}}}`)
+	apply(t, f, `{"kind":"Skill","metadata":{"name":"secure","scope":"org"},"spec":{"digest":"`+d+`"}}`)
+	for _, scope := range []string{"unit/dev", "project/code"} {
+		err := try(`{"kind":"Skill","metadata":{"name":"secure","scope":"` + scope + `"},"spec":{"digest":"` + d + `"}}`)
+		require.Equal(t, resource.ReasonConflict, code(err), scope)
+		require.ErrorContains(t, err, "required by org (skills.required)", scope)
+	}
+	apply(t, f, `{"kind":"Skill","metadata":{"name":"secure","scope":"org"},"spec":{"digest":"`+d+`","version":"2"}}`)
+}
+
+// TestSkillGroupOwners (ADR 0025): unit:<path> names that unit's admins and
+// project:<name> that project's owners; other forms are rejected.
+func TestSkillGroupOwners(t *testing.T) {
+	f := setup(t, WithSCM(localSCM))
+	ctx := t.Context()
+	apply(t, f, `{"kind":"Unit","metadata":{"name":"dev","scope":"org"},"spec":{"admins":["uma"]}}`)
+	d := pushSkill(t, f, "root", "guide", "g\n")
+	obj := func(owners string) api.Object {
+		var m map[string]any
+		require.NoError(t, json.Unmarshal([]byte(`{"kind":"Skill","metadata":{"name":"guide","scope":"org"},"spec":{"digest":"`+d+`","owners":`+owners+`}}`), &m))
+		m["apiVersion"] = api.APIVersion
+		o, err := api.Parse(m)
+		require.NoError(t, err)
+		return o
+	}
+	_, err := f.res.Apply(ctx, "bootstrap", obj(`["team:x"]`), false)
+	require.Equal(t, resource.ReasonInvalid, code(err))
+	require.ErrorContains(t, err, "unit:<path>")
+
+	_, err = f.res.Apply(ctx, "bootstrap", obj(`["unit:dev","project:p"]`), false)
+	require.NoError(t, err)
+	_, err = f.res.ApproveSkill(ctx, "mia", "org", "guide")
+	require.Equal(t, resource.ReasonForbidden, code(err), "a project member is not an owner")
+	reviews, err := f.res.SkillReviews(ctx, "owner", "org")
+	require.NoError(t, err)
+	require.True(t, reviews[0].CanApprove, "project p's owner")
+	_, err = f.res.ApproveSkill(ctx, "uma", "org", "guide")
+	require.NoError(t, err, "unit dev's admin")
+}

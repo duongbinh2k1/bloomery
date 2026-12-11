@@ -54,6 +54,8 @@ func (s *Service) admit(ctx context.Context, q *db.Queries, obj api.Object) erro
 		err = a.workflow(ctx)
 	case api.KindMcpServer:
 		err = a.mcpServer()
+	case api.KindSkill:
+		err = a.skill(ctx)
 	}
 	if err != nil {
 		return err
@@ -208,7 +210,14 @@ func (a *admitter) policyResource(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return a.checkViolations(chain, scopeLayer(a.scope))
+	if err := a.checkViolations(chain, scopeLayer(a.scope)); err != nil {
+		return err
+	}
+	spec, err := api.DecodeSpec[api.PolicySpec](a.obj)
+	if err != nil {
+		return err
+	}
+	return a.checkRequiredNotShadowed(ctx, spec.PolicyBody)
 }
 
 func (a *admitter) pack(ctx context.Context) error {
