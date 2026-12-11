@@ -1,0 +1,106 @@
+# Viết workflow
+
+`Workflow` là một đồ thị các node thuộc một project. Lúc bắt đầu, run đóng
+băng workflow, chính sách hiệu lực và mọi profile nó dùng, nên sửa chúng về
+sau không ảnh hưởng run đang chạy. Tham chiếu đầy đủ: DESIGN §8.
+
+```yaml
+apiVersion: bloomery.dev/v1alpha1
+kind: Workflow
+metadata: {name: fix-bug, scope: project/shop}
+spec:
+  inputs:
+    issue: {type: string, required: true}
+  start: fix
+  nodes:
+    fix:
+      type: agent
+      agent: coder                     # AgentProfile
+      sandbox: python                  # SandboxTemplate
+      prompt: "Fix issue: ${{ inputs.issue }}"
+      verify: true                     # vòng tự kiểm
+      next: review
+    review:
+      type: human
+      approvers: {role: Reviewer, count: 1}
+      onReject: {goto: fix, maxRejects: 2}
+      next: open-mr
+    open-mr:
+      type: action
+      action: scm.openMergeRequest
+      with: {title: "Fix: ${{ inputs.issue }}"}
+```
+
+Nạp bằng `bloomery apply -f fix-bug.yaml`. Admission kiểm schema, biểu
+thức, mọi tham chiếu và chính sách trước khi lưu bất cứ thứ gì;
+`--dry-run` cho xem trước những gì sẽ thay đổi.
+
+## Các loại node
+
+| type | làm gì | trường chính |
+|---|---|---|
+| `agent` | chạy agent harness trong sandbox trên runner; commit vào nhánh của run | `agent`, `prompt`, `sandbox`, `produces`, `verify`, `outputsSchema` |
+| `script` | chạy một lệnh trong sandbox (build, test, migration) | `run`, `sandbox`, `dataPlan` |
+| `gate` | tính một điều kiện CEL rồi đi tới `then` hoặc `else` | `when`, `then`, `else`, `maxVisits` |
+| `human` | chờ người thuộc một job role duyệt | `approvers`, `separationOfDuties`, `onReject`, `form` |
+| `wait` | chờ một signal (kết quả CI, sự kiện ngoài), có thể lọc bằng điều kiện | `signal`, `match`, `timeout` |
+| `foreach` | chạy `template` một lần cho mỗi phần tử, song song, rồi tích hợp các nhánh | `items`, `maxParallel`, `template`, `integrate` |
+| `action` | gọi một action chạy trên server | `action` (`scm.openMergeRequest`, `scm.comment`), `with` |
+
+Node nào cũng có thể đặt `next`, `runBy` (job role được phép chạy hoặc chạy
+lại node) và `policy` (tầng chính sách Node, xem [Chính sách](policies.md)).
+
+## Biểu thức
+
+`${{ … }}` trong chuỗi và các trường `when`/`items`/`match` là CEL. Có sẵn:
+
+- `inputs.<tên>` — input của run;
+- `nodes['<key>'].outputs`, `nodes['<key>'].artifacts` — kết quả của các
+  node đã xong;
+- `feedback` — nhận xét của người duyệt sau khi từ chối, rỗng nếu không có;
+- `artifact('<tên>').path` — artifact đã tạo trước đó;
+- `now()`;
+- `item`, `index` trong template của `foreach`;
+- `signal.name`, `signal.payload` trong `match` của node `wait`.
+
+Biểu thức được kiểm kiểu ngay khi apply workflow.
+
+## Output và artifact của agent
+
+Agent ghi kết quả có cấu trúc vào `.bloomery/outputs.json` trong workspace;
+`outputsSchema` (JSON Schema) dùng để kiểm chúng. Các file trong `produces`
+được tải lên làm artifact và ghi vào attestation đã ký của task. Pack có
+thể gán cho mỗi loại artifact một đường dẫn và một hợp đồng (heading bắt
+buộc, JSON Schema) để runner kiểm.
+
+## Tự kiểm
+
+Với `verify: true`, sau khi agent chạy xong runner chạy các lệnh kiểm của
+project (`Project.spec.verify.commands`, ví dụ `test`). Lệnh nào trượt thì
+kết quả được đưa lại cho agent, tối đa `verify.maxFixRounds` vòng. File
+trong `verify.protectedPaths` không được thay đổi: sửa vào đó thì task
+thất bại.
+
+## Vòng lặp phải có giới hạn
+
+Một chu trình trong đồ thị cần có `gate` với `maxVisits` hoặc node `human`
+với `onReject.maxRejects`; admission từ chối chu trình không giới hạn.
+
+## Chạy
+
+```bash
+bloomery run start --project shop --workflow fix-bug --input issue="Crash on empty cart" --watch
+bloomery run get <run-id>
+bloomery inbox list                       # các phê duyệt đang chờ bạn
+bloomery inbox approve <run-id> review
+bloomery run signal <run-id> ci.pipeline.succeeded
+bloomery run cancel <run-id>
+```
+
+Dùng `--idempotency-key` khi script có thể gọi lại `run start`.
+
+## Ví dụ
+
+`examples/workflows/demo.yaml` dùng mọi loại node trừ data plan của
+`script`; `examples/getting-started.yaml` là luồng feature-delivery ở
+DESIGN §8.1, có job role và chính sách phân tầng.

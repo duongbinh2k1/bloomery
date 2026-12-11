@@ -1,0 +1,67 @@
+# Chính sách
+
+Chính sách giới hạn những gì workflow được làm. Chúng xếp thành tầng, từ
+rộng tới hẹp:
+
+```
+Organization → Unit (→ unit con) → Pack → Project → Workflow → Node
+```
+
+Mỗi resource `Policy` (và khối `policy` của pack, workflow hay node) có hai
+phần:
+
+- **`mandatory`** — giới hạn mà mọi tầng dưới chỉ được *siết chặt*. Tầng
+  dưới nới lỏng thì bị từ chối ngay lúc apply, kèm tên trường và cả hai
+  tầng. Không có chuyện âm thầm kẹp giá trị.
+- **`defaults`** — giá trị khởi đầu mà tầng dưới được đổi, nhưng luôn nằm
+  trong `mandatory`.
+
+```yaml
+apiVersion: bloomery.dev/v1alpha1
+kind: Policy
+metadata: {name: baseline, scope: org}
+spec:
+  mandatory:
+    agent: {allowedHarnesses: [claude-code], maxTurns: 50}
+    sandbox: {minIsolation: container, egressAllow: [gateway, git]}
+    evidence: {required: true}
+    budget: {runUsdMax: 100}
+  defaults:
+    task: {timeoutMinutes: 30}
+    verify: {maxFixRounds: 3}
+```
+
+## Các tầng gộp với nhau thế nào
+
+Mỗi trường có một toán tử gộp:
+
+| toán tử | ý nghĩa | trường |
+|---|---|---|
+| `ceiling` | số nhỏ nhất thắng | `agent.maxTurns`, `task.timeoutMinutes`, `verify.maxFixRounds`, `budget.runUsdMax`, `budget.nodeUsdMax` |
+| `floor` | số lớn nhất thắng | `approval.minApprovers` |
+| `subset` | danh sách chỉ được thu hẹp | `agent.allowedHarnesses`, `agent.allowedTools`, `models.allowed`, `sandbox.egressAllow`, `mcp.allowedServers`, `skills.allowed` |
+| `superset` | danh sách chỉ được mở rộng | `verify.requiredChecks`, `approval.requiredForNodeTypes`, `artifacts.required` |
+| `stickyTrue` | đã true thì giữ true | `verify.required`, `approval.separationOfDuties`, `evidence.required` |
+| `ordered` | chỉ được tăng theo `process < container < microvm` | `sandbox.minIsolation` |
+
+Chính sách hiệu lực được tính lúc run bắt đầu (và lại lúc tạo mỗi task,
+thêm tầng Node), rồi đóng băng vào run.
+
+## Xem giá trị đến từ đâu
+
+```bash
+bloomery policy explain --project core-gl --workflow feature-delivery
+```
+
+in ra từng trường, giá trị hiệu lực, tầng đặt giá trị và tầng giới hạn nó.
+
+## Ví dụ
+
+- `examples/getting-started.yaml` — các tầng organization, unit và project.
+- `examples/negative/project-loosens-max-turns.yaml` — một project nâng
+  `maxTurns` vượt giới hạn của unit; `bloomery apply` từ chối nó.
+
+Ngân sách: khi một node hay run chạm trần USD, nó chuyển sang
+`blocked(budget)`, phát sự kiện `budget.exceeded`, và owner của project có
+thể nâng trần bằng `bloomery inbox raise-budget` (không bao giờ vượt
+`mandatory`).

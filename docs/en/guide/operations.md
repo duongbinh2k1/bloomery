@@ -1,0 +1,117 @@
+# Operations
+
+Running Bloomery for a team: installation, backups, key rotation and
+revoking runners. Reference: DESIGN §27 (configuration), §20 (audit), §11
+(identity).
+
+## Installation profiles
+
+| profile | what runs | for |
+|---|---|---|
+| `bloomery dev` | embedded PostgreSQL, server, one runner in one process | a laptop |
+| `deploy/compose` | PostgreSQL, server, one runner, LiteLLM, MinIO | a team proof of concept |
+| your own | `bloomery server` replicas behind a load balancer, external PostgreSQL, runners on separate hosts | production |
+
+### Docker Compose
+
+```bash
+cd deploy/compose
+cp .env.example .env      # set every password and key
+docker compose up -d --build
+docker compose run --rm cli dev seed --server http://server:8080 \
+    --users-file /data/users.yaml --repo-dir /srv/git     # optional demo project
+```
+
+The UI is on http://localhost:8080. Users and tokens are in `users.yaml` in
+the `data` volume (`docker compose run --rm --entrypoint cat cli /data/users.yaml`).
+Artifacts go to MinIO through the `s3` store; model keys are issued by
+LiteLLM. The runner uses the process sandbox inside its container; for
+container isolation give it the Docker socket and `sandbox: {plugin: docker}`.
+
+### Production checklist
+
+- `BLOOMERY_DATABASE_URL` from a secret store; run `bloomery migrate up`
+  before starting a new version (`server` refuses an old schema).
+- Identity through OIDC (`auth.oidc`), not a users file; `tokenLogin: false`.
+- TLS in front of the server; `/hooks/` must be reachable by your SCM.
+- `signer` key on a disk only the server reads (or an HSM-backed plugin).
+- `pluginTrust.publicKeys` set only if you install plugins by resource.
+- Runners on hosts separate from the server, with `docker` or a stronger
+  sandbox; policy `sandbox.minIsolation: container` at the organization.
+- OTLP endpoint in `telemetry` for traces.
+
+## Backups
+
+All state is in PostgreSQL; artifacts are in the artifact store.
+
+```bash
+pg_dump --format=custom --file=bloomery-$(date +%F).dump "$BLOOMERY_DATABASE_URL"
+```
+
+Back up the artifact bucket (or `fs` directory) on the same schedule, and
+the server's signing key file separately (not with the dump).
+
+Restore into an empty database:
+
+```bash
+createdb bloomery
+pg_restore --no-owner --dbname "$BLOOMERY_DATABASE_URL" bloomery-2026-12-11.dump
+bloomery migrate status
+bloomery audit verify --token "$ADMIN_TOKEN"
+```
+
+`audit verify` recomputes the hash chain and checks the signed checkpoints,
+so a restore that lost or altered rows shows up as the first broken entry.
+Runs resume where they were: their pending wakeups and timers are rows in
+the database, and leases held by runners at backup time expire and are
+handed out again.
+
+## Key rotation
+
+**Server signing key** (attestations, audit checkpoints). Stop the server,
+move the old key file aside, start with `signer: {plugin: file, config:
+{path: …, create: true}}` (or point `path` at a new key). The new public key
+is recorded in `server_keys`; old keys stay there, so evidence and
+checkpoints signed before the rotation still verify. Keep the old key file
+offline until you are sure.
+
+**Runner keys.** A runner's credential is bound to its Ed25519 key. To
+rotate, revoke the runner, delete its `credentialFile` and `keyFile`, create
+a join token and restart it:
+
+```bash
+bloomery runners revoke <runner-id>
+bloomery runner-token create --ttl 1h        # → put it in joinTokenFile
+```
+
+**Gateway master key, SCM tokens, webhook secrets.** They come only from
+environment variables named in the config (`masterKeyEnv`, `tokenEnv`,
+`webhookSecretEnv`, `secretEnv`). Change the variable and restart. Per-task
+model keys and SCM tokens are short-lived and need no rotation.
+
+**User tokens.** With a users file, generate new tokens (`bloomery users
+init --file new.yaml`, or edit the file) and restart. With OIDC, personal
+API tokens are revoked through `AuthService.RevokeAPIToken`.
+
+## Revoking a runner
+
+If a runner host is compromised or retired:
+
+```bash
+bloomery runners list
+bloomery runners revoke <runner-id>
+```
+
+Its credential stops working at once. Tasks it held are released when their
+lease expires and go to another runner; results it tries to submit are
+rejected. Evidence it signed earlier still names it, so you can find the
+runs it touched with `bloomery evidence export`.
+
+## Watching it
+
+- `POST /bloomery.v1.HealthService/Check` (Connect, JSON body `{}`) checks the
+  database.
+- `bloomery events deliveries` shows event deliveries; `redeliver` retries
+  one.
+- `bloomery inbox list` (as a project owner) shows runs blocked by budget.
+- `docs/perf.md` has throughput numbers for one PostgreSQL.

@@ -1,0 +1,129 @@
+# Plugins
+
+Everything that touches an outside system is a plugin: sandboxes, agent
+harnesses, SCMs, the model gateway, signing, artifact storage, actions,
+event sinks and test data. The core keeps the semantics. Reference:
+DESIGN §23, ADR 0023 (out-of-process protocol), ADR 0024 (OCI packaging).
+
+## Builtin plugins
+
+| interface | builtins |
+|---|---|
+| sandbox | `process` (dev/test, low assurance), `docker` (Docker or Podman, egress proxy) |
+| harness | `mock` (scripted, for tests and demos), `claude-code` |
+| scm | `local` (bare repositories on disk), `gitlab` |
+| gateway | `passthrough`, `litellm` (one capped virtual key per task) |
+| signer | `file` (Ed25519 key on disk) |
+| artifact | `fs`, `s3` (any S3-compatible store) |
+| action | `scm.openMergeRequest`, `scm.comment` |
+| events | `webhook` (CloudEvents, HMAC-signed) |
+| data | `none`, `seed` |
+
+Pick them in `server.yaml` (`scm`, `gateway`, `signer`, `artifactStore`,
+`eventSinks`) and `runner.yaml` (`sandbox`, `harnesses`). See DESIGN §27
+for every key.
+
+## Out-of-process plugins
+
+Sandbox, harness, scm, signer and gateway plugins can also be separate
+binaries. They run as child processes speaking gRPC over a local,
+mutually-authenticated connection; a plugin crash fails its calls, not the
+server or runner. The child gets a minimal environment (PATH, HOME, TMPDIR,
+LANG, TZ) plus the variables you name.
+
+### Writing one
+
+Use only `pkg/` and serve your implementation:
+
+```go
+package main
+
+import (
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/grpcadapter"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
+)
+
+func main() {
+	grpcadapter.Serve(func(cfg plugin.Config) (sandbox.Provider, error) {
+		var c MyConfig
+		if err := cfg.Decode(&c); err != nil {
+			return nil, err
+		}
+		return newProvider(c)
+	})
+}
+```
+
+`examples/plugins/sandbox-echo` is a complete sandbox plugin.
+
+### Testing it
+
+Every interface has a conformance suite. Run it against your binary:
+
+```bash
+go build -o /tmp/my-sandbox ./cmd/my-sandbox
+go test ./conformance/sandbox -run TestExternalPlugin -args -plugin=/tmp/my-sandbox
+```
+
+### Using a local binary
+
+```yaml
+# server.yaml or runner.yaml
+plugins:
+  my-sandbox: {path: /opt/bloomery/plugins/my-sandbox, env: [MY_SANDBOX_TOKEN]}
+sandbox: {plugin: my-sandbox, config: {region: eu}}    # runner.yaml
+```
+
+A plugin may not take the name of a builtin.
+
+## Distributing plugins (OCI + cosign)
+
+Package the binaries and a manifest as one OCI artifact:
+
+```yaml
+# plugin.yaml
+name: my-sandbox
+interface: sandbox
+version: 0.3.0
+description: Firecracker sandboxes
+configSchema: {type: object, properties: {region: {type: string}}}
+```
+
+```bash
+bloomery plugin push oci://registry.example.com/plugins/my-sandbox:0.3.0 \
+  --manifest plugin.yaml \
+  --binary linux/amd64=dist/my-sandbox-linux-amd64 \
+  --binary linux/arm64=dist/my-sandbox-linux-arm64
+# prints the digest; sign it:
+cosign sign --key cosign.key registry.example.com/plugins/my-sandbox@sha256:…
+```
+
+Install it pinned by digest. On a runner:
+
+```yaml
+# runner.yaml
+plugins:
+  my-sandbox:
+    oci: oci://registry.example.com/plugins/my-sandbox
+    digest: "sha256:…"
+    publicKeys: [/etc/bloomery/cosign.pub]
+```
+
+On the server, as a resource (loaded at start when `pluginTrust.publicKeys`
+is set in server.yaml):
+
+```yaml
+apiVersion: bloomery.dev/v1alpha1
+kind: PluginInstall
+metadata: {name: my-scm, scope: org}
+spec:
+  ref: oci://registry.example.com/plugins/my-scm
+  digest: "sha256:…"
+  env: [MY_SCM_TOKEN]
+```
+
+Before anything runs, the host checks that the manifest has the pinned
+digest, that a cosign signature over that digest verifies with a trusted
+key, that `interface` matches, and that the binary's layer digest matches.
+`bloomery plugin verify` runs the same checks by hand.

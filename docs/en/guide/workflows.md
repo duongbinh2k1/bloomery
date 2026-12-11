@@ -1,0 +1,105 @@
+# Writing workflows
+
+A `Workflow` is a graph of nodes in a project. A run freezes the workflow,
+the effective policy and every profile it uses at start, so editing them
+later never changes a running run. Full reference: DESIGN §8.
+
+```yaml
+apiVersion: bloomery.dev/v1alpha1
+kind: Workflow
+metadata: {name: fix-bug, scope: project/shop}
+spec:
+  inputs:
+    issue: {type: string, required: true}
+  start: fix
+  nodes:
+    fix:
+      type: agent
+      agent: coder                     # AgentProfile
+      sandbox: python                  # SandboxTemplate
+      prompt: "Fix issue: ${{ inputs.issue }}"
+      verify: true                     # self-verification loop
+      next: review
+    review:
+      type: human
+      approvers: {role: Reviewer, count: 1}
+      onReject: {goto: fix, maxRejects: 2}
+      next: open-mr
+    open-mr:
+      type: action
+      action: scm.openMergeRequest
+      with: {title: "Fix: ${{ inputs.issue }}"}
+```
+
+Apply it with `bloomery apply -f fix-bug.yaml`. Admission checks the
+schema, the expressions, every reference and the policy before storing
+anything; `--dry-run` shows what would change.
+
+## Node types
+
+| type | does | key fields |
+|---|---|---|
+| `agent` | runs an agent harness in a sandbox on a runner; commits to the run branch | `agent`, `prompt`, `sandbox`, `produces`, `verify`, `outputsSchema` |
+| `script` | runs a command in a sandbox (build, test, migration) | `run`, `sandbox`, `dataPlan` |
+| `gate` | evaluates a CEL condition, then goes to `then` or `else` | `when`, `then`, `else`, `maxVisits` |
+| `human` | waits for approvals from a job role | `approvers`, `separationOfDuties`, `onReject`, `form` |
+| `wait` | waits for a signal (CI result, external event), optionally matching it | `signal`, `match`, `timeout` |
+| `foreach` | runs `template` once per item, in parallel, then integrates the branches | `items`, `maxParallel`, `template`, `integrate` |
+| `action` | calls a server-side action | `action` (`scm.openMergeRequest`, `scm.comment`), `with` |
+
+Every node may set `next`, `runBy` (the job role allowed to start or re-run
+it) and `policy` (the Node policy layer, see [Policies](policies.md)).
+
+## Expressions
+
+`${{ … }}` in strings and `when`/`items`/`match` are CEL. Available:
+
+- `inputs.<name>` — the run's inputs;
+- `nodes['<key>'].outputs`, `nodes['<key>'].artifacts` — results of
+  finished nodes;
+- `feedback` — the reviewer's comment after a rejection, empty otherwise;
+- `artifact('<name>').path` — an artifact produced earlier;
+- `now()`;
+- `item`, `index` inside a `foreach` template;
+- `signal.name`, `signal.payload` in a `wait` node's `match`.
+
+Expressions are type-checked when you apply the workflow.
+
+## Agent outputs and artifacts
+
+An agent writes structured results to `.bloomery/outputs.json` in its
+workspace; `outputsSchema` (JSON Schema) validates them. Files listed in
+`produces` are uploaded as artifacts and recorded in the task's signed
+attestation. A pack can give an artifact type a path and a contract
+(required headings, JSON Schema) that the runner checks.
+
+## Verification
+
+With `verify: true` the runner runs the project's checks after the agent
+(`Project.spec.verify.commands`, e.g. `test`). A failing check is fed back
+to the agent, up to `verify.maxFixRounds` rounds. Files in
+`verify.protectedPaths` must not change: an edit there fails the task.
+
+## Loops must be bounded
+
+A cycle in the graph needs a `gate` with `maxVisits` or a `human` node with
+`onReject.maxRejects`; admission rejects unbounded cycles.
+
+## Running
+
+```bash
+bloomery run start --project shop --workflow fix-bug --input issue="Crash on empty cart" --watch
+bloomery run get <run-id>
+bloomery inbox list                       # approvals waiting for you
+bloomery inbox approve <run-id> review
+bloomery run signal <run-id> ci.pipeline.succeeded
+bloomery run cancel <run-id>
+```
+
+Pass `--idempotency-key` when a script may retry `run start`.
+
+## Example
+
+`examples/workflows/demo.yaml` uses every node type except `script`'s data
+plans; `examples/getting-started.yaml` shows the feature-delivery flow from
+DESIGN §8.1 with job roles and layered policies.
