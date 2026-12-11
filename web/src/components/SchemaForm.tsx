@@ -2,11 +2,14 @@ import { useState } from "react";
 import { fields, values, type Field } from "../lib/schemaForm";
 
 /** SchemaForm renders a flat JSON Schema object as inputs. */
-export function SchemaForm({ schema, onSubmit, busy, children }: {
+export function SchemaForm({ schema, onSubmit, busy, children, submitLabel = "Submit and approve", id }: {
   schema: Record<string, unknown>;
   onSubmit: (values: Record<string, unknown>) => void;
   busy: boolean;
   children?: React.ReactNode;
+  submitLabel?: React.ReactNode;
+  /** With an id the submit button is left out, for a button elsewhere (form={id}). */
+  id?: string;
 }) {
   const fs = fields(schema);
   const [raw, setRaw] = useState<Record<string, string | boolean>>({});
@@ -19,7 +22,7 @@ export function SchemaForm({ schema, onSubmit, busy, children }: {
   };
   const set = (f: Field, v: string | boolean) => setRaw((s) => ({ ...s, [f.name]: v }));
   return (
-    <form className="stack" onSubmit={submit} noValidate>
+    <form className="stack" onSubmit={submit} noValidate id={id}>
       {fs.map((f) => (
         <label key={f.name} className="field">
           <span>
@@ -36,7 +39,7 @@ export function SchemaForm({ schema, onSubmit, busy, children }: {
           ) : f.kind === "boolean" ? (
             <input type="checkbox" checked={raw[f.name] === true} onChange={(e) => set(f, e.target.checked)} style={{ justifySelf: "start" }} />
           ) : f.kind === "json" ? (
-            <textarea rows={3} value={(raw[f.name] as string) ?? ""} onChange={(e) => set(f, e.target.value)} aria-invalid={!!errors[f.name]} />
+            <textarea className="code" rows={3} value={(raw[f.name] as string) ?? ""} onChange={(e) => set(f, e.target.value)} aria-invalid={!!errors[f.name]} />
           ) : (
             <input
               type={f.kind === "string" ? "text" : "number"}
@@ -51,11 +54,13 @@ export function SchemaForm({ schema, onSubmit, busy, children }: {
         </label>
       ))}
       {children}
-      <div>
-        <button className="btn primary" disabled={busy}>
-          Submit and approve
-        </button>
-      </div>
+      {!id && (
+        <div>
+          <button className="btn primary" disabled={busy}>
+            {submitLabel}
+          </button>
+        </div>
+      )}
     </form>
   );
 }

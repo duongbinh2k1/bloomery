@@ -3,6 +3,8 @@ import { NavLink, Navigate, Route, Routes } from "react-router-dom";
 import { api, logout } from "./api";
 import { AuthGate, useMe } from "./auth";
 import { lazy, Suspense } from "react";
+import { CommandPalette, type Command } from "./components/CommandPalette";
+import { BrandMark, InboxIcon, MetricsIcon, ResourcesIcon, RunnersIcon, RunsIcon } from "./components/icons";
 import { InboxPage } from "./pages/Inbox";
 import { RunPage } from "./pages/Run";
 import { RunsPage } from "./pages/Runs";
@@ -29,29 +31,56 @@ function Shell() {
     qc.clear();
     window.location.assign("/");
   };
+  const commands: Command[] = [
+    { id: "start", label: "Start a run", hint: "pick a workflow and fill its inputs", to: "/runs?start=" },
+    { id: "runs", label: "Go to Runs", to: "/runs" },
+    { id: "inbox", label: "Go to Inbox", hint: count ? `${count} waiting` : undefined, to: "/inbox" },
+    { id: "metrics", label: "Go to Metrics", to: "/metrics" },
+    ...(me.orgAdmin ? [{ id: "runners", label: "Go to Runners", to: "/runners" }] : []),
+    { id: "resources", label: "Go to Resources", to: "/resources" },
+  ];
   return (
     <div className="shell">
+      <CommandPalette commands={commands} />
       <aside className="rail">
         <a className="brand" href="/runs" aria-label="Bloomery home">
-          <span className="brand-mark" aria-hidden="true" />
-          <span className="brand-name">Bloomery</span>
+          <BrandMark />
+          <span className="brand-name">bloomery</span>
         </a>
         <nav className="nav" aria-label="Main navigation">
-          <NavLink to="/runs">Runs</NavLink>
-          <NavLink to="/inbox">
-            Inbox {count > 0 && <span className="count" aria-label={`${count} waiting`}>{count}</span>}
+          <NavLink to="/runs">
+            <RunsIcon /> Runs
           </NavLink>
-          <NavLink to="/metrics">Metrics</NavLink>
-          {me.orgAdmin && <NavLink to="/runners">Runners</NavLink>}
-          <NavLink to="/resources">Resources</NavLink>
+          <NavLink to="/inbox">
+            <InboxIcon /> Inbox
+            {count > 0 && (
+              <span className="count" aria-label={`${count} waiting`}>
+                {count}
+              </span>
+            )}
+          </NavLink>
+          <NavLink to="/metrics">
+            <MetricsIcon /> Metrics
+          </NavLink>
+          {me.orgAdmin && (
+            <NavLink to="/runners">
+              <RunnersIcon /> Runners
+            </NavLink>
+          )}
+          <NavLink to="/resources">
+            <ResourcesIcon /> Resources
+          </NavLink>
         </nav>
         <div className="rail-foot">
-          <span>
+          <span className="avatar" aria-hidden="true">
+            {me.user.slice(0, 2)}
+          </span>
+          <span className="who">
             <span className="mono">{me.user}</span>
-            {me.orgAdmin && <span className="note"> · org-admin</span>}
+            <small>{me.orgAdmin ? "org-admin" : "member"}</small>
           </span>
           {me.method === "session" && (
-            <button className="btn small ghost" onClick={() => void signOut()} style={{ justifySelf: "start", paddingLeft: 0 }}>
+            <button className="btn small ghost" onClick={() => void signOut()} style={{ marginLeft: "auto" }}>
               Sign out
             </button>
           )}

@@ -297,7 +297,7 @@ export function SignalTab({ runId, nodes, done }: { runId: string; nodes: NodeIn
       </div>
       <label className="field">
         Payload (JSON)
-        <textarea rows={3} value={payload} onChange={(e) => setPayload(e.target.value)} spellCheck={false} />
+        <textarea className="code" rows={3} value={payload} onChange={(e) => setPayload(e.target.value)} spellCheck={false} />
       </label>
       {bad && <div className="error">{bad}</div>}
       <ErrorNote error={send.error} />

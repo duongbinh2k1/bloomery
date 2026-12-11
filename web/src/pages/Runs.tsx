@@ -1,19 +1,30 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useRef, useState, type FormEvent } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import type { JsonObject } from "@bufbuild/protobuf";
-import { api, errorText, idem } from "../api";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import type { Run } from "@gen/run_pb";
+import { api } from "../api";
+import { PlayIcon, SearchIcon } from "../components/icons";
+import { StartRunDialog } from "../components/StartRun";
 import { Chip, Empty, ErrorNote, PageHead } from "../components/ui";
-import { ago, shortId, span, usd } from "../lib/format";
+import { ago, shortId, span, toDate, usd } from "../lib/format";
 
-const STATUSES = ["", "pending", "running", "succeeded", "failed", "canceled"];
+const STATUSES: [string, string][] = [
+  ["", "All"],
+  ["running", "Running"],
+  ["pending", "Pending"],
+  ["succeeded", "Succeeded"],
+  ["failed", "Failed"],
+  ["canceled", "Canceled"],
+];
+const DAY_MS = 86_400_000;
 
 export function RunsPage() {
   const [params, setParams] = useSearchParams();
   const project = params.get("project") ?? "";
   const status = params.get("status") ?? "";
+  const starting = params.has("start");
   const navigate = useNavigate();
-  const [starting, setStarting] = useState(false);
+  const [query, setQuery] = useState("");
   const projects = useProjects();
 
   const runs = useInfiniteQuery({
@@ -23,164 +34,154 @@ export function RunsPage() {
     getNextPageParam: (last) => last.nextPageToken || undefined,
     refetchInterval: 5_000,
   });
-  const rows = runs.data?.pages.flatMap((p) => p.runs) ?? [];
+  const rows = useMemo(() => runs.data?.pages.flatMap((p) => p.runs) ?? [], [runs.data]);
+  const shown = useMemo(() => filterRuns(rows, query), [rows, query]);
 
-  const set = (key: string, value: string) => {
+  /** set writes a search param; null removes it. */
+  const set = (key: string, value: string | null) => {
     const next = new URLSearchParams(params);
-    if (value) next.set(key, value);
-    else next.delete(key);
+    if (value === null) next.delete(key);
+    else next.set(key, value);
     setParams(next, { replace: true });
   };
 
   return (
     <>
-      <PageHead eyebrow="Ledger" title="Runs">
-        <button className="btn ember" onClick={() => setStarting((s) => !s)} aria-expanded={starting}>
-          {starting ? "Close" : "Start a run"}
+      <PageHead eyebrow={`${project || "All projects"} / runs`} title="Runs">
+        <label className="search">
+          <SearchIcon size={15} />
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Filter by id, workflow or person" aria-label="Filter runs" />
+        </label>
+        <button className="btn primary" onClick={() => set("start", "")}>
+          <PlayIcon /> Start run
         </button>
       </PageHead>
-      {starting && <StartRun projects={projects} defaultProject={project} onStarted={(id) => navigate(`/runs/${id}`)} />}
-      <div className="row" style={{ marginBottom: "var(--space-4)" }}>
-        <label className="field">
-          Project
-          <select value={project} onChange={(e) => set("project", e.target.value)}>
+
+      <Summary project={project} rows={rows} />
+
+      <div className="toolbar">
+        <div className="segmented" role="group" aria-label="Filter by status">
+          {STATUSES.map(([value, text]) => (
+            <button key={value} aria-pressed={status === value} onClick={() => set("status", value || null)}>
+              {text}
+            </button>
+          ))}
+        </div>
+        <label className="field inline">
+          <span className="sr-only">Project</span>
+          <select value={project} onChange={(e) => set("project", e.target.value || null)} aria-label="Project">
             <option value="">All projects</option>
             {projects.map((p) => (
               <option key={p}>{p}</option>
             ))}
           </select>
         </label>
-        <label className="field">
-          Status
-          <select value={status} onChange={(e) => set("status", e.target.value)}>
-            {STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {s || "Any status"}
-              </option>
-            ))}
-          </select>
-        </label>
       </div>
+
       <ErrorNote error={runs.error} />
       {runs.isSuccess && rows.length === 0 ? (
-        <Empty>No runs yet. Start one, or apply a workflow first.</Empty>
+        <Empty>
+          No runs yet. <button className="btn small" onClick={() => set("start", "")}>Start the first one</button>
+        </Empty>
       ) : (
-        <table className="ledger">
-          <thead>
-            <tr>
-              <th>Run</th>
-              <th>Workflow</th>
-              <th>Project</th>
-              <th>Status</th>
-              <th>By</th>
-              <th>Started</th>
-              <th className="num">Took</th>
-              <th className="num">Cost</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.id} className="link" onClick={() => navigate(`/runs/${r.id}`)}>
-                <td>
-                  <a className="mono" href={`/runs/${r.id}`} onClick={(e) => e.preventDefault()}>
-                    {shortId(r.id)}
-                  </a>
-                </td>
-                <td>{r.workflow}</td>
-                <td>{r.project}</td>
-                <td>
-                  <Chip status={r.status} />
-                  {r.cancelRequested && r.status === "running" && <span className="note"> canceling</span>}
-                </td>
-                <td className="mono">{r.triggeredBy}</td>
-                <td>{ago(r.createdAt)}</td>
-                <td className="num">{span(r.createdAt, r.finishedAt)}</td>
-                <td className="num">{usd(r.costUsd)}</td>
+        <div className="table-wrap">
+          <table className="ledger">
+            <thead>
+              <tr>
+                <th scope="col">Run</th>
+                <th scope="col">Workflow</th>
+                <th scope="col">Status</th>
+                <th scope="col">Started by</th>
+                <th scope="col">Started</th>
+                <th scope="col" className="num">Duration</th>
+                <th scope="col" className="num">Cost</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {runs.hasNextPage && (
-        <div className="row" style={{ justifyContent: "center", marginTop: "var(--space-4)" }}>
-          <button className="btn" onClick={() => void runs.fetchNextPage()} disabled={runs.isFetchingNextPage}>
-            Load older runs
-          </button>
+            </thead>
+            <tbody>
+              {shown.map((r) => (
+                <tr key={r.id} className="link" onClick={() => navigate(`/runs/${r.id}`)}>
+                  <th scope="row">
+                    <a className="mono" href={`/runs/${r.id}`} onClick={(e) => e.preventDefault()}>
+                      {shortId(r.id)}
+                    </a>
+                  </th>
+                  <td>
+                    <span className="strong">{r.workflow}</span>
+                    <span className="sub">{r.project}</span>
+                  </td>
+                  <td>
+                    <Chip status={r.cancelRequested && r.status === "running" ? "running" : r.status} text={r.cancelRequested && r.status === "running" ? "canceling" : undefined} />
+                  </td>
+                  <td>{r.triggeredBy}</td>
+                  <td>{ago(r.createdAt)}</td>
+                  <td className="num">{span(r.startedAt ?? r.createdAt, r.finishedAt)}</td>
+                  <td className="num">{usd(r.costUsd)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {shown.length === 0 && <p className="note table-note">No loaded run matches “{query}”.</p>}
         </div>
       )}
+      <div className="row" style={{ justifyContent: "space-between", marginTop: "var(--space-3)" }}>
+        <span className="note">
+          Showing {shown.length} of {rows.length} loaded
+        </span>
+        {runs.hasNextPage && (
+          <button className="btn small" onClick={() => void runs.fetchNextPage()} disabled={runs.isFetchingNextPage}>
+            Load older runs
+          </button>
+        )}
+      </div>
+
+      {starting && <StartRunDialog projects={projects} defaultProject={project} onClose={() => set("start", null)} onStarted={(id) => navigate(`/runs/${id}`)} />}
     </>
+  );
+}
+
+/** filterRuns keeps the runs whose id, workflow, project or starter contains q. */
+export function filterRuns(rows: Run[], q: string): Run[] {
+  const needle = q.trim().toLowerCase();
+  if (!needle) return rows;
+  return rows.filter((r) => [r.id, r.workflow, r.project, r.triggeredBy].some((v) => v.toLowerCase().includes(needle)));
+}
+
+function Summary({ project, rows }: { project: string; rows: Run[] }) {
+  const inbox = useQuery({ queryKey: ["inbox", project], queryFn: () => api.inbox.listInbox({ project }), refetchInterval: 10_000 });
+  const items = inbox.data?.items ?? [];
+  const now = Date.now();
+  const live = rows.filter((r) => r.status === "running" || r.status === "pending").length;
+  const done = rows.filter((r) => r.status === "succeeded" && now - (toDate(r.finishedAt)?.getTime() ?? 0) < DAY_MS).length;
+  return (
+    <section className="stats" aria-label="Summary">
+      <Stat tone="live" label="Running" value={live} />
+      <Stat tone="wait" label="Waiting on you" value={items.filter((i) => i.kind !== "budget").length} href="/inbox" />
+      <Stat tone="block" label="Blocked by budget" value={items.filter((i) => i.kind === "budget").length} href="/inbox" />
+      <Stat tone="ok" label="Succeeded · 24h" value={done} />
+    </section>
+  );
+}
+
+function Stat({ tone, label, value, href }: { tone: string; label: string; value: number; href?: string }) {
+  const body = (
+    <>
+      <span className="stat-label">
+        <span className={`dot ${tone}`} aria-hidden="true" />
+        {label}
+      </span>
+      <span className="stat-value">{value}</span>
+    </>
+  );
+  return href ? (
+    <Link className="stat" to={href}>
+      {body}
+    </Link>
+  ) : (
+    <div className="stat">{body}</div>
   );
 }
 
 export function useProjects(): string[] {
   const q = useQuery({ queryKey: ["resources", "Project"], queryFn: () => api.resources.list({ kind: "Project", pageSize: 500 }) });
   return useMemo(() => (q.data?.resources ?? []).map((r) => r.metadata?.name ?? "").filter(Boolean).sort(), [q.data]);
-}
-
-function StartRun({ projects, defaultProject, onStarted }: { projects: string[]; defaultProject: string; onStarted: (id: string) => void }) {
-  const qc = useQueryClient();
-  const [project, setProject] = useState(defaultProject || projects[0] || "");
-  const [workflow, setWorkflow] = useState("");
-  const [inputs, setInputs] = useState("{}");
-  const [inputError, setInputError] = useState("");
-  const key = useRef(crypto.randomUUID());
-  const workflows = useQuery({ queryKey: ["resources", "Workflow"], queryFn: () => api.resources.list({ kind: "Workflow", pageSize: 500 }) });
-  const choices = (workflows.data?.resources ?? [])
-    .filter((w) => !w.metadata?.scope.startsWith("project/") || w.metadata.scope === `project/${project}`)
-    .map((w) => w.metadata?.name ?? "")
-    .sort();
-  const chosen = workflow && choices.includes(workflow) ? workflow : choices[0] ?? "";
-
-  const start = useMutation({
-    mutationFn: (parsed: JsonObject) => api.runs.startRun({ project, workflow: chosen, inputs: parsed }, idem(key.current)),
-    onSuccess: (res) => {
-      key.current = crypto.randomUUID();
-      void qc.invalidateQueries({ queryKey: ["runs"] });
-      if (res.run) onStarted(res.run.id);
-    },
-  });
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    try {
-      const parsed = JSON.parse(inputs || "{}") as unknown;
-      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error("inputs must be a JSON object");
-      setInputError("");
-      start.mutate(parsed as JsonObject);
-    } catch (err) {
-      setInputError(errorText(err));
-    }
-  };
-  return (
-    <form className="panel stack" onSubmit={submit} style={{ marginBottom: "var(--space-6)" }}>
-      <div className="row">
-        <label className="field">
-          Project
-          <select value={project} onChange={(e) => setProject(e.target.value)} required>
-            {projects.map((p) => (
-              <option key={p}>{p}</option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          Workflow
-          <select value={chosen} onChange={(e) => setWorkflow(e.target.value)} required>
-            {choices.map((w) => (
-              <option key={w}>{w}</option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <label className="field">
-        Inputs (JSON)
-        <textarea rows={3} value={inputs} onChange={(e) => setInputs(e.target.value)} spellCheck={false} />
-      </label>
-      {inputError && <div className="error">{inputError}</div>}
-      <ErrorNote error={start.error} />
-      <div>
-        <button className="btn primary" disabled={!project || !chosen || start.isPending}>
-          Start {chosen || "run"}
-        </button>
-      </div>
-    </form>
-  );
 }
