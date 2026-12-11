@@ -18,6 +18,9 @@ const (
 	// CodeMergeConflict carries the conflicting files in its message.
 	CodeMergeConflict = "merge_conflict"
 	codeIntegrate     = "integrate_failed"
+	// CodeBaseMoved fails a task whose default branch moved under
+	// onBaseMoved: fail.
+	CodeBaseMoved = "base_moved"
 )
 
 // integrate merges the children's branches into the run branch, in order,
@@ -34,6 +37,15 @@ func (x *execution) integrate(ctx context.Context, ws *workspace) (outcome, erro
 		return outcome{}, fail("unsupported", "integrate.onConflict %q is not supported (only fail)", in.OnConflict)
 	case in.Strategy != "" && in.Strategy != "sequential":
 		return outcome{}, fail("unsupported", "integrate.strategy %q is not supported (only sequential)", in.Strategy)
+	}
+	moved, err := x.baseMoved(ctx, ws)
+	if err != nil {
+		return outcome{}, err
+	}
+	if moved != nil && x.spec.Repo.OnBaseMoved == "fail" {
+		x.system(ctx, "%s moved from %s to %s since the run started; onBaseMoved is fail", moved["defaultBranch"], moved["baseCommit"], moved["head"])
+		return outcome{outputs: map[string]any{"baseMoved": moved}},
+			fail(CodeBaseMoved, "%s moved from %s to %s since the run started (onBaseMoved: fail)", moved["defaultBranch"], moved["baseCommit"], moved["head"])
 	}
 	for _, br := range in.Branches {
 		ref := "refs/remotes/origin/" + br
@@ -66,5 +78,26 @@ func (x *execution) integrate(ctx context.Context, ws *workspace) (outcome, erro
 	for i, b := range in.Branches {
 		merged[i] = b
 	}
-	return outcome{commit: head, outputs: map[string]any{"merged": merged}}, nil
+	out := outcome{commit: head, outputs: map[string]any{"merged": merged}}
+	if moved != nil {
+		out.outputs["baseMoved"] = moved
+	}
+	return out, nil
+}
+
+// baseMoved compares the default branch with the run's base commit; nil
+// when it has not moved (or the JobSpec names no default branch).
+func (x *execution) baseMoved(ctx context.Context, ws *workspace) (map[string]any, error) {
+	r := x.spec.Repo
+	if r.DefaultBranch == "" || r.BaseCommit == "" {
+		return nil, nil
+	}
+	head, err := ws.rev(ctx, "refs/remotes/origin/"+r.DefaultBranch)
+	if err != nil {
+		return nil, fail(codeIntegrate, "default branch %s not found", r.DefaultBranch)
+	}
+	if head == r.BaseCommit {
+		return nil, nil
+	}
+	return map[string]any{"defaultBranch": r.DefaultBranch, "baseCommit": r.BaseCommit, "head": head}, nil
 }

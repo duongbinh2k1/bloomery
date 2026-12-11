@@ -29,6 +29,12 @@ task does on a retry.
   reuses it, and a retry that finds only some merges done completes the rest.
   `onConflict: fail` aborts the merge, pushes nothing, and fails with
   `merge_conflict` listing the files.
+- Base drift is checked where the work happens: the integrate task compares
+  the fetched default branch on the runner, the open-MR action asks the SCM
+  on the server. Both report `outputs.baseMoved`, and the server turns that
+  into `branch.moved` when it records the result, so detection stays out of
+  the pure reconciler. `onBaseMoved` supports `ignore` and `fail`; `rebase`
+  is deferred.
 - Harnesses see a child's work as `<key>[<index>]` in `RunRequest.NodeKey`
   (the mock harness scripts per item that way). No interface changed.
 

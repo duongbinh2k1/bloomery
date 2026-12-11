@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"time"
 
 	"github.com/duongbinh2k1/bloomery/internal/audit"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/action"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
+	actionscm "github.com/duongbinh2k1/bloomery/plugins/action-scm"
 )
 
 // actionTimeout bounds one action call; leases last longer, so a slow
@@ -31,6 +34,8 @@ type actionSpec struct {
 		URL           string `json:"url"`
 		DefaultBranch string `json:"defaultBranch"`
 		PushRef       string `json:"pushRef"`
+		BaseCommit    string `json:"baseCommit"`
+		OnBaseMoved   string `json:"onBaseMoved"`
 	} `json:"repo"`
 }
 
@@ -100,11 +105,50 @@ func (s *Service) execute(ctx context.Context, spec actionSpec) Result {
 	}
 	actx, cancel := context.WithTimeout(ctx, actionTimeout)
 	defer cancel()
+	var moved map[string]any
+	if spec.Action.Name == actionscm.OpenMergeRequest && req.SCM != nil {
+		if moved, err = baseMoved(actx, req.SCM, spec); err != nil {
+			return fail("%v", err)
+		}
+		if moved != nil && spec.Repo.OnBaseMoved == api.BaseMovedFail {
+			r := fail("%s moved from %s to %s since the run started (onBaseMoved: fail)", moved["defaultBranch"], moved["baseCommit"], moved["head"])
+			r.ErrorCode, r.Outputs = CodeBaseMoved, map[string]any{"baseMoved": moved}
+			return r
+		}
+	}
 	out, err := a.Execute(actx, req)
 	if err != nil {
 		return fail("%v", err)
 	}
-	return Result{Succeeded: true, Outputs: out.Outputs, StartedAt: started, FinishedAt: s.now()}
+	outputs := out.Outputs
+	if moved != nil {
+		outputs = maps.Clone(outputs)
+		if outputs == nil {
+			outputs = map[string]any{}
+		}
+		outputs["baseMoved"] = moved
+	}
+	return Result{Succeeded: true, Outputs: outputs, StartedAt: started, FinishedAt: s.now()}
+}
+
+// CodeBaseMoved fails a task whose default branch moved past the run's base
+// commit under onBaseMoved: fail (DESIGN §18.1).
+const CodeBaseMoved = "base_moved"
+
+// baseMoved compares the default branch head with the run's base commit;
+// nil when it has not moved.
+func baseMoved(ctx context.Context, p scm.Provider, spec actionSpec) (map[string]any, error) {
+	if spec.Repo.DefaultBranch == "" || spec.Repo.BaseCommit == "" {
+		return nil, nil
+	}
+	head, err := p.GetBranchHead(ctx, scm.RepoRef{Provider: spec.Repo.Provider, URL: spec.Repo.URL}, spec.Repo.DefaultBranch)
+	if err != nil {
+		return nil, fmt.Errorf("read %s head: %w", spec.Repo.DefaultBranch, err)
+	}
+	if head == spec.Repo.BaseCommit {
+		return nil, nil
+	}
+	return map[string]any{"defaultBranch": spec.Repo.DefaultBranch, "baseCommit": spec.Repo.BaseCommit, "head": head}, nil
 }
 
 // recordMergeRequest stores the merge request an scm.openMergeRequest call

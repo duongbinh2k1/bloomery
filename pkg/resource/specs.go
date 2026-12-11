@@ -99,7 +99,16 @@ type WorkflowSpec struct {
 	Policy *PolicyBody          `json:"policy,omitempty"`
 	Start  string               `json:"start" jsonschema:"required"`
 	Nodes  map[string]Node      `json:"nodes" jsonschema:"required,minProperties=1"`
+	// OnBaseMoved says what happens when the default branch moved past the
+	// run's base commit before integrating or opening an MR (DESIGN §18.1).
+	OnBaseMoved string `json:"onBaseMoved,omitempty" jsonschema:"enum=ignore,enum=fail,default=ignore"`
 }
+
+// OnBaseMoved values.
+const (
+	BaseMovedIgnore = "ignore"
+	BaseMovedFail   = "fail"
+)
 
 // InputSpec declares a workflow input.
 type InputSpec struct {

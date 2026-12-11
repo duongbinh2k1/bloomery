@@ -38,3 +38,4 @@ or to an issue.
 | Run-level budget raise from the CLI inbox list | DESIGN §16.2, M6 | `raise-budget` without `--node` raises the run ceiling, but the inbox only lists nodes blocked on budget, not runs. |
 | Delete foreach child branches after integration | ADR 0020, M7 | Child branches stay in the repository after a successful integrate. |
 | `integrate.onConflict: agentFix` | DESIGN §18.1 | v0.2: run an agent with a standard prompt to resolve conflicts. |
+| `onBaseMoved: rebase` | DESIGN §18.1, ADR 0020 | Rebase the run branch onto the moved default branch before integrating or opening an MR. |

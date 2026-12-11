@@ -99,6 +99,8 @@ const (
 	// ErrCodeMergeConflict marks a foreach whose children's branches do not
 	// merge (integrate.onConflict: fail).
 	ErrCodeMergeConflict = "merge_conflict"
+	// ErrCodeBaseMoved marks a node failed by onBaseMoved: fail (DESIGN §18.1).
+	ErrCodeBaseMoved = "base_moved"
 )
 
 // Error explains why a node or run failed.

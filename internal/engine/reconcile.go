@@ -337,11 +337,7 @@ func (b *builder) stepTask(n Node, spec api.Node) error {
 		b.succeed(n, orEmpty(t.Outputs), false)
 		return b.next(n, spec)
 	case TaskFailed:
-		msg := "task failed"
-		if t.Error != nil {
-			msg = t.Error.Message
-		}
-		b.failNode(n, &Error{Code: ErrCodeTaskFailed, Message: msg})
+		b.failNode(n, taskFailure(t, "task failed"))
 	case TaskCanceled:
 		b.failNode(n, &Error{Code: ErrCodeTaskCanceled, Message: "task was canceled"})
 	}

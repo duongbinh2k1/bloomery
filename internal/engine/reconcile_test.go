@@ -186,7 +186,7 @@ func TestReconcile(t *testing.T) {
 				require.Equal(t, "mock", task.ReqHarness)
 				require.Equal(t, 1, task.ReqIsolation, "process by default")
 				require.Equal(t, map[string]any{"provider": "local", "url": "./repo.git", "defaultBranch": "main",
-					"baseCommit": "abc123", "baseRef": "run/r1", "pushRef": "run/r1"}, task.JobSpec["repo"])
+					"baseCommit": "abc123", "baseRef": "run/r1", "pushRef": "run/r1", "onBaseMoved": "ignore"}, task.JobSpec["repo"])
 				require.Equal(t, map[string]any{"taskMinutes": int64(DefaultTaskMinutes)}, task.JobSpec["timeouts"])
 				require.Equal(t, map[string]any{"mode": "none"}, task.JobSpec["dataPlan"])
 				require.Equal(t, false, task.JobSpec["verify"].(map[string]any)["enabled"])

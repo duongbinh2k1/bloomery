@@ -842,6 +842,7 @@ Runner results serve **fast fixing**. The source of truth is **independent CI** 
   - On conflict, per `integrate.onConflict`: `fail` (node failed, report conflicting files) or `agentFix` (v0.2: run an agent to fix conflicts with a standard prompt).
   - As built (M7): the integrate task runs on a runner without a sandbox (git only). Each merge commit carries the task trailers, so a re-leased task that already pushed reuses its result. A conflict aborts the merge, nothing is pushed, and the task fails with code `merge_conflict` and the message `merging <branch> into <run branch> conflicts in: <files>`, which becomes the foreach's and the run's error.
 - **Base drift detection:** before integrating and before opening an MR, compare the current `defaultBranch` with `baseCommit`. If they differ, emit a `branch.moved` event and apply `spec.onBaseMoved: ignore | rebase | fail` (default `ignore`; the MR will report conflicts itself).
+  - As built (M7): checked by the integrate task (on the runner, against the fetched default branch) and by `scm.openMergeRequest` (on the server, via `GetBranchHead`). The task reports `outputs.baseMoved {defaultBranch, baseCommit, head}` and the server emits `dev.bloomery.branch.moved` when it records the result. `onBaseMoved: fail` fails the task (and the node and run) with code `base_moved`; `ignore` goes on. `rebase` is not in v0.1 (the schema accepts `ignore | fail`; BACKLOG).
 
 ### 18.2 SCMProvider
 

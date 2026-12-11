@@ -4,13 +4,20 @@ package main
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/duongbinh2k1/bloomery/internal/server"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
+	scmlocal "github.com/duongbinh2k1/bloomery/plugins/scm-local"
 )
 
 const foreachWorkflow = `
@@ -69,21 +76,50 @@ type foreachRun struct {
 	} `json:"nodes"`
 }
 
+type foreachOpts struct {
+	conflict    bool
+	onBaseMoved string
+	// moveMain pushes a commit to main while the children run (S1 sleeps).
+	moveMain bool
+	server   func(*serveConfig)
+}
+
 func startForeach(t *testing.T, conflict bool) (runner, string, foreachRun) {
 	t.Helper()
-	server, users := startServerWithUsers(t)
+	return startForeachWith(t, foreachOpts{conflict: conflict})
+}
+
+func startForeachWith(t *testing.T, o foreachOpts) (runner, string, foreachRun) {
+	t.Helper()
+	server, users := startServerWith(t, o.server)
 	r := runner{t: t, server: server, users: users}
-	bare := e2eRepo(t, foreachMock(conflict))
+	mock := foreachMock(o.conflict)
+	if o.moveMain {
+		mock = strings.Replace(mock, "  build[0]:\n", "  build[0]:\n    sleep: 2s\n", 1)
+	}
+	bare := e2eRepo(t, mock)
 	res := e2eResources(t, bare)
 	raw, err := os.ReadFile(res)
 	require.NoError(t, err)
+	wf := foreachWorkflow
+	if o.onBaseMoved != "" {
+		wf = strings.Replace(wf, "  start: build\n", "  start: build\n  onBaseMoved: "+o.onBaseMoved+"\n", 1)
+	}
 	path := filepath.Join(t.TempDir(), "fan.yaml")
-	require.NoError(t, os.WriteFile(path, append(raw, foreachWorkflow...), 0o600))
+	require.NoError(t, os.WriteFile(path, append(raw, wf...), 0o600))
 	r.must("admin", "apply", "-f", path)
 	startRunner(t, server, t.TempDir(), strings.Fields(r.must("admin", "runner-token", "create"))[0])
 	var v foreachRun
 	require.NoError(t, json.Unmarshal([]byte(r.must("alice", "run", "start", "--project", "code", "--workflow", "fan",
 		"--input", `stories=[{"id":"S1"},{"id":"S2"},{"id":"S3"}]`, "-o", "json")), &v))
+	if o.moveMain {
+		work := filepath.Join(t.TempDir(), "w")
+		gitE(t, filepath.Dir(work), "clone", bare, work)
+		require.NoError(t, os.WriteFile(filepath.Join(work, "UPSTREAM.md"), []byte("moved\n"), 0o600))
+		gitE(t, work, "add", ".")
+		gitE(t, work, "commit", "-m", "someone else pushed to main")
+		gitE(t, work, "push", "origin", "HEAD:main")
+	}
 	require.Eventually(t, func() bool {
 		require.NoError(t, json.Unmarshal([]byte(r.must("alice", "run", "get", v.ID, "-o", "json")), &v))
 		return v.Status == "succeeded" || v.Status == "failed"
@@ -130,4 +166,74 @@ func TestForeachMergeConflict(t *testing.T) {
 	require.Contains(t, v.Error.Message, v.Branch+"-build-1-2")
 	_, err := gitOut(t.Context(), bare, "rev-parse", "--verify", v.Branch+":story-S3.txt")
 	require.Error(t, err, "the conflicting merge is not pushed")
+}
+
+// DESIGN §18.1: the default branch moved while the children ran. With
+// onBaseMoved: fail the integrate task fails with base_moved; with the
+// default (ignore) the run succeeds. Both emit branch.moved.
+func TestForeachBaseMoved(t *testing.T) {
+	for _, tc := range []struct{ policy, status, code string }{{"fail", "failed", "base_moved"}, {"", "succeeded", ""}} {
+		t.Run("onBaseMoved="+tc.policy, func(t *testing.T) {
+			t.Setenv("FOREACH_HOOK_SECRET", "s")
+			var mu sync.Mutex
+			var events []map[string]any
+			hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var e map[string]any
+				_ = json.NewDecoder(r.Body).Decode(&e)
+				mu.Lock()
+				events = append(events, e)
+				mu.Unlock()
+			}))
+			t.Cleanup(hook.Close)
+			_, _, v := startForeachWith(t, foreachOpts{moveMain: true, onBaseMoved: tc.policy, server: func(sc *serveConfig) {
+				sc.EventSinks = []server.EventSinkConfig{{Name: "hook", Plugin: "webhook", Types: []string{"dev.bloomery.branch.moved"},
+					Config: map[string]any{"url": hook.URL, "secretEnv": "FOREACH_HOOK_SECRET"}}}
+				sc.Events = server.EventsConfig{PollInterval: 20 * time.Millisecond}
+			}})
+			require.Equal(t, tc.status, v.Status, "%+v", v)
+			if tc.code != "" {
+				require.Equal(t, tc.code, v.Error.Code)
+				require.Contains(t, v.Error.Message, "main moved from")
+			}
+			require.Eventually(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(events) > 0 }, 10*time.Second, 20*time.Millisecond)
+			mu.Lock()
+			data := events[0]["data"].(map[string]any)
+			mu.Unlock()
+			require.Equal(t, "main", data["defaultBranch"])
+			require.Equal(t, "integrate", data["kind"])
+			require.NotEqual(t, data["baseCommit"], data["head"])
+		})
+	}
+}
+
+// The open-MR action checks the default branch too: with onBaseMoved: fail
+// it opens no merge request.
+func TestOpenMRBaseMoved(t *testing.T) {
+	server, users := startServerWithUsers(t)
+	r := runner{t: t, server: server, users: users}
+	bare := e2eRepo(t, strings.Replace(greetMock, "  impl:\n", "  impl:\n    sleep: 2s\n", 1))
+	res := e2eResources(t, bare)
+	raw, err := os.ReadFile(res)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(res, []byte(strings.Replace(string(raw), "  start: impl\n", "  start: impl\n  onBaseMoved: fail\n", 1)), 0o600))
+	r.must("admin", "apply", "-f", res)
+	startRunner(t, server, t.TempDir(), strings.Fields(r.must("admin", "runner-token", "create"))[0])
+	var v foreachRun
+	require.NoError(t, json.Unmarshal([]byte(r.must("alice", "run", "start", "--project", "code", "--workflow", "build", "-o", "json")), &v))
+	work := filepath.Join(t.TempDir(), "w")
+	gitE(t, filepath.Dir(work), "clone", bare, work)
+	require.NoError(t, os.WriteFile(filepath.Join(work, "UPSTREAM.md"), []byte("moved\n"), 0o600))
+	gitE(t, work, "add", ".")
+	gitE(t, work, "commit", "-m", "someone else pushed to main")
+	gitE(t, work, "push", "origin", "HEAD:main")
+	require.Eventually(t, func() bool {
+		require.NoError(t, json.Unmarshal([]byte(r.must("alice", "run", "get", v.ID, "-o", "json")), &v))
+		return v.Status == "succeeded" || v.Status == "failed"
+	}, 30*time.Second, 100*time.Millisecond)
+	require.Equal(t, "failed", v.Status)
+	require.Equal(t, "base_moved", v.Error.Code)
+	require.Equal(t, "mr", v.Error.Node)
+	mrs, err := scmlocal.New(scmlocal.Config{}).ListMergeRequests(t.Context(), scm.RepoRef{Provider: "local", URL: bare})
+	require.NoError(t, err)
+	require.Empty(t, mrs)
 }

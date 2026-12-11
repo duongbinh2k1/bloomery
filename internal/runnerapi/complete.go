@@ -339,6 +339,9 @@ func (s *Service) record(ctx context.Context, q *db.Queries, r *Runner, t db.Tas
 	if err := auditEvent(ctx, q, run.OrgID, actor, "task.complete", "task/"+tid, event, data, now); err != nil {
 		return "", err
 	}
+	if err := branchMoved(ctx, q, row, outputs, now); err != nil {
+		return "", err
+	}
 	return status, engine.Wake(ctx, q, row.RunID, now)
 }
 

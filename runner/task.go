@@ -49,6 +49,10 @@ type jobSpec struct {
 		BaseCommit string `json:"baseCommit"`
 		BaseRef    string `json:"baseRef"`
 		PushRef    string `json:"pushRef"`
+		// DefaultBranch and OnBaseMoved drive base drift detection
+		// before integrating (DESIGN §18.1).
+		DefaultBranch string `json:"defaultBranch"`
+		OnBaseMoved   string `json:"onBaseMoved"`
 	} `json:"repo"`
 	Timeouts struct {
 		TaskMinutes int `json:"taskMinutes"`

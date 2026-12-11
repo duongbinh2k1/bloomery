@@ -842,6 +842,7 @@ Kết quả của runner phục vụ **sửa nhanh**. Nguồn sự thật là **
   - Có xung đột: theo `integrate.onConflict`: `fail` (node failed, report các file xung đột) hoặc `agentFix` (v0.2: chạy agent sửa xung đột với prompt chuẩn).
   - Cách hiện thực (M7): task integrate chạy trên runner, không cần sandbox (chỉ git). Mỗi merge commit mang trailer của task, nên task bị lease lại sau khi đã push sẽ dùng lại kết quả. Khi conflict, merge bị hủy, không push gì, và task thất bại với mã `merge_conflict` và thông điệp `merging <branch> into <run branch> conflicts in: <files>`, thông điệp này thành lỗi của foreach và của run.
 - **Phát hiện trôi nhánh:** trước khi integrate và trước khi mở MR, so sánh `defaultBranch` hiện tại với `baseCommit`. Khác nhau thì phát event `branch.moved` và áp `spec.onBaseMoved: ignore | rebase | fail` (mặc định `ignore`, MR sẽ tự báo xung đột).
+  - Cách hiện thực (M7): được kiểm bởi task integrate (trên runner, so với default branch vừa fetch) và bởi `scm.openMergeRequest` (trên server, qua `GetBranchHead`). Task báo `outputs.baseMoved {defaultBranch, baseCommit, head}` và server phát `dev.bloomery.branch.moved` khi ghi kết quả. `onBaseMoved: fail` làm task (và node, run) thất bại với mã `base_moved`; `ignore` thì tiếp tục. `rebase` chưa có ở v0.1 (schema chỉ nhận `ignore | fail`; BACKLOG).
 
 ### 18.2 SCMProvider
 

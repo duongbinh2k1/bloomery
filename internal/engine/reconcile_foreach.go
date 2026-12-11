@@ -66,14 +66,7 @@ func (b *builder) stepForeach(n Node, spec api.Node) error {
 		b.succeed(n, out, false)
 		return b.next(n, spec)
 	case TaskFailed:
-		e := &Error{Code: ErrCodeTaskFailed, Message: "integrate failed"}
-		if t.Error != nil {
-			e.Message = t.Error.Message
-			if t.Error.Code == ErrCodeMergeConflict {
-				e.Code = ErrCodeMergeConflict
-			}
-		}
-		b.failNode(n, e)
+		b.failNode(n, taskFailure(t, "integrate failed"))
 	case TaskCanceled:
 		b.failNode(n, &Error{Code: ErrCodeTaskCanceled, Message: "integrate task was canceled"})
 	}
@@ -108,6 +101,20 @@ func (b *builder) startForeach(n Node, spec api.Node) error {
 			Feedback: n.Feedback, TriggeredBy: n.TriggeredBy, ItemIndex: &i, ParentID: n.ID, Pending: i >= limit})
 	}
 	return nil
+}
+
+// taskFailure is the node error for a failed task: task_failed with the
+// task's message, keeping the codes a workflow author needs to tell apart.
+func taskFailure(t Task, fallback string) *Error {
+	e := &Error{Code: ErrCodeTaskFailed, Message: fallback}
+	if t.Error != nil {
+		e.Message = t.Error.Message
+		switch t.Error.Code {
+		case ErrCodeMergeConflict, ErrCodeBaseMoved:
+			e.Code = t.Error.Code
+		}
+	}
+	return e
 }
 
 func maxParallel(spec api.Node, n int) int {
@@ -182,6 +189,7 @@ func (b *builder) integrateJob(n Node, spec api.Node, kids []Node) map[string]an
 		"repo": map[string]any{
 			"provider": repo.Provider, "url": repo.URL, "defaultBranch": repo.DefaultBranch,
 			"baseCommit": b.snap.BaseCommit, "baseRef": b.st.Run.Branch, "pushRef": b.st.Run.Branch,
+			"onBaseMoved": b.onBaseMoved(),
 		},
 		"timeouts":  map[string]any{"taskMinutes": pv.int("task.timeoutMinutes", DefaultTaskMinutes)},
 		"evidence":  map[string]any{"required": pv.bool("evidence.required")},

@@ -50,6 +50,7 @@ func (b *builder) jobSpec(n Node, spec api.Node, attempt int) (job, *Error) {
 		"repo": map[string]any{
 			"provider": repo.Provider, "url": repo.URL, "defaultBranch": repo.DefaultBranch,
 			"baseCommit": b.snap.BaseCommit, "baseRef": b.st.Run.Branch, "pushRef": b.st.Run.Branch,
+			"onBaseMoved": b.onBaseMoved(),
 		},
 		"timeouts": map[string]any{"taskMinutes": pv.int("task.timeoutMinutes", DefaultTaskMinutes)},
 		"evidence": map[string]any{"required": pv.bool("evidence.required")},
@@ -106,6 +107,14 @@ func (b *builder) jobSpec(n Node, spec api.Node, attempt int) (job, *Error) {
 		j.reqIsolation = sandbox.Isolation(iso).Rank()
 	}
 	return j, nil
+}
+
+// onBaseMoved is the workflow's spec.onBaseMoved, ignore by default.
+func (b *builder) onBaseMoved() string {
+	if b.snap.Spec.OnBaseMoved == "" {
+		return api.BaseMovedIgnore
+	}
+	return b.snap.Spec.OnBaseMoved
 }
 
 func policyErr(format string, a ...any) *Error {
