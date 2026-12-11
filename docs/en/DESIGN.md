@@ -157,7 +157,7 @@ There are three planes with three different trust models:
 | Tracing/metrics | OpenTelemetry Go SDK | |
 | CLI | `spf13/cobra` | |
 | Resource schema | Go struct → JSON Schema (`invopop/jsonschema`), validated with `santhosh-tekuri/jsonschema` | Schemas are exported for IDE completion |
-| UI | React + TypeScript + Vite, client generated from proto (`@connectrpc/connect-web`) | UI is built statically and embedded in the binary via `embed` |
+| UI | React + TypeScript + Vite, client generated from proto (`@connectrpc/connect-web`) | UI is built statically and embedded in the binary via `embed` (as built, M8: `make web` builds `web/` into `internal/webui/dist`; the server serves it on every non-API GET path with a strict CSP and no credentials, while every API call it makes authenticates with the session cookie of ADR 0021) |
 | Test | `testing` stdlib, `testify/require`, embedded Postgres, `testcontainers-go` for the Docker sandbox | |
 
 ---
@@ -1063,7 +1063,7 @@ Conventions:
 Binary `bloomery`; a `blm` symlink is installed as a short alias.
 
 ```
-bloomery dev                         # server + runner + embedded Postgres + UI, data in ./.bloomery
+bloomery dev [--demo]                # server + runner + embedded Postgres + UI, data in ./.bloomery; --demo applies the demo project for the UI
 bloomery server   --config server.yaml
 bloomery runner   --config runner.yaml
 bloomery migrate  up|status
@@ -1122,7 +1122,7 @@ bloomery/
 │   ├── gateway-passthrough/  gateway-litellm/
 │   ├── signer-file/  artifact-fs/  artifact-s3/  events-webhook/
 ├── conformance/               # test suite per interface
-├── web/                       # React UI (build → embed)
+├── web/                       # React UI (make web → internal/webui/dist → embed)
 ├── examples/
 │   ├── packs/speckit-lite/
 │   ├── workflows/

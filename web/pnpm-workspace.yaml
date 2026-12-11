@@ -1,0 +1,3 @@
+# esbuild only verifies its platform binary on install; nothing here needs it.
+allowBuilds:
+  esbuild: false

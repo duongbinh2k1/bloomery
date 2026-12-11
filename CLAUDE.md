@@ -27,6 +27,7 @@ Bloomery là framework mã nguồn mở điều phối quy trình phát triển 
 
 ```
 make generate          # buf + sqlc (chạy sau khi sửa proto hoặc SQL); cần mạng cho plugin TS remote
+make web               # build UI (web/, cần Node 22+ và pnpm) vào internal/webui/dist để `make build` nhúng; không build thì binary hiện trang báo chưa có UI
 make build             # build ./bin/bloomery
 make test              # unit test (-race), không cần mạng
 make test-integration  # thêm build tag `integration`: Postgres nhúng
@@ -35,6 +36,7 @@ make test-chaos        # SIGKILL server ngẫu nhiên trong e2e, kết quả ph�
 make lint              # golangci-lint + buf lint
 make generate-check    # fail nếu code sinh ra bị cũ (CI dùng)
 ./bin/bloomery dev     # chạy cục bộ: Postgres nhúng ở ./.bloomery/pg, server ở 127.0.0.1:8080, kèm một runner (đăng ký khi đã có Organization)
+./bin/bloomery dev --demo   # như trên, nạp sẵn project demo để chạy trọn §29 bằng UI (http://127.0.0.1:8080, đăng nhập bằng token trong .bloomery/users.yaml)
 ./bin/bloomery demo    # chạy trọn workflow mẫu §29 (agent → gate → review → foreach 2 story → integrate → test → chờ signal CI → MR) trong thư mục tạm, ~4s
 ./bin/bloomery demo --node-budget 0.01   # thêm kịch bản ngân sách: blocked(budget) → webhook budget.exceeded → owner nâng trần
 ./bin/bloomery runner --config runner.yaml                             # runner riêng; lần đầu cần join token (bloomery runner-token create)

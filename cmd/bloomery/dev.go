@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -29,7 +30,7 @@ const (
 
 func newDevCmd() *cobra.Command {
 	var dir, listen string
-	var withRunner bool
+	var withRunner, withDemo bool
 	cmd := &cobra.Command{
 		Use:   "dev",
 		Short: "Run everything locally with an embedded PostgreSQL",
@@ -72,6 +73,9 @@ func newDevCmd() *cobra.Command {
 				ArtifactStore: server.PluginConfig{Plugin: "fs", Config: map[string]any{"dir": filepath.Join(dir, "artifacts")}},
 				Signer:        server.DefaultSigner(filepath.Join(dir, "server-key.pem"))}, log, func(addr string) {
 				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Bloomery dev server: http://%s (Ctrl-C to stop)\n", addr)
+				if withDemo {
+					go devDemo(ctx, "http://"+addr, usersPath, dir, cmd.OutOrStdout(), log)
+				}
 				if withRunner {
 					runnerDone = make(chan struct{})
 					go func() {
@@ -85,7 +89,41 @@ func newDevCmd() *cobra.Command {
 	cmd.Flags().StringVar(&dir, "dir", defaultDevDir, "directory for local data")
 	cmd.Flags().StringVar(&listen, "listen", defaultDevListen, "listen address")
 	cmd.Flags().BoolVar(&withRunner, "runner", true, "also run a runner (process sandbox, mock harness) with data in --dir/runner")
+	cmd.Flags().BoolVar(&withDemo, "demo", false, "apply the demo project (examples/workflows/demo.yaml) with a sample repository in --dir, to drive it from the UI")
 	return cmd
+}
+
+// devDemo creates the demo repository once and applies the demo resources
+// (again on every start; applying is idempotent).
+func devDemo(ctx context.Context, url, usersFile, dir string, out io.Writer, log *slog.Logger) {
+	repo := filepath.Join(dir, "demo-repo.git")
+	if _, err := os.Stat(repo); errors.Is(err, os.ErrNotExist) {
+		if err := os.RemoveAll(filepath.Join(dir, "demo-repo")); err != nil {
+			log.ErrorContext(ctx, "demo", "error", err)
+			return
+		}
+		if repo, err = demoRepo(ctx, dir); err != nil {
+			log.ErrorContext(ctx, "demo", "error", err)
+			return
+		}
+	}
+	tok, err := authn.TokenFor(usersFile, "admin")
+	if err != nil {
+		log.ErrorContext(ctx, "demo", "error", err)
+		return
+	}
+	abs, err := filepath.Abs(repo)
+	if err != nil {
+		log.ErrorContext(ctx, "demo", "error", err)
+		return
+	}
+	n, err := applyDemo(ctx, clientsFor(url, tok), abs, demoOptions{})
+	if err != nil {
+		log.ErrorContext(ctx, "demo", "error", err)
+		return
+	}
+	_, _ = fmt.Fprintf(out, "Demo ready (%d resources): project greet, workflow demo.\n"+
+		"Open %s and sign in with a token from %s: alice starts runs, bob reviews, admin owns the project.\n", n, url, usersFile)
 }
 
 // devRunnerRetry is how often the dev runner retries registration while

@@ -26,6 +26,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/runs"
 	"github.com/duongbinh2k1/bloomery/internal/server"
 	"github.com/duongbinh2k1/bloomery/internal/store"
+	"github.com/duongbinh2k1/bloomery/internal/webui"
 )
 
 // signalContext is canceled on SIGINT or SIGTERM.
@@ -156,7 +157,7 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 		}
 	}
 	srv, err := server.Listen(ctx, cfg.Listen, server.Deps{DB: st, Version: version, Log: log, Resources: svc,
-		Auth: auth, AuthWeb: authWeb, Authorizer: az, Metrics: metrics.New(st, az),
+		Auth: auth, AuthWeb: authWeb, Authorizer: az, Metrics: metrics.New(st, az), UI: webui.Handler(),
 		Runs: runs.New(st, svc, az, nil, runs.WithSCM(runs.SCMResolver(scmFor)), runs.WithArtifacts(arts)), Runners: runners,
 		Deliveries: deliveries.New(st, az), SCM: runs.SCMResolver(scmFor)})
 	if err != nil {

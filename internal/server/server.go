@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
@@ -44,6 +45,10 @@ type Deps struct {
 	// Runners serves RunnerService and the runner part of AdminService;
 	// nil leaves RunnerService unmounted.
 	Runners *runnerapi.Service
+	// UI serves the browser UI for GET requests outside the API; nil
+	// leaves it unmounted. It is public: it holds no data, and the API
+	// behind it authenticates every call.
+	UI http.Handler
 	// Metrics serves MetricsService; nil leaves it unmounted.
 	Metrics *metrics.Service
 	// Deliveries serves the event-delivery part of AdminService.
@@ -112,7 +117,7 @@ func Listen(ctx context.Context, listen string, deps Deps) (*Server, error) {
 	protocols.SetUnencryptedHTTP2(true)
 	return &Server{
 		http: &http.Server{
-			Handler:           authn.Middleware(deps.Auth, public, mux),
+			Handler:           withUI(deps.UI, authn.Middleware(deps.Auth, public, mux)),
 			ReadHeaderTimeout: readHeaderTimeout,
 			Protocols:         protocols,
 			ErrorLog:          slog.NewLogLogger(deps.Log.Handler(), slog.LevelWarn),
@@ -120,6 +125,30 @@ func Listen(ctx context.Context, listen string, deps Deps) (*Server, error) {
 		listener: ln,
 		log:      deps.Log,
 	}, nil
+}
+
+// withUI sends browser page loads to ui and everything else to api.
+func withUI(ui, api http.Handler) http.Handler {
+	if ui == nil {
+		return api
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if (r.Method == http.MethodGet || r.Method == http.MethodHead) && isUIPath(r.URL.Path) {
+			ui.ServeHTTP(w, r)
+			return
+		}
+		api.ServeHTTP(w, r)
+	})
+}
+
+// isUIPath is false for API, auth, webhook and gRPC paths.
+func isUIPath(p string) bool {
+	for _, prefix := range []string{"/bloomery.", "/grpc.", authn.AuthPrefix, api.HooksPrefix} {
+		if strings.HasPrefix(p, prefix) {
+			return false
+		}
+	}
+	return true
 }
 
 // Addr returns the bound address.

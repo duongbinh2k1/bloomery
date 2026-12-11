@@ -157,7 +157,7 @@ Có ba mặt phẳng với ba mô hình tin cậy khác nhau:
 | Tracing/metrics | OpenTelemetry Go SDK | |
 | CLI | `spf13/cobra` | |
 | Schema tài nguyên | Go struct → JSON Schema (`invopop/jsonschema`), validate bằng `santhosh-tekuri/jsonschema` | Schema được xuất ra để IDE tự gợi ý |
-| UI | React + TypeScript + Vite, client sinh từ proto (`@connectrpc/connect-web`) | UI build tĩnh và nhúng vào binary bằng `embed` |
+| UI | React + TypeScript + Vite, client sinh từ proto (`@connectrpc/connect-web`) | UI build tĩnh và nhúng vào binary bằng `embed` (cách hiện thực, M8: `make web` build `web/` vào `internal/webui/dist`; server phục vụ UI trên mọi đường dẫn GET không thuộc API, với CSP chặt và không cần xác thực, còn mọi lời gọi API của UI đều xác thực bằng cookie session của ADR 0021) |
 | Test | `testing` stdlib, `testify/require`, Postgres nhúng, `testcontainers-go` cho Docker sandbox | |
 
 ---
@@ -1063,7 +1063,7 @@ Quy ước:
 Binary `bloomery`; cài thêm symlink `blm` làm alias ngắn.
 
 ```
-bloomery dev                         # server + runner + Postgres nhúng + UI, dữ liệu trong ./.bloomery
+bloomery dev [--demo]                # server + runner + Postgres nhúng + UI, dữ liệu trong ./.bloomery; --demo nạp project demo để dùng với UI
 bloomery server   --config server.yaml
 bloomery runner   --config runner.yaml
 bloomery migrate  up|status
@@ -1122,7 +1122,7 @@ bloomery/
 │   ├── gateway-passthrough/  gateway-litellm/
 │   ├── signer-file/  artifact-fs/  artifact-s3/  events-webhook/
 ├── conformance/               # bộ test cho từng interface
-├── web/                       # React UI (build → embed)
+├── web/                       # React UI (make web → internal/webui/dist → embed)
 ├── examples/
 │   ├── packs/speckit-lite/
 │   ├── workflows/

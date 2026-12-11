@@ -150,3 +150,27 @@ func TestOIDCSessionsAndTokens(t *testing.T) {
 	_ = resp.Body.Close()
 	require.Equal(t, http.StatusForbidden, resp.StatusCode)
 }
+
+// M8: the UI is served without credentials and with a strict CSP, while
+// the API behind it still requires them.
+func TestUIIsPublicAPIIsNot(t *testing.T) {
+	base, _ := startServerWith(t, func(*serveConfig) {})
+	get := func(path string) (int, http.Header) {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, base+path, nil)
+		require.NoError(t, err)
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		_ = resp.Body.Close()
+		return resp.StatusCode, resp.Header
+	}
+	for _, p := range []string{"/", "/runs/123", "/inbox"} {
+		code, h := get(p)
+		require.Equal(t, http.StatusOK, code, p)
+		require.Contains(t, h.Get("Content-Type"), "text/html", p)
+		require.Contains(t, h.Get("Content-Security-Policy"), "script-src 'self'", p)
+	}
+	status, _ := newAuthClient(t, base).call("bloomery.v1.RunService/ListRuns", "{}", nil)
+	require.Equal(t, http.StatusUnauthorized, status)
+	code, _ := get("/hooks/local/x")
+	require.Equal(t, http.StatusMethodNotAllowed, code, "webhook paths are not the UI")
+}

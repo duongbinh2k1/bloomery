@@ -55,8 +55,12 @@ generate-check: generate
 	@git diff --exit-code -- gen internal/store/db || \
 		(echo "generated code is stale: run 'make generate' and commit" && exit 1)
 
+# Builds the UI into internal/webui/dist, which `make build` embeds. Needs
+# Node 22+ and pnpm (corepack enable). Without it the binary serves a page
+# saying the UI is not built.
 web:
-	@echo "web: no UI yet (arrives in M8)"
+	cd web && pnpm install --frozen-lockfile && pnpm test && pnpm build
+	@touch internal/webui/dist/.gitkeep
 
 e2e:
 	@echo "e2e: 'bloomery demo' arrives in M3"
