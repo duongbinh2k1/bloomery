@@ -1,0 +1,129 @@
+# Skill và MCP server
+
+Agent có hai loại phần bổ sung:
+
+- **Skill** theo chuẩn [Agent Skills](https://agentskills.io): một thư mục
+  có `SKILL.md`, có thể kèm script và tài liệu tham khảo. Skill dạy agent
+  cách tổ chức của bạn làm việc.
+- **MCP server** cho agent thêm tool, ví dụ tìm issue trên Jira hay đọc
+  wiki.
+
+Cả hai đều có thể gây hại thật: skill mang theo code chạy trong sandbox,
+còn MCP server có thể đổi hành vi tool sau khi bạn đã xem qua. Vì vậy
+Bloomery đối xử với chúng như dependency. Chúng được ghim theo digest, do
+người khác tác giả duyệt, bị policy giới hạn, và được ghi vào bằng chứng
+của từng task. Thiết kế nằm ở
+[ADR 0025](../../adr/0025-skill-and-mcp-registry.md).
+
+## Skill đi tới agent thế nào
+
+```mermaid
+flowchart LR
+  A["skill push<br/>(tác giả)"] --> B["Server lưu bundle<br/>theo digest, tự xếp<br/>mức rủi ro"]
+  B --> C["Resource Skill<br/>ghim theo digest"]
+  C --> D["Một owner khác duyệt<br/>(CLI, trang Skills hoặc Inbox)"]
+  D --> E["Run bắt đầu: snapshot<br/>đóng băng tên → digest"]
+  E --> F["Runner tải bundle,<br/>kiểm digest,<br/>cài qua harness"]
+  F --> G["Attestation ghi<br/>các skill đã dùng"]
+```
+
+1. **Push.** `bloomery skill push ./skills/api-standard --scope org --version 1.0.0`
+   đóng gói thư mục thành một tar chuẩn hóa, tải lên và apply một resource
+   `Skill` ghim theo digest `sha256` của bundle. Server từ chối bundle có
+   dấu hiệu chứa secret.
+2. **Mức rủi ro.** Server tự xếp mức theo nội dung bundle, không theo lời
+   tác giả khai:
+
+   | Mức | Ý nghĩa |
+   |---|---|
+   | 0 | chỉ có hướng dẫn |
+   | 1 | có script |
+   | 2 | ra mạng hoặc dùng tool MCP |
+
+3. **Duyệt.** Bundle chỉ dùng được khi một trong các `owners` của skill
+   duyệt nó. Nếu skill không khai owner, admin của scope chứa skill sẽ
+   duyệt. Người duyệt không được là người push bundle, cũng không được là
+   tác giả revision hiện tại của Skill. Skill mức 0 ở scope project không
+   cần duyệt. Duyệt bằng `bloomery skill approve api-standard --scope org`,
+   trên trang **Skills**, hoặc trong **Inbox**: skill đang chờ bạn hiện
+   cạnh các yêu cầu duyệt của run.
+4. **Đóng băng.** Khi run bắt đầu, snapshot ghi `tên → {digest, riskTier}`
+   cho mọi skill mà agent profile của run dùng. Push phiên bản mới sau đó
+   không ảnh hưởng run đang chạy.
+5. **Cài đặt.** Runner chỉ được tải những bundle mà JobSpec của task nó
+   đang giữ lease nhắc tới. Nó kiểm từng bundle theo digest rồi chuyển cho
+   harness. Ví dụ Claude Code nhận skill như một skill cấp user trong thư
+   mục cấu hình của nó bên trong sandbox.
+6. **Bằng chứng.** Attestation đã ký của task ghi tên và digest của từng
+   skill.
+
+Profile dùng skill theo tên. Scope gần nhất thắng:
+
+```yaml
+apiVersion: bloomery.dev/v1alpha1
+kind: AgentProfile
+metadata: {name: coder, scope: unit/payments}
+spec:
+  harness: claude-code
+  skills: [api-standard, deploy-check]
+  mcpServers: [jira]
+```
+
+### Chia sẻ và vòng đời
+
+- `sharedWith: [unit/platform, project/shop]` cho unit hay project khác
+  thấy skill, chỉ đọc.
+- `deprecated: "use api-standard v2"` thêm cảnh báo vào các run mới dùng
+  skill.
+- `sunset: 2027-03-01` khiến run mới từ chối skill kể từ ngày đó (UTC).
+- `skill push` giữ nguyên owners và phạm vi chia sẻ khi cập nhật một Skill.
+
+### Policy
+
+| Trường | Cách gộp | Ví dụ |
+|---|---|---|
+| `skills.required` | danh sách chỉ được thêm | mọi agent trong org dùng `secure-coding` |
+| `skills.allowed` | danh sách chỉ được bớt | unit này chỉ dùng các skill sau |
+| `skills.maxRiskTier` | giá trị nhỏ nhất thắng | không cho skill mức 2 trong project production |
+| `skills.maxActive` | giá trị nhỏ nhất thắng | tối đa 20 skill mỗi agent (mặc định) |
+
+Các trường này được kiểm lúc tạo task. Xem [policy](policies.md) để biết
+các tầng gộp với nhau thế nào.
+
+## MCP server
+
+```yaml
+apiVersion: bloomery.dev/v1alpha1
+kind: McpServer
+metadata: {name: jira, scope: unit/payments}
+spec:
+  transport: http
+  url: https://mcp.example.com/mcp
+  toolPins: {search: 3f0c…, create_issue: 9a71…}
+```
+
+- **Server http** chỉ được gọi qua MCP gateway của runner. Mỗi task, sandbox
+  nhận một URL ngẫu nhiên riêng. Gateway gắn credential lưu trong
+  `runner.yaml`, không bao giờ đưa vào sandbox.
+- **Tool pin** là những tool đã có người duyệt, mỗi pin là hash của tên, mô
+  tả và input schema của tool. `bloomery mcp pin <url>` in ra các pin này.
+  Gateway từ chối gọi tool chưa ghim. Nếu server đổi mô tả hay schema của
+  một tool đã ghim (tool poisoning), gateway trả về lỗi thay cho danh sách
+  mới. Cả hai trường hợp đều làm task fail với mã `mcp_pin_mismatch`, trước
+  khi có gì được push.
+- **Server stdio** chạy trong sandbox, không có credential và không có
+  mạng.
+- `mcp.allowedServers` trong policy giới hạn server mà một project được
+  dùng.
+- Attestation đếm số lần gọi và số lỗi theo từng server và tool.
+
+Cách bật gateway trên runner nằm trong
+[hướng dẫn vận hành](operations.md#mcp-server).
+
+## Chưa có
+
+- Owner dạng `team:`, và xem file trong bundle trên UI.
+- Từ chối skill ở scope thấp hơn trùng tên với skill trong `skills.required`.
+- Lấy bundle từ OCI registry hoặc Git.
+- MCP server stdio dạng image ghim theo digest, và duyệt khi `McpServer`
+  thay đổi.

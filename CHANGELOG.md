@@ -5,6 +5,27 @@ All notable changes to Bloomery. The format follows
 [Semantic Versioning](https://semver.org/). APIs are `v1alpha1` until 1.0
 and may change between minor versions.
 
+## [Unreleased]
+
+### Added
+- Skill registry (ADR 0025): `bloomery skill push` stores Agent Skills
+  bundles by digest; the server refuses bundles that look like they hold
+  secrets and ranks each by risk (0 instructions, 1 scripts, 2 network or
+  MCP). A bundle is usable once an owner other than its pusher and author
+  approves it (`bloomery skill approve`), except tier 0 at project scope.
+  `sharedWith`, `deprecated` and `sunset` on Skills. Policy fields
+  `skills.required`, `skills.maxActive`, `skills.maxRiskTier`.
+- Runs freeze skill digests in their snapshot; runners fetch only the
+  bundles their leased JobSpec names, check them, install them through the
+  harness and list them in the task attestation.
+- MCP gateway on the runner: http MCP servers reached through a random
+  per-task URL, credentials from `runner.yaml` kept outside the sandbox,
+  `toolPins` (`bloomery mcp pin`) enforced, tool changes after review fail
+  the task with `mcp_pin_mismatch`; call counts in the attestation.
+- UI: a Skills page (catalog, risk, review state, approve) and skill
+  reviews in the Inbox; light and dark themes; an API tokens page.
+- Guide: [Skills and MCP servers](docs/en/guide/skills.md).
+
 ## [0.1.0] — unreleased
 
 First release: milestones M0–M9 of `docs/en/IMPLEMENTATION_PLAN.md`.

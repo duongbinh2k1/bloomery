@@ -49,6 +49,11 @@ under rules your organization sets.
   paths, such as tests, cannot be edited.
 - **Budgets.** Each task gets one capped model key through the gateway.
   When a run reaches its ceiling it blocks until an owner raises the limit.
+- **Skills and MCP servers under review.** Agent Skills are pinned by
+  digest, ranked by risk, and usable only once someone other than the
+  author approves them. Remote MCP servers sit behind a gateway on the
+  runner: credentials stay outside the sandbox, only reviewed tools can be
+  called, and a tool that changes after review fails the task.
 - **Proof.** An append-only audit log with hash chaining and signed
   checkpoints, plus process metrics: lead time, first-pass rate, autonomy
   and rework.
@@ -140,14 +145,20 @@ The system has three trust zones:
 - **Sandboxes** are untrusted. Each one gets only the network allowlist in
   its JobSpec.
 
+A run freezes everything it depends on when it starts: the workflow, the
+effective policy, and the digest of every skill and MCP server its agents
+use. Changing configuration later does not change a running run, and each
+task's signed attestation lists what it used. See
+[Skills and MCP servers](docs/en/guide/skills.md).
+
 Read [DESIGN.md](docs/en/DESIGN.md) for the full picture and
 [docs/adr](docs/adr/) for the decisions behind it.
 
 ## The UI
 
 A single binary serves a web UI for the day-to-day work: start runs, follow
-the graph live, decide approvals, raise budgets, and inspect evidence,
-runners and resources. It has light and dark themes.
+the graph live, decide approvals, raise budgets, review and approve skills,
+and inspect evidence, runners and resources. It has light and dark themes.
 
 <table>
   <tr>
@@ -156,7 +167,7 @@ runners and resources. It has light and dark themes.
   </tr>
   <tr>
     <td align="center"><sub>Start a run: the plan, the inputs and the equivalent CLI</sub></td>
-    <td align="center"><sub>Inbox: approvals, forms and budget raises waiting on you</sub></td>
+    <td align="center"><sub>Inbox: approvals, forms, budget raises and skill reviews waiting on you</sub></td>
   </tr>
 </table>
 
@@ -180,6 +191,7 @@ runners and resources. It has light and dark themes.
 | Writing workflows | [workflows.md](docs/en/guide/workflows.md) | [workflows.md](docs/vi/guide/workflows.md) |
 | Policies | [policies.md](docs/en/guide/policies.md) | [policies.md](docs/vi/guide/policies.md) |
 | Packs | [packs.md](docs/en/guide/packs.md) | [packs.md](docs/vi/guide/packs.md) |
+| Skills and MCP servers | [skills.md](docs/en/guide/skills.md) | [skills.md](docs/vi/guide/skills.md) |
 | Plugins | [plugins.md](docs/en/guide/plugins.md) | [plugins.md](docs/vi/guide/plugins.md) |
 | Operations | [operations.md](docs/en/guide/operations.md) | [operations.md](docs/vi/guide/operations.md) |
 | Design | [DESIGN.md](docs/en/DESIGN.md) | [DESIGN.md](docs/vi/DESIGN.md) |
@@ -190,7 +202,9 @@ Also see: [architecture decisions](docs/adr/), [security review](docs/security-r
 ## Status
 
 v0.1 is feature-complete: milestones M0–M9 are done, and the self-checks for
-each one are recorded in [docs/PROGRESS.md](docs/PROGRESS.md). APIs are
+each one are recorded in [docs/PROGRESS.md](docs/PROGRESS.md). Since then:
+the skill and MCP registry (ADR 0025) with review in the UI. What changed is
+in the [changelog](CHANGELOG.md). APIs are
 `v1alpha1` and may still change between minor versions. Planned work is
 listed in [docs/BACKLOG.md](docs/BACKLOG.md).
 
