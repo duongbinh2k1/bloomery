@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 64" width="300" height="64" role="img" aria-label="Bloomery">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c1712"/><stop offset="1" stop-color="#0d0f13"/></linearGradient>
+    <linearGradient id="flame" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc48f"/><stop offset=".45" stop-color="#ff7a1a"/><stop offset="1" stop-color="#d9520a"/></linearGradient>
+    <linearGradient id="core" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff4e6"/><stop offset="1" stop-color="#ffb77a"/></linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".78" r=".55"><stop offset="0" stop-color="#ff7a1a" stop-opacity=".45"/><stop offset="1" stop-color="#ff7a1a" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#tile)"/>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#glow)"/>
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="15.25" fill="none" stroke="#ff7a1a" stroke-opacity=".55" stroke-width="1.5"/>
+  <path d="M33 11c2 9 13 13 13 27a14 14 0 0 1-28 0c0-7 4-11 7-16 .8 3.5 2 5.5 4.5 7C29 22 30 16 33 11Z" fill="url(#flame)"/>
+  <path d="M32.5 30c1.5 4.5 6.5 6 6.5 11.5a6.8 6.8 0 0 1-13.6 0c0-4.5 3.5-7 7.1-11.5Z" fill="url(#core)"/>
+  <path d="M17 54h30" stroke="#ff7a1a" stroke-opacity=".6" stroke-width="2" stroke-linecap="round"/>
+  <text x="80" y="42" fill="#e7eaee" font-family="'Space Grotesk', Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="34" font-weight="600" letter-spacing="-0.8">bloomery</text>
+</svg>
