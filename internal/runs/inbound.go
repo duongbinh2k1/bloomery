@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -18,11 +19,18 @@ import (
 // ErrUnknownHook means no project accepts webhooks at that address.
 var ErrUnknownHook = errors.New("no project accepts webhooks here")
 
+// ErrDuplicateDelivery means the provider's delivery id was already
+// handled: a replay or a redelivery (DESIGN §28).
+var ErrDuplicateDelivery = errors.New("webhook delivery already handled")
+
+// InboundDeliveryRetention is how long delivery ids are remembered.
+const InboundDeliveryRetention = 30 * 24 * time.Hour
+
 // DeliverInbound turns a verified inbound webhook into a signal for every
 // running run of project on ev.Branch (every running run when the event
 // names no branch), waking them (DESIGN §21). The project's repository must
 // be on provider. It returns the signal ids.
-func (s *Service) DeliverInbound(ctx context.Context, provider, project string, ev scm.InboundEvent) ([]string, error) {
+func (s *Service) DeliverInbound(ctx context.Context, provider, project string, ev scm.InboundEvent) (_ []string, err error) {
 	spec, err := s.projectSpec(ctx, project)
 	if errors.Is(err, resource.ErrNotFound) || (err == nil && spec.Repo.Provider != provider) {
 		return nil, ErrUnknownHook
@@ -41,6 +49,17 @@ func (s *Service) DeliverInbound(ctx context.Context, provider, project string, 
 	raw, err := json.Marshal(payload)
 	if err != nil || len(raw) > MaxPayloadBytes {
 		return nil, reject(ref, resource.ReasonInvalid, "payload", "must be a JSON object of at most %d bytes", MaxPayloadBytes)
+	}
+	if ev.DeliveryID != "" {
+		if err := s.recordDelivery(ctx, provider, project, ev.DeliveryID); err != nil {
+			return nil, err
+		}
+		defer func() {
+			if err != nil { // let the provider's retry through
+				_ = s.store.Queries().ForgetInboundDelivery(context.WithoutCancel(ctx), db.ForgetInboundDeliveryParams{
+					Provider: provider, Project: project, DeliveryID: ev.DeliveryID})
+			}
+		}()
 	}
 	if ev.MergedMR != "" {
 		if err := s.markMerged(ctx, provider, project, ev.MergedMR); err != nil {
@@ -101,4 +120,25 @@ func (s *Service) markMerged(ctx context.Context, provider, project, mrID string
 		}
 		return nil
 	})
+}
+
+// recordDelivery remembers a delivery id, or returns ErrDuplicateDelivery
+// when it was seen before. It also forgets ids past the retention.
+func (s *Service) recordDelivery(ctx context.Context, provider, project, id string) error {
+	if len(id) > 128 {
+		return reject("project/"+project, resource.ReasonInvalid, "deliveryId", "at most 128 characters")
+	}
+	now := s.now()
+	if err := s.store.Queries().PruneInboundDeliveries(ctx, pgtype.Timestamptz{Time: now.Add(-InboundDeliveryRetention), Valid: true}); err != nil {
+		return fmt.Errorf("prune deliveries: %w", err)
+	}
+	n, err := s.store.Queries().RecordInboundDelivery(ctx, db.RecordInboundDeliveryParams{Provider: provider, Project: project,
+		DeliveryID: id, ReceivedAt: pgtype.Timestamptz{Time: now, Valid: true}})
+	if err != nil {
+		return fmt.Errorf("record delivery: %w", err)
+	}
+	if n == 0 {
+		return ErrDuplicateDelivery
+	}
+	return nil
 }

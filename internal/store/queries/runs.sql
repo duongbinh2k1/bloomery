@@ -236,3 +236,15 @@ WHERE project = sqlc.arg(project) AND status = 'running'
   AND (sqlc.arg(branch)::text = '' OR branch = sqlc.arg(branch))
 ORDER BY created_at, id
 LIMIT 100;
+
+-- name: RecordInboundDelivery :execrows
+-- Returns 0 when the delivery was already recorded (a replay).
+INSERT INTO inbound_deliveries (provider, project, delivery_id, received_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT DO NOTHING;
+
+-- name: ForgetInboundDelivery :exec
+DELETE FROM inbound_deliveries WHERE provider = $1 AND project = $2 AND delivery_id = $3;
+
+-- name: PruneInboundDeliveries :exec
+DELETE FROM inbound_deliveries WHERE received_at < $1;

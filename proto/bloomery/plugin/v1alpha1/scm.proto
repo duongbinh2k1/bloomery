@@ -84,4 +84,5 @@ message InboundEvent {
   string branch = 2;
   bytes payload_json = 3;
   string merged_mr = 4;
+  string delivery_id = 5;
 }

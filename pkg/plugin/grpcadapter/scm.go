@@ -124,7 +124,7 @@ func (s *scmServer) VerifyInboundWebhook(ctx context.Context, req *pb.InboundWeb
 	if err != nil {
 		return nil, toStatus(fmt.Errorf("encode payload: %w", err))
 	}
-	return &pb.InboundEvent{Signal: ev.Signal, Branch: ev.Branch, PayloadJson: payload, MergedMr: ev.MergedMR}, nil
+	return &pb.InboundEvent{Signal: ev.Signal, Branch: ev.Branch, PayloadJson: payload, MergedMr: ev.MergedMR, DeliveryId: ev.DeliveryID}, nil
 }
 
 // scmClient is scm.Provider over gRPC.
@@ -202,7 +202,7 @@ func (c *scmClient) VerifyInboundWebhook(r *http.Request) (scm.InboundEvent, err
 	if err != nil {
 		return scm.InboundEvent{}, fromStatus(err)
 	}
-	out := scm.InboundEvent{Signal: ev.GetSignal(), Branch: ev.GetBranch(), MergedMR: ev.GetMergedMr()}
+	out := scm.InboundEvent{Signal: ev.GetSignal(), Branch: ev.GetBranch(), MergedMR: ev.GetMergedMr(), DeliveryID: ev.GetDeliveryId()}
 	if len(ev.GetPayloadJson()) > 0 {
 		if err := json.Unmarshal(ev.GetPayloadJson(), &out.Payload); err != nil {
 			return scm.InboundEvent{}, fmt.Errorf("plugin payload: %w", err)

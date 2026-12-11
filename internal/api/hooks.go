@@ -47,6 +47,12 @@ func NewHooksHandler(svc *runs.Service, scmFor runs.SCMResolver, log *slog.Logge
 		ids, err := svc.DeliverInbound(r.Context(), provider, project, ev)
 		var ae *resource.AdmissionError
 		switch {
+		case errors.Is(err, runs.ErrDuplicateDelivery):
+			lg.WarnContext(r.Context(), "inbound webhook replayed", "signal", ev.Signal)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusAccepted) // the provider must not retry
+			_, _ = w.Write([]byte(`{"duplicate":true}`))
+			return
 		case errors.Is(err, runs.ErrUnknownHook):
 			http.Error(w, "unknown webhook", http.StatusNotFound)
 			return

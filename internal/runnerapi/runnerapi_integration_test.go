@@ -44,6 +44,7 @@ type fx struct {
 	runs *runs.Service
 	eng  *engine.Engine
 	st   *store.Store
+	res  *resource.Service
 	bare string
 }
 
@@ -115,7 +116,7 @@ func setup(t *testing.T, opts Options) fx {
 	return fx{
 		svc:  New(st, rbac, arts, localSCM, opts, nil),
 		runs: runs.New(st, res, rbac, nil, runs.WithSCM(localSCM)),
-		eng:  eng, st: st, bare: bare,
+		eng:  eng, st: st, res: res, bare: bare,
 	}
 }
 
@@ -133,6 +134,11 @@ func (f fx) settle(t *testing.T) {
 
 func (f fx) register(t *testing.T, name string) Runner {
 	t.Helper()
+	return f.registerWith(t, name, "process")
+}
+
+func (f fx) registerWith(t *testing.T, name, isolation string) Runner {
+	t.Helper()
 	tok, _, err := f.svc.CreateJoinToken(t.Context(), "root", "", 0)
 	require.NoError(t, err)
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
@@ -140,7 +146,7 @@ func (f fx) register(t *testing.T, name string) Runner {
 	der, err := x509.MarshalPKIXPublicKey(pub)
 	require.NoError(t, err)
 	reg, err := f.svc.Register(t.Context(), RegisterInput{JoinToken: tok, Name: name, PublicKey: der,
-		Harnesses: []string{"mock"}, Provider: "process", Isolation: "process"})
+		Harnesses: []string{"mock"}, Provider: "process", Isolation: isolation})
 	require.NoError(t, err)
 	r, err := f.svc.Authenticate(t.Context(), reg.Credential)
 	require.NoError(t, err)
@@ -417,4 +423,37 @@ func TestExpiredLeaseIsReleasedToAnotherRunner(t *testing.T) {
 	row, err = f.st.Queries().GetTask(ctx, l1.Task.ID)
 	require.NoError(t, err)
 	require.Equal(t, int32(1), row.LeaseCount) // counts expiries (DESIGN §7.2)
+}
+
+// DESIGN §28 (sandbox escape): a task whose template or policy asks for
+// container isolation is never leased to a runner that offers less.
+func TestLeaseHonoursIsolation(t *testing.T) {
+	f := setup(t, Options{PollInterval: 20 * time.Millisecond})
+	ctx := t.Context()
+	for _, doc := range []string{
+		`{"kind":"SandboxTemplate","metadata":{"name":"strict","scope":"org"},"spec":{"image":"alpine","isolation":"container"}}`,
+		`{"kind":"Workflow","metadata":{"name":"strict","scope":"project/code"},
+		  "spec":{"start":"impl","nodes":{"impl":{"type":"agent","agent":"coder","sandbox":"strict","prompt":"go"}}}}`,
+	} {
+		var m map[string]any
+		require.NoError(t, json.Unmarshal([]byte(doc), &m))
+		m["apiVersion"] = api.APIVersion
+		obj, err := api.Parse(m)
+		require.NoError(t, err)
+		_, err = f.res.Apply(ctx, "bootstrap", obj, false)
+		require.NoError(t, err, obj.Ref())
+	}
+	_, err := f.runs.StartRun(ctx, "cody", "", "code", "strict", nil)
+	require.NoError(t, err)
+	f.settle(t)
+
+	weak := f.registerWith(t, "weak", "process")
+	l, err := f.svc.Lease(ctx, weak, 0)
+	require.NoError(t, err)
+	require.Nil(t, l, "a process runner cannot take a container task")
+
+	strong := f.registerWith(t, "strong", "container")
+	l, err = f.svc.Lease(ctx, strong, 0)
+	require.NoError(t, err)
+	require.NotNil(t, l, "a container runner can")
 }

@@ -49,3 +49,4 @@ or to an issue.
 | Runners install plugins from `PluginInstall` resources | ADR 0024, M9 | Runners declare OCI plugins in runner.yaml today. |
 | Reload `PluginInstall` without a server restart | ADR 0024, M9 | Installs are read at start. |
 | Run the compose profile end to end in CI | M9 | CI builds the image and validates the compose file; the stack itself was not started (no container runtime on the development machine). |
+| Revoke SCM tokens when the task finishes | DESIGN §28, M9 | Tokens expire on their own (GitLab: next day). Needs `scm.Provider.RevokeToken`, called on CompleteTask and lease expiry. |

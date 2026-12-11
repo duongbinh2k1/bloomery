@@ -88,6 +88,13 @@ type IdempotencyKey struct {
 	CreatedAt   pgtype.Timestamptz
 }
 
+type InboundDelivery struct {
+	Provider   string
+	Project    string
+	DeliveryID string
+	ReceivedAt pgtype.Timestamptz
+}
+
 type JoinToken struct {
 	ID        pgtype.UUID
 	TokenHash []byte

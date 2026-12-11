@@ -121,6 +121,13 @@ func TestVerifyInboundWebhook(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, scm.InboundEvent{Signal: SignalPipelineSucceeded, Branch: "run/x",
 		Payload: map[string]any{"ref": "run/x", "sha": "abc", "pipelineId": int64(42), "status": "success"}}, ev)
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/hooks/gitlab/x", strings.NewReader(body("run/x", "success", false)))
+	r.Header.Set("X-Gitlab-Token", "s3cret")
+	r.Header.Set("X-Gitlab-Event", "Pipeline Hook")
+	r.Header.Set("X-Gitlab-Event-UUID", "6c3f…-uuid")
+	ev, err = p.VerifyInboundWebhook(r)
+	require.NoError(t, err)
+	require.Equal(t, "6c3f…-uuid", ev.DeliveryID, "the server deduplicates on it")
 	ev, err = hook("s3cret", "Merge Request Hook", `{"object_attributes":{"iid":7,"source_branch":"run/x","action":"merge","merge_commit_sha":"m1"}}`)
 	require.NoError(t, err)
 	require.Equal(t, scm.InboundEvent{Signal: SignalMRMerged, Branch: "run/x", MergedMR: "7",

@@ -37,6 +37,7 @@ type Querier interface {
 	FindLiveByKindName(ctx context.Context, arg FindLiveByKindNameParams) ([]Resource, error)
 	// Completes a task that is still active; returns no row if it already finished.
 	FinishTask(ctx context.Context, arg FinishTaskParams) (Task, error)
+	ForgetInboundDelivery(ctx context.Context, arg ForgetInboundDeliveryParams) error
 	GetArtifactContent(ctx context.Context, id pgtype.UUID) ([]byte, error)
 	GetAttestation(ctx context.Context, arg GetAttestationParams) (Attestation, error)
 	GetIdempotency(ctx context.Context, arg GetIdempotencyParams) (IdempotencyKey, error)
@@ -132,9 +133,12 @@ type Querier interface {
 	Ping(ctx context.Context) (int32, error)
 	// Raw counts and medians for DESIGN §22.2; ratios are computed by the caller.
 	ProcessMetrics(ctx context.Context, arg ProcessMetricsParams) (ProcessMetricsRow, error)
+	PruneInboundDeliveries(ctx context.Context, receivedAt pgtype.Timestamptz) error
 	// A NULL next_attempt_at gives up: the delivery is failed.
 	RecordDeliveryFailure(ctx context.Context, arg RecordDeliveryFailureParams) error
 	RecordDeliverySuccess(ctx context.Context, arg RecordDeliverySuccessParams) error
+	// Returns 0 when the delivery was already recorded (a replay).
+	RecordInboundDelivery(ctx context.Context, arg RecordInboundDeliveryParams) (int64, error)
 	// Queues a delivery again now; its attempt count is kept.
 	Redeliver(ctx context.Context, arg RedeliverParams) (WebhookDelivery, error)
 	RequestRunCancel(ctx context.Context, arg RequestRunCancelParams) (Run, error)

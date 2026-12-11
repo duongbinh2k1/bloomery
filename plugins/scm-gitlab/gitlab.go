@@ -369,6 +369,14 @@ type pipelineHook struct {
 // ci.pipeline.failed with payload {ref, sha, pipelineId}; other events and
 // pipeline states are scm.ErrIgnoredEvent.
 func (p *Provider) VerifyInboundWebhook(r *http.Request) (scm.InboundEvent, error) {
+	ev, err := p.verifyInbound(r)
+	if err == nil {
+		ev.DeliveryID = r.Header.Get("X-Gitlab-Event-UUID")
+	}
+	return ev, err
+}
+
+func (p *Provider) verifyInbound(r *http.Request) (scm.InboundEvent, error) {
 	if p.secret == "" {
 		return scm.InboundEvent{}, scm.ErrNotSupported
 	}

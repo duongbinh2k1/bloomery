@@ -664,6 +664,7 @@ type InboundEvent struct {
 	Branch        string                 `protobuf:"bytes,2,opt,name=branch,proto3" json:"branch,omitempty"`
 	PayloadJson   []byte                 `protobuf:"bytes,3,opt,name=payload_json,json=payloadJson,proto3" json:"payload_json,omitempty"`
 	MergedMr      string                 `protobuf:"bytes,4,opt,name=merged_mr,json=mergedMr,proto3" json:"merged_mr,omitempty"`
+	DeliveryId    string                 `protobuf:"bytes,5,opt,name=delivery_id,json=deliveryId,proto3" json:"delivery_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -726,6 +727,13 @@ func (x *InboundEvent) GetMergedMr() string {
 	return ""
 }
 
+func (x *InboundEvent) GetDeliveryId() string {
+	if x != nil {
+		return x.DeliveryId
+	}
+	return ""
+}
+
 var File_bloomery_plugin_v1alpha1_scm_proto protoreflect.FileDescriptor
 
 const file_bloomery_plugin_v1alpha1_scm_proto_rawDesc = "" +
@@ -773,12 +781,14 @@ const file_bloomery_plugin_v1alpha1_scm_proto_rawDesc = "" +
 	"\x06method\x18\x01 \x01(\tR\x06method\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12:\n" +
 	"\aheaders\x18\x03 \x03(\v2 .bloomery.plugin.v1alpha1.HeaderR\aheaders\x12\x12\n" +
-	"\x04body\x18\x04 \x01(\fR\x04body\"~\n" +
+	"\x04body\x18\x04 \x01(\fR\x04body\"\x9f\x01\n" +
 	"\fInboundEvent\x12\x16\n" +
 	"\x06signal\x18\x01 \x01(\tR\x06signal\x12\x16\n" +
 	"\x06branch\x18\x02 \x01(\tR\x06branch\x12!\n" +
 	"\fpayload_json\x18\x03 \x01(\fR\vpayloadJson\x12\x1b\n" +
-	"\tmerged_mr\x18\x04 \x01(\tR\bmergedMr2\xc8\x05\n" +
+	"\tmerged_mr\x18\x04 \x01(\tR\bmergedMr\x12\x1f\n" +
+	"\vdelivery_id\x18\x05 \x01(\tR\n" +
+	"deliveryId2\xc8\x05\n" +
 	"\vSCMProvider\x12U\n" +
 	"\x04Init\x12%.bloomery.plugin.v1alpha1.InitRequest\x1a&.bloomery.plugin.v1alpha1.InitResponse\x12J\n" +
 	"\x04Info\x12\x1f.bloomery.plugin.v1alpha1.Empty\x1a!.bloomery.plugin.v1alpha1.SCMInfo\x12]\n" +

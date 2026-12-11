@@ -1,0 +1,131 @@
+# Security review (M9)
+
+A line-by-line pass over the threat model (DESIGN §28) and the mandatory
+security rules in CLAUDE.md. Every mitigation is checked by a test, or the
+row says why it cannot be and what covers it instead. Gaps are listed at the
+end and in `docs/BACKLOG.md`.
+
+Tests marked *(int)* need `-tags integration`; *(docker)* needs Docker.
+
+## Threat model (§28)
+
+### Prompt injection leading to exfiltration
+
+| Mitigation | Evidence |
+|---|---|
+| Egress blocked by default; only the JobSpec allowlist is reachable | `pkg/egress`: `TestForwardsAllowedHTTPAndDeniesOthers`, `TestConnectTunnel`, `TestRawConnectDenied`, `TestAllows`; `plugins/sandbox-docker`: `TestEgressAllowlist` *(docker)* (container on an internal network, only the proxy reaches out), `TestEgressNeedsNetworker` |
+| Allowlist comes from the JobSpec, built from policy | `runner`: `TestResolveEgress`, `TestRepoHost`; `internal/engine`: reconcile tests on `sandbox.egressAllow` (policy ∩ template) |
+| The gateway is the only LLM exit; one capped key per task | `internal/runnerapi`: `TestGatewayKeyPerLease` *(int)* (issued per lease, revoked on completion); `plugins/gateway-litellm`: `TestIssueKeySendsBudgetAndModels` |
+| Prompts logged at the gateway | Note: LiteLLM's own logging, configured by the operator (`deploy/compose/litellm.yaml`); Bloomery does not log prompts at info level (rule below). |
+
+### Sandbox escape
+
+| Mitigation | Evidence |
+|---|---|
+| Policy-driven `minIsolation`, stricter of policy and template | `internal/engine`: reconcile test "the template asks for more than the policy"; `internal/policy`: `TestMergeGolden` (`floor` operator) |
+| A task is only leased to a runner offering at least that isolation | `internal/runnerapi`: `TestLeaseHonoursIsolation` *(int)* (added in M9) |
+| Isolation is recorded and `process` marked low assurance | `pkg/evidence`: `TestProcessIsolationIsLowAssurance`; `pkg/plugin/sandbox`: `TestIsolationOrder` |
+| microVMs for sensitive repos | Note: no microVM provider ships yet; `minIsolation: microvm` makes such tasks wait for a runner that has one. |
+
+### Agent forges evidence
+
+| Mitigation | Evidence |
+|---|---|
+| Signing key never inside a sandbox mount | `runner`: `TestKeyNeverInsideSandboxMounts` |
+| Attestation built and signed by the runner, outside the sandbox | `runner`: `TestTaskAttestation`; `pkg/evidence`: `TestSignatureEd25519AndECDSA`, `TestVerifyValidChain`, `TestOneByteChangePointsAtTheEnvelope`, `TestReSignedChangeBreaksTheChainAtTheChild` |
+| Server checks lease, runner key and JobSpec digest on completion | `internal/runnerapi`: `TestLeaseCompleteAndOpenMergeRequest` *(int)* (missing attestation, other key, other runner id, wrong digest, wrong outcome, other commit) |
+| Checks are runner-driven | `runner`: `TestContractCheck`, `TestVerifyLoopFixesInOneRound`, `TestVerifyRequiredCheckWithoutCommand` |
+| Independent CI | `cmd/bloomery`: `TestInboundHookSignalsRuns` *(int)* (a run waits for the SCM's pipeline signal) |
+
+### Agent edits tests to "pass"
+
+| Mitigation | Evidence |
+|---|---|
+| `protectedPaths` fail the task | `runner`: `TestProtectedPathModified`, `TestMatchGlob` |
+| Independent CI, human reviewers | `TestInboundHookSignalsRuns` *(int)*; `internal/runs`: `TestPairApprovalAndSeparationOfDuties` *(int)* |
+
+### SCM credential leak
+
+| Mitigation | Evidence |
+|---|---|
+| Short-lived, one-repo token, handed to git without the URL or argv | `plugins/scm-gitlab`: `TestIssueToken` (project access token, `write_repository`, expiry); `runner`: `TestGitTokenAuth` |
+| Push restricted to the run's branch prefix | Note: only where the SCM supports it (`scm.Info.BranchScopedTokens`); GitLab cannot, so protect the default branch. |
+| Revoked when the task finishes | **Gap**: tokens expire (GitLab project tokens: next day) but are not revoked at completion. See below. |
+
+### Runner compromise
+
+| Mitigation | Evidence |
+|---|---|
+| Credential bound to the runner's Ed25519 key; single-use join tokens | `internal/runnerapi`: `TestJoinTokens` *(int)* |
+| Revocable | `TestJoinTokens` *(int)* (revoked credential is rejected) |
+| Lease and digest checked by the server | see "Agent forges evidence"; `TestExpiredLeaseIsReleasedToAnotherRunner` *(int)* |
+| A crashed runner does not keep work | `cmd/bloomery`: `TestRunnerCrashReleasesTask` *(int)* |
+
+### Runaway cost
+
+| Mitigation | Evidence |
+|---|---|
+| Capped virtual keys | `TestIssueKeySendsBudgetAndModels`, `TestGatewayKeyPerLease` *(int)* |
+| Budgets block the run until an owner raises them | `internal/engine`: `TestReconcileBudget`; `internal/runs`: `TestBudgetBlocksAndRaiseUnblocks` *(int)*; `cmd/bloomery`: `TestDemoBudget` |
+| `maxTurns` only tightens | `cmd/bloomery`: resource CLI test "project policy raising maxTurns is rejected" *(int)* |
+| `maxFixRounds` | `runner`: `TestVerifyLoopGivesUp`, `TestVerifyResumeErrorFailsTask` |
+| `maxVisits`, no unbounded cycles | `internal/engine`: reconcile case "gate beyond maxVisits fails"; `internal/resource`: `TestUnboundedCycleIsRejected` *(int)* |
+
+### Privilege escalation through configuration
+
+| Mitigation | Evidence |
+|---|---|
+| Admission rejects `mandatory` violations | `internal/resource`: `TestProjectPolicyLooseningIsRejected`, `TestAdmissionRejections` *(int)*; `internal/policy`: `TestMergeRejectsInvalidFields` |
+| Every apply is audited | `internal/resource`: `TestApplyLifecycle` *(int)*; `internal/audit`: `TestAppendAndVerify` *(int)* |
+| Runs use frozen snapshots | `internal/runs`: `TestStartRunFreezesRepoAndProfiles` *(int)* |
+
+### Malicious plugin
+
+| Mitigation | Evidence |
+|---|---|
+| Separate process; a crash fails calls, not the host | `pkg/plugin/grpcadapter`: `TestPluginCrashFailsCallsNotHost` |
+| Minimal environment, no host secrets inherited | `TestPluginEnvironmentIsMinimal` |
+| Digest pinning and signature checks against trust policy | `pkg/pluginhost`: `TestFetchVerifiesCosignSignatures` (unsigned, untrusted key, signature over another digest, wrong plugin kind) |
+| External plugins cannot shadow builtins | `pkg/pluginhost`: `TestOpenBuiltinAndExternal` |
+
+### Audit history tampering
+
+| Mitigation | Evidence |
+|---|---|
+| Hash chain | `internal/audit`: `TestAppendAndVerify`, `TestConcurrentAppendsKeepOneChain` *(int)*, `TestComputeHashIsCanonical` |
+| Signed checkpoints catch rewrites and truncation | `TestCheckpointsCatchRewrittenAndTruncatedChains` *(int)* |
+| No UPDATE/DELETE for the application | `TestAppendOnlyForTheApplication` *(int)*; `cmd/bloomery` audit CLI test *(int)* |
+| Export to WORM | **Gap**: checkpoints are verified against `server_keys` in the same database; pushing them to WORM storage is in the backlog. |
+
+### Forged webhooks
+
+| Mitigation | Evidence |
+|---|---|
+| Per-provider verification (constant-time token compare) | `plugins/scm-gitlab`: `TestVerifyInboundWebhook`; `TestInboundHookSignalsRuns` *(int)* (bad token → 401) |
+| Replay protection on inbound hooks | `TestInboundHookSignalsRuns` *(int)*: a repeated `X-Gitlab-Event-UUID` is answered `{"duplicate":true}` (added in M9) |
+| Signals only reach live runs on the event's branch | `TestInboundHookSignalsRuns` *(int)* (other branch, other sha) |
+| Outbound: HMAC with timestamp | `plugins/events-webhook`: `TestSignAndVerify` |
+
+Note on GitLab: its webhook token is a shared secret, not a signature over
+the body, so anyone holding it can forge new events. Keep it secret, serve
+`/hooks/` over TLS, and match `wait` nodes on the commit sha.
+
+## Mandatory rules (CLAUDE.md)
+
+| Rule | Evidence |
+|---|---|
+| No secrets in the repository; dev keys under `./.bloomery/` | `.gitignore` covers `.bloomery/` and `deploy/compose/.env`; secret scan before each push (see PROGRESS). Dev users file is created `0600`: `TestEnsureDevUsers`; embedded Postgres password file: `TestStartPostgresPasswordFileIsPrivate` *(int)* |
+| Runner key never in a sandbox mount | `TestKeyNeverInsideSandboxMounts` |
+| Sandbox egress blocked by default | see "Prompt injection" |
+| No credentials, full prompts or file contents in info logs | Reviewed by grep of `slog` calls in `internal/`, `runner/`, `plugins/` for token, prompt, credential and body fields: none at info. Docker env files are written `0600` and removed (`TestEnvFile`). Tokens and sessions are stored as digests: `TestOIDCSessionsAndTokens` *(int)* |
+
+## Gaps
+
+1. **SCM tokens are not revoked when the task finishes** (§28 "SCM credential
+   leak"). They expire on their own; GitLab project access tokens have a
+   one-day minimum. Needs `scm.Provider.RevokeToken` (interface change).
+2. **Audit checkpoints are not exported to WORM storage** (§20).
+3. **No microVM sandbox provider** ships; container is the strongest
+   isolation available.
+4. **`process` sandbox has no rlimits or read-only mounts**; it is for
+   development and is marked low assurance in evidence.

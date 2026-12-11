@@ -72,6 +72,10 @@ type InboundEvent struct {
 	// this id (MR.ID) was merged; the server records it for process
 	// metrics (DESIGN §22.2).
 	MergedMR string
+	// DeliveryID is the provider's id for this delivery, when it sends
+	// one (GitLab: X-Gitlab-Event-UUID). The server ignores a second
+	// delivery with the same id (replay protection, DESIGN §28).
+	DeliveryID string
 }
 
 // Provider integrates one kind of SCM.

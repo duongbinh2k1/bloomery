@@ -154,6 +154,21 @@ func (q *Queries) FinishTask(ctx context.Context, arg FinishTaskParams) (Task, e
 	return i, err
 }
 
+const forgetInboundDelivery = `-- name: ForgetInboundDelivery :exec
+DELETE FROM inbound_deliveries WHERE provider = $1 AND project = $2 AND delivery_id = $3
+`
+
+type ForgetInboundDeliveryParams struct {
+	Provider   string
+	Project    string
+	DeliveryID string
+}
+
+func (q *Queries) ForgetInboundDelivery(ctx context.Context, arg ForgetInboundDeliveryParams) error {
+	_, err := q.db.Exec(ctx, forgetInboundDelivery, arg.Provider, arg.Project, arg.DeliveryID)
+	return err
+}
+
 const getArtifactContent = `-- name: GetArtifactContent :one
 SELECT content FROM artifacts WHERE id = $1
 `
@@ -1353,6 +1368,42 @@ SELECT pg_notify('bloomery_wakeup', $1::uuid::text)
 func (q *Queries) NotifyWakeup(ctx context.Context, runID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, notifyWakeup, runID)
 	return err
+}
+
+const pruneInboundDeliveries = `-- name: PruneInboundDeliveries :exec
+DELETE FROM inbound_deliveries WHERE received_at < $1
+`
+
+func (q *Queries) PruneInboundDeliveries(ctx context.Context, receivedAt pgtype.Timestamptz) error {
+	_, err := q.db.Exec(ctx, pruneInboundDeliveries, receivedAt)
+	return err
+}
+
+const recordInboundDelivery = `-- name: RecordInboundDelivery :execrows
+INSERT INTO inbound_deliveries (provider, project, delivery_id, received_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT DO NOTHING
+`
+
+type RecordInboundDeliveryParams struct {
+	Provider   string
+	Project    string
+	DeliveryID string
+	ReceivedAt pgtype.Timestamptz
+}
+
+// Returns 0 when the delivery was already recorded (a replay).
+func (q *Queries) RecordInboundDelivery(ctx context.Context, arg RecordInboundDeliveryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recordInboundDelivery,
+		arg.Provider,
+		arg.Project,
+		arg.DeliveryID,
+		arg.ReceivedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const requestRunCancel = `-- name: RequestRunCancel :one

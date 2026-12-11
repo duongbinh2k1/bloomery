@@ -5,6 +5,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -71,17 +72,25 @@ func TestInboundHookSignalsRuns(t *testing.T) {
 		return strings.Contains(mustCLI(t, "run", "get", started.ID), "waiting_signal")
 	}, 20*time.Second, 50*time.Millisecond)
 
-	post := func(path, token, event, body string) int {
+	postWith := func(path, token, event, uuid, body string) (int, string) {
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, url+path, strings.NewReader(body))
 		require.NoError(t, err)
 		if token != "" {
 			req.Header.Set("X-Gitlab-Token", token)
 		}
 		req.Header.Set("X-Gitlab-Event", event)
+		if uuid != "" {
+			req.Header.Set("X-Gitlab-Event-UUID", uuid)
+		}
 		resp, err := http.DefaultClient.Do(req)
 		require.NoError(t, err)
+		b, _ := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
-		return resp.StatusCode
+		return resp.StatusCode, string(b)
+	}
+	post := func(path, token, event, body string) int {
+		code, _ := postWith(path, token, event, "", body)
+		return code
 	}
 	pipeline := func(ref, sha, status string) string {
 		return fmt.Sprintf(`{"object_kind":"pipeline","object_attributes":{"id":7,"ref":%q,"sha":%q,"status":%q}}`, ref, sha, status)
@@ -94,7 +103,12 @@ func TestInboundHookSignalsRuns(t *testing.T) {
 	require.Equal(t, http.StatusAccepted, post("/hooks/gitlab/shop", "hook-secret", "Push Hook", `{}`), "other events are ignored")
 	require.Equal(t, http.StatusAccepted, post("/hooks/gitlab/shop", "hook-secret", ph, pipeline(started.Branch, prodSHA, "running")), "unfinished pipelines are ignored")
 	require.Equal(t, http.StatusAccepted, post("/hooks/gitlab/shop", "hook-secret", ph, pipeline("other", prodSHA, "success")), "another branch: accepted, no run")
-	require.Equal(t, http.StatusAccepted, post("/hooks/gitlab/shop", "hook-secret", ph, pipeline(started.Branch, stagingSHA, "success")))
+	code, body := postWith("/hooks/gitlab/shop", "hook-secret", ph, "uuid-1", pipeline(started.Branch, stagingSHA, "success"))
+	require.Equal(t, http.StatusAccepted, code)
+	require.Contains(t, body, `"signals":["`, "delivered to the run")
+	code, body = postWith("/hooks/gitlab/shop", "hook-secret", ph, "uuid-1", pipeline(started.Branch, stagingSHA, "success"))
+	require.Equal(t, http.StatusAccepted, code)
+	require.JSONEq(t, `{"duplicate":true}`, body, "a replayed delivery id is ignored")
 	time.Sleep(300 * time.Millisecond)
 	require.Contains(t, mustCLI(t, "run", "get", started.ID), "waiting_signal", "another sha does not match the wait node")
 	require.Equal(t, http.StatusAccepted, post("/hooks/gitlab/shop", "hook-secret", ph, prod))
