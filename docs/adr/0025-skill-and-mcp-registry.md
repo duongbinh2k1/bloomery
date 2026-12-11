@@ -220,3 +220,8 @@ catalog (owners, versions, tier, state, where used). A Pack may ship
   the Unit tree, its admins and its policy layers.
 - **Auto-approve everything that passes scanning.** Kept only for tier 0
   at project scope; scripts and tool access need a human.
+
+## Follow-up
+
+- Review of McpServer changes is decided in
+  [ADR 0027](0027-mcp-server-review.md).

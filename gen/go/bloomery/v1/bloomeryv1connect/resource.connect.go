@@ -62,6 +62,12 @@ const (
 	// ResourceServiceListSkillsProcedure is the fully-qualified name of the ResourceService's
 	// ListSkills RPC.
 	ResourceServiceListSkillsProcedure = "/bloomery.v1.ResourceService/ListSkills"
+	// ResourceServiceApproveMcpServerProcedure is the fully-qualified name of the ResourceService's
+	// ApproveMcpServer RPC.
+	ResourceServiceApproveMcpServerProcedure = "/bloomery.v1.ResourceService/ApproveMcpServer"
+	// ResourceServiceListMcpServersProcedure is the fully-qualified name of the ResourceService's
+	// ListMcpServers RPC.
+	ResourceServiceListMcpServersProcedure = "/bloomery.v1.ResourceService/ListMcpServers"
 )
 
 // ResourceServiceClient is a client for the bloomery.v1.ResourceService service.
@@ -94,6 +100,12 @@ type ResourceServiceClient interface {
 	GetSkillBundle(context.Context, *connect.Request[v1.GetSkillBundleRequest]) (*connect.Response[v1.GetSkillBundleResponse], error)
 	// ListSkills lists Skills with the review state of their current bundle.
 	ListSkills(context.Context, *connect.Request[v1.ListSkillsRequest]) (*connect.Response[v1.ListSkillsResponse], error)
+	// ApproveMcpServer approves an McpServer's current spec (ADR 0027): by
+	// one of its owners, never by whoever wrote its current revision.
+	// Approving again is a no-op.
+	ApproveMcpServer(context.Context, *connect.Request[v1.ApproveMcpServerRequest]) (*connect.Response[v1.ApproveMcpServerResponse], error)
+	// ListMcpServers lists McpServers with the review state of their spec.
+	ListMcpServers(context.Context, *connect.Request[v1.ListMcpServersRequest]) (*connect.Response[v1.ListMcpServersResponse], error)
 }
 
 // NewResourceServiceClient constructs a client for the bloomery.v1.ResourceService service. By
@@ -184,22 +196,38 @@ func NewResourceServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		approveMcpServer: connect.NewClient[v1.ApproveMcpServerRequest, v1.ApproveMcpServerResponse](
+			httpClient,
+			baseURL+ResourceServiceApproveMcpServerProcedure,
+			connect.WithSchema(resourceServiceMethods.ByName("ApproveMcpServer")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
+		listMcpServers: connect.NewClient[v1.ListMcpServersRequest, v1.ListMcpServersResponse](
+			httpClient,
+			baseURL+ResourceServiceListMcpServersProcedure,
+			connect.WithSchema(resourceServiceMethods.ByName("ListMcpServers")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // resourceServiceClient implements ResourceServiceClient.
 type resourceServiceClient struct {
-	apply           *connect.Client[v1.ApplyRequest, v1.ApplyResponse]
-	get             *connect.Client[v1.GetRequest, v1.GetResponse]
-	list            *connect.Client[v1.ListRequest, v1.ListResponse]
-	delete          *connect.Client[v1.DeleteRequest, v1.DeleteResponse]
-	listRevisions   *connect.Client[v1.ListRevisionsRequest, v1.ListRevisionsResponse]
-	explainPolicy   *connect.Client[v1.ExplainPolicyRequest, v1.ExplainPolicyResponse]
-	exportSchema    *connect.Client[v1.ExportSchemaRequest, v1.ExportSchemaResponse]
-	pushSkillBundle *connect.Client[v1.PushSkillBundleRequest, v1.PushSkillBundleResponse]
-	approveSkill    *connect.Client[v1.ApproveSkillRequest, v1.ApproveSkillResponse]
-	getSkillBundle  *connect.Client[v1.GetSkillBundleRequest, v1.GetSkillBundleResponse]
-	listSkills      *connect.Client[v1.ListSkillsRequest, v1.ListSkillsResponse]
+	apply            *connect.Client[v1.ApplyRequest, v1.ApplyResponse]
+	get              *connect.Client[v1.GetRequest, v1.GetResponse]
+	list             *connect.Client[v1.ListRequest, v1.ListResponse]
+	delete           *connect.Client[v1.DeleteRequest, v1.DeleteResponse]
+	listRevisions    *connect.Client[v1.ListRevisionsRequest, v1.ListRevisionsResponse]
+	explainPolicy    *connect.Client[v1.ExplainPolicyRequest, v1.ExplainPolicyResponse]
+	exportSchema     *connect.Client[v1.ExportSchemaRequest, v1.ExportSchemaResponse]
+	pushSkillBundle  *connect.Client[v1.PushSkillBundleRequest, v1.PushSkillBundleResponse]
+	approveSkill     *connect.Client[v1.ApproveSkillRequest, v1.ApproveSkillResponse]
+	getSkillBundle   *connect.Client[v1.GetSkillBundleRequest, v1.GetSkillBundleResponse]
+	listSkills       *connect.Client[v1.ListSkillsRequest, v1.ListSkillsResponse]
+	approveMcpServer *connect.Client[v1.ApproveMcpServerRequest, v1.ApproveMcpServerResponse]
+	listMcpServers   *connect.Client[v1.ListMcpServersRequest, v1.ListMcpServersResponse]
 }
 
 // Apply calls bloomery.v1.ResourceService.Apply.
@@ -257,6 +285,16 @@ func (c *resourceServiceClient) ListSkills(ctx context.Context, req *connect.Req
 	return c.listSkills.CallUnary(ctx, req)
 }
 
+// ApproveMcpServer calls bloomery.v1.ResourceService.ApproveMcpServer.
+func (c *resourceServiceClient) ApproveMcpServer(ctx context.Context, req *connect.Request[v1.ApproveMcpServerRequest]) (*connect.Response[v1.ApproveMcpServerResponse], error) {
+	return c.approveMcpServer.CallUnary(ctx, req)
+}
+
+// ListMcpServers calls bloomery.v1.ResourceService.ListMcpServers.
+func (c *resourceServiceClient) ListMcpServers(ctx context.Context, req *connect.Request[v1.ListMcpServersRequest]) (*connect.Response[v1.ListMcpServersResponse], error) {
+	return c.listMcpServers.CallUnary(ctx, req)
+}
+
 // ResourceServiceHandler is an implementation of the bloomery.v1.ResourceService service.
 type ResourceServiceHandler interface {
 	// Apply creates or updates a resource. Re-applying the same content is a no-op.
@@ -287,6 +325,12 @@ type ResourceServiceHandler interface {
 	GetSkillBundle(context.Context, *connect.Request[v1.GetSkillBundleRequest]) (*connect.Response[v1.GetSkillBundleResponse], error)
 	// ListSkills lists Skills with the review state of their current bundle.
 	ListSkills(context.Context, *connect.Request[v1.ListSkillsRequest]) (*connect.Response[v1.ListSkillsResponse], error)
+	// ApproveMcpServer approves an McpServer's current spec (ADR 0027): by
+	// one of its owners, never by whoever wrote its current revision.
+	// Approving again is a no-op.
+	ApproveMcpServer(context.Context, *connect.Request[v1.ApproveMcpServerRequest]) (*connect.Response[v1.ApproveMcpServerResponse], error)
+	// ListMcpServers lists McpServers with the review state of their spec.
+	ListMcpServers(context.Context, *connect.Request[v1.ListMcpServersRequest]) (*connect.Response[v1.ListMcpServersResponse], error)
 }
 
 // NewResourceServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -373,6 +417,20 @@ func NewResourceServiceHandler(svc ResourceServiceHandler, opts ...connect.Handl
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	resourceServiceApproveMcpServerHandler := connect.NewUnaryHandler(
+		ResourceServiceApproveMcpServerProcedure,
+		svc.ApproveMcpServer,
+		connect.WithSchema(resourceServiceMethods.ByName("ApproveMcpServer")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
+	resourceServiceListMcpServersHandler := connect.NewUnaryHandler(
+		ResourceServiceListMcpServersProcedure,
+		svc.ListMcpServers,
+		connect.WithSchema(resourceServiceMethods.ByName("ListMcpServers")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/bloomery.v1.ResourceService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ResourceServiceApplyProcedure:
@@ -397,6 +455,10 @@ func NewResourceServiceHandler(svc ResourceServiceHandler, opts ...connect.Handl
 			resourceServiceGetSkillBundleHandler.ServeHTTP(w, r)
 		case ResourceServiceListSkillsProcedure:
 			resourceServiceListSkillsHandler.ServeHTTP(w, r)
+		case ResourceServiceApproveMcpServerProcedure:
+			resourceServiceApproveMcpServerHandler.ServeHTTP(w, r)
+		case ResourceServiceListMcpServersProcedure:
+			resourceServiceListMcpServersHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -448,4 +510,12 @@ func (UnimplementedResourceServiceHandler) GetSkillBundle(context.Context, *conn
 
 func (UnimplementedResourceServiceHandler) ListSkills(context.Context, *connect.Request[v1.ListSkillsRequest]) (*connect.Response[v1.ListSkillsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.ResourceService.ListSkills is not implemented"))
+}
+
+func (UnimplementedResourceServiceHandler) ApproveMcpServer(context.Context, *connect.Request[v1.ApproveMcpServerRequest]) (*connect.Response[v1.ApproveMcpServerResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.ResourceService.ApproveMcpServer is not implemented"))
+}
+
+func (UnimplementedResourceServiceHandler) ListMcpServers(context.Context, *connect.Request[v1.ListMcpServersRequest]) (*connect.Response[v1.ListMcpServersResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.ResourceService.ListMcpServers is not implemented"))
 }

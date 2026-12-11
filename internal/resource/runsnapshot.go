@@ -111,6 +111,9 @@ func (l *loader) referenced(ctx context.Context, project, ref string, wf api.Wor
 			if err != nil {
 				return fmt.Errorf("decode MCP server %s: %w", name, err)
 			}
+			if err := l.mcpServerApproved(ctx, ref, obj.Metadata.Scope, name, spec); err != nil {
+				return err
+			}
 			in.McpServers[name] = spec
 		}
 		if _, done := in.SandboxTemplates[n.Sandbox]; n.Sandbox != "" && !done {
@@ -338,4 +341,23 @@ func (l *loader) artifactTypes(ctx context.Context, project string, spec api.Pro
 		}
 	}
 	return out, nil
+}
+
+// mcpServerApproved refuses an McpServer whose current spec has not been
+// approved at its scope (ADR 0027).
+func (l *loader) mcpServerApproved(ctx context.Context, ref, scope, name string, spec api.McpServerSpec) error {
+	digest, err := spec.Digest()
+	if err != nil {
+		return err
+	}
+	_, err = l.q.GetMcpServerApproval(ctx, db.GetMcpServerApprovalParams{Scope: scope, Name: name, Digest: digest})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return &AdmissionError{Ref: ref, Reason: ReasonPolicyViolation, Problems: []Problem{{Message: fmt.Sprintf(
+			"MCP server %q (%s) is pending approval of spec %s; an owner runs `bloomery mcp approve %s --scope %s`",
+			name, scope, digest, name, scope)}}}
+	}
+	if err != nil {
+		return fmt.Errorf("load MCP server approval: %w", err)
+	}
+	return nil
 }

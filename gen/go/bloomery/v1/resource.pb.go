@@ -2026,6 +2026,353 @@ func (x *SkillReview) GetCanApprove() bool {
 	return false
 }
 
+type ApproveMcpServerRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Scope         string                 `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ApproveMcpServerRequest) Reset() {
+	*x = ApproveMcpServerRequest{}
+	mi := &file_bloomery_v1_resource_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApproveMcpServerRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApproveMcpServerRequest) ProtoMessage() {}
+
+func (x *ApproveMcpServerRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_resource_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApproveMcpServerRequest.ProtoReflect.Descriptor instead.
+func (*ApproveMcpServerRequest) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_resource_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *ApproveMcpServerRequest) GetScope() string {
+	if x != nil {
+		return x.Scope
+	}
+	return ""
+}
+
+func (x *ApproveMcpServerRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+type ApproveMcpServerResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Server        *McpServerReview       `protobuf:"bytes,1,opt,name=server,proto3" json:"server,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ApproveMcpServerResponse) Reset() {
+	*x = ApproveMcpServerResponse{}
+	mi := &file_bloomery_v1_resource_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApproveMcpServerResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApproveMcpServerResponse) ProtoMessage() {}
+
+func (x *ApproveMcpServerResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_resource_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApproveMcpServerResponse.ProtoReflect.Descriptor instead.
+func (*ApproveMcpServerResponse) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_resource_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *ApproveMcpServerResponse) GetServer() *McpServerReview {
+	if x != nil {
+		return x.Server
+	}
+	return nil
+}
+
+type ListMcpServersRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Empty: every scope.
+	Scope         string `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListMcpServersRequest) Reset() {
+	*x = ListMcpServersRequest{}
+	mi := &file_bloomery_v1_resource_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListMcpServersRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListMcpServersRequest) ProtoMessage() {}
+
+func (x *ListMcpServersRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_resource_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListMcpServersRequest.ProtoReflect.Descriptor instead.
+func (*ListMcpServersRequest) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_resource_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *ListMcpServersRequest) GetScope() string {
+	if x != nil {
+		return x.Scope
+	}
+	return ""
+}
+
+type ListMcpServersResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Servers       []*McpServerReview     `protobuf:"bytes,1,rep,name=servers,proto3" json:"servers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListMcpServersResponse) Reset() {
+	*x = ListMcpServersResponse{}
+	mi := &file_bloomery_v1_resource_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListMcpServersResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListMcpServersResponse) ProtoMessage() {}
+
+func (x *ListMcpServersResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_resource_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListMcpServersResponse.ProtoReflect.Descriptor instead.
+func (*ListMcpServersResponse) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_resource_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *ListMcpServersResponse) GetServers() []*McpServerReview {
+	if x != nil {
+		return x.Servers
+	}
+	return nil
+}
+
+// McpServerReview is an McpServer and the review state of its current spec.
+type McpServerReview struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Scope string                 `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	Name  string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// sha256 of the spec without owners and description: what is approved.
+	Digest    string   `protobuf:"bytes,3,opt,name=digest,proto3" json:"digest,omitempty"`
+	Transport string   `protobuf:"bytes,4,opt,name=transport,proto3" json:"transport,omitempty"`
+	Url       string   `protobuf:"bytes,5,opt,name=url,proto3" json:"url,omitempty"`
+	Command   []string `protobuf:"bytes,6,rep,name=command,proto3" json:"command,omitempty"`
+	// Pinned tool names, sorted; empty when the server has no pins.
+	Tools       []string `protobuf:"bytes,7,rep,name=tools,proto3" json:"tools,omitempty"`
+	Description string   `protobuf:"bytes,8,opt,name=description,proto3" json:"description,omitempty"`
+	Owners      []string `protobuf:"bytes,9,rep,name=owners,proto3" json:"owners,omitempty"`
+	// pending or approved.
+	State string `protobuf:"bytes,10,opt,name=state,proto3" json:"state,omitempty"`
+	// Who wrote the current revision, and when.
+	Author     string                 `protobuf:"bytes,11,opt,name=author,proto3" json:"author,omitempty"`
+	UpdatedAt  *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	ApprovedBy string                 `protobuf:"bytes,13,opt,name=approved_by,json=approvedBy,proto3" json:"approved_by,omitempty"`
+	ApprovedAt *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=approved_at,json=approvedAt,proto3" json:"approved_at,omitempty"`
+	// The caller may approve the current spec now; ApproveMcpServer checks again.
+	CanApprove    bool `protobuf:"varint,15,opt,name=can_approve,json=canApprove,proto3" json:"can_approve,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *McpServerReview) Reset() {
+	*x = McpServerReview{}
+	mi := &file_bloomery_v1_resource_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *McpServerReview) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*McpServerReview) ProtoMessage() {}
+
+func (x *McpServerReview) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_resource_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use McpServerReview.ProtoReflect.Descriptor instead.
+func (*McpServerReview) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_resource_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *McpServerReview) GetScope() string {
+	if x != nil {
+		return x.Scope
+	}
+	return ""
+}
+
+func (x *McpServerReview) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *McpServerReview) GetDigest() string {
+	if x != nil {
+		return x.Digest
+	}
+	return ""
+}
+
+func (x *McpServerReview) GetTransport() string {
+	if x != nil {
+		return x.Transport
+	}
+	return ""
+}
+
+func (x *McpServerReview) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *McpServerReview) GetCommand() []string {
+	if x != nil {
+		return x.Command
+	}
+	return nil
+}
+
+func (x *McpServerReview) GetTools() []string {
+	if x != nil {
+		return x.Tools
+	}
+	return nil
+}
+
+func (x *McpServerReview) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *McpServerReview) GetOwners() []string {
+	if x != nil {
+		return x.Owners
+	}
+	return nil
+}
+
+func (x *McpServerReview) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *McpServerReview) GetAuthor() string {
+	if x != nil {
+		return x.Author
+	}
+	return ""
+}
+
+func (x *McpServerReview) GetUpdatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return nil
+}
+
+func (x *McpServerReview) GetApprovedBy() string {
+	if x != nil {
+		return x.ApprovedBy
+	}
+	return ""
+}
+
+func (x *McpServerReview) GetApprovedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ApprovedAt
+	}
+	return nil
+}
+
+func (x *McpServerReview) GetCanApprove() bool {
+	if x != nil {
+		return x.CanApprove
+	}
+	return false
+}
+
 var File_bloomery_v1_resource_proto protoreflect.FileDescriptor
 
 const file_bloomery_v1_resource_proto_rawDesc = "" +
@@ -2196,7 +2543,37 @@ const file_bloomery_v1_resource_proto_rawDesc = "" +
 	"\n" +
 	"size_bytes\x18\x11 \x01(\x03R\tsizeBytes\x12\x1f\n" +
 	"\vcan_approve\x18\x12 \x01(\bR\n" +
-	"canApprove2\xa4\a\n" +
+	"canApprove\"C\n" +
+	"\x17ApproveMcpServerRequest\x12\x14\n" +
+	"\x05scope\x18\x01 \x01(\tR\x05scope\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"P\n" +
+	"\x18ApproveMcpServerResponse\x124\n" +
+	"\x06server\x18\x01 \x01(\v2\x1c.bloomery.v1.McpServerReviewR\x06server\"-\n" +
+	"\x15ListMcpServersRequest\x12\x14\n" +
+	"\x05scope\x18\x01 \x01(\tR\x05scope\"P\n" +
+	"\x16ListMcpServersResponse\x126\n" +
+	"\aservers\x18\x01 \x03(\v2\x1c.bloomery.v1.McpServerReviewR\aservers\"\xd5\x03\n" +
+	"\x0fMcpServerReview\x12\x14\n" +
+	"\x05scope\x18\x01 \x01(\tR\x05scope\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
+	"\x06digest\x18\x03 \x01(\tR\x06digest\x12\x1c\n" +
+	"\ttransport\x18\x04 \x01(\tR\ttransport\x12\x10\n" +
+	"\x03url\x18\x05 \x01(\tR\x03url\x12\x18\n" +
+	"\acommand\x18\x06 \x03(\tR\acommand\x12\x14\n" +
+	"\x05tools\x18\a \x03(\tR\x05tools\x12 \n" +
+	"\vdescription\x18\b \x01(\tR\vdescription\x12\x16\n" +
+	"\x06owners\x18\t \x03(\tR\x06owners\x12\x14\n" +
+	"\x05state\x18\n" +
+	" \x01(\tR\x05state\x12\x16\n" +
+	"\x06author\x18\v \x01(\tR\x06author\x129\n" +
+	"\n" +
+	"updated_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12\x1f\n" +
+	"\vapproved_by\x18\r \x01(\tR\n" +
+	"approvedBy\x12;\n" +
+	"\vapproved_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"approvedAt\x12\x1f\n" +
+	"\vcan_approve\x18\x0f \x01(\bR\n" +
+	"canApprove2\xea\b\n" +
 	"\x0fResourceService\x12C\n" +
 	"\x05Apply\x12\x19.bloomery.v1.ApplyRequest\x1a\x1a.bloomery.v1.ApplyResponse\"\x03\x90\x02\x02\x12=\n" +
 	"\x03Get\x12\x17.bloomery.v1.GetRequest\x1a\x18.bloomery.v1.GetResponse\"\x03\x90\x02\x01\x12@\n" +
@@ -2209,7 +2586,9 @@ const file_bloomery_v1_resource_proto_rawDesc = "" +
 	"\fApproveSkill\x12 .bloomery.v1.ApproveSkillRequest\x1a!.bloomery.v1.ApproveSkillResponse\"\x03\x90\x02\x02\x12^\n" +
 	"\x0eGetSkillBundle\x12\".bloomery.v1.GetSkillBundleRequest\x1a#.bloomery.v1.GetSkillBundleResponse\"\x03\x90\x02\x01\x12R\n" +
 	"\n" +
-	"ListSkills\x12\x1e.bloomery.v1.ListSkillsRequest\x1a\x1f.bloomery.v1.ListSkillsResponse\"\x03\x90\x02\x01B\xad\x01\n" +
+	"ListSkills\x12\x1e.bloomery.v1.ListSkillsRequest\x1a\x1f.bloomery.v1.ListSkillsResponse\"\x03\x90\x02\x01\x12d\n" +
+	"\x10ApproveMcpServer\x12$.bloomery.v1.ApproveMcpServerRequest\x1a%.bloomery.v1.ApproveMcpServerResponse\"\x03\x90\x02\x02\x12^\n" +
+	"\x0eListMcpServers\x12\".bloomery.v1.ListMcpServersRequest\x1a#.bloomery.v1.ListMcpServersResponse\"\x03\x90\x02\x01B\xad\x01\n" +
 	"\x0fcom.bloomery.v1B\rResourceProtoP\x01Z>github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1;bloomeryv1\xa2\x02\x03BXX\xaa\x02\vBloomery.V1\xca\x02\vBloomery\\V1\xe2\x02\x17Bloomery\\V1\\GPBMetadata\xea\x02\fBloomery::V1b\x06proto3"
 
 var (
@@ -2225,53 +2604,58 @@ func file_bloomery_v1_resource_proto_rawDescGZIP() []byte {
 }
 
 var file_bloomery_v1_resource_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_bloomery_v1_resource_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
+var file_bloomery_v1_resource_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
 var file_bloomery_v1_resource_proto_goTypes = []any{
-	(ApplyResponse_Operation)(0),    // 0: bloomery.v1.ApplyResponse.Operation
-	(*Resource)(nil),                // 1: bloomery.v1.Resource
-	(*Metadata)(nil),                // 2: bloomery.v1.Metadata
-	(*ResourceStatus)(nil),          // 3: bloomery.v1.ResourceStatus
-	(*ApplyRequest)(nil),            // 4: bloomery.v1.ApplyRequest
-	(*ApplyResponse)(nil),           // 5: bloomery.v1.ApplyResponse
-	(*GetRequest)(nil),              // 6: bloomery.v1.GetRequest
-	(*GetResponse)(nil),             // 7: bloomery.v1.GetResponse
-	(*ListRequest)(nil),             // 8: bloomery.v1.ListRequest
-	(*ListResponse)(nil),            // 9: bloomery.v1.ListResponse
-	(*DeleteRequest)(nil),           // 10: bloomery.v1.DeleteRequest
-	(*DeleteResponse)(nil),          // 11: bloomery.v1.DeleteResponse
-	(*ListRevisionsRequest)(nil),    // 12: bloomery.v1.ListRevisionsRequest
-	(*ListRevisionsResponse)(nil),   // 13: bloomery.v1.ListRevisionsResponse
-	(*Revision)(nil),                // 14: bloomery.v1.Revision
-	(*ExplainPolicyRequest)(nil),    // 15: bloomery.v1.ExplainPolicyRequest
-	(*ExplainPolicyResponse)(nil),   // 16: bloomery.v1.ExplainPolicyResponse
-	(*PolicyField)(nil),             // 17: bloomery.v1.PolicyField
-	(*PolicyViolation)(nil),         // 18: bloomery.v1.PolicyViolation
-	(*ExportSchemaRequest)(nil),     // 19: bloomery.v1.ExportSchemaRequest
-	(*ExportSchemaResponse)(nil),    // 20: bloomery.v1.ExportSchemaResponse
-	(*KindSchema)(nil),              // 21: bloomery.v1.KindSchema
-	(*PushSkillBundleRequest)(nil),  // 22: bloomery.v1.PushSkillBundleRequest
-	(*PushSkillBundleResponse)(nil), // 23: bloomery.v1.PushSkillBundleResponse
-	(*ApproveSkillRequest)(nil),     // 24: bloomery.v1.ApproveSkillRequest
-	(*ApproveSkillResponse)(nil),    // 25: bloomery.v1.ApproveSkillResponse
-	(*GetSkillBundleRequest)(nil),   // 26: bloomery.v1.GetSkillBundleRequest
-	(*GetSkillBundleResponse)(nil),  // 27: bloomery.v1.GetSkillBundleResponse
-	(*SkillFile)(nil),               // 28: bloomery.v1.SkillFile
-	(*ListSkillsRequest)(nil),       // 29: bloomery.v1.ListSkillsRequest
-	(*ListSkillsResponse)(nil),      // 30: bloomery.v1.ListSkillsResponse
-	(*SkillReview)(nil),             // 31: bloomery.v1.SkillReview
-	nil,                             // 32: bloomery.v1.Metadata.LabelsEntry
-	nil,                             // 33: bloomery.v1.Revision.LabelsEntry
-	(*structpb.Struct)(nil),         // 34: google.protobuf.Struct
-	(*timestamppb.Timestamp)(nil),   // 35: google.protobuf.Timestamp
-	(*structpb.Value)(nil),          // 36: google.protobuf.Value
+	(ApplyResponse_Operation)(0),     // 0: bloomery.v1.ApplyResponse.Operation
+	(*Resource)(nil),                 // 1: bloomery.v1.Resource
+	(*Metadata)(nil),                 // 2: bloomery.v1.Metadata
+	(*ResourceStatus)(nil),           // 3: bloomery.v1.ResourceStatus
+	(*ApplyRequest)(nil),             // 4: bloomery.v1.ApplyRequest
+	(*ApplyResponse)(nil),            // 5: bloomery.v1.ApplyResponse
+	(*GetRequest)(nil),               // 6: bloomery.v1.GetRequest
+	(*GetResponse)(nil),              // 7: bloomery.v1.GetResponse
+	(*ListRequest)(nil),              // 8: bloomery.v1.ListRequest
+	(*ListResponse)(nil),             // 9: bloomery.v1.ListResponse
+	(*DeleteRequest)(nil),            // 10: bloomery.v1.DeleteRequest
+	(*DeleteResponse)(nil),           // 11: bloomery.v1.DeleteResponse
+	(*ListRevisionsRequest)(nil),     // 12: bloomery.v1.ListRevisionsRequest
+	(*ListRevisionsResponse)(nil),    // 13: bloomery.v1.ListRevisionsResponse
+	(*Revision)(nil),                 // 14: bloomery.v1.Revision
+	(*ExplainPolicyRequest)(nil),     // 15: bloomery.v1.ExplainPolicyRequest
+	(*ExplainPolicyResponse)(nil),    // 16: bloomery.v1.ExplainPolicyResponse
+	(*PolicyField)(nil),              // 17: bloomery.v1.PolicyField
+	(*PolicyViolation)(nil),          // 18: bloomery.v1.PolicyViolation
+	(*ExportSchemaRequest)(nil),      // 19: bloomery.v1.ExportSchemaRequest
+	(*ExportSchemaResponse)(nil),     // 20: bloomery.v1.ExportSchemaResponse
+	(*KindSchema)(nil),               // 21: bloomery.v1.KindSchema
+	(*PushSkillBundleRequest)(nil),   // 22: bloomery.v1.PushSkillBundleRequest
+	(*PushSkillBundleResponse)(nil),  // 23: bloomery.v1.PushSkillBundleResponse
+	(*ApproveSkillRequest)(nil),      // 24: bloomery.v1.ApproveSkillRequest
+	(*ApproveSkillResponse)(nil),     // 25: bloomery.v1.ApproveSkillResponse
+	(*GetSkillBundleRequest)(nil),    // 26: bloomery.v1.GetSkillBundleRequest
+	(*GetSkillBundleResponse)(nil),   // 27: bloomery.v1.GetSkillBundleResponse
+	(*SkillFile)(nil),                // 28: bloomery.v1.SkillFile
+	(*ListSkillsRequest)(nil),        // 29: bloomery.v1.ListSkillsRequest
+	(*ListSkillsResponse)(nil),       // 30: bloomery.v1.ListSkillsResponse
+	(*SkillReview)(nil),              // 31: bloomery.v1.SkillReview
+	(*ApproveMcpServerRequest)(nil),  // 32: bloomery.v1.ApproveMcpServerRequest
+	(*ApproveMcpServerResponse)(nil), // 33: bloomery.v1.ApproveMcpServerResponse
+	(*ListMcpServersRequest)(nil),    // 34: bloomery.v1.ListMcpServersRequest
+	(*ListMcpServersResponse)(nil),   // 35: bloomery.v1.ListMcpServersResponse
+	(*McpServerReview)(nil),          // 36: bloomery.v1.McpServerReview
+	nil,                              // 37: bloomery.v1.Metadata.LabelsEntry
+	nil,                              // 38: bloomery.v1.Revision.LabelsEntry
+	(*structpb.Struct)(nil),          // 39: google.protobuf.Struct
+	(*timestamppb.Timestamp)(nil),    // 40: google.protobuf.Timestamp
+	(*structpb.Value)(nil),           // 41: google.protobuf.Value
 }
 var file_bloomery_v1_resource_proto_depIdxs = []int32{
 	2,  // 0: bloomery.v1.Resource.metadata:type_name -> bloomery.v1.Metadata
-	34, // 1: bloomery.v1.Resource.spec:type_name -> google.protobuf.Struct
+	39, // 1: bloomery.v1.Resource.spec:type_name -> google.protobuf.Struct
 	3,  // 2: bloomery.v1.Resource.status:type_name -> bloomery.v1.ResourceStatus
-	32, // 3: bloomery.v1.Metadata.labels:type_name -> bloomery.v1.Metadata.LabelsEntry
-	35, // 4: bloomery.v1.ResourceStatus.create_time:type_name -> google.protobuf.Timestamp
-	35, // 5: bloomery.v1.ResourceStatus.update_time:type_name -> google.protobuf.Timestamp
+	37, // 3: bloomery.v1.Metadata.labels:type_name -> bloomery.v1.Metadata.LabelsEntry
+	40, // 4: bloomery.v1.ResourceStatus.create_time:type_name -> google.protobuf.Timestamp
+	40, // 5: bloomery.v1.ResourceStatus.update_time:type_name -> google.protobuf.Timestamp
 	1,  // 6: bloomery.v1.ApplyRequest.resource:type_name -> bloomery.v1.Resource
 	1,  // 7: bloomery.v1.ApplyResponse.resource:type_name -> bloomery.v1.Resource
 	0,  // 8: bloomery.v1.ApplyResponse.operation:type_name -> bloomery.v1.ApplyResponse.Operation
@@ -2279,48 +2663,56 @@ var file_bloomery_v1_resource_proto_depIdxs = []int32{
 	1,  // 10: bloomery.v1.ListResponse.resources:type_name -> bloomery.v1.Resource
 	1,  // 11: bloomery.v1.DeleteResponse.resource:type_name -> bloomery.v1.Resource
 	14, // 12: bloomery.v1.ListRevisionsResponse.revisions:type_name -> bloomery.v1.Revision
-	34, // 13: bloomery.v1.Revision.spec:type_name -> google.protobuf.Struct
-	33, // 14: bloomery.v1.Revision.labels:type_name -> bloomery.v1.Revision.LabelsEntry
-	35, // 15: bloomery.v1.Revision.create_time:type_name -> google.protobuf.Timestamp
+	39, // 13: bloomery.v1.Revision.spec:type_name -> google.protobuf.Struct
+	38, // 14: bloomery.v1.Revision.labels:type_name -> bloomery.v1.Revision.LabelsEntry
+	40, // 15: bloomery.v1.Revision.create_time:type_name -> google.protobuf.Timestamp
 	17, // 16: bloomery.v1.ExplainPolicyResponse.fields:type_name -> bloomery.v1.PolicyField
 	18, // 17: bloomery.v1.ExplainPolicyResponse.violations:type_name -> bloomery.v1.PolicyViolation
-	36, // 18: bloomery.v1.PolicyField.value:type_name -> google.protobuf.Value
-	36, // 19: bloomery.v1.PolicyField.mandatory:type_name -> google.protobuf.Value
-	36, // 20: bloomery.v1.PolicyViolation.value:type_name -> google.protobuf.Value
-	36, // 21: bloomery.v1.PolicyViolation.limit:type_name -> google.protobuf.Value
+	41, // 18: bloomery.v1.PolicyField.value:type_name -> google.protobuf.Value
+	41, // 19: bloomery.v1.PolicyField.mandatory:type_name -> google.protobuf.Value
+	41, // 20: bloomery.v1.PolicyViolation.value:type_name -> google.protobuf.Value
+	41, // 21: bloomery.v1.PolicyViolation.limit:type_name -> google.protobuf.Value
 	21, // 22: bloomery.v1.ExportSchemaResponse.schemas:type_name -> bloomery.v1.KindSchema
 	31, // 23: bloomery.v1.ApproveSkillResponse.skill:type_name -> bloomery.v1.SkillReview
 	28, // 24: bloomery.v1.GetSkillBundleResponse.files:type_name -> bloomery.v1.SkillFile
 	31, // 25: bloomery.v1.ListSkillsResponse.skills:type_name -> bloomery.v1.SkillReview
-	35, // 26: bloomery.v1.SkillReview.approved_at:type_name -> google.protobuf.Timestamp
-	35, // 27: bloomery.v1.SkillReview.pushed_at:type_name -> google.protobuf.Timestamp
-	4,  // 28: bloomery.v1.ResourceService.Apply:input_type -> bloomery.v1.ApplyRequest
-	6,  // 29: bloomery.v1.ResourceService.Get:input_type -> bloomery.v1.GetRequest
-	8,  // 30: bloomery.v1.ResourceService.List:input_type -> bloomery.v1.ListRequest
-	10, // 31: bloomery.v1.ResourceService.Delete:input_type -> bloomery.v1.DeleteRequest
-	12, // 32: bloomery.v1.ResourceService.ListRevisions:input_type -> bloomery.v1.ListRevisionsRequest
-	15, // 33: bloomery.v1.ResourceService.ExplainPolicy:input_type -> bloomery.v1.ExplainPolicyRequest
-	19, // 34: bloomery.v1.ResourceService.ExportSchema:input_type -> bloomery.v1.ExportSchemaRequest
-	22, // 35: bloomery.v1.ResourceService.PushSkillBundle:input_type -> bloomery.v1.PushSkillBundleRequest
-	24, // 36: bloomery.v1.ResourceService.ApproveSkill:input_type -> bloomery.v1.ApproveSkillRequest
-	26, // 37: bloomery.v1.ResourceService.GetSkillBundle:input_type -> bloomery.v1.GetSkillBundleRequest
-	29, // 38: bloomery.v1.ResourceService.ListSkills:input_type -> bloomery.v1.ListSkillsRequest
-	5,  // 39: bloomery.v1.ResourceService.Apply:output_type -> bloomery.v1.ApplyResponse
-	7,  // 40: bloomery.v1.ResourceService.Get:output_type -> bloomery.v1.GetResponse
-	9,  // 41: bloomery.v1.ResourceService.List:output_type -> bloomery.v1.ListResponse
-	11, // 42: bloomery.v1.ResourceService.Delete:output_type -> bloomery.v1.DeleteResponse
-	13, // 43: bloomery.v1.ResourceService.ListRevisions:output_type -> bloomery.v1.ListRevisionsResponse
-	16, // 44: bloomery.v1.ResourceService.ExplainPolicy:output_type -> bloomery.v1.ExplainPolicyResponse
-	20, // 45: bloomery.v1.ResourceService.ExportSchema:output_type -> bloomery.v1.ExportSchemaResponse
-	23, // 46: bloomery.v1.ResourceService.PushSkillBundle:output_type -> bloomery.v1.PushSkillBundleResponse
-	25, // 47: bloomery.v1.ResourceService.ApproveSkill:output_type -> bloomery.v1.ApproveSkillResponse
-	27, // 48: bloomery.v1.ResourceService.GetSkillBundle:output_type -> bloomery.v1.GetSkillBundleResponse
-	30, // 49: bloomery.v1.ResourceService.ListSkills:output_type -> bloomery.v1.ListSkillsResponse
-	39, // [39:50] is the sub-list for method output_type
-	28, // [28:39] is the sub-list for method input_type
-	28, // [28:28] is the sub-list for extension type_name
-	28, // [28:28] is the sub-list for extension extendee
-	0,  // [0:28] is the sub-list for field type_name
+	40, // 26: bloomery.v1.SkillReview.approved_at:type_name -> google.protobuf.Timestamp
+	40, // 27: bloomery.v1.SkillReview.pushed_at:type_name -> google.protobuf.Timestamp
+	36, // 28: bloomery.v1.ApproveMcpServerResponse.server:type_name -> bloomery.v1.McpServerReview
+	36, // 29: bloomery.v1.ListMcpServersResponse.servers:type_name -> bloomery.v1.McpServerReview
+	40, // 30: bloomery.v1.McpServerReview.updated_at:type_name -> google.protobuf.Timestamp
+	40, // 31: bloomery.v1.McpServerReview.approved_at:type_name -> google.protobuf.Timestamp
+	4,  // 32: bloomery.v1.ResourceService.Apply:input_type -> bloomery.v1.ApplyRequest
+	6,  // 33: bloomery.v1.ResourceService.Get:input_type -> bloomery.v1.GetRequest
+	8,  // 34: bloomery.v1.ResourceService.List:input_type -> bloomery.v1.ListRequest
+	10, // 35: bloomery.v1.ResourceService.Delete:input_type -> bloomery.v1.DeleteRequest
+	12, // 36: bloomery.v1.ResourceService.ListRevisions:input_type -> bloomery.v1.ListRevisionsRequest
+	15, // 37: bloomery.v1.ResourceService.ExplainPolicy:input_type -> bloomery.v1.ExplainPolicyRequest
+	19, // 38: bloomery.v1.ResourceService.ExportSchema:input_type -> bloomery.v1.ExportSchemaRequest
+	22, // 39: bloomery.v1.ResourceService.PushSkillBundle:input_type -> bloomery.v1.PushSkillBundleRequest
+	24, // 40: bloomery.v1.ResourceService.ApproveSkill:input_type -> bloomery.v1.ApproveSkillRequest
+	26, // 41: bloomery.v1.ResourceService.GetSkillBundle:input_type -> bloomery.v1.GetSkillBundleRequest
+	29, // 42: bloomery.v1.ResourceService.ListSkills:input_type -> bloomery.v1.ListSkillsRequest
+	32, // 43: bloomery.v1.ResourceService.ApproveMcpServer:input_type -> bloomery.v1.ApproveMcpServerRequest
+	34, // 44: bloomery.v1.ResourceService.ListMcpServers:input_type -> bloomery.v1.ListMcpServersRequest
+	5,  // 45: bloomery.v1.ResourceService.Apply:output_type -> bloomery.v1.ApplyResponse
+	7,  // 46: bloomery.v1.ResourceService.Get:output_type -> bloomery.v1.GetResponse
+	9,  // 47: bloomery.v1.ResourceService.List:output_type -> bloomery.v1.ListResponse
+	11, // 48: bloomery.v1.ResourceService.Delete:output_type -> bloomery.v1.DeleteResponse
+	13, // 49: bloomery.v1.ResourceService.ListRevisions:output_type -> bloomery.v1.ListRevisionsResponse
+	16, // 50: bloomery.v1.ResourceService.ExplainPolicy:output_type -> bloomery.v1.ExplainPolicyResponse
+	20, // 51: bloomery.v1.ResourceService.ExportSchema:output_type -> bloomery.v1.ExportSchemaResponse
+	23, // 52: bloomery.v1.ResourceService.PushSkillBundle:output_type -> bloomery.v1.PushSkillBundleResponse
+	25, // 53: bloomery.v1.ResourceService.ApproveSkill:output_type -> bloomery.v1.ApproveSkillResponse
+	27, // 54: bloomery.v1.ResourceService.GetSkillBundle:output_type -> bloomery.v1.GetSkillBundleResponse
+	30, // 55: bloomery.v1.ResourceService.ListSkills:output_type -> bloomery.v1.ListSkillsResponse
+	33, // 56: bloomery.v1.ResourceService.ApproveMcpServer:output_type -> bloomery.v1.ApproveMcpServerResponse
+	35, // 57: bloomery.v1.ResourceService.ListMcpServers:output_type -> bloomery.v1.ListMcpServersResponse
+	45, // [45:58] is the sub-list for method output_type
+	32, // [32:45] is the sub-list for method input_type
+	32, // [32:32] is the sub-list for extension type_name
+	32, // [32:32] is the sub-list for extension extendee
+	0,  // [0:32] is the sub-list for field type_name
 }
 
 func init() { file_bloomery_v1_resource_proto_init() }
@@ -2334,7 +2726,7 @@ func file_bloomery_v1_resource_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bloomery_v1_resource_proto_rawDesc), len(file_bloomery_v1_resource_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   33,
+			NumMessages:   38,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

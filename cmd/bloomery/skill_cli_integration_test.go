@@ -92,3 +92,27 @@ spec: {digest: "sha256:`+"000000000000000000000000000000000000000000000000000000
 	_, err = runCLI(t, "skill", "push", leaky, "--scope", "org")
 	require.ErrorContains(t, err, "SKILL.md:5: GitHub token")
 }
+
+// TestMCPApprove (ADR 0027): an McpServer is pending until an owner other
+// than its author approves it.
+func TestMCPApprove(t *testing.T) {
+	url, usersFile := startServerWithUsers(t)
+	t.Setenv("BLOOMERY_SERVER", url)
+	mustCLI(t, "apply", "-f", "../../examples/")
+	doc := filepath.Join(t.TempDir(), "mcp.yaml")
+	require.NoError(t, os.WriteFile(doc, []byte(`apiVersion: bloomery.dev/v1alpha1
+kind: McpServer
+metadata: {name: jira, scope: org}
+spec: {transport: http, url: "https://jira.example/mcp", owners: [alice]}
+`), 0o644))
+	mustCLI(t, "apply", "-f", doc)
+	require.Regexp(t, `org\s+jira\s+https://jira.example/mcp\s+any\s+pending\s+admin`, mustCLI(t, "mcp", "list"))
+	_, err := runCLI(t, "mcp", "approve", "jira", "--scope", "org")
+	require.ErrorContains(t, err, "another owner must approve it")
+
+	alice, err := authn.TokenFor(usersFile, "alice")
+	require.NoError(t, err)
+	t.Setenv(envToken, alice)
+	require.Regexp(t, `McpServer org/jira sha256:[0-9a-f]{64} approved by alice`, mustCLI(t, "mcp", "approve", "jira", "--scope", "org"))
+	require.Regexp(t, `approved\s+admin\s+alice`, mustCLI(t, "mcp", "list", "--scope", "org"))
+}

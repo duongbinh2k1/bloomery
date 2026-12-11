@@ -107,7 +107,16 @@ spec:
   transport: http
   url: https://mcp.example.com/mcp
   toolPins: {search: 3f0c…, create_issue: 9a71…}
+  owners: [alice, unit:payments]
 ```
+
+- **Duyệt** ([ADR 0027](../../adr/0027-mcp-server-review.md)). Run chỉ dùng
+  được McpServer khi spec hiện tại của nó đã được duyệt: bởi một owner (user,
+  `unit:<đường dẫn>` hoặc `project:<tên>`), hoặc nếu không khai owner thì bởi
+  admin của scope, và không bao giờ bởi người viết thay đổi đó. Đổi URL,
+  command hay tập pin thì phải duyệt lại; sửa `owners` hay `description` thì
+  không. Duyệt bằng `bloomery mcp approve jira --scope unit/payments` hoặc
+  trong **Inbox**; `bloomery mcp list` cho xem trạng thái từng server.
 
 - **Server http** chỉ được gọi qua MCP gateway của runner. Mỗi task, sandbox
   nhận một URL ngẫu nhiên riêng. Gateway gắn credential lưu trong
@@ -130,5 +139,4 @@ Cách bật gateway trên runner nằm trong
 ## Chưa có
 
 - Lấy bundle từ OCI registry hoặc Git.
-- MCP server stdio dạng image ghim theo digest, và duyệt khi `McpServer`
-  thay đổi.
+- MCP server stdio dạng image ghim theo digest.

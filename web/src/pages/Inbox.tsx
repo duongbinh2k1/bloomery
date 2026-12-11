@@ -9,7 +9,9 @@ import { SchemaForm } from "../components/SchemaForm";
 import { SkillFiles } from "../components/SkillFiles";
 import { Empty, ErrorNote, PageHead } from "../components/ui";
 import { ago, shortId, usd, when } from "../lib/format";
+import { mcpKey, mcpTarget, mcpWaitingOnMe } from "../lib/mcp";
 import { bytes, files, key as skillKey, shortDigest, tier, waitingOnMe } from "../lib/skills";
+import { McpItem } from "./InboxMcp";
 
 const KIND: Record<string, [string, string]> = {
   approval: ["Approval", "wait"],
@@ -20,23 +22,30 @@ const KIND: Record<string, [string, string]> = {
 export function InboxPage() {
   const inbox = useQuery({ queryKey: ["inbox", ""], queryFn: () => api.inbox.listInbox({}), refetchInterval: 5_000 });
   const skillsQ = useQuery({ queryKey: ["skills"], queryFn: () => api.resources.listSkills({}), refetchInterval: 15_000 });
+  const mcpQ = useQuery({ queryKey: ["mcp-servers"], queryFn: () => api.resources.listMcpServers({}), refetchInterval: 15_000 });
   const items = inbox.data?.items ?? [];
   const skills = waitingOnMe(skillsQ.data?.skills ?? []);
+  const servers = mcpWaitingOnMe(mcpQ.data?.servers ?? []);
   const [params, setParams] = useSearchParams();
   const wanted = params.get("item");
-  const pickedSkill = skills.find((s) => `skill:${skillKey(s)}` === wanted);
-  const picked = pickedSkill ? undefined : (items.find((it) => it.nodeId === wanted) ?? items[0]);
-  const shownSkill = pickedSkill ?? (picked ? undefined : skills[0]);
-  const empty = inbox.isSuccess && skillsQ.isSuccess && items.length === 0 && skills.length === 0;
+  // An explicitly picked item wins; otherwise run decisions, then skills, then MCP servers.
+  const wantedSkill = skills.find((s) => `skill:${skillKey(s)}` === wanted);
+  const wantedServer = servers.find((s) => `mcp:${mcpKey(s)}` === wanted);
+  const wantedRun = items.find((it) => it.nodeId === wanted);
+  const explicit = wantedRun ?? wantedSkill ?? wantedServer;
+  const picked = explicit ? wantedRun : items[0];
+  const shownSkill = explicit ? wantedSkill : picked ? undefined : skills[0];
+  const shownServer = explicit ? wantedServer : picked || shownSkill ? undefined : servers[0];
+  const empty = inbox.isSuccess && skillsQ.isSuccess && mcpQ.isSuccess && items.length + skills.length + servers.length === 0;
   return (
     <>
       <PageHead eyebrow="Waiting on you" title="Inbox" />
       <p className="note" style={{ marginTop: "calc(-1 * var(--space-4))", marginBottom: "var(--space-5)" }}>
         Only decisions you may take are listed: job role, separation of duties and project ownership are checked here and again by the server.
       </p>
-      <ErrorNote error={inbox.error ?? skillsQ.error} />
+      <ErrorNote error={inbox.error ?? skillsQ.error ?? mcpQ.error} />
       {empty && <Empty>Nothing is waiting on you.</Empty>}
-      {(picked || shownSkill) && (
+      {(picked || shownSkill || shownServer) && (
         <div className="inbox">
           <nav className="queue" aria-label="Waiting items">
             {items.map((it) => {
@@ -73,8 +82,32 @@ export function InboxPage() {
                 </button>
               );
             })}
+            {servers.map((s) => {
+              const k = mcpKey(s);
+              return (
+                <button key={`mcp:${k}`} className="queue-item" aria-current={k === (shownServer && mcpKey(shownServer))} onClick={() => setParams({ item: `mcp:${k}` }, { replace: true })}>
+                  <span className="queue-top">
+                    <span style={{ display: "flex", gap: "var(--space-2)", alignItems: "center" }}>
+                      <span className="chip info">MCP server</span>
+                      <span className="chip bad">Network</span>
+                    </span>
+                    {s.updatedAt && <span className="note">{ago(s.updatedAt).replace(" ago", "")}</span>}
+                  </span>
+                  <span className="queue-title">Review MCP server {s.name}</span>
+                  <span className="note">
+                    {s.scope} · <span className="mono">{mcpTarget(s)}</span>
+                  </span>
+                </button>
+              );
+            })}
           </nav>
-          {picked ? <Item key={picked.nodeId} item={picked} /> : shownSkill && <SkillItem key={skillKey(shownSkill)} skill={shownSkill} />}
+          {picked ? (
+            <Item key={picked.nodeId} item={picked} />
+          ) : shownSkill ? (
+            <SkillItem key={skillKey(shownSkill)} skill={shownSkill} />
+          ) : (
+            shownServer && <McpItem key={mcpKey(shownServer)} server={shownServer} />
+          )}
         </div>
       )}
     </>

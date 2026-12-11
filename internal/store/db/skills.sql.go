@@ -11,6 +11,29 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getMcpServerApproval = `-- name: GetMcpServerApproval :one
+SELECT scope, name, digest, approved_by, approved_at FROM mcp_server_approvals WHERE scope = $1 AND name = $2 AND digest = $3
+`
+
+type GetMcpServerApprovalParams struct {
+	Scope  string
+	Name   string
+	Digest string
+}
+
+func (q *Queries) GetMcpServerApproval(ctx context.Context, arg GetMcpServerApprovalParams) (McpServerApproval, error) {
+	row := q.db.QueryRow(ctx, getMcpServerApproval, arg.Scope, arg.Name, arg.Digest)
+	var i McpServerApproval
+	err := row.Scan(
+		&i.Scope,
+		&i.Name,
+		&i.Digest,
+		&i.ApprovedBy,
+		&i.ApprovedAt,
+	)
+	return i, err
+}
+
 const getSkillApproval = `-- name: GetSkillApproval :one
 SELECT scope, name, digest, approved_by, approved_at FROM skill_approvals WHERE scope = $1 AND name = $2 AND digest = $3
 `
@@ -51,6 +74,34 @@ func (q *Queries) GetSkillBundle(ctx context.Context, digest string) (SkillBundl
 		&i.PushedAt,
 	)
 	return i, err
+}
+
+const insertMcpServerApproval = `-- name: InsertMcpServerApproval :execrows
+INSERT INTO mcp_server_approvals (scope, name, digest, approved_by, approved_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (scope, name, digest) DO NOTHING
+`
+
+type InsertMcpServerApprovalParams struct {
+	Scope      string
+	Name       string
+	Digest     string
+	ApprovedBy string
+	ApprovedAt pgtype.Timestamptz
+}
+
+func (q *Queries) InsertMcpServerApproval(ctx context.Context, arg InsertMcpServerApprovalParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertMcpServerApproval,
+		arg.Scope,
+		arg.Name,
+		arg.Digest,
+		arg.ApprovedBy,
+		arg.ApprovedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const insertSkillApproval = `-- name: InsertSkillApproval :execrows

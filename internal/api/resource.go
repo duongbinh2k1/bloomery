@@ -166,6 +166,44 @@ func skillReviewProto(r resource.SkillReview) *bloomeryv1.SkillReview {
 	return p
 }
 
+// ApproveMcpServer implements ResourceService.ApproveMcpServer.
+func (h *ResourceHandler) ApproveMcpServer(ctx context.Context, req *connect.Request[bloomeryv1.ApproveMcpServerRequest]) (*connect.Response[bloomeryv1.ApproveMcpServerResponse], error) {
+	if req.Msg.GetScope() == "" || req.Msg.GetName() == "" {
+		return nil, invalidArgument("scope", "scope and name are required")
+	}
+	r, err := h.svc.ApproveMcpServer(ctx, actor(ctx), req.Msg.GetScope(), req.Msg.GetName())
+	if err != nil {
+		return nil, toConnectError(ctx, h.log, err)
+	}
+	return connect.NewResponse(&bloomeryv1.ApproveMcpServerResponse{Server: mcpServerReviewProto(r)}), nil
+}
+
+// ListMcpServers implements ResourceService.ListMcpServers.
+func (h *ResourceHandler) ListMcpServers(ctx context.Context, req *connect.Request[bloomeryv1.ListMcpServersRequest]) (*connect.Response[bloomeryv1.ListMcpServersResponse], error) {
+	rs, err := h.svc.McpServerReviews(ctx, actor(ctx), req.Msg.GetScope())
+	if err != nil {
+		return nil, toConnectError(ctx, h.log, err)
+	}
+	out := &bloomeryv1.ListMcpServersResponse{}
+	for _, r := range rs {
+		out.Servers = append(out.Servers, mcpServerReviewProto(r))
+	}
+	return connect.NewResponse(out), nil
+}
+
+func mcpServerReviewProto(r resource.McpServerReview) *bloomeryv1.McpServerReview {
+	p := &bloomeryv1.McpServerReview{Scope: r.Scope, Name: r.Name, Digest: r.Digest, Transport: r.Spec.Transport,
+		Url: r.Spec.URL, Command: r.Spec.Command, Tools: r.Tools, Description: r.Spec.Description, Owners: r.Spec.Owners,
+		State: r.State, Author: r.Author, ApprovedBy: r.ApprovedBy, CanApprove: r.CanApprove}
+	if !r.UpdatedAt.IsZero() {
+		p.UpdatedAt = timestamppb.New(r.UpdatedAt)
+	}
+	if !r.ApprovedAt.IsZero() {
+		p.ApprovedAt = timestamppb.New(r.ApprovedAt)
+	}
+	return p
+}
+
 // actor is the authenticated caller (authn middleware), or anonymous.
 func actor(ctx context.Context) string { return authn.SubjectFrom(ctx).ID }
 

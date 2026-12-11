@@ -59,6 +59,17 @@ service ResourceService {
   rpc ListSkills(ListSkillsRequest) returns (ListSkillsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
+
+  // ApproveMcpServer approves an McpServer's current spec (ADR 0027): by
+  // one of its owners, never by whoever wrote its current revision.
+  // Approving again is a no-op.
+  rpc ApproveMcpServer(ApproveMcpServerRequest) returns (ApproveMcpServerResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // ListMcpServers lists McpServers with the review state of their spec.
+  rpc ListMcpServers(ListMcpServersRequest) returns (ListMcpServersResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
 }
 
 message Resource {
@@ -293,4 +304,46 @@ message SkillReview {
   // The caller may approve the current bundle now (owner, separation of
   // duties); ApproveSkill checks again.
   bool can_approve = 18;
+}
+
+message ApproveMcpServerRequest {
+  string scope = 1;
+  string name = 2;
+}
+
+message ApproveMcpServerResponse {
+  McpServerReview server = 1;
+}
+
+message ListMcpServersRequest {
+  // Empty: every scope.
+  string scope = 1;
+}
+
+message ListMcpServersResponse {
+  repeated McpServerReview servers = 1;
+}
+
+// McpServerReview is an McpServer and the review state of its current spec.
+message McpServerReview {
+  string scope = 1;
+  string name = 2;
+  // sha256 of the spec without owners and description: what is approved.
+  string digest = 3;
+  string transport = 4;
+  string url = 5;
+  repeated string command = 6;
+  // Pinned tool names, sorted; empty when the server has no pins.
+  repeated string tools = 7;
+  string description = 8;
+  repeated string owners = 9;
+  // pending or approved.
+  string state = 10;
+  // Who wrote the current revision, and when.
+  string author = 11;
+  google.protobuf.Timestamp updated_at = 12;
+  string approved_by = 13;
+  google.protobuf.Timestamp approved_at = 14;
+  // The caller may approve the current spec now; ApproveMcpServer checks again.
+  bool can_approve = 15;
 }

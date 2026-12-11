@@ -167,7 +167,7 @@ and inspect evidence, runners and resources. It has light and dark themes.
   </tr>
   <tr>
     <td align="center"><sub>Start a run: the plan, the inputs and the equivalent CLI</sub></td>
-    <td align="center"><sub>Inbox: approvals, forms, budget raises and skill reviews waiting on you</sub></td>
+    <td align="center"><sub>Inbox: approvals, forms, budget raises, skill and MCP server reviews waiting on you</sub></td>
   </tr>
   <tr>
     <td colspan="2"><picture>

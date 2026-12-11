@@ -13,8 +13,8 @@ import (
 )
 
 func newMCPCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "mcp", Short: "Review MCP servers (ADR 0025)", Args: cobra.NoArgs}
-	cmd.AddCommand(newMCPPinCmd())
+	cmd := &cobra.Command{Use: "mcp", Short: "Pin, review and list MCP servers (ADR 0025, 0027)", Args: cobra.NoArgs}
+	cmd.AddCommand(newMCPPinCmd(), newMCPApproveCmd(), newMCPListCmd())
 	return cmd
 }
 

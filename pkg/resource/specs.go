@@ -1,5 +1,14 @@
 package resource
 
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+
+	"github.com/gowebpki/jcs"
+)
+
 // This file defines the spec of every v0.1 kind (DESIGN §6.1). Fields are the
 // minimum the design references; later milestones extend them additively.
 
@@ -275,6 +284,10 @@ type McpServerSpec struct {
 	// server's tools change (ADR 0025). http servers only.
 	ToolPins    map[string]string `json:"toolPins,omitempty"`
 	Description string            `json:"description,omitempty" jsonschema:"maxLength=1024"`
+	// Owners may approve the server's spec (not its author). Empty: anyone
+	// who may apply resources at its scope (ADR 0027). Users, unit:<path>
+	// or project:<name>.
+	Owners []string `json:"owners,omitempty"`
 }
 
 // WebhookSpec subscribes a URL to events (DESIGN §21).
@@ -291,4 +304,20 @@ type PluginInstallSpec struct {
 	Config map[string]any `json:"config,omitempty"`
 	// Env names server environment variables the plugin may read.
 	Env []string `json:"env,omitempty"`
+}
+
+// Digest is what an McpServer approval covers (ADR 0027): sha256 of the JCS
+// form of the spec without owners and description, as "sha256:<hex>".
+func (s McpServerSpec) Digest() (string, error) {
+	s.Owners, s.Description = nil, ""
+	raw, err := json.Marshal(s)
+	if err != nil {
+		return "", fmt.Errorf("encode MCP server spec: %w", err)
+	}
+	canon, err := jcs.Transform(raw)
+	if err != nil {
+		return "", fmt.Errorf("canonicalize MCP server spec: %w", err)
+	}
+	sum := sha256.Sum256(canon)
+	return "sha256:" + hex.EncodeToString(sum[:]), nil
 }

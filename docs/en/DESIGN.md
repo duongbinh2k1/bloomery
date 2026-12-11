@@ -250,6 +250,7 @@ Agents draw on four kinds of company knowledge, each with its own resource:
 - **As built (ADR 0025 steps A and B):** `bloomery skill push <dir>` uploads a canonical bundle and applies a Skill pinned to its digest, keeping its owners and sharing; the server refuses bundles that look like they hold secrets and derives a risk tier (0 instructions, 1 scripts, 2 network or MCP). A bundle is usable once an owner other than its pusher and the Skill's author approves it (`bloomery skill approve`, or the Skills page and Inbox in the UI, which show the bundle's files; `bloomery skill show` prints them), except tier 0 at project scope. `sharedWith` makes a Skill visible to other units or projects; `deprecated` warns and `sunset` refuses new runs. The run snapshot freezes `name → {digest, riskTier}`; `skills.required`, `skills.maxActive` and `skills.maxRiskTier` are checked when a task is created; the runner fetches only bundles its leased JobSpec names (`FetchSkillBundle`), checks them against the digest, installs them through the harness and lists them in the task attestation.
 - **As built (ADR 0025, owners and shadowing):** a Skill's owners may be users, `unit:<path>` (that unit's admins) or `project:<name>` (that project's owners). A Skill may not shadow a name that a policy layer above its scope requires in mandatory `skills.required`, and a Policy may not require a name already defined below it.
 - **As built (ADR 0025 step C):** an `McpServer` may carry `toolPins` (`bloomery mcp pin`); a run freezes each server the profiles use and the JobSpec carries its URL or command and pins. The runner fronts http servers with an MCP gateway: one random per-task URL per server, credentials from runner.yaml added outside the sandbox, the gateway's address added to the sandbox egress allowlist, unreviewed tools refused, a changed tool list replaced by an error and the task failed with `mcp_pin_mismatch`; the task attestation counts calls per server and tool. stdio servers run in the sandbox without credentials.
+- **As built (ADR 0027):** a run may use an McpServer only once the digest of its spec (owners and description left out) is approved by an owner other than the author of its current revision (`bloomery mcp approve`, or the Inbox); a new URL, command or set of pins needs a new review.
 
 ---
 
@@ -1314,6 +1315,7 @@ Recorded in `docs/adr/NNNN-<name>.md` using the template: Context, Decision, Con
 | 0024 | Plugin distribution: OCI artifacts signed with cosign |
 | 0025 | Skill and MCP registry: review, risk tiers, pinning, MCP gateway |
 | 0026 | Knowledge sources |
+| 0027 | Review of McpServer changes |
 
 ---
 

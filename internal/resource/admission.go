@@ -385,5 +385,5 @@ func (a *admitter) mcpServer() error {
 			return reject(ref, ReasonInvalid, "spec.toolPins", "pin of tool %q must be 64 lowercase hex digits", name)
 		}
 	}
-	return nil
+	return a.checkOwners(spec.Owners)
 }

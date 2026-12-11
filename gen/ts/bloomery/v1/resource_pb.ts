@@ -12,7 +12,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file bloomery/v1/resource.proto.
  */
 export const file_bloomery_v1_resource: GenFile = /*@__PURE__*/
-  fileDesc("ChpibG9vbWVyeS92MS9yZXNvdXJjZS5wcm90bxILYmxvb21lcnkudjEiqgEKCFJlc291cmNlEhMKC2FwaV92ZXJzaW9uGAEgASgJEgwKBGtpbmQYAiABKAkSJwoIbWV0YWRhdGEYAyABKAsyFS5ibG9vbWVyeS52MS5NZXRhZGF0YRIlCgRzcGVjGAQgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIrCgZzdGF0dXMYBSABKAsyGy5ibG9vbWVyeS52MS5SZXNvdXJjZVN0YXR1cyKJAQoITWV0YWRhdGESDAoEbmFtZRgBIAEoCRINCgVzY29wZRgCIAEoCRIxCgZsYWJlbHMYAyADKAsyIS5ibG9vbWVyeS52MS5NZXRhZGF0YS5MYWJlbHNFbnRyeRotCgtMYWJlbHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIpIBCg5SZXNvdXJjZVN0YXR1cxIKCgJpZBgBIAEoCRISCgpnZW5lcmF0aW9uGAIgASgDEi8KC2NyZWF0ZV90aW1lGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgt1cGRhdGVfdGltZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiSAoMQXBwbHlSZXF1ZXN0EicKCHJlc291cmNlGAEgASgLMhUuYmxvb21lcnkudjEuUmVzb3VyY2USDwoHZHJ5X3J1bhgCIAEoCCLxAQoNQXBwbHlSZXNwb25zZRInCghyZXNvdXJjZRgBIAEoCzIVLmJsb29tZXJ5LnYxLlJlc291cmNlEjcKCW9wZXJhdGlvbhgCIAEoDjIkLmJsb29tZXJ5LnYxLkFwcGx5UmVzcG9uc2UuT3BlcmF0aW9uEg8KB2RyeV9ydW4YAyABKAgibQoJT3BlcmF0aW9uEhkKFU9QRVJBVElPTl9VTlNQRUNJRklFRBAAEhUKEU9QRVJBVElPTl9DUkVBVEVEEAESFQoRT1BFUkFUSU9OX1VQREFURUQQAhIXChNPUEVSQVRJT05fVU5DSEFOR0VEEAMiNwoKR2V0UmVxdWVzdBIMCgRraW5kGAEgASgJEg0KBXNjb3BlGAIgASgJEgwKBG5hbWUYAyABKAkiNgoLR2V0UmVzcG9uc2USJwoIcmVzb3VyY2UYASABKAsyFS5ibG9vbWVyeS52MS5SZXNvdXJjZSJRCgtMaXN0UmVxdWVzdBIMCgRraW5kGAEgASgJEg0KBXNjb3BlGAIgASgJEhEKCXBhZ2Vfc2l6ZRgDIAEoBRISCgpwYWdlX3Rva2VuGAQgASgJIlEKDExpc3RSZXNwb25zZRIoCglyZXNvdXJjZXMYASADKAsyFS5ibG9vbWVyeS52MS5SZXNvdXJjZRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiOgoNRGVsZXRlUmVxdWVzdBIMCgRraW5kGAEgASgJEg0KBXNjb3BlGAIgASgJEgwKBG5hbWUYAyABKAkiOQoORGVsZXRlUmVzcG9uc2USJwoIcmVzb3VyY2UYASABKAsyFS5ibG9vbWVyeS52MS5SZXNvdXJjZSJBChRMaXN0UmV2aXNpb25zUmVxdWVzdBIMCgRraW5kGAEgASgJEg0KBXNjb3BlGAIgASgJEgwKBG5hbWUYAyABKAkiQQoVTGlzdFJldmlzaW9uc1Jlc3BvbnNlEigKCXJldmlzaW9ucxgBIAMoCzIVLmJsb29tZXJ5LnYxLlJldmlzaW9uIuwBCghSZXZpc2lvbhISCgpnZW5lcmF0aW9uGAEgASgDEiUKBHNwZWMYAiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EjEKBmxhYmVscxgDIAMoCzIhLmJsb29tZXJ5LnYxLlJldmlzaW9uLkxhYmVsc0VudHJ5EhIKCmNyZWF0ZWRfYnkYBCABKAkSLwoLY3JlYXRlX3RpbWUYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wGi0KC0xhYmVsc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiRwoURXhwbGFpblBvbGljeVJlcXVlc3QSDwoHcHJvamVjdBgBIAEoCRIQCgh3b3JrZmxvdxgCIAEoCRIMCgRub2RlGAMgASgJInMKFUV4cGxhaW5Qb2xpY3lSZXNwb25zZRIoCgZmaWVsZHMYASADKAsyGC5ibG9vbWVyeS52MS5Qb2xpY3lGaWVsZBIwCgp2aW9sYXRpb25zGAIgAygLMhwuYmxvb21lcnkudjEuUG9saWN5VmlvbGF0aW9uIq0BCgtQb2xpY3lGaWVsZBINCgVmaWVsZBgBIAEoCRIlCgV2YWx1ZRgCIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZRITCgt2YWx1ZV9sYXllchgDIAEoCRIpCgltYW5kYXRvcnkYBCABKAsyFi5nb29nbGUucHJvdG9idWYuVmFsdWUSFwoPbWFuZGF0b3J5X2xheWVyGAUgASgJEg8KB2NsYW1wZWQYBiABKAgingEKD1BvbGljeVZpb2xhdGlvbhINCgVmaWVsZBgBIAEoCRINCgVsYXllchgCIAEoCRIlCgV2YWx1ZRgDIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZRIlCgVsaW1pdBgEIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZRITCgtsaW1pdF9sYXllchgFIAEoCRIKCgJvcBgGIAEoCSIjChNFeHBvcnRTY2hlbWFSZXF1ZXN0EgwKBGtpbmQYASABKAkiQAoURXhwb3J0U2NoZW1hUmVzcG9uc2USKAoHc2NoZW1hcxgBIAMoCzIXLmJsb29tZXJ5LnYxLktpbmRTY2hlbWEiLwoKS2luZFNjaGVtYRIMCgRraW5kGAEgASgJEhMKC3NjaGVtYV9qc29uGAIgASgJIigKFlB1c2hTa2lsbEJ1bmRsZVJlcXVlc3QSDgoGYnVuZGxlGAEgASgMIl8KF1B1c2hTa2lsbEJ1bmRsZVJlc3BvbnNlEg4KBmRpZ2VzdBgBIAEoCRIMCgRuYW1lGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEhEKCXJpc2tfdGllchgEIAEoBSIyChNBcHByb3ZlU2tpbGxSZXF1ZXN0Eg0KBXNjb3BlGAEgASgJEgwKBG5hbWUYAiABKAkiPwoUQXBwcm92ZVNraWxsUmVzcG9uc2USJwoFc2tpbGwYASABKAsyGC5ibG9vbWVyeS52MS5Ta2lsbFJldmlldyI0ChVHZXRTa2lsbEJ1bmRsZVJlcXVlc3QSDQoFc2NvcGUYASABKAkSDAoEbmFtZRgCIAEoCSJPChZHZXRTa2lsbEJ1bmRsZVJlc3BvbnNlEg4KBmRpZ2VzdBgBIAEoCRIlCgVmaWxlcxgCIAMoCzIWLmJsb29tZXJ5LnYxLlNraWxsRmlsZSJ5CglTa2lsbEZpbGUSDAoEcGF0aBgBIAEoCRIMCgRtb2RlGAIgASgNEgwKBHNpemUYAyABKAMSDAoEdGV4dBgEIAEoCRIOCgZiaW5hcnkYBSABKAgSEQoJdHJ1bmNhdGVkGAYgASgIEhEKCXJpc2tfdGllchgHIAEoBSIiChFMaXN0U2tpbGxzUmVxdWVzdBINCgVzY29wZRgBIAEoCSI+ChJMaXN0U2tpbGxzUmVzcG9uc2USKAoGc2tpbGxzGAEgAygLMhguYmxvb21lcnkudjEuU2tpbGxSZXZpZXcihgMKC1NraWxsUmV2aWV3Eg0KBXNjb3BlGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGZGlnZXN0GAMgASgJEg8KB3ZlcnNpb24YBCABKAkSEQoJcmlza190aWVyGAUgASgFEg0KBXN0YXRlGAYgASgJEg4KBmF1dGhvchgHIAEoCRITCgthcHByb3ZlZF9ieRgIIAEoCRIvCgthcHByb3ZlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKZGVwcmVjYXRlZBgKIAEoCRIOCgZzdW5zZXQYCyABKAkSEwoLZGVzY3JpcHRpb24YDCABKAkSDgoGb3duZXJzGA0gAygJEhEKCXB1c2hlZF9ieRgOIAEoCRItCglwdXNoZWRfYXQYDyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg0KBWZpbGVzGBAgASgFEhIKCnNpemVfYnl0ZXMYESABKAMSEwoLY2FuX2FwcHJvdmUYEiABKAgypAcKD1Jlc291cmNlU2VydmljZRJDCgVBcHBseRIZLmJsb29tZXJ5LnYxLkFwcGx5UmVxdWVzdBoaLmJsb29tZXJ5LnYxLkFwcGx5UmVzcG9uc2UiA5ACAhI9CgNHZXQSFy5ibG9vbWVyeS52MS5HZXRSZXF1ZXN0GhguYmxvb21lcnkudjEuR2V0UmVzcG9uc2UiA5ACARJACgRMaXN0EhguYmxvb21lcnkudjEuTGlzdFJlcXVlc3QaGS5ibG9vbWVyeS52MS5MaXN0UmVzcG9uc2UiA5ACARJGCgZEZWxldGUSGi5ibG9vbWVyeS52MS5EZWxldGVSZXF1ZXN0GhsuYmxvb21lcnkudjEuRGVsZXRlUmVzcG9uc2UiA5ACAhJbCg1MaXN0UmV2aXNpb25zEiEuYmxvb21lcnkudjEuTGlzdFJldmlzaW9uc1JlcXVlc3QaIi5ibG9vbWVyeS52MS5MaXN0UmV2aXNpb25zUmVzcG9uc2UiA5ACARJbCg1FeHBsYWluUG9saWN5EiEuYmxvb21lcnkudjEuRXhwbGFpblBvbGljeVJlcXVlc3QaIi5ibG9vbWVyeS52MS5FeHBsYWluUG9saWN5UmVzcG9uc2UiA5ACARJYCgxFeHBvcnRTY2hlbWESIC5ibG9vbWVyeS52MS5FeHBvcnRTY2hlbWFSZXF1ZXN0GiEuYmxvb21lcnkudjEuRXhwb3J0U2NoZW1hUmVzcG9uc2UiA5ACARJhCg9QdXNoU2tpbGxCdW5kbGUSIy5ibG9vbWVyeS52MS5QdXNoU2tpbGxCdW5kbGVSZXF1ZXN0GiQuYmxvb21lcnkudjEuUHVzaFNraWxsQnVuZGxlUmVzcG9uc2UiA5ACAhJYCgxBcHByb3ZlU2tpbGwSIC5ibG9vbWVyeS52MS5BcHByb3ZlU2tpbGxSZXF1ZXN0GiEuYmxvb21lcnkudjEuQXBwcm92ZVNraWxsUmVzcG9uc2UiA5ACAhJeCg5HZXRTa2lsbEJ1bmRsZRIiLmJsb29tZXJ5LnYxLkdldFNraWxsQnVuZGxlUmVxdWVzdBojLmJsb29tZXJ5LnYxLkdldFNraWxsQnVuZGxlUmVzcG9uc2UiA5ACARJSCgpMaXN0U2tpbGxzEh4uYmxvb21lcnkudjEuTGlzdFNraWxsc1JlcXVlc3QaHy5ibG9vbWVyeS52MS5MaXN0U2tpbGxzUmVzcG9uc2UiA5ACAUKtAQoPY29tLmJsb29tZXJ5LnYxQg1SZXNvdXJjZVByb3RvUAFaPmdpdGh1Yi5jb20vZHVvbmdiaW5oMmsxL2Jsb29tZXJ5L2dlbi9nby9ibG9vbWVyeS92MTtibG9vbWVyeXYxogIDQlhYqgILQmxvb21lcnkuVjHKAgtCbG9vbWVyeVxWMeICF0Jsb29tZXJ5XFYxXEdQQk1ldGFkYXRh6gIMQmxvb21lcnk6OlYxYgZwcm90bzM", [file_google_protobuf_struct, file_google_protobuf_timestamp]);
+  fileDesc("ChpibG9vbWVyeS92MS9yZXNvdXJjZS5wcm90bxILYmxvb21lcnkudjEiqgEKCFJlc291cmNlEhMKC2FwaV92ZXJzaW9uGAEgASgJEgwKBGtpbmQYAiABKAkSJwoIbWV0YWRhdGEYAyABKAsyFS5ibG9vbWVyeS52MS5NZXRhZGF0YRIlCgRzcGVjGAQgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIrCgZzdGF0dXMYBSABKAsyGy5ibG9vbWVyeS52MS5SZXNvdXJjZVN0YXR1cyKJAQoITWV0YWRhdGESDAoEbmFtZRgBIAEoCRINCgVzY29wZRgCIAEoCRIxCgZsYWJlbHMYAyADKAsyIS5ibG9vbWVyeS52MS5NZXRhZGF0YS5MYWJlbHNFbnRyeRotCgtMYWJlbHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIpIBCg5SZXNvdXJjZVN0YXR1cxIKCgJpZBgBIAEoCRISCgpnZW5lcmF0aW9uGAIgASgDEi8KC2NyZWF0ZV90aW1lGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgt1cGRhdGVfdGltZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiSAoMQXBwbHlSZXF1ZXN0EicKCHJlc291cmNlGAEgASgLMhUuYmxvb21lcnkudjEuUmVzb3VyY2USDwoHZHJ5X3J1bhgCIAEoCCLxAQoNQXBwbHlSZXNwb25zZRInCghyZXNvdXJjZRgBIAEoCzIVLmJsb29tZXJ5LnYxLlJlc291cmNlEjcKCW9wZXJhdGlvbhgCIAEoDjIkLmJsb29tZXJ5LnYxLkFwcGx5UmVzcG9uc2UuT3BlcmF0aW9uEg8KB2RyeV9ydW4YAyABKAgibQoJT3BlcmF0aW9uEhkKFU9QRVJBVElPTl9VTlNQRUNJRklFRBAAEhUKEU9QRVJBVElPTl9DUkVBVEVEEAESFQoRT1BFUkFUSU9OX1VQREFURUQQAhIXChNPUEVSQVRJT05fVU5DSEFOR0VEEAMiNwoKR2V0UmVxdWVzdBIMCgRraW5kGAEgASgJEg0KBXNjb3BlGAIgASgJEgwKBG5hbWUYAyABKAkiNgoLR2V0UmVzcG9uc2USJwoIcmVzb3VyY2UYASABKAsyFS5ibG9vbWVyeS52MS5SZXNvdXJjZSJRCgtMaXN0UmVxdWVzdBIMCgRraW5kGAEgASgJEg0KBXNjb3BlGAIgASgJEhEKCXBhZ2Vfc2l6ZRgDIAEoBRISCgpwYWdlX3Rva2VuGAQgASgJIlEKDExpc3RSZXNwb25zZRIoCglyZXNvdXJjZXMYASADKAsyFS5ibG9vbWVyeS52MS5SZXNvdXJjZRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiOgoNRGVsZXRlUmVxdWVzdBIMCgRraW5kGAEgASgJEg0KBXNjb3BlGAIgASgJEgwKBG5hbWUYAyABKAkiOQoORGVsZXRlUmVzcG9uc2USJwoIcmVzb3VyY2UYASABKAsyFS5ibG9vbWVyeS52MS5SZXNvdXJjZSJBChRMaXN0UmV2aXNpb25zUmVxdWVzdBIMCgRraW5kGAEgASgJEg0KBXNjb3BlGAIgASgJEgwKBG5hbWUYAyABKAkiQQoVTGlzdFJldmlzaW9uc1Jlc3BvbnNlEigKCXJldmlzaW9ucxgBIAMoCzIVLmJsb29tZXJ5LnYxLlJldmlzaW9uIuwBCghSZXZpc2lvbhISCgpnZW5lcmF0aW9uGAEgASgDEiUKBHNwZWMYAiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EjEKBmxhYmVscxgDIAMoCzIhLmJsb29tZXJ5LnYxLlJldmlzaW9uLkxhYmVsc0VudHJ5EhIKCmNyZWF0ZWRfYnkYBCABKAkSLwoLY3JlYXRlX3RpbWUYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wGi0KC0xhYmVsc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiRwoURXhwbGFpblBvbGljeVJlcXVlc3QSDwoHcHJvamVjdBgBIAEoCRIQCgh3b3JrZmxvdxgCIAEoCRIMCgRub2RlGAMgASgJInMKFUV4cGxhaW5Qb2xpY3lSZXNwb25zZRIoCgZmaWVsZHMYASADKAsyGC5ibG9vbWVyeS52MS5Qb2xpY3lGaWVsZBIwCgp2aW9sYXRpb25zGAIgAygLMhwuYmxvb21lcnkudjEuUG9saWN5VmlvbGF0aW9uIq0BCgtQb2xpY3lGaWVsZBINCgVmaWVsZBgBIAEoCRIlCgV2YWx1ZRgCIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZRITCgt2YWx1ZV9sYXllchgDIAEoCRIpCgltYW5kYXRvcnkYBCABKAsyFi5nb29nbGUucHJvdG9idWYuVmFsdWUSFwoPbWFuZGF0b3J5X2xheWVyGAUgASgJEg8KB2NsYW1wZWQYBiABKAgingEKD1BvbGljeVZpb2xhdGlvbhINCgVmaWVsZBgBIAEoCRINCgVsYXllchgCIAEoCRIlCgV2YWx1ZRgDIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZRIlCgVsaW1pdBgEIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZRITCgtsaW1pdF9sYXllchgFIAEoCRIKCgJvcBgGIAEoCSIjChNFeHBvcnRTY2hlbWFSZXF1ZXN0EgwKBGtpbmQYASABKAkiQAoURXhwb3J0U2NoZW1hUmVzcG9uc2USKAoHc2NoZW1hcxgBIAMoCzIXLmJsb29tZXJ5LnYxLktpbmRTY2hlbWEiLwoKS2luZFNjaGVtYRIMCgRraW5kGAEgASgJEhMKC3NjaGVtYV9qc29uGAIgASgJIigKFlB1c2hTa2lsbEJ1bmRsZVJlcXVlc3QSDgoGYnVuZGxlGAEgASgMIl8KF1B1c2hTa2lsbEJ1bmRsZVJlc3BvbnNlEg4KBmRpZ2VzdBgBIAEoCRIMCgRuYW1lGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEhEKCXJpc2tfdGllchgEIAEoBSIyChNBcHByb3ZlU2tpbGxSZXF1ZXN0Eg0KBXNjb3BlGAEgASgJEgwKBG5hbWUYAiABKAkiPwoUQXBwcm92ZVNraWxsUmVzcG9uc2USJwoFc2tpbGwYASABKAsyGC5ibG9vbWVyeS52MS5Ta2lsbFJldmlldyI0ChVHZXRTa2lsbEJ1bmRsZVJlcXVlc3QSDQoFc2NvcGUYASABKAkSDAoEbmFtZRgCIAEoCSJPChZHZXRTa2lsbEJ1bmRsZVJlc3BvbnNlEg4KBmRpZ2VzdBgBIAEoCRIlCgVmaWxlcxgCIAMoCzIWLmJsb29tZXJ5LnYxLlNraWxsRmlsZSJ5CglTa2lsbEZpbGUSDAoEcGF0aBgBIAEoCRIMCgRtb2RlGAIgASgNEgwKBHNpemUYAyABKAMSDAoEdGV4dBgEIAEoCRIOCgZiaW5hcnkYBSABKAgSEQoJdHJ1bmNhdGVkGAYgASgIEhEKCXJpc2tfdGllchgHIAEoBSIiChFMaXN0U2tpbGxzUmVxdWVzdBINCgVzY29wZRgBIAEoCSI+ChJMaXN0U2tpbGxzUmVzcG9uc2USKAoGc2tpbGxzGAEgAygLMhguYmxvb21lcnkudjEuU2tpbGxSZXZpZXcihgMKC1NraWxsUmV2aWV3Eg0KBXNjb3BlGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGZGlnZXN0GAMgASgJEg8KB3ZlcnNpb24YBCABKAkSEQoJcmlza190aWVyGAUgASgFEg0KBXN0YXRlGAYgASgJEg4KBmF1dGhvchgHIAEoCRITCgthcHByb3ZlZF9ieRgIIAEoCRIvCgthcHByb3ZlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKZGVwcmVjYXRlZBgKIAEoCRIOCgZzdW5zZXQYCyABKAkSEwoLZGVzY3JpcHRpb24YDCABKAkSDgoGb3duZXJzGA0gAygJEhEKCXB1c2hlZF9ieRgOIAEoCRItCglwdXNoZWRfYXQYDyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg0KBWZpbGVzGBAgASgFEhIKCnNpemVfYnl0ZXMYESABKAMSEwoLY2FuX2FwcHJvdmUYEiABKAgiNgoXQXBwcm92ZU1jcFNlcnZlclJlcXVlc3QSDQoFc2NvcGUYASABKAkSDAoEbmFtZRgCIAEoCSJIChhBcHByb3ZlTWNwU2VydmVyUmVzcG9uc2USLAoGc2VydmVyGAEgASgLMhwuYmxvb21lcnkudjEuTWNwU2VydmVyUmV2aWV3IiYKFUxpc3RNY3BTZXJ2ZXJzUmVxdWVzdBINCgVzY29wZRgBIAEoCSJHChZMaXN0TWNwU2VydmVyc1Jlc3BvbnNlEi0KB3NlcnZlcnMYASADKAsyHC5ibG9vbWVyeS52MS5NY3BTZXJ2ZXJSZXZpZXcizQIKD01jcFNlcnZlclJldmlldxINCgVzY29wZRgBIAEoCRIMCgRuYW1lGAIgASgJEg4KBmRpZ2VzdBgDIAEoCRIRCgl0cmFuc3BvcnQYBCABKAkSCwoDdXJsGAUgASgJEg8KB2NvbW1hbmQYBiADKAkSDQoFdG9vbHMYByADKAkSEwoLZGVzY3JpcHRpb24YCCABKAkSDgoGb3duZXJzGAkgAygJEg0KBXN0YXRlGAogASgJEg4KBmF1dGhvchgLIAEoCRIuCgp1cGRhdGVkX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgthcHByb3ZlZF9ieRgNIAEoCRIvCgthcHByb3ZlZF9hdBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLY2FuX2FwcHJvdmUYDyABKAgy6ggKD1Jlc291cmNlU2VydmljZRJDCgVBcHBseRIZLmJsb29tZXJ5LnYxLkFwcGx5UmVxdWVzdBoaLmJsb29tZXJ5LnYxLkFwcGx5UmVzcG9uc2UiA5ACAhI9CgNHZXQSFy5ibG9vbWVyeS52MS5HZXRSZXF1ZXN0GhguYmxvb21lcnkudjEuR2V0UmVzcG9uc2UiA5ACARJACgRMaXN0EhguYmxvb21lcnkudjEuTGlzdFJlcXVlc3QaGS5ibG9vbWVyeS52MS5MaXN0UmVzcG9uc2UiA5ACARJGCgZEZWxldGUSGi5ibG9vbWVyeS52MS5EZWxldGVSZXF1ZXN0GhsuYmxvb21lcnkudjEuRGVsZXRlUmVzcG9uc2UiA5ACAhJbCg1MaXN0UmV2aXNpb25zEiEuYmxvb21lcnkudjEuTGlzdFJldmlzaW9uc1JlcXVlc3QaIi5ibG9vbWVyeS52MS5MaXN0UmV2aXNpb25zUmVzcG9uc2UiA5ACARJbCg1FeHBsYWluUG9saWN5EiEuYmxvb21lcnkudjEuRXhwbGFpblBvbGljeVJlcXVlc3QaIi5ibG9vbWVyeS52MS5FeHBsYWluUG9saWN5UmVzcG9uc2UiA5ACARJYCgxFeHBvcnRTY2hlbWESIC5ibG9vbWVyeS52MS5FeHBvcnRTY2hlbWFSZXF1ZXN0GiEuYmxvb21lcnkudjEuRXhwb3J0U2NoZW1hUmVzcG9uc2UiA5ACARJhCg9QdXNoU2tpbGxCdW5kbGUSIy5ibG9vbWVyeS52MS5QdXNoU2tpbGxCdW5kbGVSZXF1ZXN0GiQuYmxvb21lcnkudjEuUHVzaFNraWxsQnVuZGxlUmVzcG9uc2UiA5ACAhJYCgxBcHByb3ZlU2tpbGwSIC5ibG9vbWVyeS52MS5BcHByb3ZlU2tpbGxSZXF1ZXN0GiEuYmxvb21lcnkudjEuQXBwcm92ZVNraWxsUmVzcG9uc2UiA5ACAhJeCg5HZXRTa2lsbEJ1bmRsZRIiLmJsb29tZXJ5LnYxLkdldFNraWxsQnVuZGxlUmVxdWVzdBojLmJsb29tZXJ5LnYxLkdldFNraWxsQnVuZGxlUmVzcG9uc2UiA5ACARJSCgpMaXN0U2tpbGxzEh4uYmxvb21lcnkudjEuTGlzdFNraWxsc1JlcXVlc3QaHy5ibG9vbWVyeS52MS5MaXN0U2tpbGxzUmVzcG9uc2UiA5ACARJkChBBcHByb3ZlTWNwU2VydmVyEiQuYmxvb21lcnkudjEuQXBwcm92ZU1jcFNlcnZlclJlcXVlc3QaJS5ibG9vbWVyeS52MS5BcHByb3ZlTWNwU2VydmVyUmVzcG9uc2UiA5ACAhJeCg5MaXN0TWNwU2VydmVycxIiLmJsb29tZXJ5LnYxLkxpc3RNY3BTZXJ2ZXJzUmVxdWVzdBojLmJsb29tZXJ5LnYxLkxpc3RNY3BTZXJ2ZXJzUmVzcG9uc2UiA5ACAUKtAQoPY29tLmJsb29tZXJ5LnYxQg1SZXNvdXJjZVByb3RvUAFaPmdpdGh1Yi5jb20vZHVvbmdiaW5oMmsxL2Jsb29tZXJ5L2dlbi9nby9ibG9vbWVyeS92MTtibG9vbWVyeXYxogIDQlhYqgILQmxvb21lcnkuVjHKAgtCbG9vbWVyeVxWMeICF0Jsb29tZXJ5XFYxXEdQQk1ldGFkYXRh6gIMQmxvb21lcnk6OlYxYgZwcm90bzM", [file_google_protobuf_struct, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message bloomery.v1.Resource
@@ -986,6 +986,180 @@ export const SkillReviewSchema: GenMessage<SkillReview> = /*@__PURE__*/
   messageDesc(file_bloomery_v1_resource, 30);
 
 /**
+ * @generated from message bloomery.v1.ApproveMcpServerRequest
+ */
+export type ApproveMcpServerRequest = Message<"bloomery.v1.ApproveMcpServerRequest"> & {
+  /**
+   * @generated from field: string scope = 1;
+   */
+  scope: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+};
+
+/**
+ * Describes the message bloomery.v1.ApproveMcpServerRequest.
+ * Use `create(ApproveMcpServerRequestSchema)` to create a new message.
+ */
+export const ApproveMcpServerRequestSchema: GenMessage<ApproveMcpServerRequest> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_resource, 31);
+
+/**
+ * @generated from message bloomery.v1.ApproveMcpServerResponse
+ */
+export type ApproveMcpServerResponse = Message<"bloomery.v1.ApproveMcpServerResponse"> & {
+  /**
+   * @generated from field: bloomery.v1.McpServerReview server = 1;
+   */
+  server?: McpServerReview | undefined;
+};
+
+/**
+ * Describes the message bloomery.v1.ApproveMcpServerResponse.
+ * Use `create(ApproveMcpServerResponseSchema)` to create a new message.
+ */
+export const ApproveMcpServerResponseSchema: GenMessage<ApproveMcpServerResponse> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_resource, 32);
+
+/**
+ * @generated from message bloomery.v1.ListMcpServersRequest
+ */
+export type ListMcpServersRequest = Message<"bloomery.v1.ListMcpServersRequest"> & {
+  /**
+   * Empty: every scope.
+   *
+   * @generated from field: string scope = 1;
+   */
+  scope: string;
+};
+
+/**
+ * Describes the message bloomery.v1.ListMcpServersRequest.
+ * Use `create(ListMcpServersRequestSchema)` to create a new message.
+ */
+export const ListMcpServersRequestSchema: GenMessage<ListMcpServersRequest> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_resource, 33);
+
+/**
+ * @generated from message bloomery.v1.ListMcpServersResponse
+ */
+export type ListMcpServersResponse = Message<"bloomery.v1.ListMcpServersResponse"> & {
+  /**
+   * @generated from field: repeated bloomery.v1.McpServerReview servers = 1;
+   */
+  servers: McpServerReview[];
+};
+
+/**
+ * Describes the message bloomery.v1.ListMcpServersResponse.
+ * Use `create(ListMcpServersResponseSchema)` to create a new message.
+ */
+export const ListMcpServersResponseSchema: GenMessage<ListMcpServersResponse> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_resource, 34);
+
+/**
+ * McpServerReview is an McpServer and the review state of its current spec.
+ *
+ * @generated from message bloomery.v1.McpServerReview
+ */
+export type McpServerReview = Message<"bloomery.v1.McpServerReview"> & {
+  /**
+   * @generated from field: string scope = 1;
+   */
+  scope: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * sha256 of the spec without owners and description: what is approved.
+   *
+   * @generated from field: string digest = 3;
+   */
+  digest: string;
+
+  /**
+   * @generated from field: string transport = 4;
+   */
+  transport: string;
+
+  /**
+   * @generated from field: string url = 5;
+   */
+  url: string;
+
+  /**
+   * @generated from field: repeated string command = 6;
+   */
+  command: string[];
+
+  /**
+   * Pinned tool names, sorted; empty when the server has no pins.
+   *
+   * @generated from field: repeated string tools = 7;
+   */
+  tools: string[];
+
+  /**
+   * @generated from field: string description = 8;
+   */
+  description: string;
+
+  /**
+   * @generated from field: repeated string owners = 9;
+   */
+  owners: string[];
+
+  /**
+   * pending or approved.
+   *
+   * @generated from field: string state = 10;
+   */
+  state: string;
+
+  /**
+   * Who wrote the current revision, and when.
+   *
+   * @generated from field: string author = 11;
+   */
+  author: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp updated_at = 12;
+   */
+  updatedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: string approved_by = 13;
+   */
+  approvedBy: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp approved_at = 14;
+   */
+  approvedAt?: Timestamp | undefined;
+
+  /**
+   * The caller may approve the current spec now; ApproveMcpServer checks again.
+   *
+   * @generated from field: bool can_approve = 15;
+   */
+  canApprove: boolean;
+};
+
+/**
+ * Describes the message bloomery.v1.McpServerReview.
+ * Use `create(McpServerReviewSchema)` to create a new message.
+ */
+export const McpServerReviewSchema: GenMessage<McpServerReview> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_resource, 35);
+
+/**
  * ResourceService manages declarative resources (DESIGN §6). Writes go
  * through the admission pipeline; rejections carry ErrorDetail messages.
  *
@@ -1107,6 +1281,28 @@ export const ResourceService: GenService<{
     methodKind: "unary";
     input: typeof ListSkillsRequestSchema;
     output: typeof ListSkillsResponseSchema;
+  },
+  /**
+   * ApproveMcpServer approves an McpServer's current spec (ADR 0027): by
+   * one of its owners, never by whoever wrote its current revision.
+   * Approving again is a no-op.
+   *
+   * @generated from rpc bloomery.v1.ResourceService.ApproveMcpServer
+   */
+  approveMcpServer: {
+    methodKind: "unary";
+    input: typeof ApproveMcpServerRequestSchema;
+    output: typeof ApproveMcpServerResponseSchema;
+  },
+  /**
+   * ListMcpServers lists McpServers with the review state of their spec.
+   *
+   * @generated from rpc bloomery.v1.ResourceService.ListMcpServers
+   */
+  listMcpServers: {
+    methodKind: "unary";
+    input: typeof ListMcpServersRequestSchema;
+    output: typeof ListMcpServersResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_bloomery_v1_resource, 0);

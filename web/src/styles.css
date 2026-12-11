@@ -715,3 +715,5 @@ button.linkish { padding: 0; border: 0; background: none; color: inherit; font: 
 button.linkish:hover:not(:disabled) { color: var(--ember-text); }
 button.linkish:disabled { cursor: default; }
 .ledger tr.detail td { background: var(--sunk); padding: var(--space-4); }
+.tool-pins { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.tool-pins li { padding: 4px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--sunk); font-size: var(--text-sm); }

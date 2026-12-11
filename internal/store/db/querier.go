@@ -47,6 +47,7 @@ type Querier interface {
 	GetLiveOrganization(ctx context.Context) (Resource, error)
 	GetLiveProject(ctx context.Context, name string) (Resource, error)
 	GetLiveSession(ctx context.Context, arg GetLiveSessionParams) (Session, error)
+	GetMcpServerApproval(ctx context.Context, arg GetMcpServerApprovalParams) (McpServerApproval, error)
 	GetNodeApproval(ctx context.Context, arg GetNodeApprovalParams) (Approval, error)
 	GetResource(ctx context.Context, arg GetResourceParams) (Resource, error)
 	// Live or soft-deleted, locked for update.
@@ -72,6 +73,7 @@ type Querier interface {
 	InsertIdempotency(ctx context.Context, arg InsertIdempotencyParams) error
 	// Runners and the task lease protocol (DESIGN §12; ADR 0012).
 	InsertJoinToken(ctx context.Context, arg InsertJoinTokenParams) (JoinToken, error)
+	InsertMcpServerApproval(ctx context.Context, arg InsertMcpServerApprovalParams) (int64, error)
 	InsertMergeRequest(ctx context.Context, arg InsertMergeRequestParams) (MergeRequest, error)
 	InsertNode(ctx context.Context, arg InsertNodeParams) (NodeInstance, error)
 	InsertOutbox(ctx context.Context, arg InsertOutboxParams) error

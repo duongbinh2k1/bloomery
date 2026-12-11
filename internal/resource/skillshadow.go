@@ -131,7 +131,13 @@ func (a *admitter) checkSkillOwners() error {
 	if err != nil {
 		return err
 	}
-	for i, o := range spec.Owners {
+	return a.checkOwners(spec.Owners)
+}
+
+// checkOwners rejects owner entries other than a user id, unit:<path> or
+// project:<name>.
+func (a *admitter) checkOwners(owners []string) error {
+	for i, o := range owners {
 		if !strings.Contains(o, ":") {
 			continue
 		}

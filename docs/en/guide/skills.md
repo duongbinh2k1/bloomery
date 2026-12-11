@@ -108,7 +108,16 @@ spec:
   transport: http
   url: https://mcp.example.com/mcp
   toolPins: {search: 3f0c…, create_issue: 9a71…}
+  owners: [alice, unit:payments]
 ```
+
+- **Review** ([ADR 0027](../../adr/0027-mcp-server-review.md)). A run can
+  use an McpServer only once its current spec is approved: by an owner (a
+  user, `unit:<path>` or `project:<name>`), or with none listed by an admin
+  of its scope, and never by whoever wrote the change. A new URL, command or
+  set of pins needs a new review; editing `owners` or `description` does
+  not. Approve with `bloomery mcp approve jira --scope unit/payments` or in
+  the **Inbox**; `bloomery mcp list` shows each server's state.
 
 - **http servers** are reached only through the runner's MCP gateway. The
   sandbox gets a random URL for each task. The gateway adds credentials
@@ -130,4 +139,4 @@ Setting up the gateway on a runner is covered in the
 ## Not yet
 
 - Pulling bundles from OCI registries or Git.
-- stdio MCP servers as pinned images, and approval of `McpServer` changes.
+- stdio MCP servers as pinned images.

@@ -250,6 +250,7 @@ Agent dùng bốn loại tri thức doanh nghiệp, mỗi loại một resource:
 - **Đã hiện thực (ADR 0025 bước A và B):** `bloomery skill push <dir>` tải lên bundle chuẩn hóa và apply một Skill ghim theo digest, giữ nguyên owners và phạm vi chia sẻ; server từ chối bundle có dấu hiệu chứa secret và tự xếp mức rủi ro (0 chỉ hướng dẫn, 1 có script, 2 ra mạng hoặc MCP). Bundle chỉ dùng được sau khi một owner khác người push và tác giả của Skill duyệt (`bloomery skill approve`, hoặc trang Skills và Inbox trên UI, nơi hiện các file của bundle; `bloomery skill show` in chúng ra), trừ mức 0 ở scope project. `sharedWith` cho unit hay project khác thấy Skill; `deprecated` cảnh báo, `sunset` từ chối run mới. Snapshot của run đóng băng `tên → {digest, riskTier}`; `skills.required`, `skills.maxActive` và `skills.maxRiskTier` được kiểm lúc tạo task; runner chỉ tải được bundle mà JobSpec của task nó đang giữ lease nhắc tới (`FetchSkillBundle`), kiểm theo digest, cài qua harness và ghi vào attestation của task.
 - **Đã hiện thực (ADR 0025, owner và che tên):** owner của Skill có thể là user, `unit:<đường dẫn>` (các admin của unit đó) hoặc `project:<tên>` (các owner của project đó). Skill không được che một tên mà tầng policy phía trên scope của nó bắt buộc trong `skills.required` (mandatory), và Policy không được bắt buộc một tên đã có Skill định nghĩa ở tầng dưới.
 - **Đã hiện thực (ADR 0025 bước C):** `McpServer` có thể mang `toolPins` (`bloomery mcp pin`); run đóng băng các server mà profile dùng và JobSpec mang URL hoặc lệnh cùng pin của chúng. Runner đặt một MCP gateway trước các server http: mỗi task một URL ngẫu nhiên cho từng server, credential lấy từ runner.yaml và gắn bên ngoài sandbox, địa chỉ gateway được thêm vào allowlist egress của sandbox, tool chưa duyệt bị từ chối, danh sách tool bị đổi được thay bằng lỗi và task fail với `mcp_pin_mismatch`; attestation của task đếm số lần gọi theo server và tool. Server stdio chạy trong sandbox, không có credential.
+- **Đã hiện thực (ADR 0027):** run chỉ dùng được McpServer khi digest của spec (bỏ owners và description) đã được một owner khác tác giả revision hiện tại duyệt (`bloomery mcp approve`, hoặc Inbox); đổi URL, command hay tập pin thì phải duyệt lại.
 
 ---
 
@@ -1314,6 +1315,7 @@ Ghi trong `docs/adr/NNNN-<tên>.md` theo mẫu: Context, Decision, Consequences,
 | 0024 | Phân phối plugin: OCI artifact ký bằng cosign |
 | 0025 | Registry skill và MCP: duyệt, mức rủi ro, ghim digest, MCP gateway |
 | 0026 | Nguồn tri thức |
+| 0027 | Duyệt thay đổi McpServer |
 
 ---
 

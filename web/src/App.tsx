@@ -7,6 +7,7 @@ import { CommandPalette, type Command } from "./components/CommandPalette";
 import { ThemeSwitch } from "./components/ThemeSwitch";
 import { Wordmark } from "./components/Wordmark";
 import { InboxIcon, KeyIcon, MetricsIcon, ResourcesIcon, RunnersIcon, RunsIcon, SkillsIcon } from "./components/icons";
+import { mcpWaitingOnMe } from "./lib/mcp";
 import { waitingOnMe } from "./lib/skills";
 import { InboxPage } from "./pages/Inbox";
 import { RunPage } from "./pages/Run";
@@ -31,7 +32,8 @@ function Shell() {
   const qc = useQueryClient();
   const inbox = useQuery({ queryKey: ["inbox", ""], queryFn: () => api.inbox.listInbox({}), refetchInterval: 10_000 });
   const skills = useQuery({ queryKey: ["skills"], queryFn: () => api.resources.listSkills({}), refetchInterval: 30_000 });
-  const count = (inbox.data?.items.length ?? 0) + waitingOnMe(skills.data?.skills ?? []).length;
+  const mcp = useQuery({ queryKey: ["mcp-servers"], queryFn: () => api.resources.listMcpServers({}), refetchInterval: 30_000 });
+  const count = (inbox.data?.items.length ?? 0) + waitingOnMe(skills.data?.skills ?? []).length + mcpWaitingOnMe(mcp.data?.servers ?? []).length;
   const signOut = async () => {
     await logout();
     qc.clear();

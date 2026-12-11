@@ -26,3 +26,11 @@ SELECT * FROM skill_approvals WHERE scope = ANY(sqlc.arg(scopes)::text[]);
 SELECT rv.created_by FROM resource_revisions rv
 JOIN resources r ON r.id = rv.resource_id AND rv.generation = r.generation
 WHERE r.kind = $1 AND r.scope = $2 AND r.name = $3 AND r.deleted_at IS NULL;
+
+-- name: InsertMcpServerApproval :execrows
+INSERT INTO mcp_server_approvals (scope, name, digest, approved_by, approved_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (scope, name, digest) DO NOTHING;
+
+-- name: GetMcpServerApproval :one
+SELECT * FROM mcp_server_approvals WHERE scope = $1 AND name = $2 AND digest = $3;

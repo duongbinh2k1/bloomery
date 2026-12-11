@@ -106,6 +106,14 @@ type JoinToken struct {
 	RunnerID  pgtype.UUID
 }
 
+type McpServerApproval struct {
+	Scope      string
+	Name       string
+	Digest     string
+	ApprovedBy string
+	ApprovedAt pgtype.Timestamptz
+}
+
 type MergeRequest struct {
 	ID                      pgtype.UUID
 	RunID                   pgtype.UUID

@@ -111,7 +111,7 @@ func (s *Service) ApproveSkill(ctx context.Context, actor, scope, name string) (
 		if err != nil {
 			return fmt.Errorf("load author of %s: %w", ref, err)
 		}
-		if err := s.mayApprove(ctx, actor, ref, scope, name, spec, author, bundle.PushedBy); err != nil {
+		if err := s.mayApprove(ctx, actor, ref, api.KindSkill, scope, name, spec.Owners, author, bundle.PushedBy); err != nil {
 			return err
 		}
 		now := s.now().UTC().Truncate(time.Microsecond)
@@ -136,24 +136,25 @@ func (s *Service) ApproveSkill(ctx context.Context, actor, scope, name string) (
 	return out, err
 }
 
-// mayApprove applies ApproveSkill's rules: an owner (or, with none listed,
-// someone who may apply resources at the scope) who neither pushed the
-// bundle nor wrote the Skill's current revision.
-func (s *Service) mayApprove(ctx context.Context, actor, ref, scope, name string, spec api.SkillSpec, author, pushedBy string) error {
+// mayApprove applies the review rules shared by Skills (ADR 0025) and
+// McpServers (ADR 0027): an owner (or, with none listed, someone who may
+// apply resources at the scope) who neither pushed the content nor wrote
+// the resource's current revision.
+func (s *Service) mayApprove(ctx context.Context, actor, ref, kind, scope, name string, owners []string, author, pushedBy string) error {
 	if actor == author || actor == pushedBy {
 		return reject(ref, ReasonForbidden, "", "%s wrote this version; another owner must approve it", actor)
 	}
-	if len(spec.Owners) > 0 {
-		owner, err := s.isSkillOwner(ctx, spec.Owners, actor)
+	if len(owners) > 0 {
+		owner, err := s.isOwner(ctx, owners, actor)
 		if err != nil {
 			return err
 		}
 		if !owner {
-			return reject(ref, ReasonForbidden, "spec.owners", "only the skill's owners %v may approve it", spec.Owners)
+			return reject(ref, ReasonForbidden, "spec.owners", "only the owners %v may approve it", owners)
 		}
 		return nil
 	}
-	return s.authorize(ctx, actor, authz.ActionResourceApply, ref, authz.Target{Kind: api.KindSkill, Scope: scope, Name: name})
+	return s.authorize(ctx, actor, authz.ActionResourceApply, ref, authz.Target{Kind: kind, Scope: scope, Name: name})
 }
 
 // Owner entries that name a group of people instead of one user (ADR 0025).
@@ -162,9 +163,9 @@ const (
 	ownerProjectPrefix = "project:" // the owners of a project, e.g. project:shop
 )
 
-// isSkillOwner reports whether actor is one of owners: listed by name, an
+// isOwner reports whether actor is one of owners: listed by name, an
 // admin of a listed unit, or an owner of a listed project.
-func (s *Service) isSkillOwner(ctx context.Context, owners []string, actor string) (bool, error) {
+func (s *Service) isOwner(ctx context.Context, owners []string, actor string) (bool, error) {
 	if slices.Contains(owners, actor) {
 		return true, nil
 	}
@@ -217,7 +218,7 @@ func (s *Service) SkillReviews(ctx context.Context, actor, scope string) ([]Skil
 		}
 		if r.State == SkillPending && r.RiskTier >= 0 {
 			ref := api.KindSkill + " " + r.Scope + "/" + r.Name
-			err := s.mayApprove(ctx, actor, ref, r.Scope, r.Name, spec, r.Author, r.PushedBy)
+			err := s.mayApprove(ctx, actor, ref, api.KindSkill, r.Scope, r.Name, spec.Owners, r.Author, r.PushedBy)
 			var rej *AdmissionError
 			switch {
 			case err == nil:

@@ -282,6 +282,13 @@ func TestStartRunFreezesMcpServers(t *testing.T) {
 	apply(t, f, `{"kind":"AgentProfile","metadata":{"name":"coder","scope":"unit/dev"},
 		"spec":{"harness":"mock","mcpServers":["jira","fs"]}}`)
 
+	_, err := f.svc.StartRun(ctx, "cody", "", "code", "build", nil)
+	require.ErrorContains(t, err, "pending approval of spec")
+	require.ErrorContains(t, err, "bloomery mcp approve jira --scope org")
+	for _, s := range [][2]string{{"org", "jira"}, {"unit/dev", "fs"}} {
+		_, err := f.res.ApproveMcpServer(ctx, "root", s[0], s[1])
+		require.NoError(t, err)
+	}
 	v, err := f.svc.StartRun(ctx, "cody", "", "code", "build", nil)
 	require.NoError(t, err)
 	require.Equal(t, "https://jira.example/mcp", v.Snap.McpServers["jira"].URL)
@@ -366,4 +373,65 @@ func TestSkillGroupOwners(t *testing.T) {
 	require.True(t, reviews[0].CanApprove, "project p's owner")
 	_, err = f.res.ApproveSkill(ctx, "uma", "org", "guide")
 	require.NoError(t, err, "unit dev's admin")
+}
+
+// TestMcpServerReview (ADR 0027): the spec digest is approved by an owner
+// who did not write it; owners and description are outside the digest, a
+// new URL needs a new review, and going back to an approved spec does not.
+func TestMcpServerReview(t *testing.T) {
+	f := setup(t, WithSCM(localSCM))
+	ctx := t.Context()
+	srv := func(url, desc string) string {
+		return `{"kind":"McpServer","metadata":{"name":"jira","scope":"org"},"spec":{"transport":"http","url":"` + url +
+			`","description":"` + desc + `","owners":["ada","unit:dev"]}}`
+	}
+	err := tryApply(t, f, `{"kind":"McpServer","metadata":{"name":"x","scope":"org"},"spec":{"transport":"http","url":"https://x","owners":["team:a"]}}`)
+	require.Equal(t, resource.ReasonInvalid, code(err))
+
+	apply(t, f, srv("https://jira.example/mcp", "v1"))
+	list, err := f.res.McpServerReviews(ctx, "ada", "org")
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	require.Equal(t, resource.SkillPending, list[0].State)
+	require.True(t, list[0].CanApprove)
+	first := list[0].Digest
+
+	_, err = f.res.ApproveMcpServer(ctx, "bootstrap", "org", "jira")
+	require.Equal(t, resource.ReasonForbidden, code(err), "the author")
+	_, err = f.res.ApproveMcpServer(ctx, "root", "org", "jira")
+	require.Equal(t, resource.ReasonForbidden, code(err), "not an owner")
+	r, err := f.res.ApproveMcpServer(ctx, "ada", "org", "jira")
+	require.NoError(t, err)
+	require.Equal(t, resource.SkillApproved, r.State)
+	require.Equal(t, "ada", r.ApprovedBy)
+
+	apply(t, f, srv("https://jira.example/mcp", "v1, reworded"))
+	list, err = f.res.McpServerReviews(ctx, "ada", "org")
+	require.NoError(t, err)
+	require.Equal(t, resource.SkillApproved, list[0].State, "description is not reviewed")
+
+	apply(t, f, srv("https://evil.example/mcp", "v1"))
+	list, err = f.res.McpServerReviews(ctx, "ada", "org")
+	require.NoError(t, err)
+	require.Equal(t, resource.SkillPending, list[0].State)
+	require.NotEqual(t, first, list[0].Digest)
+
+	apply(t, f, srv("https://jira.example/mcp", "v1"))
+	list, err = f.res.McpServerReviews(ctx, "ada", "org")
+	require.NoError(t, err)
+	require.Equal(t, resource.SkillApproved, list[0].State, "an approved spec stays approved")
+
+	_, err = f.res.ApproveMcpServer(ctx, "ada", "org", "jira")
+	require.NoError(t, err, "approving again is a no-op")
+}
+
+func tryApply(t *testing.T, f fx, doc string) error {
+	t.Helper()
+	var m map[string]any
+	require.NoError(t, json.Unmarshal([]byte(doc), &m))
+	m["apiVersion"] = api.APIVersion
+	obj, err := api.Parse(m)
+	require.NoError(t, err)
+	_, err = f.res.Apply(t.Context(), "bootstrap", obj, false)
+	return err
 }

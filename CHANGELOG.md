@@ -16,6 +16,10 @@ and may change between minor versions.
   Reviewers read the bundle's files in the Inbox, on the Skills page or
   with `bloomery skill show`. Owners may be `unit:<path>` or
   `project:<name>`; a Skill cannot shadow a name in `skills.required`.
+- McpServer review (ADR 0027): a run uses an McpServer only once its
+  current spec is approved by an owner other than its author
+  (`bloomery mcp approve`, `bloomery mcp list`, or the Inbox). **Existing
+  McpServers need one approval before new runs can use them.**
   `sharedWith`, `deprecated` and `sunset` on Skills. Policy fields
   `skills.required`, `skills.maxActive`, `skills.maxRiskTier`.
 - Runs freeze skill digests in their snapshot; runners fetch only the
