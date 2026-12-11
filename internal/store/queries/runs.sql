@@ -227,3 +227,12 @@ UPDATE runs SET budget_usd = sqlc.arg(budget_usd)::numeric, version = version + 
 -- After the run ceiling is raised: blocked(budget) nodes are reconsidered.
 UPDATE node_instances SET status = 'ready', error = NULL, version = version + 1
 WHERE run_id = sqlc.arg(run_id) AND status = 'blocked' AND error->>'code' = 'budget_exceeded';
+
+-- name: ListRunsForInbound :many
+-- Running runs of a project an inbound webhook may signal; an empty branch
+-- matches every run of the project.
+SELECT id FROM runs
+WHERE project = sqlc.arg(project) AND status = 'running'
+  AND (sqlc.arg(branch)::text = '' OR branch = sqlc.arg(branch))
+ORDER BY created_at, id
+LIMIT 100;

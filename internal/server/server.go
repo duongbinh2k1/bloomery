@@ -40,6 +40,9 @@ type Deps struct {
 	Runners *runnerapi.Service
 	// Deliveries serves the event-delivery part of AdminService.
 	Deliveries *deliveries.Service
+	// SCM resolves providers for inbound webhooks under /hooks/; nil leaves
+	// them unmounted.
+	SCM runs.SCMResolver
 }
 
 // Server serves the Connect API over HTTP/1.1 and cleartext HTTP/2 (for gRPC clients).
@@ -71,6 +74,11 @@ func Listen(ctx context.Context, listen string, deps Deps) (*Server, error) {
 	}
 
 	public := []string{"/" + bloomeryv1connect.HealthServiceName + "/"}
+	if deps.Runs != nil && deps.SCM != nil {
+		// Providers authenticate inbound webhooks themselves (DESIGN §21).
+		mux.Handle(api.HooksPrefix, api.NewHooksHandler(deps.Runs, deps.SCM, deps.Log))
+		public = append(public, api.HooksPrefix)
+	}
 	if deps.Runners != nil {
 		// Runners authenticate with their own credential, not a user token.
 		path, h := bloomeryv1connect.NewRunnerServiceHandler(api.NewRunnerHandler(deps.Runners, deps.Log))

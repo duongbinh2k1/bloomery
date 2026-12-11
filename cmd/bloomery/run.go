@@ -126,7 +126,7 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	runners := runnerapi.New(st, az, arts, runnerapi.SCMResolver(scmFor), runnerapi.Options{Lease: cfg.RunnerLease, Gateway: gw}, log)
 	srv, err := server.Listen(ctx, cfg.Listen, server.Deps{DB: st, Version: version, Log: log, Resources: svc, Users: cfg.Users,
 		Runs: runs.New(st, svc, az, nil, runs.WithSCM(runs.SCMResolver(scmFor)), runs.WithArtifacts(arts)), Runners: runners,
-		Deliveries: deliveries.New(st, az)})
+		Deliveries: deliveries.New(st, az), SCM: runs.SCMResolver(scmFor)})
 	if err != nil {
 		return err
 	}

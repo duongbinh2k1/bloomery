@@ -95,6 +95,9 @@ type Querier interface {
 	ListRunners(ctx context.Context) ([]Runner, error)
 	// Newest first; keyset on (created_at, id). Empty filters match everything.
 	ListRuns(ctx context.Context, arg ListRunsParams) ([]Run, error)
+	// Running runs of a project an inbound webhook may signal; an empty branch
+	// matches every run of the project.
+	ListRunsForInbound(ctx context.Context, arg ListRunsForInboundParams) ([]pgtype.UUID, error)
 	ListServerKeys(ctx context.Context) ([]ServerKey, error)
 	ListSignals(ctx context.Context, runID pgtype.UUID) ([]Signal, error)
 	ListTaskArtifacts(ctx context.Context, taskID pgtype.UUID) ([]Artifact, error)

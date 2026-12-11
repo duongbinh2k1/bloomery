@@ -1176,6 +1176,41 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]Run, erro
 	return items, nil
 }
 
+const listRunsForInbound = `-- name: ListRunsForInbound :many
+SELECT id FROM runs
+WHERE project = $1 AND status = 'running'
+  AND ($2::text = '' OR branch = $2)
+ORDER BY created_at, id
+LIMIT 100
+`
+
+type ListRunsForInboundParams struct {
+	Project string
+	Branch  string
+}
+
+// Running runs of a project an inbound webhook may signal; an empty branch
+// matches every run of the project.
+func (q *Queries) ListRunsForInbound(ctx context.Context, arg ListRunsForInboundParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listRunsForInbound, arg.Project, arg.Branch)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listServerKeys = `-- name: ListServerKeys :many
 SELECT key_id, public_key, created_at FROM server_keys ORDER BY created_at
 `
