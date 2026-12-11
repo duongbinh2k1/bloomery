@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useState, type FormEvent, type ReactNode } from "react";
+import { Wordmark } from "./components/Wordmark";
 import { api, authConfig, errorText, isUnauthenticated, tokenLogin } from "./api";
 
 export interface Me {
@@ -44,8 +45,8 @@ function Login({ onDone }: { onDone: () => void }) {
     <main className="login">
       <div className="login-card">
         <div>
-          <div className="eyebrow">Bloomery</div>
-          <h1>Sign in to the forge.</h1>
+          <Wordmark height={30} />
+          <h1>Sign in</h1>
         </div>
         {cfg.data?.oidc && (
           <a className="btn ember" href={`/auth/login?next=${next}`} style={{ textAlign: "center", textDecoration: "none" }}>

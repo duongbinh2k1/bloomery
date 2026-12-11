@@ -45,17 +45,6 @@ export const ShieldIcon = (p: IconProps) => (
 );
 export const ArrowIcon = (p: IconProps) => <Base {...p}><path d="M5 12h14M13 6l6 6-6 6" /></Base>;
 
-/** BrandMark is the Bloomery flame over the hearth, in its forge tile (docs/assets/logo-mark.svg). */
-export function BrandMark() {
-  return (
-    <svg className="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
-      <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="15.25" fill="var(--ember-tint)" stroke="#ff7a1a" strokeOpacity=".55" strokeWidth="1.5" />
-      <path d="M33 11c2 9 13 13 13 27a14 14 0 0 1-28 0c0-7 4-11 7-16 .8 3.5 2 5.5 4.5 7C29 22 30 16 33 11Z" fill="#ff7a1a" />
-      <path d="M32.5 30c1.5 4.5 6.5 6 6.5 11.5a6.8 6.8 0 0 1-13.6 0c0-4.5 3.5-7 7.1-11.5Z" fill="#ffd2a8" />
-      <path d="M17 54h30" stroke="#ff7a1a" strokeOpacity=".6" strokeWidth="2" strokeLinecap="round" />
-    </svg>
-  );
-}
 export const SunIcon = (p: IconProps) => (
   <Base {...p}>
     <circle cx="12" cy="12" r="4" />

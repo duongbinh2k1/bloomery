@@ -5,7 +5,8 @@ import { AuthGate, useMe } from "./auth";
 import { lazy, Suspense } from "react";
 import { CommandPalette, type Command } from "./components/CommandPalette";
 import { ThemeSwitch } from "./components/ThemeSwitch";
-import { BrandMark, InboxIcon, KeyIcon, MetricsIcon, ResourcesIcon, RunnersIcon, RunsIcon } from "./components/icons";
+import { Wordmark } from "./components/Wordmark";
+import { InboxIcon, KeyIcon, MetricsIcon, ResourcesIcon, RunnersIcon, RunsIcon } from "./components/icons";
 import { InboxPage } from "./pages/Inbox";
 import { RunPage } from "./pages/Run";
 import { RunsPage } from "./pages/Runs";
@@ -47,8 +48,7 @@ function Shell() {
       <CommandPalette commands={commands} />
       <aside className="rail">
         <a className="brand" href="/runs" aria-label="Bloomery home">
-          <BrandMark />
-          <span className="brand-name">bloomery</span>
+          <Wordmark height={26} />
         </a>
         <nav className="nav" aria-label="Main navigation">
           <NavLink to="/runs">
