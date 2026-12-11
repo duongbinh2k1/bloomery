@@ -312,6 +312,32 @@ func (r *Runner) complete(ctx context.Context, l *bloomeryv1.Lease, res *bloomer
 	}
 }
 
+// transient reports whether a server call may succeed if repeated: the
+// server is down, restarting or overloaded (DESIGN §29 chaos test).
+func transient(err error) bool {
+	switch connect.CodeOf(err) {
+	case connect.CodeUnavailable, connect.CodeUnknown, connect.CodeDeadlineExceeded, connect.CodeAborted, connect.CodeResourceExhausted:
+		return true
+	}
+	return false
+}
+
+// retryTransient calls fn until it succeeds, fails for a reason repeating
+// cannot fix, ctx ends or completeRetryTime passes. fn must be idempotent.
+func retryTransient(ctx context.Context, log *slog.Logger, what string, fn func() error) error {
+	deadline := time.Now().Add(completeRetryTime)
+	backoff := retryMin
+	for {
+		err := fn()
+		if err == nil || !transient(err) || ctx.Err() != nil || time.Now().After(deadline) {
+			return err
+		}
+		log.WarnContext(ctx, what+"; retrying", "error", err)
+		sleep(ctx, backoff)
+		backoff = min(backoff*2, retryMax)
+	}
+}
+
 // bearer sets the Authorization header on every call.
 type bearer string
 

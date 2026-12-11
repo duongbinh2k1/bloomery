@@ -367,9 +367,13 @@ func (x *execution) upload(ctx context.Context, wsDir string) ([]*bloomeryv1.Art
 		}
 		sum := sha256.Sum256(data)
 		mt := mime.TypeByExtension(path.Ext(clean))
-		if _, err := x.r.client.UploadArtifact(ctx, connect.NewRequest(&bloomeryv1.UploadArtifactRequest{
+		req := &bloomeryv1.UploadArtifactRequest{
 			TaskId: x.spec.TaskID, LeaseId: x.lease.GetLeaseId(), Path: clean, MediaType: mt, Sha256: sum[:], Content: data,
-		})); err != nil {
+		}
+		if err := retryTransient(ctx, x.log, "upload "+clean, func() error {
+			_, err := x.r.client.UploadArtifact(ctx, connect.NewRequest(req))
+			return err
+		}); err != nil {
 			return nil, fmt.Errorf("upload %s: %w", clean, err)
 		}
 		refs = append(refs, &bloomeryv1.ArtifactRef{Name: prod.Type, Path: clean, Sha256: sum[:], Size: int64(len(data)), MediaType: mt})
@@ -390,9 +394,13 @@ func (x *execution) uploadReport(ctx context.Context) []*bloomeryv1.ArtifactRef 
 	}
 	sum := sha256.Sum256(data)
 	const mt = "application/json"
-	if _, err := x.r.client.UploadArtifact(ctx, connect.NewRequest(&bloomeryv1.UploadArtifactRequest{
+	req := &bloomeryv1.UploadArtifactRequest{
 		TaskId: x.spec.TaskID, LeaseId: x.lease.GetLeaseId(), Path: VerifyReportPath, MediaType: mt, Sha256: sum[:], Content: data,
-	})); err != nil {
+	}
+	if err := retryTransient(ctx, x.log, "upload verify report", func() error {
+		_, err := x.r.client.UploadArtifact(ctx, connect.NewRequest(req))
+		return err
+	}); err != nil {
 		x.log.WarnContext(ctx, "upload verify report", "error", err)
 		return nil
 	}
