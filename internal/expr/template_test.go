@@ -70,3 +70,17 @@ func TestTemplateInForeachContext(t *testing.T) {
 	require.Equal(t, "Implement story S1: CSV", got)
 	require.True(t, tmpl.HasExpressions())
 }
+
+func TestTriggerTemplatesSeeOnlyTheIssue(t *testing.T) {
+	env, err := NewEnv(ContextTrigger)
+	require.NoError(t, err)
+	tpl, err := env.ParseTemplate("${{ issue.title }}\n\n${{ issue.body }} (#${{ issue.number }})")
+	require.NoError(t, err)
+	out, err := tpl.Render(Vars{Issue: map[string]any{"title": "Add search", "body": "As a user…", "number": "12"}})
+	require.NoError(t, err)
+	require.Equal(t, "Add search\n\nAs a user… (#12)", out)
+	for _, bad := range []string{"${{ inputs.x }}", "${{ run.id }}", "${{ now() }}"} {
+		_, err := env.ParseTemplate(bad)
+		require.Error(t, err, bad)
+	}
+}

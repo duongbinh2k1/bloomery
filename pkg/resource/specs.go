@@ -111,6 +111,24 @@ type WorkflowSpec struct {
 	// OnBaseMoved says what happens when the default branch moved past the
 	// run's base commit before integrating or opening an MR (DESIGN §18.1).
 	OnBaseMoved string `json:"onBaseMoved,omitempty" jsonschema:"enum=ignore,enum=fail,default=ignore"`
+	// Triggers lets SCM events start the workflow (ADR 0029).
+	Triggers *Triggers `json:"triggers,omitempty"`
+}
+
+// Triggers are the SCM events that may start a workflow (ADR 0029).
+type Triggers struct {
+	// Issue accepts "/bloomery run <workflow>" comments and, with Label,
+	// a label added to an issue or pull request.
+	Issue *IssueTrigger `json:"issue,omitempty"`
+}
+
+// IssueTrigger starts the workflow from an issue or pull request.
+type IssueTrigger struct {
+	// Label, when set, starts a run when someone adds it.
+	Label string `json:"label,omitempty" jsonschema:"minLength=1,maxLength=100"`
+	// Inputs fills string inputs from ${{ }} templates over issue
+	// (number, title, body, url, author, actor, labels).
+	Inputs map[string]string `json:"inputs,omitempty"`
 }
 
 // OnBaseMoved values.

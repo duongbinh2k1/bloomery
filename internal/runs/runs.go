@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -56,6 +57,10 @@ type Service struct {
 	now       func() time.Time
 	scm       SCMResolver
 	artifacts artifact.Store
+	// Issue triggers (ADR 0029); nil identities ignores issue events.
+	identities Identities
+	publicURL  string
+	log        *slog.Logger
 }
 
 // Option configures the service.

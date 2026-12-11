@@ -1,0 +1,61 @@
+syntax = "proto3";
+
+package bloomery.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// IdentityService links SCM logins to Bloomery users (ADR 0029). A link
+// decides who a run started from an issue or comment is attributed to.
+service IdentityService {
+  // CreateLinkCode issues a one-time code for the caller, bound to one
+  // provider and login. Posting "/bloomery link <code>" as that login on
+  // an issue of a connected repository completes the link.
+  rpc CreateLinkCode(CreateLinkCodeRequest) returns (CreateLinkCodeResponse);
+  // ListLinks lists the caller's links, or everyone's for an org-admin
+  // with all set.
+  rpc ListLinks(ListLinksRequest) returns (ListLinksResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // Unlink removes a link: the caller's own, or anyone's for an org-admin.
+  rpc Unlink(UnlinkRequest) returns (UnlinkResponse);
+}
+
+message IdentityLink {
+  string provider = 1;
+  string login = 2;
+  string user = 3;
+  google.protobuf.Timestamp linked_at = 4;
+}
+
+message CreateLinkCodeRequest {
+  // SCM provider name, e.g. github.
+  string provider = 1;
+  // The caller's login on that provider.
+  string login = 2;
+}
+
+message CreateLinkCodeResponse {
+  string code = 1;
+  // What to post as the login, e.g. "/bloomery link ABCD…".
+  string command = 2;
+  google.protobuf.Timestamp expires_at = 3;
+  string login = 4;
+}
+
+message ListLinksRequest {
+  bool all = 1;
+}
+
+message ListLinksResponse {
+  repeated IdentityLink links = 1;
+}
+
+message UnlinkRequest {
+  string provider = 1;
+  // Empty means the caller.
+  string user = 2;
+}
+
+message UnlinkResponse {
+  IdentityLink link = 1;
+}

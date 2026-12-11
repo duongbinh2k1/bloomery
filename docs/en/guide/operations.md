@@ -50,14 +50,15 @@ else.
 
 1. Create a GitHub App (organization settings → Developer settings →
    GitHub Apps) with these repository permissions: **Contents** read and
-   write, **Pull requests** read and write, **Checks** read. Leave the
+   write, **Pull requests** read and write, **Issues** read and write,
+   **Checks** read. Leave the
    App's own webhook inactive.
 2. Generate a private key and install the App on the repositories
    Bloomery should work on.
 3. In each repository, add a webhook (Settings → Webhooks) to
    `https://<bloomery>/hooks/github/<project>`, content type JSON, with
-   one random secret shared by all of them, for the **Check suites** and
-   **Pull requests** events. The URL names the Bloomery project the
+   one random secret shared by all of them, for the **Check suites**,
+   **Pull requests**, **Issues** and **Issue comments** events. The URL names the Bloomery project the
    events belong to.
 4. Configure the server and set the secrets in its environment:
 
@@ -86,6 +87,43 @@ A completed check suite of GitHub Actions (`ciApp`) becomes
 `ci.pipeline.succeeded` or `ci.pipeline.failed`, with the same payload as
 GitLab pipelines, so a `wait` node works with either. Set `ciApp` to
 another app's slug if a different CI reports checks.
+
+### Starting runs from issues
+
+A workflow can be started from an issue or pull request (ADR 0029). It
+opts in with `spec.triggers.issue`, which fills its string inputs from the
+issue:
+
+```yaml
+spec:
+  inputs:
+    requirement: {type: string, required: true}
+  triggers:
+    issue:
+      label: bloomery            # optional: adding this label starts a run
+      inputs:
+        requirement: "${{ issue.title }}\n\n${{ issue.body }}"
+```
+
+Runs are started as the Bloomery user linked to whoever labels or
+comments, so each person links their GitHub login once:
+
+```bash
+bloomery identity link github --login octocat
+```
+
+It prints a `/bloomery link <code>` command. Post it as that login in a
+comment on any issue of a connected repository within 15 minutes; the
+code only works for that login. Afterwards, adding the label or
+commenting `/bloomery run <workflow>` starts the workflow, and Bloomery
+replies with the run. Set `publicURL` in server.yaml so replies link to
+the UI. `bloomery identity list` shows your links and
+`bloomery identity unlink github` removes yours; an org-admin can remove
+anyone's with `--user`.
+
+An issue body is written by whoever opened the issue and reaches the
+agent's prompt. Read an issue before labeling it, above all on public
+repositories.
 
 ## Verify a release
 

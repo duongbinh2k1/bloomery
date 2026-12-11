@@ -14,6 +14,13 @@ and may change between minor versions.
   an hour. Webhooks (`/hooks/github/<project>`) map completed GitHub
   Actions check suites and merged pull requests to the same signals as
   GitLab. Setup: [Connecting GitHub](docs/en/guide/operations.md#connecting-github).
+- Issue triggers (ADR 0029): a workflow with `spec.triggers.issue` starts
+  when someone adds its label to a GitHub issue or comments
+  `/bloomery run <workflow>`, as the Bloomery user linked to that login,
+  with inputs filled from the issue; Bloomery replies on the issue.
+  `bloomery identity link|list|unlink` and `IdentityService` manage the
+  links, proved by a one-time code posted from the login. New server
+  setting `publicURL`.
 
 ## [0.1.0] — 2026-12-12
 

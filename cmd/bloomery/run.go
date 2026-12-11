@@ -13,6 +13,7 @@ import (
 
 	"github.com/duongbinh2k1/bloomery/internal/attest"
 	"github.com/duongbinh2k1/bloomery/internal/audit"
+	"github.com/duongbinh2k1/bloomery/internal/identity"
 	"github.com/duongbinh2k1/bloomery/internal/metrics"
 	"github.com/duongbinh2k1/bloomery/internal/outbox"
 	"github.com/duongbinh2k1/bloomery/internal/outbox/deliveries"
@@ -40,7 +41,9 @@ func signalContext(parent context.Context) (context.Context, context.CancelFunc)
 
 // serveConfig is what runServer needs.
 type serveConfig struct {
-	Listen      string
+	Listen string
+	// PublicURL is where people reach the UI; issue replies link to it.
+	PublicURL   string
 	DatabaseURL string
 	// Users authenticates callers; nil disables authentication and authorization.
 	Users *authn.Users
@@ -174,10 +177,12 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 			return err
 		}
 	}
+	ids := identity.New(st, az)
 	srv, err := server.Listen(ctx, cfg.Listen, server.Deps{DB: st, Version: version, Log: log, Resources: svc, Skills: skillStore,
 		Auth: auth, AuthWeb: authWeb, Authorizer: az, Metrics: metrics.New(st, az), UI: webui.Handler(),
-		Runs: runs.New(st, svc, az, nil, runs.WithSCM(runs.SCMResolver(scmFor)), runs.WithArtifacts(arts)), Runners: runners,
-		Deliveries: deliveries.New(st, az), SCM: runs.SCMResolver(scmFor)})
+		Runs: runs.New(st, svc, az, nil, runs.WithSCM(runs.SCMResolver(scmFor)), runs.WithArtifacts(arts),
+			runs.WithIssueTriggers(ids, cfg.PublicURL, log)), Runners: runners,
+		Deliveries: deliveries.New(st, az), SCM: runs.SCMResolver(scmFor), Identity: ids})
 	if err != nil {
 		return err
 	}

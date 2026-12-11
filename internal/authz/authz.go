@@ -34,6 +34,9 @@ const (
 	ActionRunDecide      Action = "run.decide"   // approve/reject; the job role is checked by the run service
 	ActionRunBudget      Action = "run.budget"   // raise a node's or run's budget ceiling (DESIGN §16.2)
 	ActionRunnerAdmin    Action = "runner.admin" // join tokens, list and revoke runners (DESIGN §12.1)
+	// ActionIdentityAdmin lists everyone's SCM identity links and removes
+	// them; nobody can create a link for someone else (ADR 0029).
+	ActionIdentityAdmin Action = "identity.admin"
 )
 
 // System roles (DESIGN §11.2).
@@ -160,6 +163,11 @@ func Evaluate(dir Directory, sub Subject, action Action, t Target) Decision {
 			return allow("%s", admin)
 		}
 		return deny("managing runners needs org-admin")
+	case ActionIdentityAdmin:
+		if admin == RoleOrgAdmin {
+			return allow("%s", admin)
+		}
+		return deny("managing other users' identity links needs org-admin")
 	}
 
 	// Run actions need a project.

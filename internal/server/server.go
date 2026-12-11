@@ -15,6 +15,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/api"
 	"github.com/duongbinh2k1/bloomery/internal/authn"
 	"github.com/duongbinh2k1/bloomery/internal/authz"
+	"github.com/duongbinh2k1/bloomery/internal/identity"
 	"github.com/duongbinh2k1/bloomery/internal/metrics"
 	"github.com/duongbinh2k1/bloomery/internal/outbox/deliveries"
 	"github.com/duongbinh2k1/bloomery/internal/resource"
@@ -59,6 +60,8 @@ type Deps struct {
 	// SCM resolves providers for inbound webhooks under /hooks/; nil leaves
 	// them unmounted.
 	SCM runs.SCMResolver
+	// Identity serves IdentityService; nil leaves it unmounted.
+	Identity *identity.Service
 }
 
 // Server serves the Connect API over HTTP/1.1 and cleartext HTTP/2 (for gRPC clients).
@@ -89,6 +92,9 @@ func Listen(ctx context.Context, listen string, deps Deps) (*Server, error) {
 		mux.Handle(bloomeryv1connect.NewEvidenceServiceHandler(api.NewEvidenceHandler(deps.Runs, deps.Log)))
 	}
 
+	if deps.Identity != nil {
+		mux.Handle(bloomeryv1connect.NewIdentityServiceHandler(api.NewIdentityHandler(deps.Identity, deps.Log)))
+	}
 	if deps.Metrics != nil {
 		mux.Handle(bloomeryv1connect.NewMetricsServiceHandler(api.NewMetricsHandler(deps.Metrics, deps.Log)))
 	}

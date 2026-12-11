@@ -26,36 +26,45 @@ var ErrDuplicateDelivery = errors.New("webhook delivery already handled")
 // InboundDeliveryRetention is how long delivery ids are remembered.
 const InboundDeliveryRetention = 30 * 24 * time.Hour
 
-// DeliverInbound turns a verified inbound webhook into a signal for every
-// running run of project on ev.Branch (every running run when the event
-// names no branch), waking them (DESIGN §21). The project's repository must
-// be on provider. It returns the signal ids.
-func (s *Service) DeliverInbound(ctx context.Context, provider, project string, ev scm.InboundEvent) (_ []string, err error) {
+// InboundResult is what a verified webhook led to.
+type InboundResult struct {
+	// Signals are the ids of the signals sent to runs.
+	Signals []string
+	// Runs are the ids of the runs an issue event started (ADR 0029).
+	Runs []string
+}
+
+// DeliverInbound handles a verified inbound webhook for project, whose
+// repository must be on provider. A signal goes to every running run of
+// the project on ev.Branch (every running run when the event names no
+// branch), waking them (DESIGN §21); an issue event may link an identity
+// or start runs (ADR 0029).
+func (s *Service) DeliverInbound(ctx context.Context, provider, project string, ev scm.InboundEvent) (_ InboundResult, err error) {
 	spec, err := s.projectSpec(ctx, project)
 	if errors.Is(err, resource.ErrNotFound) || (err == nil && spec.Repo.Provider != provider) {
-		return nil, ErrUnknownHook
+		return InboundResult{}, ErrUnknownHook
 	}
 	if err != nil {
-		return nil, err
-	}
-	if ev.Issue != nil {
-		return nil, nil // acknowledged; issue triggers are not wired yet (ADR 0029)
+		return InboundResult{}, err
 	}
 	ref := "project/" + project
-	if ev.Signal == "" || len(ev.Signal) > 128 {
-		return nil, reject(ref, resource.ReasonInvalid, "signal", "the provider mapped the webhook to no signal name")
-	}
-	payload := ev.Payload
-	if payload == nil {
-		payload = map[string]any{}
-	}
-	raw, err := json.Marshal(payload)
-	if err != nil || len(raw) > MaxPayloadBytes {
-		return nil, reject(ref, resource.ReasonInvalid, "payload", "must be a JSON object of at most %d bytes", MaxPayloadBytes)
+	var raw []byte
+	if ev.Issue == nil {
+		if ev.Signal == "" || len(ev.Signal) > 128 {
+			return InboundResult{}, reject(ref, resource.ReasonInvalid, "signal", "the provider mapped the webhook to no signal name")
+		}
+		payload := ev.Payload
+		if payload == nil {
+			payload = map[string]any{}
+		}
+		raw, err = json.Marshal(payload)
+		if err != nil || len(raw) > MaxPayloadBytes {
+			return InboundResult{}, reject(ref, resource.ReasonInvalid, "payload", "must be a JSON object of at most %d bytes", MaxPayloadBytes)
+		}
 	}
 	if ev.DeliveryID != "" {
 		if err := s.recordDelivery(ctx, provider, project, ev.DeliveryID); err != nil {
-			return nil, err
+			return InboundResult{}, err
 		}
 		defer func() {
 			if err != nil { // let the provider's retry through
@@ -64,11 +73,22 @@ func (s *Service) DeliverInbound(ctx context.Context, provider, project string, 
 			}
 		}()
 	}
+	if ev.Issue != nil {
+		ids, err := s.onIssue(ctx, provider, project, spec.Repo, ev.DeliveryID, *ev.Issue)
+		return InboundResult{Runs: ids}, err
+	}
 	if ev.MergedMR != "" {
 		if err := s.markMerged(ctx, provider, project, ev.MergedMR); err != nil {
-			return nil, err
+			return InboundResult{}, err
 		}
 	}
+	ids, err := s.signalRuns(ctx, provider, project, ev, raw)
+	return InboundResult{Signals: ids}, err
+}
+
+// signalRuns sends the signal to every running run of project on
+// ev.Branch and returns the signal ids.
+func (s *Service) signalRuns(ctx context.Context, provider, project string, ev scm.InboundEvent, raw []byte) ([]string, error) {
 	ids, err := s.store.Queries().ListRunsForInbound(ctx, db.ListRunsForInboundParams{Project: project, Branch: ev.Branch})
 	if err != nil {
 		return nil, fmt.Errorf("list runs: %w", err)

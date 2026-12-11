@@ -32,6 +32,13 @@ type Querier interface {
 	// The engine's single clock (ADR 0010): transaction start time.
 	DBNow(ctx context.Context) (pgtype.Timestamptz, error)
 	DeleteExpiredSessions(ctx context.Context, before pgtype.Timestamptz) error
+	// Frees the user's previous login and the login's previous user before a
+	// new link.
+	DeleteIdentitiesFor(ctx context.Context, arg DeleteIdentitiesForParams) ([]ScmIdentity, error)
+	DeleteIdentity(ctx context.Context, arg DeleteIdentityParams) (ScmIdentity, error)
+	// A user has at most one outstanding code per provider; expired codes of
+	// anyone are dropped along the way.
+	DeleteLinkCodesOf(ctx context.Context, arg DeleteLinkCodesOfParams) error
 	DeleteWakeup(ctx context.Context, runID pgtype.UUID) error
 	// Live resources of a kind with a name, in any of the given scopes.
 	FindLiveByKindName(ctx context.Context, arg FindLiveByKindNameParams) ([]Resource, error)
@@ -43,6 +50,7 @@ type Querier interface {
 	GetArtifactContent(ctx context.Context, id pgtype.UUID) ([]byte, error)
 	GetAttestation(ctx context.Context, arg GetAttestationParams) (Attestation, error)
 	GetIdempotency(ctx context.Context, arg GetIdempotencyParams) (IdempotencyKey, error)
+	GetIdentityByLogin(ctx context.Context, arg GetIdentityByLoginParams) (ScmIdentity, error)
 	GetLiveAPIToken(ctx context.Context, arg GetLiveAPITokenParams) (ApiToken, error)
 	GetLiveOrganization(ctx context.Context) (Resource, error)
 	GetLiveProject(ctx context.Context, name string) (Resource, error)
@@ -71,8 +79,10 @@ type Querier interface {
 	InsertAuditCheckpoint(ctx context.Context, arg InsertAuditCheckpointParams) error
 	InsertDelivery(ctx context.Context, arg InsertDeliveryParams) error
 	InsertIdempotency(ctx context.Context, arg InsertIdempotencyParams) error
+	InsertIdentity(ctx context.Context, arg InsertIdentityParams) (ScmIdentity, error)
 	// Runners and the task lease protocol (DESIGN §12; ADR 0012).
 	InsertJoinToken(ctx context.Context, arg InsertJoinTokenParams) (JoinToken, error)
+	InsertLinkCode(ctx context.Context, arg InsertLinkCodeParams) error
 	InsertMcpServerApproval(ctx context.Context, arg InsertMcpServerApprovalParams) (int64, error)
 	InsertMergeRequest(ctx context.Context, arg InsertMergeRequestParams) (MergeRequest, error)
 	InsertNode(ctx context.Context, arg InsertNodeParams) (NodeInstance, error)
@@ -102,6 +112,8 @@ type Querier interface {
 	ListAuditOrgs(ctx context.Context) ([]pgtype.UUID, error)
 	ListDeliveries(ctx context.Context, arg ListDeliveriesParams) ([]ListDeliveriesRow, error)
 	ListExpiredLeaseIDs(ctx context.Context, arg ListExpiredLeaseIDsParams) ([]ListExpiredLeaseIDsRow, error)
+	// Every link when user_id is empty.
+	ListIdentities(ctx context.Context, userID string) ([]ScmIdentity, error)
 	// Human nodes waiting for approval and nodes blocked(budget), in active runs.
 	ListInboxNodes(ctx context.Context, project string) ([]ListInboxNodesRow, error)
 	ListLiveByKindScopes(ctx context.Context, arg ListLiveByKindScopesParams) ([]Resource, error)
@@ -166,6 +178,9 @@ type Querier interface {
 	// Replaces the due time of a wakeup the caller holds locked.
 	SetWakeup(ctx context.Context, arg SetWakeupParams) error
 	SoftDeleteResource(ctx context.Context, arg SoftDeleteResourceParams) (Resource, error)
+	// Uses a code up, but only when the login that posted it is the one it
+	// was made for.
+	TakeLinkCode(ctx context.Context, arg TakeLinkCodeParams) (ScmLinkCode, error)
 	TaskLogBytes(ctx context.Context, taskID pgtype.UUID) (TaskLogBytesRow, error)
 	TouchAPIToken(ctx context.Context, arg TouchAPITokenParams) error
 	TouchRunner(ctx context.Context, arg TouchRunnerParams) error

@@ -47,6 +47,7 @@ make generate-check    # fail nếu code sinh ra bị cũ (CI dùng)
 ./bin/bloomery skill show api-standard --scope org --file SKILL.md   # liệt kê file trong bundle hoặc in một file để đọc trước khi duyệt
 ./bin/bloomery mcp pin https://mcp.example.com/mcp --header-env Authorization=JIRA_AUTH   # in toolPins cho McpServer; runner chỉ cho gọi tool đã ghim qua MCP gateway
 ./bin/bloomery mcp approve jira --scope org --as alice   # owner khác tác giả duyệt spec hiện tại của McpServer (ADR 0027); run từ chối McpServer chưa duyệt; `mcp list` xem trạng thái
+./bin/bloomery identity link github --login octocat --as alice   # mã dùng một lần; comment `/bloomery link <mã>` bằng login đó trên issue để liên kết (ADR 0029), rồi gắn nhãn hoặc `/bloomery run <wf>` để chạy workflow có `triggers.issue`
 cd deploy/compose && cp .env.example .env && docker compose up -d --build   # profile compose: Postgres, server, runner, LiteLLM, MinIO
 ./bin/bloomery demo    # chạy trọn workflow mẫu §29 (agent → gate → review → foreach 2 story → integrate → test → chờ signal CI → MR) trong thư mục tạm, ~4s
 ./bin/bloomery demo --node-budget 0.01   # thêm kịch bản ngân sách: blocked(budget) → webhook budget.exceeded → owner nâng trần

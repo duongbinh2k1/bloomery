@@ -44,7 +44,7 @@ func NewHooksHandler(svc *runs.Service, scmFor runs.SCMResolver, log *slog.Logge
 			http.Error(w, "webhook verification failed", http.StatusUnauthorized)
 			return
 		}
-		ids, err := svc.DeliverInbound(r.Context(), provider, project, ev)
+		res, err := svc.DeliverInbound(r.Context(), provider, project, ev)
 		var ae *resource.AdmissionError
 		switch {
 		case errors.Is(err, runs.ErrDuplicateDelivery):
@@ -64,13 +64,22 @@ func NewHooksHandler(svc *runs.Service, scmFor runs.SCMResolver, log *slog.Logge
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
-		lg.InfoContext(r.Context(), "inbound webhook", "signal", ev.Signal, "runs", len(ids))
+		lg.InfoContext(r.Context(), "inbound webhook", "signal", ev.Signal, "signals", len(res.Signals), "started", len(res.Runs))
+		ids := res.Signals
 		if ids == nil {
 			ids = []string{}
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusAccepted)
-		_ = json.NewEncoder(w).Encode(map[string]any{"signal": ev.Signal, "signals": ids})
+		body := map[string]any{"signal": ev.Signal, "signals": ids}
+		if ev.Issue != nil {
+			started := res.Runs
+			if started == nil {
+				started = []string{}
+			}
+			body = map[string]any{"runs": started}
+		}
+		_ = json.NewEncoder(w).Encode(body)
 	})
 	return mux
 }

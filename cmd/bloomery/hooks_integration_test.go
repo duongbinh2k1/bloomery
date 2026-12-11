@@ -172,3 +172,116 @@ func TestInboundGitHubHookSignalsRuns(t *testing.T) {
 		return strings.Contains(mustCLI(t, "run", "get", started.ID), "SUCCEEDED")
 	}, 20*time.Second, 50*time.Millisecond, "the check suite completes the run")
 }
+
+const triageWorkflow = `
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Workflow
+metadata: {name: triage, scope: project/shop}
+spec:
+  inputs: {requirement: {type: string, required: true}}
+  triggers:
+    issue:
+      label: bloomery
+      inputs: {requirement: "${{ issue.title }}: ${{ issue.body }} (by ${{ issue.actor }})"}
+  start: done
+  nodes:
+    done: {type: wait, signal: never}
+`
+
+// ADR 0029: a linked GitHub login starts runs from an issue label or a
+// "/bloomery run" comment, as its Bloomery user; replies say why not.
+func TestGitHubIssueTriggersStartRuns(t *testing.T) {
+	const secret = "gh-hook-secret"
+	t.Setenv("HOOKS_GITHUB_TOKEN", "ghp_test")
+	t.Setenv("HOOKS_GITHUB_SECRET", secret)
+	fake := githubtest.New("ghp_test")
+	t.Cleanup(fake.Close)
+	fake.AddRepo("acme/shop", map[string]string{"main": strings.Repeat("a", 40)})
+	issue := fake.AddIssue("acme/shop", "Add search")
+	fixtures := filepath.Join(t.TempDir(), "shop.yaml")
+	yaml := strings.NewReplacer("__PROVIDER__", "github", "__REPO__", "https://github.com/acme/shop.git", "__PROD__", "x").Replace(hookFixtures + triageWorkflow)
+	require.NoError(t, os.WriteFile(fixtures, []byte(yaml), 0o600))
+	url, _ := startServerWith(t, func(sc *serveConfig) {
+		sc.SCM = map[string]map[string]any{"local": {}, "github": {"apiURL": fake.URL, "tokenEnv": "HOOKS_GITHUB_TOKEN", "webhookSecretEnv": "HOOKS_GITHUB_SECRET"}}
+		sc.PublicURL = "https://bloomery.example.com"
+	})
+	t.Setenv("BLOOMERY_SERVER", url)
+	mustCLI(t, "apply", "-f", fixtures)
+
+	deliveries := 0
+	post := func(event, delivery, sender, senderType, extra string) (int, string) {
+		if delivery == "" {
+			deliveries++
+			delivery = fmt.Sprintf("d-%d", deliveries)
+		}
+		body := fmt.Sprintf(`{%s"issue":{"number":%d,"title":"Add search","body":"Users need it","html_url":"https://github.com/acme/shop/issues/%d","user":{"login":"pm"},"labels":[]},"sender":{"login":%q,"type":%q}}`,
+			extra, issue, issue, sender, senderType)
+		mac := hmac.New(sha256.New, []byte(secret))
+		mac.Write([]byte(body))
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, url+"/hooks/github/shop", strings.NewReader(body))
+		require.NoError(t, err)
+		req.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+		req.Header.Set("X-GitHub-Event", event)
+		req.Header.Set("X-GitHub-Delivery", delivery)
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		b, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		return resp.StatusCode, string(b)
+	}
+	comment := func(sender, text string) (int, string) {
+		return post("issue_comment", "", sender, "User", fmt.Sprintf(`"action":"created","comment":{"body":%q},`, text))
+	}
+	label := func(delivery, sender string) (int, string) {
+		return post("issues", delivery, sender, "User", `"action":"labeled","label":{"name":"Bloomery"},`)
+	}
+	replies := func() []string { return fake.Repo("acme/shop").Issues[0].Comments }
+	lastReply := func() string { r := replies(); require.NotEmpty(t, r); return r[len(r)-1] }
+
+	code, body := comment("octocat", "/bloomery run triage")
+	require.Equal(t, http.StatusAccepted, code)
+	require.JSONEq(t, `{"runs":[]}`, body)
+	require.Contains(t, lastReply(), "not linked to a Bloomery user", "an unlinked login starts nothing")
+
+	out := mustCLI(t, "identity", "link", "github", "--login", "OctoCat")
+	_, cmd, ok := strings.Cut(out, "/bloomery link ")
+	require.True(t, ok, out)
+	linkCmd := "/bloomery link " + strings.TrimSpace(cmd)
+	comment("mallory", linkCmd)
+	require.Contains(t, lastReply(), "not valid for your login", "a copied code is useless")
+	comment("octocat", linkCmd)
+	require.Contains(t, lastReply(), "@octocat is now linked to Bloomery user admin")
+	require.Contains(t, mustCLI(t, "identity", "list"), "octocat")
+
+	code, body = label("lbl-1", "octocat")
+	require.Equal(t, http.StatusAccepted, code)
+	var res struct{ Runs []string }
+	require.NoError(t, json.Unmarshal([]byte(body), &res))
+	require.Len(t, res.Runs, 1, "the label starts the workflow that declares it")
+	require.Contains(t, lastReply(), "https://bloomery.example.com/runs/"+res.Runs[0])
+	var run struct {
+		TriggeredBy string         `json:"triggeredBy"`
+		Inputs      map[string]any `json:"inputs"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(mustCLI(t, "run", "get", res.Runs[0], "-o", "json")), &run))
+	require.Equal(t, "admin", run.TriggeredBy, "the run is the linked user's")
+	require.Equal(t, "Add search: Users need it (by octocat)", run.Inputs["requirement"])
+
+	code, body = label("lbl-1", "octocat")
+	require.Equal(t, http.StatusAccepted, code)
+	require.JSONEq(t, `{"duplicate":true}`, body, "a redelivered webhook starts nothing twice")
+
+	n := len(replies())
+	comment("octocat", "/bloomery run deploy")
+	require.Contains(t, lastReply(), "does not accept issue triggers")
+	comment("octocat", "/bloomery dance")
+	require.Contains(t, lastReply(), "Commands:")
+	comment("octocat", "looks good to me")
+	_, _ = post("issue_comment", "", "bloomery[bot]", "Bot", `"action":"created","comment":{"body":"/bloomery run triage"},`)
+	require.Len(t, replies(), n+2, "plain comments and bots get no reply")
+
+	mustCLI(t, "identity", "unlink", "github")
+	_, body = label("", "octocat")
+	require.JSONEq(t, `{"runs":[]}`, body, "unlinking revokes the trigger")
+}

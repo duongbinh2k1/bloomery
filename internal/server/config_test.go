@@ -67,6 +67,11 @@ func TestResolveConfig(t *testing.T) {
 			wantErr: "database url is required",
 		},
 		{
+			name:    "publicURL must be an absolute http(s) URL",
+			file:    "database: {url: postgres://file}\nauth: {disabled: true}\npublicURL: bloomery.example.com\n",
+			wantErr: "publicURL",
+		},
+		{
 			name:    "unknown key is rejected, not ignored",
 			file:    "database: {url: postgres://file}\nplugin: {}\n",
 			wantErr: "field plugin not found",

@@ -3,6 +3,7 @@ package resource
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -62,7 +63,7 @@ func ValidateWorkflow(spec api.WorkflowSpec, wctx WorkflowContext) error {
 	return &ProblemsError{Problems: v.problems}
 }
 
-type envs struct{ node, foreach, wait *expr.Env }
+type envs struct{ node, foreach, wait, trigger *expr.Env }
 
 func newEnvs() (envs, error) {
 	var e envs
@@ -74,6 +75,9 @@ func newEnvs() (envs, error) {
 		return e, err
 	}
 	if e.wait, err = expr.NewEnv(expr.ContextWait); err != nil {
+		return e, err
+	}
+	if e.trigger, err = expr.NewEnv(expr.ContextTrigger); err != nil {
 		return e, err
 	}
 	return e, nil
@@ -92,6 +96,7 @@ func (v *wfValidator) addf(path, format string, args ...any) {
 
 func (v *wfValidator) run() {
 	v.checkPolicy("spec.policy", v.spec.Policy)
+	v.checkTriggers()
 	if _, ok := v.spec.Nodes[v.spec.Start]; !ok {
 		v.addf("spec.start", "node %q does not exist", v.spec.Start)
 	}
@@ -113,6 +118,33 @@ func (v *wfValidator) run() {
 	}
 	v.checkCycles()
 	v.checkTerminalReachable()
+}
+
+// checkTriggers checks an issue trigger fills only string inputs the
+// workflow declares, with templates over issue, and covers every required
+// input: nobody can type the rest in when a label starts the run.
+func (v *wfValidator) checkTriggers() {
+	if v.spec.Triggers == nil || v.spec.Triggers.Issue == nil {
+		return
+	}
+	const path = "spec.triggers.issue.inputs"
+	tr := v.spec.Triggers.Issue
+	for _, name := range slices.Sorted(maps.Keys(tr.Inputs)) {
+		in, ok := v.spec.Inputs[name]
+		switch {
+		case !ok:
+			v.addf(path+"."+name, "the workflow declares no input %q", name)
+		case in.Type != "string":
+			v.addf(path+"."+name, "input %q is a %s; triggers fill only string inputs", name, in.Type)
+		default:
+			v.template(path+"."+name, tr.Inputs[name], v.envs.trigger)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(v.spec.Inputs)) {
+		if _, ok := tr.Inputs[name]; v.spec.Inputs[name].Required && !ok {
+			v.addf(path, "required input %q must be filled from the issue", name)
+		}
+	}
 }
 
 func (v *wfValidator) keys() []string {

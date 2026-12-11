@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"github.com/duongbinh2k1/bloomery/pkg/pluginhost"
 	"io"
+	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	"go.yaml.in/yaml/v3"
@@ -24,9 +26,12 @@ const EnvDatabaseURL = "BLOOMERY_DATABASE_URL"
 // Config is the subset of server.yaml implemented so far (DESIGN §27.1).
 // Unknown keys are rejected so a setting that is not implemented yet is never silently ignored.
 type Config struct {
-	Listen   string         `yaml:"listen"`
-	Database DatabaseConfig `yaml:"database"`
-	Auth     AuthConfig     `yaml:"auth"`
+	Listen string `yaml:"listen"`
+	// PublicURL is where people reach the UI, e.g.
+	// https://bloomery.example.com; replies on issues link runs there.
+	PublicURL string         `yaml:"publicURL"`
+	Database  DatabaseConfig `yaml:"database"`
+	Auth      AuthConfig     `yaml:"auth"`
 	// SCM maps repository provider names (Project spec.repo.provider) to
 	// their plugin configs. Unset means {local: {}}.
 	SCM map[string]map[string]any `yaml:"scm"`
@@ -182,6 +187,13 @@ func ResolveConfig(path string, getenv func(string) string, flags Overrides) (Co
 	}
 	if cfg.Gateway.Plugin == "" {
 		cfg.Gateway = PluginConfig{Plugin: "passthrough"}
+	}
+	if cfg.PublicURL != "" {
+		u, err := url.Parse(cfg.PublicURL)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
+			return Config{}, fmt.Errorf("publicURL %q must be an absolute http(s) URL without query or fragment", cfg.PublicURL)
+		}
+		cfg.PublicURL = strings.TrimSuffix(cfg.PublicURL, "/")
 	}
 	if cfg.Database.URL == "" {
 		return Config{}, fmt.Errorf("database url is required: set database.url, %s or --database-url", EnvDatabaseURL)

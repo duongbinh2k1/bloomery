@@ -48,13 +48,14 @@ repository trong một giờ, không làm được gì khác.
 
 1. Tạo GitHub App (cài đặt organization → Developer settings → GitHub
    Apps) với các quyền repository: **Contents** đọc và ghi, **Pull
-   requests** đọc và ghi, **Checks** đọc. Để webhook của chính App ở
+   requests** đọc và ghi, **Issues** đọc và ghi, **Checks** đọc. Để
+   webhook của chính App ở
    trạng thái tắt.
 2. Tạo private key và cài App lên các repository Bloomery sẽ làm việc.
 3. Trong mỗi repository, thêm webhook (Settings → Webhooks) tới
    `https://<bloomery>/hooks/github/<project>`, content type JSON, dùng
-   chung một secret ngẫu nhiên, cho sự kiện **Check suites** và **Pull
-   requests**. URL cho biết sự kiện thuộc project Bloomery nào.
+   chung một secret ngẫu nhiên, cho các sự kiện **Check suites**, **Pull
+   requests**, **Issues** và **Issue comments**. URL cho biết sự kiện thuộc project Bloomery nào.
 4. Cấu hình server và đặt secret trong môi trường của nó:
 
    ```yaml
@@ -81,6 +82,42 @@ Check suite đã hoàn tất của GitHub Actions (`ciApp`) thành
 `ci.pipeline.succeeded` hoặc `ci.pipeline.failed`, với payload giống
 pipeline của GitLab, nên node `wait` chạy được với cả hai. Đặt `ciApp` là
 slug của app khác nếu CI khác báo check.
+
+### Chạy run từ issue
+
+Có thể chạy một workflow từ issue hoặc pull request (ADR 0029). Workflow
+phải tự bật bằng `spec.triggers.issue`, trong đó điền các input kiểu
+string từ nội dung issue:
+
+```yaml
+spec:
+  inputs:
+    requirement: {type: string, required: true}
+  triggers:
+    issue:
+      label: bloomery            # tuỳ chọn: gắn nhãn này thì tạo run
+      inputs:
+        requirement: "${{ issue.title }}\n\n${{ issue.body }}"
+```
+
+Run được tạo dưới tên user Bloomery đã liên kết với người gắn nhãn hoặc
+comment, nên mỗi người liên kết login GitHub của mình một lần:
+
+```bash
+bloomery identity link github --login octocat
+```
+
+Lệnh in ra một câu `/bloomery link <mã>`. Trong vòng 15 phút, dùng đúng
+login đó comment câu này trên một issue bất kỳ của repo đã kết nối; mã chỉ
+dùng được cho login đó. Sau đó, gắn nhãn hoặc comment
+`/bloomery run <workflow>` sẽ chạy workflow, và Bloomery trả lời kèm run.
+Đặt `publicURL` trong server.yaml để câu trả lời có link tới UI.
+`bloomery identity list` xem các liên kết của mình, `bloomery identity
+unlink github` gỡ liên kết của mình; org-admin gỡ được của người khác bằng
+`--user`.
+
+Nội dung issue do người mở issue viết và sẽ đi vào prompt của agent. Hãy
+đọc issue trước khi gắn nhãn, nhất là với repo công khai.
 
 ## Kiểm một bản release
 

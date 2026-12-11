@@ -191,6 +191,39 @@ func TestValidateWorkflowRejects(t *testing.T) {
 	}
 }
 
+func issueTrigger(inputs map[string]string) func(s *api.WorkflowSpec) {
+	return func(s *api.WorkflowSpec) {
+		s.Triggers = &api.Triggers{Issue: &api.IssueTrigger{Label: "bloomery", Inputs: inputs}}
+	}
+}
+
+func TestValidateIssueTrigger(t *testing.T) {
+	ok := designExample(t)
+	issueTrigger(map[string]string{"requirement": "${{ issue.title }}\n\n${{ issue.body }}"})(&ok)
+	require.NoError(t, validate(ok))
+
+	for name, tt := range map[string]struct {
+		inputs map[string]string
+		want   string
+	}{
+		"required input left out": {map[string]string{},
+			`spec.triggers.issue.inputs: required input "requirement" must be filled from the issue`},
+		"undeclared input": {map[string]string{"requirement": "x", "extra": "y"},
+			`spec.triggers.issue.inputs.extra: the workflow declares no input "extra"`},
+		"not a string input": {map[string]string{"requirement": "x", "stories": "${{ issue.body }}"},
+			`spec.triggers.issue.inputs.stories: input "stories" is a array; triggers fill only string inputs`},
+		"run variables do not exist yet": {map[string]string{"requirement": "${{ run.id }}"},
+			`spec.triggers.issue.inputs.requirement:`},
+		"broken template": {map[string]string{"requirement": "${{ issue.title "}, `spec.triggers.issue.inputs.requirement:`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			spec := designExample(t)
+			issueTrigger(tt.inputs)(&spec)
+			require.ErrorContains(t, validate(spec), tt.want)
+		})
+	}
+}
+
 func TestValidateWorkflowBoundedHumanLoop(t *testing.T) {
 	spec := api.WorkflowSpec{
 		Start: "draft",

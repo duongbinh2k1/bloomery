@@ -38,6 +38,9 @@ const (
 	ContextForeach
 	// ContextWait adds signal (a wait node's match).
 	ContextWait
+	// ContextTrigger is a workflow trigger's input template (ADR 0029):
+	// only issue, since no run exists yet.
+	ContextTrigger
 )
 
 // Vars are the values an expression is evaluated against.
@@ -55,6 +58,8 @@ type Vars struct {
 	Item      any
 	Index     int64
 	Signal    map[string]any
+	// Issue is the issue a trigger fired on (ContextTrigger).
+	Issue map[string]any
 }
 
 // Env compiles expressions for one Context.
@@ -65,6 +70,14 @@ type Env struct {
 
 // NewEnv returns an environment for ctx.
 func NewEnv(ctx Context) (*Env, error) {
+	if ctx == ContextTrigger {
+		env, err := cel.NewEnv(cel.Variable("issue", cel.MapType(cel.StringType, cel.DynType)),
+			cel.ParserExpressionSizeLimit(MaxExpressionLength))
+		if err != nil {
+			return nil, fmt.Errorf("create cel env: %w", err)
+		}
+		return &Env{cel: env, ctx: ctx}, nil
+	}
 	opts := []cel.EnvOption{
 		cel.Variable("inputs", cel.MapType(cel.StringType, cel.DynType)),
 		cel.Variable("run", cel.MapType(cel.StringType, cel.DynType)),
@@ -150,6 +163,7 @@ func (p *Program) Eval(vars Vars) (ref.Val, error) {
 		"item":       vars.Item,
 		"index":      vars.Index,
 		"signal":     orEmpty(vars.Signal),
+		"issue":      orEmpty(vars.Issue),
 	}
 	out, _, err := p.prg.Eval(act)
 	if err != nil {

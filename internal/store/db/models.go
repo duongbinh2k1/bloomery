@@ -255,6 +255,22 @@ type Runner struct {
 	RevokedAt      pgtype.Timestamptz
 }
 
+type ScmIdentity struct {
+	Provider string
+	Login    string
+	UserID   string
+	LinkedAt pgtype.Timestamptz
+}
+
+type ScmLinkCode struct {
+	Digest    []byte
+	Provider  string
+	Login     string
+	UserID    string
+	CreatedAt pgtype.Timestamptz
+	ExpiresAt pgtype.Timestamptz
+}
+
 type ServerKey struct {
 	KeyID     string
 	PublicKey []byte
