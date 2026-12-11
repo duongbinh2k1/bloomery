@@ -65,6 +65,7 @@ spec:
     review:
       type: human
       approvers: {role: Reviewer, count: 1}
+      onReject: {goto: implement, maxRejects: 1}   # used by `bloomery demo --node-budget`
       next: test
     test:
       type: script

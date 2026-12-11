@@ -11,7 +11,7 @@ or to an issue.
 | Signed audit checkpoints, no UPDATE/DELETE grant on `audit_log` | DESIGN §20 | M5 with roles and keys. |
 | Escaping a literal `${{` in templates | ADR 0005 | No escape syntax yet. |
 | Artifact types in `produces` checked against packs | DESIGN §17.3 | Workflow admission does not check `produces` yet. |
-| `PauseRun`, `ResumeRun`, `RaiseBudget`, `SubmitForm`; `paused` and `blocked(budget)` states | DESIGN §7.2, §24 | Not in the M2 work list; budget comes with M6, forms with the inbox UI. |
+| `PauseRun`, `ResumeRun`, `SubmitForm`; `paused` state | DESIGN §7.2, §24 | Not in the M2 work list; forms come with the inbox UI. `RaiseBudget` and `blocked(budget)` landed in M6. |
 | Run input types checked against `spec.inputs[].type` | DESIGN §8.1, M2 | StartRun checks required and unknown inputs only. |
 | `WatchRun` polls every 250 ms | M2 | Could use `LISTEN` on run changes instead. |
 | Idempotency keys never expire | M2 | `idempotency_keys` grows; add a TTL sweep. |
@@ -22,7 +22,7 @@ or to an issue.
 | Runner labels and per-project pools | DESIGN §12.2, M3 | Leases match harness and isolation in the single `default` pool; labels are stored but not matched. |
 | Skills, MCP servers and AGENTS.md handed to the harness | DESIGN §12.4 step 3, M3 | The JobSpec only names them (no bundle digests, commands or URLs), so the runner passes model, turns and tools; the `claude-code` harness already installs skills and MCP config it is given (ADR 0014). Needs skill bundles in the snapshot and an MCP server resource. |
 | Policy that allows editing `verify.protectedPaths` | DESIGN §17.1, M4 | A protected-path hit always fails the task (ADR 0013). |
-| Verify loop ignores the budget | DESIGN §17.1, M4 | Fix rounds stop at `maxFixRounds` only; budget comes with M6. |
+| Verify loop ignores the budget | DESIGN §17.1, M4 | Fix rounds stop at `maxFixRounds` only. Since M6 a LiteLLM key caps spend inside the task (`max_budget`), but the runner does not stop the loop when the budget runs out, and harness-reported cost is only checked between visits. |
 | Agent outputs validated against `outputsSchema` | DESIGN §15.3 | The runner reads `.bloomery/outputs.json` without a schema check. |
 | Repo mirror cache is never pruned | M3 | `cacheDir/repos` grows with each repository URL. |
 | Presigned artifact uploads and streamed logs | DESIGN §12.2, M3 | v0.1: unary `StreamLogs` (4 MiB per task), `UploadArtifact` up to 8 MiB inline. |
@@ -33,3 +33,6 @@ or to an issue.
 | Task attestations for server-run actions | ADR 0006, M5 | open-mr has none; its merge request is a run-attestation subject. |
 | Deduplicate retried inbound webhooks | DESIGN §21, M6 | A provider retrying a webhook creates a second signal; key signals on the provider's delivery id once a real verifier exists (GitLab, M7). |
 | GenAI span attributes and OTel metrics | DESIGN §22.1, M6 | Traces are done; model/token attributes on harness spans and the metrics list (task counts, lease wait, error rates) are not. |
+| Revoke gateway keys of expired leases | DESIGN §16.1, M6 | Keys are revoked on CompleteTask and on re-lease; a task that is never re-leased (run canceled) keeps its key until its TTL. Revoke from the lease sweeper. |
+| Prune dispatched outbox rows and old deliveries | DESIGN §21, M6 | `outbox` and `webhook_deliveries` grow forever; add a retention job. |
+| Run-level budget raise from the CLI inbox list | DESIGN §16.2, M6 | `raise-budget` without `--node` raises the run ceiling, but the inbox only lists nodes blocked on budget, not runs. |

@@ -26,7 +26,7 @@ func TestDemoTrace(t *testing.T) {
 	t.Cleanup(func() { otel.SetTracerProvider(prev) })
 
 	var out bytes.Buffer
-	res, err := runDemo(t.Context(), t.TempDir(), &out, slog.New(slog.DiscardHandler))
+	res, err := runDemo(t.Context(), t.TempDir(), demoOptions{}, &out, slog.New(slog.DiscardHandler))
 	require.NoError(t, err, out.String())
 	require.Equal(t, "succeeded", res.Status)
 

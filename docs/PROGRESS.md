@@ -10,10 +10,68 @@ Milestone status for `docs/en/IMPLEMENTATION_PLAN.md`. English only.
 | M3 — Runner, process sandbox, mock harness, local SCM | ✅ Done (2026-12-10) |
 | M4 — Verification loop, Claude Code harness, Docker sandbox, egress | ✅ Done (2026-12-11) |
 | M5 — Evidence and verification | ✅ Done (2026-12-11) |
-| M6 — Budget, model gateway, events and webhooks | Not started |
+| M6 — Budget, model gateway, events and webhooks | ✅ Done (2026-12-11) |
 | M7 — Foreach, branch integration, wait/CI, GitLab | Not started |
 | M8 — UI and OIDC | Not started |
 | M9 — v0.1 finishing | Not started |
+
+---
+
+## M6 — Budget, model gateway, events and webhooks
+
+### Work items
+
+| # | Item | Result | Commit |
+|---|---|---|---|
+| 1 | Gateway | `pkg/plugin/gateway` (IssueKey, Usage, RevokeKey, `AuthoritativeUsage`) with conformance tests; `gateway-passthrough` (default) and `gateway-litellm` (`/key/generate`, `/key/info`, `/key/delete`, tested against a fake LiteLLM server). One virtual key per lease, capped at the JobSpec's `budget.maxUsd`, sent in lease credentials outside the digest; only its id is stored (migration 0007); revoked on re-lease and after CompleteTask; authoritative gateway spend replaces the harness cost | `6fc5552` |
+| 2 | Budget | `remaining = min(nodeCap − nodeCost, runCap − runCost)`, node cost summed over visits; agent nodes with nothing left go `blocked(budget_exceeded)` and emit `budget.exceeded`; cost roll-up to node, run and parent runs; `RaiseBudget` (project owners; refused above mandatory; audited; `budget.raised`; unblocks); inbox items of kind `budget`; `bloomery inbox raise-budget` | `d4c4c9d` |
+| 3 | Events | `pkg/plugin/events` (CloudEvents 1.0) with conformance tests; `events-webhook` signs `Bloomery-Signature`; outbox dispatcher fans out into `webhook_deliveries` (migration 0008) and retries with exponential backoff + jitter up to 24h; `bloomery events deliveries|redeliver` | `e83e1da` |
+| 4 | Inbound hooks | `POST /hooks/<provider>/<project>`, verified by the SCM plugin, signals running runs on the event's branch | `55cc3bf` |
+| 5 | OTel traces | One trace per run, derived span ids; server emits run/node/task spans, the runner parents `runner.task`, `sandbox.create`, `harness.run`, `verify.check`, `artifacts.upload` to the task span through the JobSpec's `trace.traceparent`; OTLP/HTTP export when `telemetry.otlpEndpoint` is set | `498c049` |
+| 6 | Demo budget scenario, ADR 0019 | `bloomery demo --node-budget 0.01`: a local webhook verifies signatures, the reviewer rejects once, the rework is blocked, the owner raises the ceiling | this commit |
+
+Design notes (DESIGN updated in en + vi): §16.1 and §16.2 (gateway keys, budget, RaiseBudget), §21 (delivery, retries, inbound), §22.1 (derived trace ids), §27.1 (`gateway`, `eventSinks`, `events`, `telemetry`). The demo workflow's review gained `onReject: {goto: implement, maxRejects: 1}`; the plain demo still approves the first time.
+
+Coverage (unit + integration): internal/engine 84.6%, internal/outbox 86.4%, pkg/telemetry 87.5%, plugins/events-webhook 93.9%, plugins/gateway-litellm 77.8%, internal/runs 67.4% (most of its remaining gaps predate M6).
+
+### DoD check
+
+**1. Demo with a low node ceiling: the node becomes `blocked(budget)`, `budget.exceeded` reaches the test webhook, and after the owner raises the ceiling the run continues to completion.** ✅
+```
+$ ./bin/bloomery demo --node-budget 0.01
+…
+    implement succeeded
+    check     succeeded
+    review    waiting_approval
+    review    rejected by bob (automatically)
+    webhook   dev.bloomery.budget.exceeded (signature ok)
+    review    rejected
+    implement blocked
+    webhook   dev.bloomery.budget.raised (signature ok)
+    implement ceiling raised to $1.01 by admin (project owner)
+    implement running
+    implement succeeded
+    …
+    open-mr   succeeded
+✓ run f7b4eb9f-4123-4e64-b510-95c6e7f2b2bd succeeded in 2.8s
+```
+The mock agent spends $0.015 a visit, so the first visit runs under the $0.01 cap and the rework is blocked. `TestDemoBudget` asserts the order (blocked before the raise), the two signed events on the webhook, and success. `TestBudgetBlocksAndRaiseUnblocks` (internal/runs) covers the refusal above mandatory, non-owners, no-op raises, and unblocking.
+
+**2. The webhook receives events with valid signatures; an endpoint failing 3 times is retried with correct backoff.** ✅
+```
+$ go test -tags integration ./internal/outbox -run 'TestWebhookRetriesWithBackoff|TestWebhookGivesUpAndRedelivers' -v
+--- PASS: TestWebhookRetriesWithBackoff (2.42s)
+--- PASS: TestWebhookGivesUpAndRedelivers (1.16s)
+```
+The receiver verifies every signature, fails the first three attempts, and checks the gaps between attempts are 200, 400 and 800 ms (base 200 ms, jitter off), within 300 ms. The event type filter leaves the unmatched event without a delivery. `TestEventsCLI` lists deliveries and redelivers one through the CLI; `TestDeliver` (events-webhook) covers 408/429/5xx as retryable and other 4xx and redirects as permanent.
+
+Final run:
+```
+make lint              PASS (0 issues)
+make test              PASS
+make test-integration  PASS
+make build             PASS
+```
 
 ---
 

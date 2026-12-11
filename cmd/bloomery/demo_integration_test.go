@@ -23,7 +23,7 @@ import (
 func TestDemo(t *testing.T) {
 	var out bytes.Buffer
 	dir := t.TempDir()
-	res, err := runDemo(t.Context(), dir, &out, slog.New(slog.DiscardHandler))
+	res, err := runDemo(t.Context(), dir, demoOptions{}, &out, slog.New(slog.DiscardHandler))
 	require.NoError(t, err, out.String())
 	require.Equal(t, "succeeded", res.Status, out.String())
 	require.Less(t, res.Elapsed, 60*time.Second)
@@ -86,4 +86,21 @@ func TestDemo(t *testing.T) {
 	verify.SetArgs([]string{tampered})
 	require.ErrorIs(t, verify.ExecuteContext(t.Context()), errInvalidBundle)
 	require.Contains(t, cli.String(), "attestations[2] ("+b.Attestations[2].Kind+" "+b.Attestations[2].ID+"): signature")
+}
+
+// M6 DoD 1: with a low node ceiling the rework of implement is blocked on
+// budget, budget.exceeded reaches the webhook with a valid signature, and
+// once the owner raises the ceiling the run continues and succeeds.
+func TestDemoBudget(t *testing.T) {
+	var out bytes.Buffer
+	res, err := runDemo(t.Context(), t.TempDir(), demoOptions{NodeBudgetUSD: 0.01}, &out, slog.New(slog.DiscardHandler))
+	require.NoError(t, err, out.String())
+	require.Equal(t, "succeeded", res.Status, out.String())
+	require.Equal(t, []string{"dev.bloomery.budget.exceeded", "dev.bloomery.budget.raised"}, res.Events, out.String())
+	s := out.String()
+	for _, want := range []string{"rejected by bob", "implement blocked", "webhook   dev.bloomery.budget.exceeded (signature ok)",
+		"ceiling raised to $1.01 by admin", "approved by bob"} {
+		require.Contains(t, s, want)
+	}
+	require.Less(t, strings.Index(s, "implement blocked"), strings.Index(s, "ceiling raised"))
 }

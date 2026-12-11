@@ -49,6 +49,8 @@ type demoResult struct {
 	// Bundle is the exported evidence bundle file; Evidence its report.
 	Bundle   string
 	Evidence *evidence.Report
+	// Events are the event types the demo webhook received, in order.
+	Events []string
 }
 
 // demoVerify is the part of the implement node's verify-report.json the
@@ -92,6 +94,7 @@ func newDemoCmd() *cobra.Command {
 	var dir string
 	var keep bool
 	var timeout time.Duration
+	var opts demoOptions
 	cmd := &cobra.Command{
 		Use:   "demo",
 		Short: "Run a full workflow locally: agent, gate, review, tests, merge request",
@@ -112,7 +115,7 @@ func newDemoCmd() *cobra.Command {
 					defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
 				}
 			}
-			res, err := runDemo(ctx, dir, cmd.OutOrStdout(), slog.New(slog.NewTextHandler(cmd.ErrOrStderr(), &slog.HandlerOptions{Level: slog.LevelWarn})))
+			res, err := runDemo(ctx, dir, opts, cmd.OutOrStdout(), slog.New(slog.NewTextHandler(cmd.ErrOrStderr(), &slog.HandlerOptions{Level: slog.LevelWarn})))
 			if err != nil {
 				return err
 			}
@@ -128,11 +131,13 @@ func newDemoCmd() *cobra.Command {
 	cmd.Flags().StringVar(&dir, "dir", "", "directory for demo data (default: a temporary directory, removed afterwards)")
 	cmd.Flags().BoolVar(&keep, "keep", false, "keep the temporary directory (repository, database) after the demo")
 	cmd.Flags().DurationVar(&timeout, "timeout", 3*time.Minute, "give up after this long")
+	cmd.Flags().Float64Var(&opts.NodeBudgetUSD, "node-budget", 0, "cap implement at this many USD (e.g. 0.01): the reviewer rejects once,\n"+
+		"the rework is blocked on budget, a local webhook receives budget.exceeded and the owner raises the ceiling")
 	return cmd
 }
 
 // runDemo runs the demo in dir and reports progress to out.
-func runDemo(ctx context.Context, dir string, out io.Writer, log *slog.Logger) (demoResult, error) {
+func runDemo(ctx context.Context, dir string, opts demoOptions, out io.Writer, log *slog.Logger) (demoResult, error) {
 	start := time.Now()
 	step := func(format string, a ...any) { _, _ = fmt.Fprintf(out, "▸ "+format+"\n", a...) }
 
@@ -157,13 +162,19 @@ func runDemo(ctx context.Context, dir string, out io.Writer, log *slog.Logger) (
 	if err != nil {
 		return demoResult{}, err
 	}
+	hook, err := startDemoWebhook(ctx, opts, out)
+	if err != nil {
+		return demoResult{}, err
+	}
+	defer hook.close()
 	srvCtx, stopServer := context.WithCancel(ctx)
 	addrs := make(chan string, 1)
 	srvDone := make(chan error, 1)
 	go func() {
 		srvDone <- runServer(srvCtx, serveConfig{Listen: "127.0.0.1:0", DatabaseURL: pg.URL(), Users: users,
 			ArtifactStore: server.PluginConfig{Plugin: "fs", Config: map[string]any{"dir": filepath.Join(dir, "artifacts")}},
-			Signer:        server.DefaultSigner(filepath.Join(dir, "server-key.pem"))},
+			Signer:        server.DefaultSigner(filepath.Join(dir, "server-key.pem")),
+			EventSinks:    hook.sinks(), Events: server.EventsConfig{PollInterval: 50 * time.Millisecond, RetryBase: 100 * time.Millisecond}},
 			log, func(a string) { addrs <- a })
 	}()
 	defer func() {
@@ -191,7 +202,7 @@ func runDemo(ctx context.Context, dir string, out io.Writer, log *slog.Logger) (
 	if err != nil {
 		return demoResult{}, err
 	}
-	n, err := applyDemo(ctx, admin, repo)
+	n, err := applyDemo(ctx, admin, repo, opts)
 	if err != nil {
 		return demoResult{}, err
 	}
@@ -208,7 +219,7 @@ func runDemo(ctx context.Context, dir string, out io.Writer, log *slog.Logger) (
 	defer stopRunner()
 	step("runner registered (process sandbox, mock harness)")
 
-	res, err := demoRun(ctx, as, out)
+	res, err := demoRun(ctx, as, out, opts, hook)
 	if err != nil {
 		return res, err
 	}
@@ -278,7 +289,7 @@ func gitOut(ctx context.Context, dir string, args ...string) (string, error) {
 }
 
 // applyDemo applies examples/workflows/demo.yaml with the repository path.
-func applyDemo(ctx context.Context, c clients, repo string) (int, error) {
+func applyDemo(ctx context.Context, c clients, repo string, opts demoOptions) (int, error) {
 	raw, err := examples.Demo.ReadFile("workflows/demo.yaml")
 	if err != nil {
 		return 0, fmt.Errorf("demo resources: %w", err)
@@ -289,6 +300,11 @@ func applyDemo(ctx context.Context, c clients, repo string) (int, error) {
 	}
 	defer func() { _ = os.Remove(f.Name()) }()
 	doc := strings.ReplaceAll(string(raw), examples.DemoRepoPlaceholder, `"`+repo+`"`)
+	if opts.NodeBudgetUSD > 0 {
+		const verify = "policy: {defaults: {verify: {maxFixRounds: 2}}}"
+		doc = strings.Replace(doc, verify, fmt.Sprintf("policy: {defaults: {verify: {maxFixRounds: 2}, budget: {nodeUsdMax: %g}}}",
+			opts.NodeBudgetUSD), 1)
+	}
 	if _, err := f.WriteString(doc); err != nil {
 		return 0, fmt.Errorf("demo resources: %w", err)
 	}
@@ -328,7 +344,7 @@ func startDemoRunner(ctx context.Context, url, token, dir string, log *slog.Logg
 
 // demoRun starts the run, approves the review as the reviewer and follows
 // the nodes until the run ends.
-func demoRun(ctx context.Context, as func(string) (clients, error), out io.Writer) (demoResult, error) {
+func demoRun(ctx context.Context, as func(string) (clients, error), out io.Writer, opts demoOptions, hook *demoWebhook) (demoResult, error) {
 	trigger, err := as(demoTrigger)
 	if err != nil {
 		return demoResult{}, err
@@ -337,6 +353,11 @@ func demoRun(ctx context.Context, as func(string) (clients, error), out io.Write
 	if err != nil {
 		return demoResult{}, err
 	}
+	owner, err := as("admin")
+	if err != nil {
+		return demoResult{}, err
+	}
+	rejected, raised := opts.NodeBudgetUSD <= 0, opts.NodeBudgetUSD <= 0
 	started, err := trigger.runs.StartRun(ctx, connect.NewRequest(&bloomeryv1.StartRunRequest{Project: demoProject, Workflow: demoWorkflow}))
 	if err != nil {
 		return demoResult{}, rpcError("start run", err)
@@ -358,7 +379,22 @@ func demoRun(ctx context.Context, as func(string) (clients, error), out io.Write
 			}
 			seen[key] = n.GetStatus()
 			_, _ = fmt.Fprintf(out, "    %-9s %s\n", n.GetKey(), n.GetStatus())
-			if n.GetKey() == "review" && n.GetStatus() == "waiting_approval" && !approved {
+			if n.GetKey() == "review" && n.GetStatus() == "waiting_approval" && !rejected {
+				if _, err := reviewer.inbox.Reject(ctx, connect.NewRequest(&bloomeryv1.RejectRequest{
+					RunId: run.GetId(), NodeKey: "review", Comment: "please rework (bloomery demo --node-budget)"})); err != nil {
+					return demoResult{}, rpcError("reject review", err)
+				}
+				rejected = true
+				_, _ = fmt.Fprintf(out, "    %-9s rejected by %s (automatically)\n", "review", demoReviewer)
+				continue
+			}
+			if n.GetKey() == "implement" && n.GetStatus() == "blocked" && !raised {
+				if err := raiseDemoBudget(ctx, owner, hook, run.GetId(), opts, out); err != nil {
+					return demoResult{}, err
+				}
+				raised = true
+			}
+			if n.GetKey() == "review" && n.GetStatus() == "waiting_approval" && !approved && raised {
 				if _, err := reviewer.inbox.Approve(ctx, connect.NewRequest(&bloomeryv1.ApproveRequest{
 					RunId: run.GetId(), NodeKey: "review", Comment: "auto-approved by bloomery demo"})); err != nil {
 					return demoResult{}, rpcError("approve review", err)
@@ -369,7 +405,7 @@ func demoRun(ctx context.Context, as func(string) (clients, error), out io.Write
 		}
 		switch run.GetStatus() {
 		case "succeeded", "failed", "canceled":
-			return demoResult{RunID: run.GetId(), Status: run.GetStatus(), Branch: run.GetBranch()}, nil
+			return demoResult{RunID: run.GetId(), Status: run.GetStatus(), Branch: run.GetBranch(), Events: hook.received()}, nil
 		}
 		select {
 		case <-ctx.Done():
