@@ -13,6 +13,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # Tool modules may need a newer patch release than go.mod (tools/buf);
+  # let the go command fetch it instead of failing on the installed one.
+  GOTOOLCHAIN: auto
   GO_CACHE_DEPS: |
     go.sum
     tools/*/go.sum
@@ -26,7 +29,10 @@ jobs:
         with:
           go-version-file: go.mod
           cache-dependency-path: ${{ env.GO_CACHE_DEPS }}
-      - run: make lint
+      - run: set -o pipefail; make lint 2>&1 | tee -a /tmp/ci.log
+      - name: annotate failures
+        if: failure()
+        run: .github/scripts/annotate-failures.sh /tmp/ci.log
 
   generate:
     runs-on: ubuntu-latest
@@ -36,7 +42,10 @@ jobs:
         with:
           go-version-file: go.mod
           cache-dependency-path: ${{ env.GO_CACHE_DEPS }}
-      - run: make generate-check
+      - run: set -o pipefail; make generate-check 2>&1 | tee -a /tmp/ci.log
+      - name: annotate failures
+        if: failure()
+        run: .github/scripts/annotate-failures.sh /tmp/ci.log
 
   unit:
     runs-on: ubuntu-latest
@@ -46,8 +55,11 @@ jobs:
         with:
           go-version-file: go.mod
           cache-dependency-path: ${{ env.GO_CACHE_DEPS }}
-      - run: make test
+      - run: set -o pipefail; make test 2>&1 | tee -a /tmp/ci.log
       - run: make build
+      - name: annotate failures
+        if: failure()
+        run: .github/scripts/annotate-failures.sh /tmp/ci.log
 
   web:
     runs-on: ubuntu-latest
@@ -73,7 +85,10 @@ jobs:
         with:
           go-version-file: go.mod
           cache-dependency-path: ${{ env.GO_CACHE_DEPS }}
-      - run: go test -race -tags docker ./conformance/sandbox ./plugins/sandbox-docker
+      - run: set -o pipefail; go test -race -tags docker ./conformance/sandbox ./plugins/sandbox-docker 2>&1 | tee -a /tmp/ci.log
+      - name: annotate failures
+        if: failure()
+        run: .github/scripts/annotate-failures.sh /tmp/ci.log
 
   image:
     runs-on: ubuntu-latest
@@ -100,4 +115,7 @@ jobs:
             ~/.embedded-postgres-go
             ~/.cache/bloomery/postgres
           key: embedded-postgres-${{ runner.os }}-${{ hashFiles('go.sum') }}
-      - run: make test-integration
+      - run: set -o pipefail; make test-integration 2>&1 | tee -a /tmp/ci.log
+      - name: annotate failures
+        if: failure()
+        run: .github/scripts/annotate-failures.sh /tmp/ci.log
