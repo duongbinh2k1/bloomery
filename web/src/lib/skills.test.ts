@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import { SkillReviewSchema } from "@gen/resource_pb";
-import { bytes, shortDigest, tier, waitingOnMe } from "./skills";
+import { bytes, files, shortDigest, tier, waitingOnMe } from "./skills";
 
 const s = (name: string, state: string, canApprove: boolean, riskTier: number) =>
   create(SkillReviewSchema, { scope: "org", name, state, canApprove, riskTier });
@@ -17,5 +17,7 @@ describe("skills", () => {
     expect(shortDigest("sha256:0123456789abcdef")).toBe("0123456789ab");
     expect(bytes(512)).toBe("512 B");
     expect(bytes(2048n)).toBe("2.0 KB");
+    expect(files(1)).toBe("1 file");
+    expect(files(2)).toBe("2 files");
   });
 });

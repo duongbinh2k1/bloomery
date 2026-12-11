@@ -8,7 +8,7 @@ import { api, idem } from "../api";
 import { SchemaForm } from "../components/SchemaForm";
 import { Empty, ErrorNote, PageHead } from "../components/ui";
 import { ago, shortId, usd, when } from "../lib/format";
-import { bytes, key as skillKey, shortDigest, tier, waitingOnMe } from "../lib/skills";
+import { bytes, files, key as skillKey, shortDigest, tier, waitingOnMe } from "../lib/skills";
 
 const KIND: Record<string, [string, string]> = {
   approval: ["Approval", "wait"],
@@ -59,8 +59,10 @@ export function InboxPage() {
               return (
                 <button key={k} className="queue-item" aria-current={k === (shownSkill && skillKey(shownSkill))} onClick={() => setParams({ item: `skill:${k}` }, { replace: true })}>
                   <span className="queue-top">
-                    <span className="chip info">Skill</span>
-                    <span className={`chip ${t.tone}`}>{t.label}</span>
+                    <span style={{ display: "flex", gap: "var(--space-2)", alignItems: "center" }}>
+                      <span className="chip info">Skill</span>
+                      <span className={`chip ${t.tone}`}>{t.label}</span>
+                    </span>
                     {s.pushedAt && <span className="note">{ago(s.pushedAt).replace(" ago", "")}</span>}
                   </span>
                   <span className="queue-title">Review skill {s.name}</span>
@@ -120,7 +122,7 @@ function SkillItem({ skill: s }: { skill: SkillReview }) {
               <span className="mono" title={s.digest}>
                 {shortDigest(s.digest)}
               </span>{" "}
-              · {s.files} files · {bytes(s.sizeBytes)}
+              · {files(s.files)} · {bytes(s.sizeBytes)}
             </dd>
           </div>
           <div>

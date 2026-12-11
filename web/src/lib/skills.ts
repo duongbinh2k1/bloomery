@@ -38,3 +38,7 @@ export function bytes(n: number | bigint): string {
   if (v < 1024 * 1024) return `${(v / 1024).toFixed(1)} KB`;
   return `${(v / 1024 / 1024).toFixed(1)} MB`;
 }
+
+export function files(n: number): string {
+  return n === 1 ? "1 file" : `${n} files`;
+}

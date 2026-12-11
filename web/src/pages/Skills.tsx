@@ -4,7 +4,7 @@ import type { SkillReview } from "@gen/resource_pb";
 import { api, idem } from "../api";
 import { Empty, ErrorNote, PageHead, Tabs } from "../components/ui";
 import { ago, when } from "../lib/format";
-import { bytes, key, shortDigest, stateTone, tier, waitingOnMe } from "../lib/skills";
+import { bytes, files, key, shortDigest, stateTone, tier, waitingOnMe } from "../lib/skills";
 
 type Filter = "all" | "mine" | "pending" | "approved";
 
@@ -143,7 +143,7 @@ function Row({ skill: s }: { skill: SkillReview }) {
         </span>
         {s.pushedBy && (
           <span className="sub" title={when(s.pushedAt)}>
-            {s.files} files · {bytes(s.sizeBytes)} · pushed by {s.pushedBy}
+            {files(s.files)} · {bytes(s.sizeBytes)} · pushed by {s.pushedBy}
           </span>
         )}
       </td>
