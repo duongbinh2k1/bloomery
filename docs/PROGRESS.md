@@ -12,8 +12,55 @@ Milestone status for `docs/en/IMPLEMENTATION_PLAN.md`. English only.
 | M5 — Evidence and verification | ✅ Done (2026-12-11) |
 | M6 — Budget, model gateway, events and webhooks | ✅ Done (2026-12-11) |
 | M7 — Foreach, branch integration, wait/CI, GitLab | ✅ Done (2026-12-11) |
-| M8 — UI and OIDC | Not started |
+| M8 — UI and OIDC | ✅ Done (2026-12-11) |
 | M9 — v0.1 finishing | Not started |
+
+---
+
+## M8 — UI and OIDC
+
+### Work items
+
+| # | Item | Result | Commit |
+|---|---|---|---|
+| 1 | OIDC, sessions, API tokens | Authorization code + PKCE + nonce under `/auth/` (`coreos/go-oidc`), server-side sessions in an HttpOnly SameSite=Lax cookie (digest stored, 12h), personal tokens `blp_…` (digest stored, 30 days, at most 365, owner-only list and revoke) next to users-file tokens. Cookies authenticate only POSTs with an API content type and a matching `Origin`. `AuthService`: `WhoAmI`, `Create/List/RevokeAPIToken`; `auth.tokenLogin` for development. Audit + events for every credential change (migration 0010, ADR 0021). Tested against an in-memory OIDC provider | `6151db1` |
+| 2 | API for the UI | `InboxService.SubmitForm` (values checked against the node's JSON Schema, become `outputs.form`; plain `Approve` refused on form nodes; inbox items of kind `form` carry the schema; migration 0011), `RunService.ListTasks`, `GetTaskLogs` (paged by seq), `Run.graph` (frozen nodes and edges) | `72c7be5` |
+| 3 | `MetricsService` + SQL views | `ProcessMetrics` over `metric_runs` / `metric_node_groups` (migration 0012) with project/workflow/pack/time filters; accepted runs from merged MRs (`scm.InboundEvent.MergedMR`, GitLab merge request hooks, `dev.bloomery.mr.merged`); snapshots freeze pack names; project metrics need read access, org-wide org-admin (ADR 0022) | `ccc78bc` |
+| 4 | UI | React + Vite + Connect-ES in `web/`, `make web` → `internal/webui/dist`, embedded and served on non-API GET paths with a strict CSP (no inline scripts, no framing). Runs (filters, start), run detail (graph colored by state over `WatchRun`, nodes/outputs, tasks + logs, artifacts, evidence verify/export, signals, cancel), inbox (approve, reject with comment, forms, raise budget), metrics, runners (status, revoke, join tokens), read-only resources. `bloomery dev --demo`. CI job builds and type-checks the UI | `f985f63` |
+
+Design notes (DESIGN updated in en + vi): §11.1 (sessions, tokens, OIDC as built), §8.2 (`human` forms), §18 (merged MR events), §22.2 (metrics as built), §24 (`AuthService`, `ListTasks`, `GetTaskLogs`), §25 (`dev --demo`), §27.1 (auth config), tech stack and layout rows for the embedded UI. ADR 0021, 0022. BACKLOG: OIDC group mapping, browser e2e tests, merged-MR events from `scm-local`, a tokens page in the UI.
+
+Coverage (unit + integration): internal/authn 76.5% (with the cmd/bloomery OIDC tests), internal/metrics 94.1%, internal/webui 88.2%, internal/runs 65.5%, internal/engine 84.3%, plugins/scm-gitlab 85.6%; UI logic (graph layout, schema forms, formatting): 6 vitest tests.
+
+### DoD check
+
+**1. The whole demo can be driven through the UI without the CLI.** ✅
+Checked in the built-in browser against `./bin/bloomery dev --demo` (fresh data directory, UI built with `make web`):
+- signed in as `alice` with a token from the generated users file (token sign-in → session cookie);
+- Runs → *Start a run* → `greet` / `demo`: the run page opened, the graph showed `design` and `check` succeeded and `review` waiting for approval, *Tasks & logs* showed the design task's log and commit;
+- signed out, signed in as `bob` (job role `Reviewer`): the inbox listed *Approve review* (0 of 1 approvals); *Approve*;
+- the run page showed `stories` (foreach over 2 items, story 0 fixed in verify round 1), integrate and `test` succeed and `ci` waiting for a signal; *Signal* tab → `ci.pipeline.succeeded` → `open-mr` ran and the run **succeeded** (1m 15s, $0.04);
+- *Evidence* → *Verify evidence*: "✓ Evidence verified", 15 attestations (5 task, 9 node, 1 run);
+- *Metrics* for `greet`: first-pass 100% (n=3), auto rate 100% (n=8), approval wait 54s, lead time 1m 15s; *Resources* showed the project's YAML; *Runners* (as admin) listed `dev-runner` online.
+No CSP violations or script errors in the console (only the expected 401s before sign-in). After a server restart the session cookie still worked (sessions live in Postgres).
+
+**2. An admin without the job role does not see the approve button, and the API rejects it too.** ✅
+Signed in as `admin` (org-admin and project owner, no `Reviewer` job role) while `review` was waiting: the inbox said "Nothing is waiting on you" and the run page offered no decision. A direct call from that browser session:
+```
+POST /bloomery.v1.InboxService/Approve {"runId":"325a0a78-…","nodeKey":"review"}
+→ 403 permission_denied: admin does not hold job role "Reviewer" required to decide review
+```
+The same rule is covered by `TestPairApprovalAndSeparationOfDuties` (inbox filtered by job role and separation of duties; `Approve` rejected).
+
+Final run:
+```
+$ make lint && make test && make test-integration && make generate-check
+0 issues.
+(all packages ok)
+$ make web
+Tests  6 passed (6)
+✓ built
+```
 
 ---
 
