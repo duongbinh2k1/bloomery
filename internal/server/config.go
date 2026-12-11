@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/duongbinh2k1/bloomery/pkg/telemetry"
 )
 
 // DefaultListen is the server's listen address when none is configured (DESIGN §27.1).
@@ -39,6 +41,8 @@ type Config struct {
 	// EventSinks receive outbox events (DESIGN §21); none by default.
 	EventSinks []EventSinkConfig `yaml:"eventSinks"`
 	Events     EventsConfig      `yaml:"events"`
+	// Telemetry exports traces over OTLP/HTTP (DESIGN §22.1); off by default.
+	Telemetry telemetry.Config `yaml:"telemetry"`
 }
 
 // AuditConfig configures the audit log (DESIGN §20).

@@ -945,6 +945,7 @@ type Signer interface {
 - Trace OpenTelemetry: span `run` → `node` → `task` → (trên runner) `sandbox.create`, `harness.run`, `verify.check`. Trace context được truyền qua JobSpec. Thuộc tính theo GenAI semantic conventions khi có (model, token).
 - Metrics: số task theo trạng thái, thời gian chờ lease, thời gian thực thi, tỉ lệ lỗi theo harness/provider, số runner khỏe.
 - Log có cấu trúc (slog), luôn kèm `run_id`, `node_key`, `task_id`.
+- Cách hiện thực (M6): engine là reconciler nên không có span nào mở suốt một run. Thay vào đó id được suy ra: trace id là UUID của run, span id của run, node và task là hash từ id của chúng, nên mỗi span được phát ra khi đối tượng kết thúc (span node và run sau khi transaction reconcile commit, span task lúc `CompleteTask` theo thời điểm bắt đầu/kết thúc runner báo) mà vẫn lồng đúng. JobSpec mang `trace.traceparent` chỉ tới span task (nằm trong digest; không chứa bí mật), và runner gắn `runner.task` → `sandbox.create`, `harness.run`, `verify.check`, `artifacts.upload` làm con của nó. Xuất qua OTLP/HTTP, tắt trừ khi đặt `telemetry.otlpEndpoint` (cấu hình server và runner). Thuộc tính GenAI và metrics chưa làm (BACKLOG).
 
 ### 22.2 Chỉ số quy trình (SQL view, API `Metrics`)
 
@@ -1150,6 +1151,7 @@ audit: {checkpointInterval: 1h}          # mặc định 1h (DESIGN §20)
 eventSinks:                              # mặc định: không có (DESIGN §21)
   - {name: ops, plugin: webhook, config: {url: "https://hooks.example.com/bloomery", secretEnv: BLOOMERY_WEBHOOK_SECRET}, types: ["dev.bloomery.budget.*", "dev.bloomery.run.*"]}
 events: {retryBase: 30s, retryMax: 1h, retryFor: 24h}   # mặc định
+telemetry: {otlpEndpoint: "http://otel-collector:4318"}   # mặc định: tắt (DESIGN §22.1)
 gateway: {plugin: litellm, config: {url: http://litellm.internal:4000, masterKeyEnv: LITELLM_MASTER_KEY}}   # mặc định: passthrough (DESIGN §16)
 engine: {workers: 8, pollInterval: 1s}
 telemetry: {otlpEndpoint: "otel-collector:4317"}

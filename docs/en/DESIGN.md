@@ -945,6 +945,7 @@ type Signer interface {
 - OpenTelemetry traces: spans `run` → `node` → `task` → (on the runner) `sandbox.create`, `harness.run`, `verify.check`. Trace context is propagated via the JobSpec. Attributes follow the GenAI semantic conventions where applicable (model, tokens).
 - Metrics: task counts by state, lease wait time, execution time, error rate by harness/provider, healthy runner count.
 - Structured logs (slog), always including `run_id`, `node_key`, `task_id`.
+- As built (M6): the engine is a reconciler, so no span stays open for a run. Ids are derived instead: the trace id is the run's UUID and the run, node and task span ids are hashes of their ids, so each span is emitted when its subject finishes (node and run spans after the reconcile transaction commits, the task span at `CompleteTask` from the runner's start/finish times) and still nests correctly. The JobSpec carries `trace.traceparent` naming the task span (it is inside the digest; it holds no secret), and the runner parents `runner.task` → `sandbox.create`, `harness.run`, `verify.check`, `artifacts.upload` to it. Export is OTLP/HTTP, off unless `telemetry.otlpEndpoint` is set (server and runner config). GenAI attributes and metrics are not done yet (BACKLOG).
 
 ### 22.2 Process metrics (SQL views, `Metrics` API)
 
@@ -1150,6 +1151,7 @@ audit: {checkpointInterval: 1h}          # default 1h (DESIGN §20)
 eventSinks:                              # default: none (DESIGN §21)
   - {name: ops, plugin: webhook, config: {url: "https://hooks.example.com/bloomery", secretEnv: BLOOMERY_WEBHOOK_SECRET}, types: ["dev.bloomery.budget.*", "dev.bloomery.run.*"]}
 events: {retryBase: 30s, retryMax: 1h, retryFor: 24h}   # defaults
+telemetry: {otlpEndpoint: "http://otel-collector:4318"}   # default: off (DESIGN §22.1)
 gateway: {plugin: litellm, config: {url: http://litellm.internal:4000, masterKeyEnv: LITELLM_MASTER_KEY}}   # default: passthrough (DESIGN §16)
 engine: {workers: 8, pollInterval: 1s}
 telemetry: {otlpEndpoint: "otel-collector:4317"}

@@ -160,6 +160,7 @@ const busyDelay = 50 * time.Millisecond
 // place, so the run is picked up again.
 func (e *Engine) Step(ctx context.Context) (bool, error) {
 	var runID string
+	var done applied
 	busy := false
 	err := e.store.InTx(ctx, func(q *db.Queries) error {
 		now, err := q.DBNow(ctx)
@@ -186,7 +187,7 @@ func (e *Engine) Step(ctx context.Context) (bool, error) {
 			return nil
 		}
 		runID = idString(id)
-		if err := e.reconcileRun(ctx, q, id, now.Time); err != nil {
+		if done, err = e.reconcileRun(ctx, q, id, now.Time); err != nil {
 			return fmt.Errorf("run %s: %w", runID, err)
 		}
 		if e.hooks != nil && e.hooks.afterApply != nil {
@@ -200,16 +201,27 @@ func (e *Engine) Step(ctx context.Context) (bool, error) {
 	if busy {
 		return false, errBusy
 	}
+	if runID != "" {
+		emitSpans(ctx, done)
+	}
 	if runID != "" && e.hooks != nil && e.hooks.afterCommit != nil {
 		e.hooks.afterCommit(runID)
 	}
 	return runID != "", nil
 }
 
-func (e *Engine) reconcileRun(ctx context.Context, q *db.Queries, id pgtype.UUID, now time.Time) error {
+// applied is what one committed reconcile changed, for spans.
+type applied struct {
+	row db.Run
+	st  RunState
+	d   Decision
+	now time.Time
+}
+
+func (e *Engine) reconcileRun(ctx context.Context, q *db.Queries, id pgtype.UUID, now time.Time) (applied, error) {
 	row, snap, st, err := Load(ctx, q, id)
 	if err != nil {
-		return err
+		return applied{}, err
 	}
 	d, rerr := e.safeReconcile(snap, st, now)
 	if rerr != nil {
@@ -217,11 +229,11 @@ func (e *Engine) reconcileRun(ctx context.Context, q *db.Queries, id pgtype.UUID
 		d = e.rec.Abort(snap, st, rerr.Error())
 	}
 	if err := Apply(ctx, q, row, d, now); err != nil {
-		return err
+		return applied{}, err
 	}
 	if e.opts.Attester != nil && !d.Empty() {
 		if err := e.opts.Attester.AfterApply(ctx, q, row, d, now); err != nil {
-			return fmt.Errorf("attest: %w", err)
+			return applied{}, fmt.Errorf("attest: %w", err)
 		}
 	}
 	switch {
@@ -235,13 +247,13 @@ func (e *Engine) reconcileRun(ctx context.Context, q *db.Queries, id pgtype.UUID
 		err = q.DeleteWakeup(ctx, id)
 	}
 	if err != nil {
-		return fmt.Errorf("reschedule: %w", err)
+		return applied{}, fmt.Errorf("reschedule: %w", err)
 	}
 	if !d.Empty() {
 		e.log.DebugContext(ctx, "reconciled", "run_id", st.Run.ID, "transitions", len(d.Transitions),
 			"created", len(d.CreateNodes), "tasks", len(d.EnqueueTasks))
 	}
-	return nil
+	return applied{row: row, st: st, d: d, now: now}, nil
 }
 
 // safeReconcile turns a panic in Reconcile into an error.

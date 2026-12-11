@@ -65,6 +65,10 @@ type jobSpec struct {
 	} `json:"script"`
 	Produces []produced `json:"produces"`
 	DataPlan *data.Plan `json:"dataPlan"`
+	// Trace parents the runner's spans to the server's task span.
+	Trace struct {
+		Traceparent string `json:"traceparent"`
+	} `json:"trace"`
 }
 
 // systemPrompt is what Bloomery adds to every agent's system prompt
@@ -152,7 +156,9 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 	}
 
 	x.changed = ws.changed
-	sb, err := x.sandbox(ctx, ws.Dir)
+	sctx, end := startSpan(ctx, "sandbox.create")
+	sb, err := x.sandbox(sctx, ws.Dir)
+	end(err)
 	if err != nil {
 		return outcome{}, fail("sandbox_failed", "%v", err)
 	}
@@ -179,7 +185,10 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 		x.system(ctx, "no changes to commit")
 	}
 	out.commit = sha
-	if out.artifacts, err = x.upload(ctx, ws.Dir); err != nil {
+	uctx, end := startSpan(ctx, "artifacts.upload")
+	out.artifacts, err = x.upload(uctx, ws.Dir)
+	end(err)
+	if err != nil {
 		return outcome{}, err
 	}
 	out.artifacts = append(out.artifacts, x.uploadReport(ctx)...)

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v3"
 
+	"github.com/duongbinh2k1/bloomery/pkg/telemetry"
 	bloomeryrunner "github.com/duongbinh2k1/bloomery/runner"
 )
 
@@ -32,6 +34,11 @@ func newRunnerCmd() *cobra.Command {
 			defer stop()
 			log := slog.New(slog.NewJSONHandler(cmd.ErrOrStderr(), nil))
 			bloomeryrunner.Version = version
+			shutdownTracing, err := telemetry.Setup(ctx, cfg.Telemetry, "bloomery-runner")
+			if err != nil {
+				return err
+			}
+			defer func() { _ = shutdownTracing(context.WithoutCancel(ctx)) }()
 			r, err := bloomeryrunner.New(ctx, cfg, log)
 			if err != nil {
 				return err

@@ -7,6 +7,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/outbox"
 	"github.com/duongbinh2k1/bloomery/internal/outbox/deliveries"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
+	"github.com/duongbinh2k1/bloomery/pkg/telemetry"
 	_ "github.com/duongbinh2k1/bloomery/plugins/builtin" // register builtin plugins
 	"log/slog"
 	"os"
@@ -50,6 +51,7 @@ type serveConfig struct {
 	// EventSinks and Events configure event delivery (DESIGN §21).
 	EventSinks []server.EventSinkConfig
 	Events     server.EventsConfig
+	Telemetry  telemetry.Config
 	// RunnerLease overrides the lease duration (tests and demos).
 	RunnerLease time.Duration
 }
@@ -57,6 +59,11 @@ type serveConfig struct {
 // runServer opens the store and serves until ctx is canceled.
 // onListening, if set, receives the bound address once the server accepts connections.
 func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListening func(addr string)) error {
+	shutdownTracing, err := telemetry.Setup(ctx, cfg.Telemetry, "bloomery-server")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = shutdownTracing(context.WithoutCancel(ctx)) }()
 	st, err := store.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err

@@ -16,6 +16,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/audit"
 	"github.com/duongbinh2k1/bloomery/internal/outbox"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
+	"github.com/duongbinh2k1/bloomery/pkg/telemetry"
 )
 
 // EngineActor is the audit actor for changes the engine makes on its own.
@@ -146,6 +147,8 @@ func enqueueTask(ctx context.Context, q *db.Queries, runID pgtype.UUID, t TaskSp
 		spec[k] = v
 	}
 	spec["taskId"] = idString(id)
+	// The runner parents its spans to the task span (DESIGN §22.1).
+	spec["trace"] = map[string]any{"traceparent": telemetry.Traceparent(idString(runID), idString(id))}
 	canon, digest, err := JobSpecDigest(spec)
 	if err != nil {
 		return err

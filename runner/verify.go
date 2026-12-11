@@ -14,6 +14,7 @@ import (
 	"time"
 
 	validator "github.com/santhosh-tekuri/jsonschema/v6"
+	"go.opentelemetry.io/otel/attribute"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
@@ -103,7 +104,9 @@ func (x *execution) agentLoop(ctx context.Context, sb sandbox.Sandbox, h harness
 	if v == nil {
 		v = &verifySpec{}
 	}
-	res, err := h.Run(ctx, sb, req)
+	hctx, end := startSpan(ctx, "harness.run", attribute.String("bloomery.harness", h.Info().Name))
+	res, err := h.Run(hctx, sb, req)
+	end(err)
 	usage := harness.Usage{}
 	for round := 0; ; round++ {
 		if err != nil {
@@ -120,7 +123,9 @@ func (x *execution) agentLoop(ctx context.Context, sb sandbox.Sandbox, h harness
 		if !v.Enabled {
 			return res, nil
 		}
-		checks, cerr := x.runChecks(ctx, sb, v)
+		vctx, endV := startSpan(ctx, "verify.check", attribute.Int("bloomery.round", round))
+		checks, cerr := x.runChecks(vctx, sb, v)
+		endV(cerr)
 		if cerr != nil {
 			return res, cerr
 		}

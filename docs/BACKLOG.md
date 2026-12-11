@@ -32,3 +32,4 @@ or to an issue.
 | Pin the checkpoint key outside the database | DESIGN §20, M5 | `audit verify` trusts `server_keys`; push checkpoints to WORM storage through an EventSink (M6) and verify against a pinned key. |
 | Task attestations for server-run actions | ADR 0006, M5 | open-mr has none; its merge request is a run-attestation subject. |
 | Deduplicate retried inbound webhooks | DESIGN §21, M6 | A provider retrying a webhook creates a second signal; key signals on the provider's delivery id once a real verifier exists (GitLab, M7). |
+| GenAI span attributes and OTel metrics | DESIGN §22.1, M6 | Traces are done; model/token attributes on harness spans and the metrics list (task counts, lease wait, error rates) are not. |

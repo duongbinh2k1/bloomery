@@ -197,6 +197,7 @@ func (s *Service) complete(ctx context.Context, r *Runner, taskID, leaseID, key 
 		return "", err
 	}
 	var status string
+	var done *db.Task // set when this call recorded the result
 	err = s.store.InTx(ctx, func(q *db.Queries) error {
 		if err := q.LockRun(ctx, first.RunID); err != nil {
 			return fmt.Errorf("lock run: %w", err)
@@ -213,10 +214,14 @@ func (s *Service) complete(ctx context.Context, r *Runner, taskID, leaseID, key 
 			return ErrLeaseLost
 		}
 		status, err = s.record(ctx, q, r, t, key, res, gwUsage, arts, att, extra)
+		done = &t
 		return err
 	})
 	if err != nil {
 		return "", err
+	}
+	if done != nil {
+		taskSpan(ctx, *done, r, status, res)
 	}
 	if first.GatewayKeyID.Valid {
 		s.revokeKey(ctx, first, first.GatewayKeyID.String)

@@ -17,6 +17,8 @@ import (
 	"sync"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+
 	"connectrpc.com/connect"
 
 	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
@@ -25,6 +27,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/signer"
+	"github.com/duongbinh2k1/bloomery/pkg/telemetry"
 )
 
 // Version is reported to the server at registration.
@@ -224,7 +227,9 @@ func (r *Runner) execute(ctx context.Context, l *bloomeryv1.Lease) {
 	log = log.With("run_id", spec.RunID, "node_key", spec.NodeKey)
 	log.InfoContext(ctx, "task started", "kind", spec.Kind)
 
-	taskCtx, cancel := context.WithCancelCause(ctx)
+	tctx, endSpan := startSpan(telemetry.FromTraceparent(ctx, spec.Trace.Traceparent), "runner.task",
+		attribute.String("bloomery.task_id", spec.TaskID), attribute.String("bloomery.kind", spec.Kind))
+	taskCtx, cancel := context.WithCancelCause(tctx)
 	defer cancel(nil)
 	hbDone := make(chan struct{})
 	go func() { defer close(hbDone); r.heartbeats(taskCtx, l, cancel, log) }()
@@ -246,6 +251,7 @@ func (r *Runner) execute(ctx context.Context, l *bloomeryv1.Lease) {
 		log.WarnContext(ctx, "runner stopping; the lease will expire and the task will be re-leased")
 		return
 	}
+	endSpan(err)
 	res := x.result(out, err)
 	if err != nil {
 		log.WarnContext(ctx, "task failed", "error", err)

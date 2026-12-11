@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/duongbinh2k1/bloomery/pkg/telemetry"
 )
 
 // PluginConfig selects a builtin plugin and its configuration.
@@ -44,6 +46,8 @@ type Config struct {
 	// GitAuthor is the commit identity (DESIGN §12.4: the service identity).
 	GitAuthorName  string `yaml:"gitAuthorName"`
 	GitAuthorEmail string `yaml:"gitAuthorEmail"`
+	// Telemetry exports traces over OTLP/HTTP (DESIGN §22.1); off by default.
+	Telemetry telemetry.Config `yaml:"telemetry"`
 }
 
 // Defaults.
