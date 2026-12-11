@@ -697,3 +697,21 @@ dialog[open] { animation: rise 0.28s var(--ease-out) both; }
   .sheet-side { border-left: 0; border-top: 1px solid var(--line); }
   .search { min-width: 0; flex: 1; }
 }
+
+/* ---------- skill bundle files ---------- */
+.skill-files { display: grid; grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.skill-file-list { display: flex; flex-direction: column; gap: 2px; }
+.skill-file-list button {
+  display: flex; flex-direction: column; gap: 4px; padding: var(--space-2) var(--space-3); text-align: left;
+  border: 1px solid transparent; border-radius: var(--radius); background: none; color: var(--text-2); font: inherit; cursor: pointer;
+}
+.skill-file-list button:hover { background: var(--hover); }
+.skill-file-list button[aria-current="true"] { background: var(--ember-tint); border-color: var(--ember-border); color: var(--text); }
+.skill-file-meta { display: flex; align-items: center; gap: var(--space-2); }
+.skill-file-view { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.skill-file-head { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; font-size: var(--text-sm); }
+@media (max-width: 760px) { .skill-files { grid-template-columns: minmax(0, 1fr); } }
+button.linkish { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+button.linkish:hover:not(:disabled) { color: var(--ember-text); }
+button.linkish:disabled { cursor: default; }
+.ledger tr.detail td { background: var(--sunk); padding: var(--space-4); }

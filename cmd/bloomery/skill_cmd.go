@@ -15,7 +15,7 @@ import (
 
 func newSkillCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "skill", Short: "Publish, review and list Agent Skills (ADR 0025)", Args: cobra.NoArgs}
-	cmd.AddCommand(newSkillPushCmd(), newSkillApproveCmd(), newSkillListCmd())
+	cmd.AddCommand(newSkillPushCmd(), newSkillApproveCmd(), newSkillListCmd(), newSkillShowCmd())
 	return cmd
 }
 
@@ -157,6 +157,58 @@ func newSkillListCmd() *cobra.Command {
 			}
 			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", s.GetScope(), s.GetName(), s.GetVersion(),
 				tierNames[s.GetRiskTier()], s.GetState(), s.GetAuthor(), s.GetApprovedBy(), note)
+		}
+		return tw.Flush()
+	}
+	return cmd
+}
+
+func newSkillShowCmd() *cobra.Command {
+	var scope, file string
+	cmd := &cobra.Command{
+		Use:   "show <name> --scope <scope> [--file <path>]",
+		Short: "List the files of a Skill's current bundle, or print one, to review it",
+		Args:  cobra.ExactArgs(1),
+	}
+	newClients := serverFlag(cmd)
+	cmd.Flags().StringVar(&scope, "scope", "", "org, unit/<path> or project/<name>")
+	cmd.Flags().StringVar(&file, "file", "", "print this file of the bundle")
+	_ = cmd.MarkFlagRequired("scope")
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		c, err := newClients()
+		if err != nil {
+			return err
+		}
+		resp, err := c.resources.GetSkillBundle(cmd.Context(), connect.NewRequest(&bloomeryv1.GetSkillBundleRequest{Scope: scope, Name: args[0]}))
+		if err != nil {
+			return rpcError("get skill bundle", err)
+		}
+		out := cmd.OutOrStdout()
+		if file != "" {
+			for _, f := range resp.Msg.GetFiles() {
+				if f.GetPath() != file {
+					continue
+				}
+				if f.GetBinary() {
+					return fmt.Errorf("%s is binary (%d bytes)", file, f.GetSize())
+				}
+				_, err := fmt.Fprint(out, f.GetText())
+				if err == nil && f.GetTruncated() {
+					_, err = fmt.Fprintf(cmd.ErrOrStderr(), "\n(cut at %d of %d bytes)\n", len(f.GetText()), f.GetSize())
+				}
+				return err
+			}
+			return fmt.Errorf("the bundle has no file %q", file)
+		}
+		_, _ = fmt.Fprintln(out, resp.Msg.GetDigest())
+		tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
+		_, _ = fmt.Fprintln(tw, "MODE\tSIZE\tRISK\tPATH")
+		for _, f := range resp.Msg.GetFiles() {
+			risk := ""
+			if f.GetRiskTier() > 0 {
+				risk = tierNames[f.GetRiskTier()]
+			}
+			_, _ = fmt.Fprintf(tw, "%04o\t%d\t%s\t%s\n", f.GetMode(), f.GetSize(), risk, f.GetPath())
 		}
 		return tw.Flush()
 	}

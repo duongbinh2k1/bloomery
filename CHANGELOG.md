@@ -13,6 +13,9 @@ and may change between minor versions.
   secrets and ranks each by risk (0 instructions, 1 scripts, 2 network or
   MCP). A bundle is usable once an owner other than its pusher and author
   approves it (`bloomery skill approve`), except tier 0 at project scope.
+  Reviewers read the bundle's files in the Inbox, on the Skills page or
+  with `bloomery skill show`. Owners may be `unit:<path>` or
+  `project:<name>`; a Skill cannot shadow a name in `skills.required`.
   `sharedWith`, `deprecated` and `sunset` on Skills. Policy fields
   `skills.required`, `skills.maxActive`, `skills.maxRiskTier`.
 - Runs freeze skill digests in their snapshot; runners fetch only the

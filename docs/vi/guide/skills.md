@@ -47,7 +47,10 @@ flowchart LR
    tác giả revision hiện tại của Skill. Skill mức 0 ở scope project không
    cần duyệt. Duyệt bằng `bloomery skill approve api-standard --scope org`,
    trên trang **Skills**, hoặc trong **Inbox**: skill đang chờ bạn hiện
-   cạnh các yêu cầu duyệt của run.
+   cạnh các yêu cầu duyệt của run. Hãy đọc bundle trước: Inbox và trang
+   Skills hiện các file và đánh dấu script, còn `bloomery skill show
+   api-standard --scope org [--file scripts/lint.sh]` làm việc tương tự
+   trên terminal.
 4. **Đóng băng.** Khi run bắt đầu, snapshot ghi `tên → {digest, riskTier}`
    cho mọi skill mà agent profile của run dùng. Push phiên bản mới sau đó
    không ảnh hưởng run đang chạy.
@@ -126,7 +129,6 @@ Cách bật gateway trên runner nằm trong
 
 ## Chưa có
 
-- Xem file trong bundle trên UI.
 - Lấy bundle từ OCI registry hoặc Git.
 - MCP server stdio dạng image ghim theo digest, và duyệt khi `McpServer`
   thay đổi.

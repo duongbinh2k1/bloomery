@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/hex"
@@ -9,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sort"
+	"unicode/utf8"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -23,6 +25,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/resource"
 	"github.com/duongbinh2k1/bloomery/internal/skills"
 	api "github.com/duongbinh2k1/bloomery/pkg/resource"
+	"github.com/duongbinh2k1/bloomery/pkg/skill"
 )
 
 // ResourceHandler implements bloomery.v1.ResourceService and the audit part
@@ -77,6 +80,63 @@ func (h *ResourceHandler) ApproveSkill(ctx context.Context, req *connect.Request
 		return nil, toConnectError(ctx, h.log, err)
 	}
 	return connect.NewResponse(&bloomeryv1.ApproveSkillResponse{Skill: skillReviewProto(r)}), nil
+}
+
+// Limits on the bundle text GetSkillBundle returns.
+const (
+	maxSkillFileText  = 64 << 10
+	maxSkillTotalText = 1 << 20
+)
+
+// GetSkillBundle implements ResourceService.GetSkillBundle.
+func (h *ResourceHandler) GetSkillBundle(ctx context.Context, req *connect.Request[bloomeryv1.GetSkillBundleRequest]) (*connect.Response[bloomeryv1.GetSkillBundleResponse], error) {
+	if h.skills == nil {
+		return nil, connect.NewError(connect.CodeUnimplemented, errors.New("this server stores no skill bundles"))
+	}
+	if req.Msg.GetScope() == "" || req.Msg.GetName() == "" {
+		return nil, invalidArgument("scope", "scope and name are required")
+	}
+	st, err := h.svc.Get(ctx, api.KindSkill, req.Msg.GetScope(), req.Msg.GetName())
+	if err != nil {
+		return nil, toConnectError(ctx, h.log, err)
+	}
+	spec, err := api.DecodeSpec[api.SkillSpec](st.Object)
+	if err != nil {
+		return nil, toConnectError(ctx, h.log, err)
+	}
+	b, err := h.skills.Get(ctx, spec.Digest)
+	if errors.Is(err, skills.ErrNotFound) {
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("bundle %s was not pushed to this server", spec.Digest))
+	}
+	if err != nil {
+		return nil, toConnectError(ctx, h.log, err)
+	}
+	return connect.NewResponse(&bloomeryv1.GetSkillBundleResponse{Digest: b.Digest, Files: skillFiles(b.Files)}), nil
+}
+
+// skillFiles renders bundle files for reviewers, cutting text to the limits.
+func skillFiles(files []skill.File) []*bloomeryv1.SkillFile {
+	out := make([]*bloomeryv1.SkillFile, 0, len(files))
+	budget := maxSkillTotalText
+	for _, f := range files {
+		p := &bloomeryv1.SkillFile{Path: f.Path, Mode: uint32(f.Mode.Perm()), Size: int64(len(f.Data)), RiskTier: int32(skill.FileRisk(f))} //nolint:gosec // 0..2
+		if !utf8.Valid(f.Data) || bytes.IndexByte(f.Data, 0) >= 0 {
+			p.Binary = true
+			out = append(out, p)
+			continue
+		}
+		text := f.Data
+		if limit := min(maxSkillFileText, budget); len(text) > limit {
+			text, p.Truncated = text[:limit], true
+			for len(text) > 0 && !utf8.Valid(text) {
+				text = text[:len(text)-1]
+			}
+		}
+		budget -= len(text)
+		p.Text = string(text)
+		out = append(out, p)
+	}
+	return out
 }
 
 // ListSkills implements ResourceService.ListSkills.

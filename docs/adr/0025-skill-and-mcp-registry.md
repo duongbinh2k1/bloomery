@@ -163,6 +163,10 @@ catalog (owners, versions, tier, state, where used). A Pack may ship
   Skill using ApproveSkill's own rules, and pending Skills the caller may
   approve appear in the Inbox next to run decisions (and in its count).
   The server checks again on approve.
+  `GetSkillBundle` returns the current bundle's files (each cut to 64 KiB,
+  1 MiB in all; binary files by size only) with what each file adds to the
+  tier, so reviewers read what they approve in the Inbox, on the Skills
+  page (expand a row) or with `bloomery skill show`.
 - **Step C (MCP gateway):**
   - `McpServerSpec` gains `toolPins` (tool name → hex sha256 of the JCS
     form of name, description and input schema; `bloomery mcp pin <url>`

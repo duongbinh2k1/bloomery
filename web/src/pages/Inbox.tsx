@@ -6,6 +6,7 @@ import type { InboxItem } from "@gen/run_pb";
 import type { SkillReview } from "@gen/resource_pb";
 import { api, idem } from "../api";
 import { SchemaForm } from "../components/SchemaForm";
+import { SkillFiles } from "../components/SkillFiles";
 import { Empty, ErrorNote, PageHead } from "../components/ui";
 import { ago, shortId, usd, when } from "../lib/format";
 import { bytes, files, key as skillKey, shortDigest, tier, waitingOnMe } from "../lib/skills";
@@ -136,9 +137,11 @@ function SkillItem({ skill: s }: { skill: SkillReview }) {
             <dd>{s.owners.length ? s.owners.join(", ") : "admins of the scope"}</dd>
           </div>
         </dl>
-        <p className="note">
-          Check the source this digest was pushed from before approving. Runs pin this exact digest; a new version needs a new review.
-        </p>
+        <section aria-label="Bundle files" className="stack" style={{ gap: "var(--space-3)" }}>
+          <h3 style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--muted)", fontWeight: 500 }}>What you approve</h3>
+          <SkillFiles scope={s.scope} name={s.name} digest={s.digest} />
+        </section>
+        <p className="note">Runs pin this exact digest; a new version needs a new review.</p>
         <ErrorNote error={approve.error} />
         <div className="row">
           <button className="btn primary" onClick={() => approve.mutate()} disabled={approve.isPending}>

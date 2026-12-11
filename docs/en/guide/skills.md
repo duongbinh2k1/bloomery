@@ -48,7 +48,9 @@ flowchart LR
    project scope needs no review. Approve with
    `bloomery skill approve api-standard --scope org`, on the **Skills**
    page, or in the **Inbox**, where skills waiting on you appear next to
-   run approvals.
+   run approvals. Read the bundle first: the Inbox and the Skills page show
+   its files and flag scripts, and `bloomery skill show api-standard
+   --scope org [--file scripts/lint.sh]` does the same from a terminal.
 4. **Freeze.** When a run starts, its snapshot records
    `name → {digest, riskTier}` for every skill its agent profiles use.
    Pushing a new version later does not change a running run.
@@ -127,6 +129,5 @@ Setting up the gateway on a runner is covered in the
 
 ## Not yet
 
-- Viewing a bundle's files in the UI.
 - Pulling bundles from OCI registries or Git.
 - stdio MCP servers as pinned images, and approval of `McpServer` changes.

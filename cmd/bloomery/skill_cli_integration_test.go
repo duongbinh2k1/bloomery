@@ -39,6 +39,12 @@ func TestSkillPush(t *testing.T) {
 	require.Contains(t, out, "Skill org/api-standard created")
 	require.Contains(t, out, "(2 files, risk tier 1 scripts)")
 	require.Regexp(t, `org\s+api-standard\s+1.0.0\s+1 scripts\s+pending\s+admin`, mustCLI(t, "skill", "list"))
+	shown := mustCLI(t, "skill", "show", "api-standard", "--scope", "org")
+	require.Contains(t, shown, digest)
+	require.Regexp(t, `0755\s+10\s+1 scripts\s+scripts/lint.sh`, shown)
+	require.Contains(t, mustCLI(t, "skill", "show", "api-standard", "--scope", "org", "--file", "SKILL.md"), "# v1")
+	_, err := runCLI(t, "skill", "show", "api-standard", "--scope", "org", "--file", "nope")
+	require.ErrorContains(t, err, `no file "nope"`)
 
 	// Owners are kept across pushes; the pusher cannot approve.
 	withOwners := filepath.Join(t.TempDir(), "skill.yaml")
@@ -48,7 +54,7 @@ metadata: {name: api-standard, scope: org}
 spec: {digest: "`+digest+`", version: 1.0.0, description: How APIs are designed here., owners: [alice]}
 `), 0o644))
 	mustCLI(t, "apply", "-f", withOwners)
-	_, err := runCLI(t, "skill", "approve", "api-standard", "--scope", "org")
+	_, err = runCLI(t, "skill", "approve", "api-standard", "--scope", "org")
 	require.ErrorContains(t, err, "another owner must approve it")
 	alice, err := authn.TokenFor(usersFile, "alice")
 	require.NoError(t, err)

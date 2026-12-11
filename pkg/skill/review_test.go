@@ -34,6 +34,12 @@ func TestRiskTier(t *testing.T) {
 	}
 }
 
+func TestFileRisk(t *testing.T) {
+	require.Equal(t, TierInstructions, FileRisk(File{Path: "SKILL.md", Data: []byte("curl https://x")}), "text is not run")
+	require.Equal(t, TierScripts, FileRisk(File{Path: "a.sh", Data: []byte("echo")}))
+	require.Equal(t, TierNetwork, FileRisk(File{Path: "a.sh", Data: []byte("wget x")}))
+}
+
 func TestScanSecrets(t *testing.T) {
 	clean := mk(t, "", File{Path: "a.md", Data: []byte("use $GITHUB_TOKEN from the environment\nsk-short\n")})
 	require.Empty(t, ScanSecrets(clean))

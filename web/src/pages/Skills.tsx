@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Fragment, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { SkillReview } from "@gen/resource_pb";
 import { api, idem } from "../api";
+import { SkillFiles } from "../components/SkillFiles";
 import { Empty, ErrorNote, PageHead, Tabs } from "../components/ui";
 import { ago, when } from "../lib/format";
 import { bytes, files, key, shortDigest, stateTone, tier, waitingOnMe } from "../lib/skills";
@@ -113,49 +115,61 @@ function Row({ skill: s }: { skill: SkillReview }) {
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["skills"] }),
   });
   const t = tier(s.riskTier);
+  const [open, setOpen] = useState(false);
   return (
-    <tr className={s.sunset ? "muted" : undefined}>
-      <th scope="row">
-        <span className="strong">{s.name}</span>
-        {s.version && <span className="tag" style={{ marginLeft: "var(--space-2)" }}>v{s.version}</span>}
-        {s.description && <span className="sub">{s.description}</span>}
-        {s.deprecated && <span className="sub warn-text">Deprecated: {s.deprecated}</span>}
-        {s.sunset && <span className="sub warn-text">Sunset {s.sunset}</span>}
-      </th>
-      <td className="mono">{s.scope}</td>
-      <td>
-        <span className={`chip ${t.tone}`}>
-          {t.label}
-        </span>
-        <span className="sub">{t.hint}</span>
-      </td>
-      <td>
-        <span className={`chip ${stateTone(s.state)}`}>{s.state}</span>
-        {s.approvedBy && (
-          <span className="sub" title={when(s.approvedAt)}>
-            by {s.approvedBy} · {ago(s.approvedAt)}
-          </span>
-        )}
-      </td>
-      <td>
-        <span className="mono" title={s.digest}>
-          {shortDigest(s.digest)}
-        </span>
-        {s.pushedBy && (
-          <span className="sub" title={when(s.pushedAt)}>
-            {files(s.files)} · {bytes(s.sizeBytes)} · pushed by {s.pushedBy}
-          </span>
-        )}
-      </td>
-      <td className="mono">{s.owners.join(", ") || <span className="note">scope admins</span>}</td>
-      <td className="num">
-        {s.canApprove && (
-          <button className="btn primary small" disabled={approve.isPending} onClick={() => approve.mutate()}>
-            Approve
+    <Fragment>
+      <tr className={s.sunset ? "muted" : undefined}>
+        <th scope="row">
+          <button type="button" className="linkish strong" aria-expanded={open} onClick={() => setOpen(!open)} disabled={s.riskTier < 0} title={s.riskTier < 0 ? "bundle not pushed to this server" : "show files"}>
+            {open ? "▾" : "▸"} {s.name}
           </button>
-        )}
-        <ErrorNote error={approve.error} />
-      </td>
-    </tr>
+          {s.version && <span className="tag" style={{ marginLeft: "var(--space-2)" }}>v{s.version}</span>}
+          {s.description && <span className="sub">{s.description}</span>}
+          {s.deprecated && <span className="sub warn-text">Deprecated: {s.deprecated}</span>}
+          {s.sunset && <span className="sub warn-text">Sunset {s.sunset}</span>}
+        </th>
+        <td className="mono">{s.scope}</td>
+        <td>
+          <span className={`chip ${t.tone}`}>
+            {t.label}
+          </span>
+          <span className="sub">{t.hint}</span>
+        </td>
+        <td>
+          <span className={`chip ${stateTone(s.state)}`}>{s.state}</span>
+          {s.approvedBy && (
+            <span className="sub" title={when(s.approvedAt)}>
+              by {s.approvedBy} · {ago(s.approvedAt)}
+            </span>
+          )}
+        </td>
+        <td>
+          <span className="mono" title={s.digest}>
+            {shortDigest(s.digest)}
+          </span>
+          {s.pushedBy && (
+            <span className="sub" title={when(s.pushedAt)}>
+              {files(s.files)} · {bytes(s.sizeBytes)} · pushed by {s.pushedBy}
+            </span>
+          )}
+        </td>
+        <td className="mono">{s.owners.join(", ") || <span className="note">scope admins</span>}</td>
+        <td className="num">
+          {s.canApprove && (
+            <button className="btn primary small" disabled={approve.isPending} onClick={() => approve.mutate()}>
+              Approve
+            </button>
+          )}
+          <ErrorNote error={approve.error} />
+        </td>
+      </tr>
+      {open && (
+        <tr className="detail">
+          <td colSpan={7}>
+            <SkillFiles scope={s.scope} name={s.name} digest={s.digest} />
+          </td>
+        </tr>
+      )}
+    </Fragment>
   );
 }

@@ -49,6 +49,12 @@ service ResourceService {
   rpc ApproveSkill(ApproveSkillRequest) returns (ApproveSkillResponse) {
     option idempotency_level = IDEMPOTENT;
   }
+  // GetSkillBundle returns the files of a Skill's current bundle, so
+  // reviewers can read what they approve. Large or binary files are cut.
+  rpc GetSkillBundle(GetSkillBundleRequest) returns (GetSkillBundleResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
   // ListSkills lists Skills with the review state of their current bundle.
   rpc ListSkills(ListSkillsRequest) returns (ListSkillsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
@@ -226,6 +232,30 @@ message ApproveSkillRequest {
 
 message ApproveSkillResponse {
   SkillReview skill = 1;
+}
+
+message GetSkillBundleRequest {
+  string scope = 1;
+  string name = 2;
+}
+
+message GetSkillBundleResponse {
+  string digest = 1;
+  repeated SkillFile files = 2;
+}
+
+// SkillFile is one file of a skill bundle.
+message SkillFile {
+  string path = 1;
+  uint32 mode = 2;
+  int64 size = 3;
+  // UTF-8 text, cut to a limit; empty for binary files.
+  string text = 4;
+  bool binary = 5;
+  bool truncated = 6;
+  // What the file adds to the bundle's tier: 0 none, 1 a script, 2 a script
+  // that reaches the network.
+  int32 risk_tier = 7;
 }
 
 message ListSkillsRequest {

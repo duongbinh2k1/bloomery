@@ -38,18 +38,26 @@ var networkTools = regexp.MustCompile(`(?i)\bmcp__|\bWebFetch\b|\bWebSearch\b`)
 func RiskTier(b Bundle) int {
 	tier := TierInstructions
 	for _, f := range b.Files {
-		if !isScript(f) {
-			continue
-		}
-		tier = TierScripts
-		if networkInScript.Match(f.Data) {
-			return TierNetwork
-		}
+		tier = max(tier, FileRisk(f))
 	}
 	if networkTools.MatchString(toolsText(b.Manifest)) {
 		return TierNetwork
 	}
 	return tier
+}
+
+// FileRisk is what one file contributes to the bundle's tier: TierScripts
+// for a script, TierNetwork for a script that reaches the network, else
+// TierInstructions. Reviewers see it per file.
+func FileRisk(f File) int {
+	switch {
+	case !isScript(f):
+		return TierInstructions
+	case networkInScript.Match(f.Data):
+		return TierNetwork
+	default:
+		return TierScripts
+	}
 }
 
 func isScript(f File) bool {
