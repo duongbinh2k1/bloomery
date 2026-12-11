@@ -6,9 +6,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/duongbinh2k1/bloomery/internal/authn"
 )
 
 func writeSkill(t *testing.T, name, body string) string {
@@ -25,7 +28,8 @@ func writeSkill(t *testing.T, name, body string) string {
 // pushing new content updates the digest; a Skill naming an unknown bundle
 // is rejected at admission.
 func TestSkillPush(t *testing.T) {
-	t.Setenv("BLOOMERY_SERVER", startServer(t))
+	url, usersFile := startServerWithUsers(t)
+	t.Setenv("BLOOMERY_SERVER", url)
 	mustCLI(t, "apply", "-f", "../../examples/")
 
 	dir := writeSkill(t, "api-standard", "# v1\n")
@@ -33,13 +37,31 @@ func TestSkillPush(t *testing.T) {
 	digest := regexp.MustCompile(`sha256:[0-9a-f]{64}`).FindString(out)
 	require.NotEmpty(t, digest, out)
 	require.Contains(t, out, "Skill org/api-standard created")
-	require.Contains(t, out, "(2 files)")
+	require.Contains(t, out, "(2 files, risk tier 1 scripts)")
+	require.Regexp(t, `org\s+api-standard\s+1.0.0\s+1 scripts\s+pending\s+admin`, mustCLI(t, "skill", "list"))
 
+	// Owners are kept across pushes; the pusher cannot approve.
+	withOwners := filepath.Join(t.TempDir(), "skill.yaml")
+	require.NoError(t, os.WriteFile(withOwners, []byte(`apiVersion: bloomery.dev/v1alpha1
+kind: Skill
+metadata: {name: api-standard, scope: org}
+spec: {digest: "`+digest+`", version: 1.0.0, description: How APIs are designed here., owners: [alice]}
+`), 0o644))
+	mustCLI(t, "apply", "-f", withOwners)
+	_, err := runCLI(t, "skill", "approve", "api-standard", "--scope", "org")
+	require.ErrorContains(t, err, "another owner must approve it")
+	alice, err := authn.TokenFor(usersFile, "alice")
+	require.NoError(t, err)
+	admin := os.Getenv(envToken)
+	t.Setenv(envToken, alice)
+	require.Contains(t, mustCLI(t, "skill", "approve", "api-standard", "--scope", "org"), "approved by alice")
+	t.Setenv(envToken, admin)
+
+	require.Contains(t, mustCLI(t, "skill", "push", dir, "--scope", "org", "--version", "1.0.0"), "unchanged")
 	got := mustCLI(t, "get", "Skill", "api-standard", "--scope", "org", "-o", "yaml")
 	require.Contains(t, got, digest)
 	require.Contains(t, got, "version: 1.0.0")
-
-	require.Contains(t, mustCLI(t, "skill", "push", dir, "--scope", "org", "--version", "1.0.0"), "unchanged")
+	require.Contains(t, got, "alice", "push keeps the owners")
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "SKILL.md"),
 		[]byte("---\nname: api-standard\ndescription: How APIs are designed here.\n---\n# v2\n"), 0o644))
 	out = mustCLI(t, "skill", "push", dir, "--scope", "org", "--version", "1.1.0")
@@ -52,11 +74,15 @@ kind: Skill
 metadata: {name: ghost, scope: org}
 spec: {digest: "sha256:`+"0000000000000000000000000000000000000000000000000000000000000000"+`"}
 `), 0o644))
-	_, err := runCLI(t, "apply", "-f", bad)
+	_, err = runCLI(t, "apply", "-f", bad)
 	require.ErrorContains(t, err, "skill bundle not found")
 
 	noManifest := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(noManifest, "README.md"), []byte("x"), 0o644))
 	_, err = runCLI(t, "skill", "push", noManifest, "--scope", "org")
 	require.ErrorContains(t, err, "no SKILL.md")
+
+	leaky := writeSkill(t, "leaky", "token: ghp_"+strings.Repeat("a", 36)+"\n")
+	_, err = runCLI(t, "skill", "push", leaky, "--scope", "org")
+	require.ErrorContains(t, err, "SKILL.md:5: GitHub token")
 }

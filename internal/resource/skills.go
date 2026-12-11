@@ -1,0 +1,222 @@
+package resource
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/duongbinh2k1/bloomery/internal/audit"
+	"github.com/duongbinh2k1/bloomery/internal/authz"
+	"github.com/duongbinh2k1/bloomery/internal/outbox"
+	"github.com/duongbinh2k1/bloomery/internal/store/db"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
+	"github.com/duongbinh2k1/bloomery/pkg/skill"
+)
+
+// Skill review (ADR 0025): audit actions and event types.
+const (
+	AuditActionSkillPush    = "skill.push"
+	AuditActionSkillApprove = "skill.approve"
+	TypeSkillPushed         = "dev.bloomery.skill.pushed"
+	TypeSkillApproved       = "dev.bloomery.skill.approved"
+)
+
+// Skill states.
+const (
+	SkillPending  = "pending"
+	SkillApproved = "approved"
+	// SkillAutoApproved: a tier 0 bundle at project scope needs no review.
+	SkillAutoApproved = "auto-approved"
+)
+
+// SkillReview is a Skill with what the server knows of its current bundle.
+type SkillReview struct {
+	Scope, Name, Digest, Version string
+	// RiskTier is -1 when the bundle was never pushed to this server.
+	RiskTier   int
+	State      string
+	Author     string
+	ApprovedBy string
+	ApprovedAt time.Time
+	Deprecated string
+	Sunset     string
+}
+
+// RecordSkillBundle stores what the server derived from a pushed bundle,
+// once per digest, and returns its risk tier.
+func (s *Service) RecordSkillBundle(ctx context.Context, actor string, b skill.Bundle) (int, error) {
+	tier := skill.RiskTier(b)
+	now := s.now().UTC().Truncate(time.Microsecond)
+	err := s.store.InTx(ctx, func(q *db.Queries) error {
+		n, err := q.InsertSkillBundle(ctx, db.InsertSkillBundleParams{
+			Digest: b.Digest, Name: b.Manifest.Name, RiskTier: int32(tier), //nolint:gosec // 0..2
+			SizeBytes: int64(len(b.Tar)), Files: int32(len(b.Files)), //nolint:gosec // ≤ skill.MaxFiles
+			PushedBy: actor, PushedAt: pgtype.Timestamptz{Time: now, Valid: true},
+		})
+		if err != nil || n == 0 {
+			return err
+		}
+		data := map[string]any{"name": b.Manifest.Name, "digest": b.Digest, "riskTier": tier, "files": len(b.Files)}
+		return s.event(ctx, q, actor, AuditActionSkillPush, TypeSkillPushed, "skill/"+b.Manifest.Name+"@"+b.Digest, data, now)
+	})
+	if err != nil {
+		return 0, fmt.Errorf("record skill bundle: %w", err)
+	}
+	return tier, nil
+}
+
+// ApproveSkill approves the current bundle of a Skill. The approver must be
+// one of its owners (or, with none listed, someone who may apply resources
+// at its scope) and must be neither the bundle's pusher nor the author of
+// the Skill's current revision (separation of duties).
+func (s *Service) ApproveSkill(ctx context.Context, actor, scope, name string) (SkillReview, error) {
+	ref := api.KindSkill + " " + scope + "/" + name
+	var out SkillReview
+	err := s.store.InTx(ctx, func(q *db.Queries) error {
+		row, err := q.GetResource(ctx, db.GetResourceParams{Kind: api.KindSkill, Scope: scope, Name: name})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("%s: %w", ref, ErrNotFound)
+		}
+		if err != nil {
+			return fmt.Errorf("load %s: %w", ref, err)
+		}
+		spec, err := api.DecodeSpec[api.SkillSpec](toObject(row))
+		if err != nil {
+			return err
+		}
+		bundle, err := q.GetSkillBundle(ctx, spec.Digest)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return reject(ref, ReasonInvalid, "spec.digest", "bundle %s was not pushed to this server; push it with `bloomery skill push`", spec.Digest)
+		}
+		if err != nil {
+			return fmt.Errorf("load skill bundle: %w", err)
+		}
+		author, err := q.LatestRevisionAuthor(ctx, db.LatestRevisionAuthorParams{Kind: api.KindSkill, Scope: scope, Name: name})
+		if err != nil {
+			return fmt.Errorf("load author of %s: %w", ref, err)
+		}
+		if actor == author || actor == bundle.PushedBy {
+			return reject(ref, ReasonForbidden, "", "%s wrote this version; another owner must approve it", actor)
+		}
+		if len(spec.Owners) > 0 {
+			if !slices.Contains(spec.Owners, actor) {
+				return reject(ref, ReasonForbidden, "spec.owners", "only the skill's owners %v may approve it", spec.Owners)
+			}
+		} else if err := s.authorize(ctx, actor, authz.ActionResourceApply, ref,
+			authz.Target{Kind: api.KindSkill, Scope: scope, Name: name}); err != nil {
+			return err
+		}
+		now := s.now().UTC().Truncate(time.Microsecond)
+		n, err := q.InsertSkillApproval(ctx, db.InsertSkillApprovalParams{Scope: scope, Name: name, Digest: spec.Digest,
+			ApprovedBy: actor, ApprovedAt: pgtype.Timestamptz{Time: now, Valid: true}})
+		if err != nil {
+			return fmt.Errorf("approve %s: %w", ref, err)
+		}
+		out = review(row, spec, &bundle, author, nil)
+		if n == 0 { // already approved: report who did
+			a, err := q.GetSkillApproval(ctx, db.GetSkillApprovalParams{Scope: scope, Name: name, Digest: spec.Digest})
+			if err != nil {
+				return fmt.Errorf("load approval of %s: %w", ref, err)
+			}
+			out = review(row, spec, &bundle, author, &a)
+			return nil
+		}
+		out.State, out.ApprovedBy, out.ApprovedAt = SkillApproved, actor, now
+		data := map[string]any{"scope": scope, "name": name, "digest": spec.Digest, "riskTier": bundle.RiskTier, "author": author}
+		return s.event(ctx, q, actor, AuditActionSkillApprove, TypeSkillApproved, ref, data, now)
+	})
+	return out, err
+}
+
+// SkillReviews lists the Skills at scope (every scope when empty) with the
+// state of their current bundle.
+func (s *Service) SkillReviews(ctx context.Context, scope string) ([]SkillReview, error) {
+	q := s.store.Queries()
+	var rows []db.Resource
+	after := [3]string{}
+	for {
+		page, err := q.ListResources(ctx, db.ListResourcesParams{Kind: api.KindSkill, Scope: scope,
+			AfterKind: after[0], AfterScope: after[1], AfterName: after[2], PageSize: MaxPageSize})
+		if err != nil {
+			return nil, fmt.Errorf("list skills: %w", err)
+		}
+		rows = append(rows, page...)
+		if len(page) < MaxPageSize {
+			break
+		}
+		last := page[len(page)-1]
+		after = [3]string{last.Kind, last.Scope, last.Name}
+	}
+	out := make([]SkillReview, 0, len(rows))
+	for _, row := range rows {
+		r, err := skillReview(ctx, q, row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+func skillReview(ctx context.Context, q *db.Queries, row db.Resource) (SkillReview, error) {
+	spec, err := api.DecodeSpec[api.SkillSpec](toObject(row))
+	if err != nil {
+		return SkillReview{}, err
+	}
+	var bundle *db.SkillBundle
+	if b, err := q.GetSkillBundle(ctx, spec.Digest); err == nil {
+		bundle = &b
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return SkillReview{}, fmt.Errorf("load skill bundle: %w", err)
+	}
+	author, err := q.LatestRevisionAuthor(ctx, db.LatestRevisionAuthorParams{Kind: row.Kind, Scope: row.Scope, Name: row.Name})
+	if err != nil {
+		return SkillReview{}, fmt.Errorf("load author of skill %s/%s: %w", row.Scope, row.Name, err)
+	}
+	var appr *db.SkillApproval
+	if a, err := q.GetSkillApproval(ctx, db.GetSkillApprovalParams{Scope: row.Scope, Name: row.Name, Digest: spec.Digest}); err == nil {
+		appr = &a
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return SkillReview{}, fmt.Errorf("load skill approval: %w", err)
+	}
+	return review(row, spec, bundle, author, appr), nil
+}
+
+func review(row db.Resource, spec api.SkillSpec, b *db.SkillBundle, author string, a *db.SkillApproval) SkillReview {
+	r := SkillReview{Scope: row.Scope, Name: row.Name, Digest: spec.Digest, Version: spec.Version, RiskTier: -1,
+		State: SkillPending, Author: author, Deprecated: spec.Deprecated, Sunset: spec.Sunset}
+	if b != nil {
+		r.RiskTier = int(b.RiskTier)
+	}
+	switch {
+	case a != nil:
+		r.State, r.ApprovedBy, r.ApprovedAt = SkillApproved, a.ApprovedBy, a.ApprovedAt.Time
+	case r.RiskTier == skill.TierInstructions && strings.HasPrefix(row.Scope, "project/"):
+		r.State = SkillAutoApproved
+	}
+	return r
+}
+
+// event appends an audit entry and an outbox event in q's transaction.
+func (s *Service) event(ctx context.Context, q *db.Queries, actor, action, eventType, subject string, data map[string]any, now time.Time) error {
+	org, err := q.GetLiveOrganization(ctx)
+	if err != nil {
+		return fmt.Errorf("load organization for audit: %w", err)
+	}
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return fmt.Errorf("encode audit data: %w", err)
+	}
+	if _, err := audit.Append(ctx, q, audit.Entry{OrgID: org.ID, Time: now, Actor: actor, Action: action, Target: subject, Data: raw}); err != nil {
+		return err
+	}
+	data["actor"] = actor
+	return outbox.Enqueue(ctx, q, outbox.Event{Type: eventType, Subject: subject, Data: data, Time: now})
+}

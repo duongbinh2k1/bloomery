@@ -135,7 +135,9 @@ type Snapshot struct {
 	DataPlans        map[string]api.DataPlanSpec        `json:"dataPlans,omitempty"`
 	// Skills are the bundle digests of the profiles' skills, by name,
 	// frozen when the run starts (ADR 0025).
-	Skills map[string]string `json:"skills,omitempty"`
+	Skills map[string]api.FrozenSkill `json:"skills,omitempty"`
+	// Warnings were raised when the run started (deprecated skills).
+	Warnings []string `json:"warnings,omitempty"`
 	// ArtifactTypes are the packs' artifact contracts by name (DESIGN §17.3).
 	ArtifactTypes map[string]api.ArtifactType `json:"artifactTypes,omitempty"`
 	// Packs are the names of the project's packs, for metrics filters.

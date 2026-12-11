@@ -122,6 +122,31 @@ catalog (owners, versions, tier, state, where used). A Pack may ship
   predicate. Any failure fails the task with `skill_failed`. JobSpec
   entries without a digest (runs started before A2) are skipped with a
   warning.
+- **Step B (review and policy):**
+  - On push the server refuses a bundle with likely secrets (private keys,
+    cloud and SaaS tokens, credentials in URLs; findings name file and line,
+    never the value) and records the bundle in `skill_bundles` with a
+    derived risk tier: 1 if it ships scripts (executable bit, script
+    extension or shebang), 2 if a script reaches the network or the
+    manifest's `allowed-tools` names MCP or web tools, else 0.
+  - Approval is per `(scope, name, digest)` in `skill_approvals`, so a new
+    bundle needs a new approval and re-pushing approved bytes does not. The
+    approver must be in `spec.owners` (or, with none, allowed to apply
+    resources at the scope) and must not be the bundle's pusher or the
+    author of the Skill's current revision. Tier 0 at project scope is
+    auto-approved. Push and approval each write audit and an outbox event
+    (`dev.bloomery.skill.pushed`, `dev.bloomery.skill.approved`).
+  - Starting a run refuses a Skill that is pending, past `sunset`, or whose
+    bundle was not pushed to this server; `deprecated` is recorded in the
+    snapshot's warnings. A Skill not visible by scope is found through
+    `sharedWith` naming a scope the project sees; more than one match is an
+    error.
+  - `skills.required` (superset), `skills.maxActive` (ceiling, default 20)
+    and `skills.maxRiskTier` (ceiling) are checked when a task is created,
+    with the tier frozen in the snapshot.
+  - CLI: `bloomery skill approve`, `bloomery skill list`. Not yet: approval
+    from the UI inbox, `team:` owners, and admission refusing a lower-scope
+    Skill that shadows a name in `skills.required`.
 
 ## Consequences
 

@@ -247,7 +247,7 @@ Agent dùng bốn loại tri thức doanh nghiệp, mỗi loại một resource:
 - **Đăng có kiểm soát.** Skill và MCP server ở scope unit/org được ghim theo digest, quét, xếp mức rủi ro và được một owner khác tác giả duyệt trước khi dùng; có thể đánh dấu ngừng dùng và hạn chót.
 - **Truy xuất theo quyền.** Truy vấn mang theo principal của run; kết quả được lọc ngay trong chỉ mục theo scope, policy, ACL tài liệu đồng bộ từ hệ thống gốc và mức phân loại dữ liệu. Mọi đoạn đã đọc được liệt kê trong attestation của task.
 - **Trường policy mới:** `skills.required`, `skills.maxRiskTier`, `skills.maxActive`, `knowledge.allowedSources`, `knowledge.maxClassification`, `knowledge.requirePinned`.
-- **Đã hiện thực (ADR 0025 bước A):** `bloomery skill push <dir>` tải lên bundle chuẩn hóa và apply một Skill ghim theo digest; snapshot của run đóng băng `tên → digest`; runner chỉ tải được bundle mà JobSpec của task nó đang giữ lease nhắc tới (`FetchSkillBundle`), kiểm tra theo digest, cài qua harness và ghi vào attestation của task. Duyệt, mức rủi ro, `sharedWith` và các trường policy mới làm tiếp sau.
+- **Đã hiện thực (ADR 0025 bước A và B):** `bloomery skill push <dir>` tải lên bundle chuẩn hóa và apply một Skill ghim theo digest, giữ nguyên owners và phạm vi chia sẻ; server từ chối bundle có dấu hiệu chứa secret và tự xếp mức rủi ro (0 chỉ hướng dẫn, 1 có script, 2 ra mạng hoặc MCP). Bundle chỉ dùng được sau khi một owner khác người push và tác giả của Skill duyệt (`bloomery skill approve`), trừ mức 0 ở scope project. `sharedWith` cho unit hay project khác thấy Skill; `deprecated` cảnh báo, `sunset` từ chối run mới. Snapshot của run đóng băng `tên → {digest, riskTier}`; `skills.required`, `skills.maxActive` và `skills.maxRiskTier` được kiểm lúc tạo task; runner chỉ tải được bundle mà JobSpec của task nó đang giữ lease nhắc tới (`FetchSkillBundle`), kiểm theo digest, cài qua harness và ghi vào attestation của task.
 
 ---
 
@@ -563,7 +563,7 @@ for field in effective.mandatory:
 
 ### 10.4 Trường chính sách v0.1
 
-`agent.allowedHarnesses`, `agent.allowedTools`, `agent.maxTurns`, `models.allowed`, `task.timeoutMinutes`, `verify.required`, `verify.maxFixRounds`, `verify.requiredChecks`, `budget.runUsdMax`, `budget.nodeUsdMax`, `approval.requiredForNodeTypes`, `approval.minApprovers`, `approval.separationOfDuties`, `sandbox.minIsolation`, `sandbox.egressAllow`, `evidence.required`, `artifacts.required`, `mcp.allowedServers`, `skills.allowed`.
+`agent.allowedHarnesses`, `agent.allowedTools`, `agent.maxTurns`, `models.allowed`, `task.timeoutMinutes`, `verify.required`, `verify.maxFixRounds`, `verify.requiredChecks`, `budget.runUsdMax`, `budget.nodeUsdMax`, `approval.requiredForNodeTypes`, `approval.minApprovers`, `approval.separationOfDuties`, `sandbox.minIsolation`, `sandbox.egressAllow`, `evidence.required`, `artifacts.required`, `mcp.allowedServers`, `skills.allowed`, `skills.required`, `skills.maxRiskTier`, `skills.maxActive` (mặc định 20).
 
 ---
 

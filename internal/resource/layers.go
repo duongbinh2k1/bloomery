@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -19,6 +20,8 @@ import (
 type loader struct {
 	q       *db.Queries
 	pending *api.Object
+	// now is the clock for skill sunsets at run start.
+	now time.Time
 }
 
 // Layer names used in explain output and errors (DESIGN §10.1).

@@ -53,6 +53,12 @@ const (
 	// ResourceServicePushSkillBundleProcedure is the fully-qualified name of the ResourceService's
 	// PushSkillBundle RPC.
 	ResourceServicePushSkillBundleProcedure = "/bloomery.v1.ResourceService/PushSkillBundle"
+	// ResourceServiceApproveSkillProcedure is the fully-qualified name of the ResourceService's
+	// ApproveSkill RPC.
+	ResourceServiceApproveSkillProcedure = "/bloomery.v1.ResourceService/ApproveSkill"
+	// ResourceServiceListSkillsProcedure is the fully-qualified name of the ResourceService's
+	// ListSkills RPC.
+	ResourceServiceListSkillsProcedure = "/bloomery.v1.ResourceService/ListSkills"
 )
 
 // ResourceServiceClient is a client for the bloomery.v1.ResourceService service.
@@ -76,6 +82,12 @@ type ResourceServiceClient interface {
 	// SKILL.md, ADR 0025) by its sha256 digest. A Skill resource then names
 	// the digest. Storing the same bundle again is a no-op.
 	PushSkillBundle(context.Context, *connect.Request[v1.PushSkillBundleRequest]) (*connect.Response[v1.PushSkillBundleResponse], error)
+	// ApproveSkill approves a Skill's current bundle (ADR 0025): by one of its
+	// owners, never by whoever pushed the bundle or wrote the Skill's current
+	// revision. Approving again is a no-op.
+	ApproveSkill(context.Context, *connect.Request[v1.ApproveSkillRequest]) (*connect.Response[v1.ApproveSkillResponse], error)
+	// ListSkills lists Skills with the review state of their current bundle.
+	ListSkills(context.Context, *connect.Request[v1.ListSkillsRequest]) (*connect.Response[v1.ListSkillsResponse], error)
 }
 
 // NewResourceServiceClient constructs a client for the bloomery.v1.ResourceService service. By
@@ -145,6 +157,20 @@ func NewResourceServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithIdempotency(connect.IdempotencyIdempotent),
 			connect.WithClientOptions(opts...),
 		),
+		approveSkill: connect.NewClient[v1.ApproveSkillRequest, v1.ApproveSkillResponse](
+			httpClient,
+			baseURL+ResourceServiceApproveSkillProcedure,
+			connect.WithSchema(resourceServiceMethods.ByName("ApproveSkill")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
+		listSkills: connect.NewClient[v1.ListSkillsRequest, v1.ListSkillsResponse](
+			httpClient,
+			baseURL+ResourceServiceListSkillsProcedure,
+			connect.WithSchema(resourceServiceMethods.ByName("ListSkills")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -158,6 +184,8 @@ type resourceServiceClient struct {
 	explainPolicy   *connect.Client[v1.ExplainPolicyRequest, v1.ExplainPolicyResponse]
 	exportSchema    *connect.Client[v1.ExportSchemaRequest, v1.ExportSchemaResponse]
 	pushSkillBundle *connect.Client[v1.PushSkillBundleRequest, v1.PushSkillBundleResponse]
+	approveSkill    *connect.Client[v1.ApproveSkillRequest, v1.ApproveSkillResponse]
+	listSkills      *connect.Client[v1.ListSkillsRequest, v1.ListSkillsResponse]
 }
 
 // Apply calls bloomery.v1.ResourceService.Apply.
@@ -200,6 +228,16 @@ func (c *resourceServiceClient) PushSkillBundle(ctx context.Context, req *connec
 	return c.pushSkillBundle.CallUnary(ctx, req)
 }
 
+// ApproveSkill calls bloomery.v1.ResourceService.ApproveSkill.
+func (c *resourceServiceClient) ApproveSkill(ctx context.Context, req *connect.Request[v1.ApproveSkillRequest]) (*connect.Response[v1.ApproveSkillResponse], error) {
+	return c.approveSkill.CallUnary(ctx, req)
+}
+
+// ListSkills calls bloomery.v1.ResourceService.ListSkills.
+func (c *resourceServiceClient) ListSkills(ctx context.Context, req *connect.Request[v1.ListSkillsRequest]) (*connect.Response[v1.ListSkillsResponse], error) {
+	return c.listSkills.CallUnary(ctx, req)
+}
+
 // ResourceServiceHandler is an implementation of the bloomery.v1.ResourceService service.
 type ResourceServiceHandler interface {
 	// Apply creates or updates a resource. Re-applying the same content is a no-op.
@@ -221,6 +259,12 @@ type ResourceServiceHandler interface {
 	// SKILL.md, ADR 0025) by its sha256 digest. A Skill resource then names
 	// the digest. Storing the same bundle again is a no-op.
 	PushSkillBundle(context.Context, *connect.Request[v1.PushSkillBundleRequest]) (*connect.Response[v1.PushSkillBundleResponse], error)
+	// ApproveSkill approves a Skill's current bundle (ADR 0025): by one of its
+	// owners, never by whoever pushed the bundle or wrote the Skill's current
+	// revision. Approving again is a no-op.
+	ApproveSkill(context.Context, *connect.Request[v1.ApproveSkillRequest]) (*connect.Response[v1.ApproveSkillResponse], error)
+	// ListSkills lists Skills with the review state of their current bundle.
+	ListSkills(context.Context, *connect.Request[v1.ListSkillsRequest]) (*connect.Response[v1.ListSkillsResponse], error)
 }
 
 // NewResourceServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -286,6 +330,20 @@ func NewResourceServiceHandler(svc ResourceServiceHandler, opts ...connect.Handl
 		connect.WithIdempotency(connect.IdempotencyIdempotent),
 		connect.WithHandlerOptions(opts...),
 	)
+	resourceServiceApproveSkillHandler := connect.NewUnaryHandler(
+		ResourceServiceApproveSkillProcedure,
+		svc.ApproveSkill,
+		connect.WithSchema(resourceServiceMethods.ByName("ApproveSkill")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
+	resourceServiceListSkillsHandler := connect.NewUnaryHandler(
+		ResourceServiceListSkillsProcedure,
+		svc.ListSkills,
+		connect.WithSchema(resourceServiceMethods.ByName("ListSkills")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/bloomery.v1.ResourceService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ResourceServiceApplyProcedure:
@@ -304,6 +362,10 @@ func NewResourceServiceHandler(svc ResourceServiceHandler, opts ...connect.Handl
 			resourceServiceExportSchemaHandler.ServeHTTP(w, r)
 		case ResourceServicePushSkillBundleProcedure:
 			resourceServicePushSkillBundleHandler.ServeHTTP(w, r)
+		case ResourceServiceApproveSkillProcedure:
+			resourceServiceApproveSkillHandler.ServeHTTP(w, r)
+		case ResourceServiceListSkillsProcedure:
+			resourceServiceListSkillsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -343,4 +405,12 @@ func (UnimplementedResourceServiceHandler) ExportSchema(context.Context, *connec
 
 func (UnimplementedResourceServiceHandler) PushSkillBundle(context.Context, *connect.Request[v1.PushSkillBundleRequest]) (*connect.Response[v1.PushSkillBundleResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.ResourceService.PushSkillBundle is not implemented"))
+}
+
+func (UnimplementedResourceServiceHandler) ApproveSkill(context.Context, *connect.Request[v1.ApproveSkillRequest]) (*connect.Response[v1.ApproveSkillResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.ResourceService.ApproveSkill is not implemented"))
+}
+
+func (UnimplementedResourceServiceHandler) ListSkills(context.Context, *connect.Request[v1.ListSkillsRequest]) (*connect.Response[v1.ListSkillsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.ResourceService.ListSkills is not implemented"))
 }

@@ -72,3 +72,9 @@ WHERE deleted_at IS NULL
 
 -- name: CountLiveExceptKind :one
 SELECT count(*) FROM resources WHERE deleted_at IS NULL AND kind <> $1;
+
+-- name: FindLiveByKindNameAnyScope :many
+-- Live resources of a kind with a name, in every scope (ADR 0025 sharedWith).
+SELECT * FROM resources
+WHERE kind = $1 AND name = $2 AND deleted_at IS NULL
+ORDER BY scope;

@@ -80,6 +80,50 @@ func (q *Queries) FindLiveByKindName(ctx context.Context, arg FindLiveByKindName
 	return items, nil
 }
 
+const findLiveByKindNameAnyScope = `-- name: FindLiveByKindNameAnyScope :many
+SELECT id, kind, scope, name, generation, spec, status, labels, created_at, updated_at, deleted_at FROM resources
+WHERE kind = $1 AND name = $2 AND deleted_at IS NULL
+ORDER BY scope
+`
+
+type FindLiveByKindNameAnyScopeParams struct {
+	Kind string
+	Name string
+}
+
+// Live resources of a kind with a name, in every scope (ADR 0025 sharedWith).
+func (q *Queries) FindLiveByKindNameAnyScope(ctx context.Context, arg FindLiveByKindNameAnyScopeParams) ([]Resource, error) {
+	rows, err := q.db.Query(ctx, findLiveByKindNameAnyScope, arg.Kind, arg.Name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Resource{}
+	for rows.Next() {
+		var i Resource
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Scope,
+			&i.Name,
+			&i.Generation,
+			&i.Spec,
+			&i.Status,
+			&i.Labels,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getLiveOrganization = `-- name: GetLiveOrganization :one
 SELECT id, kind, scope, name, generation, spec, status, labels, created_at, updated_at, deleted_at FROM resources
 WHERE kind = 'Organization' AND deleted_at IS NULL

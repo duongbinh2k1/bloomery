@@ -18,7 +18,8 @@ import (
 )
 
 // TestFetchSkillBundle (ADR 0025): the leaseholder gets the bundles its
-// JobSpec names, and nothing else.
+// JobSpec names, and nothing else. (A tier 0 skill at project scope needs
+// no approval.)
 func TestFetchSkillBundle(t *testing.T) {
 	f := setup(t, Options{PollInterval: 20 * time.Millisecond})
 	ctx := t.Context()
@@ -26,12 +27,14 @@ func TestFetchSkillBundle(t *testing.T) {
 	require.NoError(t, err)
 	_, err = skills.NewStore(f.arts).Put(ctx, b.Tar)
 	require.NoError(t, err)
+	_, err = f.res.RecordSkillBundle(ctx, "root", b)
+	require.NoError(t, err)
 	other, err := skill.New([]skill.File{{Path: "SKILL.md", Data: []byte("---\nname: other\ndescription: d\n---\n")}})
 	require.NoError(t, err)
 	_, err = skills.NewStore(f.arts).Put(ctx, other.Tar)
 	require.NoError(t, err)
 	for _, doc := range []string{
-		`{"kind":"Skill","metadata":{"name":"api-standard","scope":"org"},"spec":{"digest":"` + b.Digest + `"}}`,
+		`{"kind":"Skill","metadata":{"name":"api-standard","scope":"project/code"},"spec":{"digest":"` + b.Digest + `"}}`,
 		`{"kind":"AgentProfile","metadata":{"name":"coder","scope":"unit/dev"},"spec":{"harness":"mock","skills":["api-standard"]}}`,
 	} {
 		var m map[string]any

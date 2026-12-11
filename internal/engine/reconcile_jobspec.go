@@ -134,12 +134,39 @@ func (b *builder) skillRefs(names []string) []any {
 	out := make([]any, 0, len(names))
 	for _, n := range names {
 		ref := map[string]any{"name": n}
-		if d := b.snap.Skills[n]; d != "" {
+		if d := b.snap.Skills[n].Digest; d != "" {
 			ref["digest"] = d
 		}
 		out = append(out, ref)
 	}
 	return out
+}
+
+// DefaultMaxActiveSkills caps the skills of one agent when no policy sets
+// skills.maxActive: recall drops as skills pile up (ADR 0025).
+const DefaultMaxActiveSkills = 20
+
+// checkSkills applies skills.required, skills.maxActive and
+// skills.maxRiskTier to the profile's skills (ADR 0025).
+func (b *builder) checkSkills(agent string, skills []string, pv policyView) *Error {
+	if req, set := pv.list("skills.required"); set {
+		for _, r := range req {
+			if !slices.Contains(skills, r) {
+				return policyErr("policy: agent profile %q does not load skill %q required by skills.required", agent, r)
+			}
+		}
+	}
+	if limit := pv.int("skills.maxActive", DefaultMaxActiveSkills); int64(len(skills)) > limit {
+		return policyErr("policy: agent profile %q loads %d skills, more than skills.maxActive %d", agent, len(skills), limit)
+	}
+	if limit, set := pv.intSet("skills.maxRiskTier"); set {
+		for _, n := range skills {
+			if t := b.snap.Skills[n].RiskTier; int64(t) > limit {
+				return policyErr("policy: skill %q of agent profile %q has risk tier %d, above skills.maxRiskTier %d", n, agent, t, limit)
+			}
+		}
+	}
+	return nil
 }
 
 // agentSection meets the frozen AgentProfile with the effective policy
@@ -168,6 +195,9 @@ func (b *builder) agentSection(spec api.Node, pv policyView, prompt string) (map
 				return nil, "", policyErr("policy: %s %q of agent profile %q is not in %s %v", c.what, w, spec.Agent, c.field, allowed)
 			}
 		}
+	}
+	if err := b.checkSkills(spec.Agent, prof.Skills, pv); err != nil {
+		return nil, "", err
 	}
 	tools := nonNil(prof.AllowedTools)
 	if allowed, set := pv.list("agent.allowedTools"); set {

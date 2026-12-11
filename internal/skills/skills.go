@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/artifact"
 	api "github.com/duongbinh2k1/bloomery/pkg/resource"
@@ -17,6 +18,17 @@ import (
 
 // ErrNotFound is returned for a digest with no stored bundle.
 var ErrNotFound = errors.New("skill bundle not found")
+
+// SecretsError refuses a bundle that looks like it carries credentials.
+type SecretsError struct{ Findings []skill.Finding }
+
+func (e *SecretsError) Error() string {
+	parts := make([]string, len(e.Findings))
+	for i, f := range e.Findings {
+		parts[i] = f.String()
+	}
+	return "skill: the bundle looks like it contains secrets; remove them and push again: " + strings.Join(parts, ", ")
+}
 
 // Store keeps bundles in the artifact store under skills/sha256/<hex>.tar.
 type Store struct {
@@ -46,6 +58,9 @@ func (s *Store) Put(ctx context.Context, data []byte) (skill.Bundle, error) {
 	}
 	if !bytes.Equal(b.Tar, data) {
 		return skill.Bundle{}, errors.New("skill: bundle is not in canonical form; build it with `bloomery skill push`")
+	}
+	if found := skill.ScanSecrets(b); len(found) > 0 {
+		return skill.Bundle{}, &SecretsError{Findings: found}
 	}
 	k, err := key(b.Digest)
 	if err != nil {
@@ -90,6 +105,22 @@ func (s *Store) Admit(ctx context.Context, obj api.Object) error {
 	}
 	if spec.Digest == "" {
 		return errors.New("skill: spec.digest is required; push the bundle with `bloomery skill push` (fetching spec.ref is not supported yet)")
+	}
+	if spec.Sunset != "" {
+		if _, err := time.Parse(time.DateOnly, spec.Sunset); err != nil {
+			return fmt.Errorf("skill: spec.sunset %q is not a date (YYYY-MM-DD)", spec.Sunset)
+		}
+	}
+	for _, sw := range spec.SharedWith {
+		sc, err := api.ParseScope(sw)
+		if err != nil || (sc.Type != api.ScopeUnit && sc.Type != api.ScopeProject) {
+			return fmt.Errorf("skill: spec.sharedWith %q must be unit/<path> or project/<name>", sw)
+		}
+	}
+	for _, o := range spec.Owners {
+		if strings.TrimSpace(o) == "" {
+			return errors.New("skill: spec.owners has an empty entry")
+		}
 	}
 	b, err := s.Get(ctx, spec.Digest)
 	if err != nil {

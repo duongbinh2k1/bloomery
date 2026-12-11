@@ -19,6 +19,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/resource"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 	api "github.com/duongbinh2k1/bloomery/pkg/resource"
+	"github.com/duongbinh2k1/bloomery/pkg/skill"
 	scmlocal "github.com/duongbinh2k1/bloomery/plugins/scm-local"
 )
 
@@ -128,36 +129,116 @@ func TestStartRunNeedsReadableRepo(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// pushSkill records a bundle for name whose body is body, as the server
+// does on `bloomery skill push`, and returns its digest.
+func pushSkill(t *testing.T, f fx, by, name, body string, extra ...skill.File) string {
+	t.Helper()
+	files := append([]skill.File{{Path: "SKILL.md", Data: []byte("---\nname: " + name + "\ndescription: d\n---\n" + body)}}, extra...)
+	b, err := skill.New(files)
+	require.NoError(t, err)
+	_, err = f.res.RecordSkillBundle(t.Context(), by, b)
+	require.NoError(t, err)
+	return b.Digest
+}
+
 // TestStartRunFreezesSkillDigests (ADR 0025): the nearest visible Skill
-// wins, its digest is frozen in the snapshot and the JobSpec, and pushing a
-// new bundle later does not reach the running run.
+// wins, its digest and tier are frozen in the snapshot and the JobSpec, and
+// a later bundle does not reach the running run.
 func TestStartRunFreezesSkillDigests(t *testing.T) {
 	f := setup(t, WithSCM(localSCM))
 	bare, _ := bareRepo(t)
 	codeProject(t, f, bare)
 	ctx := t.Context()
-	d := func(c string) string { return "sha256:" + strings.Repeat(c, 64) }
-	apply(t, f, `{"kind":"Skill","metadata":{"name":"api-standard","scope":"org"},"spec":{"digest":"`+d("a")+`"}}`)
-	apply(t, f, `{"kind":"Skill","metadata":{"name":"api-standard","scope":"unit/dev"},"spec":{"digest":"`+d("b")+`"}}`)
+	orgD := pushSkill(t, f, "root", "api-standard", "org\n")
+	unitD := pushSkill(t, f, "root", "api-standard", "unit\n", skill.File{Path: "lint.sh", Mode: 0o755, Data: []byte("echo ok\n")})
+	apply(t, f, `{"kind":"Skill","metadata":{"name":"api-standard","scope":"org"},"spec":{"digest":"`+orgD+`"}}`)
+	apply(t, f, `{"kind":"Skill","metadata":{"name":"api-standard","scope":"unit/dev"},"spec":{"digest":"`+unitD+`","owners":["olga"]}}`)
 	apply(t, f, `{"kind":"AgentProfile","metadata":{"name":"coder","scope":"unit/dev"},
 		"spec":{"harness":"mock","maxTurns":7,"skills":["api-standard"]}}`)
 
+	_, err := f.svc.StartRun(ctx, "cody", "", "code", "build", nil)
+	require.Equal(t, resource.ReasonPolicyViolation, code(err))
+	require.ErrorContains(t, err, "pending approval")
+
+	_, err = f.res.ApproveSkill(ctx, "root", "unit/dev", "api-standard")
+	require.Equal(t, resource.ReasonForbidden, code(err), "root pushed the bundle")
+	_, err = f.res.ApproveSkill(ctx, "cody", "unit/dev", "api-standard")
+	require.Equal(t, resource.ReasonForbidden, code(err), "not an owner")
+	r, err := f.res.ApproveSkill(ctx, "olga", "unit/dev", "api-standard")
+	require.NoError(t, err)
+	require.Equal(t, resource.SkillApproved, r.State)
+	require.Equal(t, 1, r.RiskTier)
+	require.Equal(t, "bootstrap", r.Author)
+
 	v, err := f.svc.StartRun(ctx, "cody", "", "code", "build", nil)
 	require.NoError(t, err)
-	require.Equal(t, map[string]string{"api-standard": d("b")}, v.Snap.Skills, "the unit's skill shadows the org's")
+	require.Equal(t, map[string]api.FrozenSkill{"api-standard": {Digest: unitD, RiskTier: 1}}, v.Snap.Skills, "the unit's skill shadows the org's")
 
-	apply(t, f, `{"kind":"Skill","metadata":{"name":"api-standard","scope":"unit/dev"},"spec":{"digest":"`+d("c")+`"}}`)
+	newD := pushSkill(t, f, "root", "api-standard", "v2\n")
+	apply(t, f, `{"kind":"Skill","metadata":{"name":"api-standard","scope":"unit/dev"},"spec":{"digest":"`+newD+`","owners":["olga"]}}`)
 	f.settle(t)
 	tasks, err := f.st.Queries().ListTasks(ctx, v.Row.ID)
 	require.NoError(t, err)
 	require.Len(t, tasks, 1)
 	var spec map[string]any
 	require.NoError(t, json.Unmarshal(tasks[0].Jobspec, &spec))
-	require.Equal(t, []any{map[string]any{"name": "api-standard", "digest": d("b")}}, spec["agent"].(map[string]any)["skills"])
+	require.Equal(t, []any{map[string]any{"name": "api-standard", "digest": unitD}}, spec["agent"].(map[string]any)["skills"])
+
+	_, err = f.svc.StartRun(ctx, "cody", "", "code", "build", nil)
+	require.ErrorContains(t, err, "pending approval", "a new bundle needs a new approval")
 
 	apply(t, f, `{"kind":"AgentProfile","metadata":{"name":"coder","scope":"unit/dev"},
 		"spec":{"harness":"mock","skills":["missing"]}}`)
 	_, err = f.svc.StartRun(ctx, "cody", "", "code", "build", nil)
 	require.Equal(t, resource.ReasonReferenceNotFound, code(err))
 	require.ErrorContains(t, err, `Skill "missing" is not visible`)
+}
+
+// TestSkillSharingAndLifecycle (ADR 0025): sharedWith reaches another
+// unit's projects; tier 0 at project scope needs no approval; deprecation
+// warns and sunset refuses.
+func TestSkillSharingAndLifecycle(t *testing.T) {
+	f := setup(t, WithSCM(localSCM))
+	bare, _ := bareRepo(t)
+	codeProject(t, f, bare)
+	ctx := t.Context()
+	apply(t, f, `{"kind":"Unit","metadata":{"name":"ops","scope":"org"},"spec":{}}`)
+	sharedD := pushSkill(t, f, "root", "runbook", "ops\n")
+	apply(t, f, `{"kind":"Skill","metadata":{"name":"runbook","scope":"unit/ops"},
+		"spec":{"digest":"`+sharedD+`","sharedWith":["unit/dev"],"deprecated":"use runbook-v2"}}`)
+	_, err := f.res.ApproveSkill(ctx, "olga", "unit/ops", "runbook")
+	require.Equal(t, resource.ReasonForbidden, code(err), "no owners: approvers need apply rights at the scope")
+	_, err = f.res.ApproveSkill(ctx, "bootstrap", "unit/ops", "runbook")
+	require.Equal(t, resource.ReasonForbidden, code(err), "bootstrap wrote the Skill")
+	_, err = f.res.ApproveSkill(ctx, "root", "unit/ops", "runbook")
+	require.Equal(t, resource.ReasonForbidden, code(err), "root pushed the bundle")
+	localD := pushSkill(t, f, "cody", "notes", "project\n")
+	apply(t, f, `{"kind":"Skill","metadata":{"name":"notes","scope":"project/code"},"spec":{"digest":"`+localD+`"}}`)
+	apply(t, f, `{"kind":"AgentProfile","metadata":{"name":"coder","scope":"unit/dev"},
+		"spec":{"harness":"mock","skills":["runbook","notes"]}}`)
+
+	_, err = f.svc.StartRun(ctx, "cody", "", "code", "build", nil)
+	require.ErrorContains(t, err, `skill "runbook" (unit/ops) is pending approval`)
+	apply(t, f, `{"kind":"Organization","metadata":{"name":"acme"},"spec":{"admins":["root","ada"]}}`)
+	_, err = f.res.ApproveSkill(ctx, "ada", "unit/ops", "runbook")
+	require.NoError(t, err)
+
+	v, err := f.svc.StartRun(ctx, "cody", "", "code", "build", nil)
+	require.NoError(t, err)
+	require.Equal(t, sharedD, v.Snap.Skills["runbook"].Digest)
+	require.Equal(t, localD, v.Snap.Skills["notes"].Digest, "tier 0 at project scope is auto-approved")
+	require.Equal(t, []string{`skill "runbook" is deprecated: use runbook-v2`}, v.Snap.Warnings)
+
+	reviews, err := f.res.SkillReviews(ctx, "")
+	require.NoError(t, err)
+	states := map[string]string{}
+	for _, r := range reviews {
+		states[r.Scope+"/"+r.Name] = r.State
+	}
+	require.Equal(t, map[string]string{"unit/ops/runbook": resource.SkillApproved, "project/code/notes": resource.SkillAutoApproved}, states)
+
+	apply(t, f, `{"kind":"Skill","metadata":{"name":"runbook","scope":"unit/ops"},
+		"spec":{"digest":"`+sharedD+`","sharedWith":["unit/dev"],"sunset":"2000-01-01"}}`)
+	_, err = f.svc.StartRun(ctx, "cody", "", "code", "build", nil)
+	require.ErrorContains(t, err, "reached its sunset on 2000-01-01")
 }

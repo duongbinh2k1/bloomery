@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -28,7 +31,9 @@ type RunInputs struct {
 	DataPlans        map[string]api.DataPlanSpec
 	// Skills are the bundle digests of the skills the agent profiles list,
 	// by name (ADR 0025).
-	Skills map[string]string
+	Skills map[string]api.FrozenSkill
+	// Warnings are worth showing whoever starts the run (deprecated skills).
+	Warnings []string
 	// ArtifactTypes are the artifact contracts of the project's packs, by
 	// name (DESIGN §17.3); `produces` entries resolve against them.
 	ArtifactTypes map[string]api.ArtifactType
@@ -65,7 +70,7 @@ func (l *loader) referenced(ctx context.Context, project, ref string, wf api.Wor
 	in.AgentProfiles = map[string]api.AgentProfileSpec{}
 	in.SandboxTemplates = map[string]api.SandboxTemplateSpec{}
 	in.DataPlans = map[string]api.DataPlanSpec{}
-	in.Skills = map[string]string{}
+	in.Skills = map[string]api.FrozenSkill{}
 	scope := api.Scope{Type: api.ScopeProject, Project: project}
 	find := func(kind, name string) (api.Object, error) {
 		obj, err := l.findVisible(ctx, scope, kind, name)
@@ -88,7 +93,7 @@ func (l *loader) referenced(ctx context.Context, project, ref string, wf api.Wor
 				return fmt.Errorf("decode agent profile %s: %w", n.Agent, err)
 			}
 		}
-		if err := l.skills(in, find, n.Agent); err != nil {
+		if err := l.skills(ctx, in, project, ref, n.Agent); err != nil {
 			return err
 		}
 		if _, done := in.SandboxTemplates[n.Sandbox]; n.Sandbox != "" && !done {
@@ -113,8 +118,10 @@ func (l *loader) referenced(ctx context.Context, project, ref string, wf api.Wor
 	return nil
 }
 
-// skills freezes the bundle digest of every skill the agent profile lists.
-func (l *loader) skills(in *RunInputs, find func(kind, name string) (api.Object, error), agent string) error {
+// skills freezes the bundle of every skill the agent profile lists. Each
+// must be visible from the project (nearest scope, else shared with it),
+// pushed to this server, approved, and not past its sunset (ADR 0025).
+func (l *loader) skills(ctx context.Context, in *RunInputs, project, ref, agent string) error {
 	prof, ok := in.AgentProfiles[agent]
 	if !ok {
 		return nil
@@ -123,21 +130,104 @@ func (l *loader) skills(in *RunInputs, find func(kind, name string) (api.Object,
 		if _, done := in.Skills[name]; done {
 			continue
 		}
-		obj, err := find(api.KindSkill, name)
+		fs, warn, err := l.skill(ctx, project, ref, name)
 		if err != nil {
 			return err
 		}
-		spec, err := api.DecodeSpec[api.SkillSpec](obj)
-		if err != nil {
-			return fmt.Errorf("decode skill %s: %w", name, err)
+		in.Skills[name] = fs
+		if warn != "" {
+			in.Warnings = append(in.Warnings, warn)
 		}
-		if spec.Digest == "" {
-			return &AdmissionError{Ref: obj.Ref(), Reason: ReasonInvalid,
-				Problems: []Problem{{Message: fmt.Sprintf("skill %q has no bundle digest; push it with `bloomery skill push`", name)}}}
-		}
-		in.Skills[name] = spec.Digest
 	}
 	return nil
+}
+
+func (l *loader) skill(ctx context.Context, project, ref, name string) (api.FrozenSkill, string, error) {
+	bad := func(format string, a ...any) error {
+		return &AdmissionError{Ref: ref, Reason: ReasonPolicyViolation, Problems: []Problem{{Message: fmt.Sprintf(format, a...)}}}
+	}
+	obj, err := l.findSkill(ctx, project, name)
+	if err != nil {
+		return api.FrozenSkill{}, "", err
+	}
+	if obj == nil {
+		return api.FrozenSkill{}, "", &AdmissionError{Ref: ref, Reason: ReasonReferenceNotFound,
+			Problems: []Problem{{Message: fmt.Sprintf("Skill %q is not visible from project %s", name, project)}}}
+	}
+	spec, err := api.DecodeSpec[api.SkillSpec](*obj)
+	if err != nil {
+		return api.FrozenSkill{}, "", fmt.Errorf("decode skill %s: %w", name, err)
+	}
+	at := obj.Metadata.Scope
+	if spec.Digest == "" {
+		return api.FrozenSkill{}, "", bad("skill %q (%s) has no bundle digest; push it with `bloomery skill push`", name, at)
+	}
+	if spec.Sunset != "" && l.now.UTC().Format(time.DateOnly) >= spec.Sunset {
+		return api.FrozenSkill{}, "", bad("skill %q (%s) reached its sunset on %s", name, at, spec.Sunset)
+	}
+	b, err := l.q.GetSkillBundle(ctx, spec.Digest)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return api.FrozenSkill{}, "", bad("skill %q (%s): bundle %s was not pushed to this server; push it with `bloomery skill push`", name, at, spec.Digest)
+	}
+	if err != nil {
+		return api.FrozenSkill{}, "", fmt.Errorf("load skill bundle: %w", err)
+	}
+	approved := b.RiskTier == 0 && strings.HasPrefix(at, "project/")
+	if !approved {
+		_, err := l.q.GetSkillApproval(ctx, db.GetSkillApprovalParams{Scope: at, Name: name, Digest: spec.Digest})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return api.FrozenSkill{}, "", bad("skill %q (%s) is pending approval of bundle %s; an owner runs `bloomery skill approve %s --scope %s`",
+				name, at, spec.Digest, name, at)
+		}
+		if err != nil {
+			return api.FrozenSkill{}, "", fmt.Errorf("load skill approval: %w", err)
+		}
+	}
+	warn := ""
+	if spec.Deprecated != "" {
+		warn = fmt.Sprintf("skill %q is deprecated: %s", name, spec.Deprecated)
+	}
+	return api.FrozenSkill{Digest: spec.Digest, RiskTier: int(b.RiskTier)}, warn, nil
+}
+
+// findSkill returns the nearest visible Skill named name, else the one
+// (and only one) whose sharedWith names a scope the project sees.
+func (l *loader) findSkill(ctx context.Context, project, name string) (*api.Object, error) {
+	scope := api.Scope{Type: api.ScopeProject, Project: project}
+	obj, err := l.findVisible(ctx, scope, api.KindSkill, name)
+	if err != nil || obj != nil {
+		return obj, err
+	}
+	visible, err := l.visibleScopes(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := l.q.FindLiveByKindNameAnyScope(ctx, db.FindLiveByKindNameAnyScopeParams{Kind: api.KindSkill, Name: name})
+	if err != nil {
+		return nil, fmt.Errorf("load skills named %s: %w", name, err)
+	}
+	var found []api.Object
+	for _, r := range rows {
+		o := toObject(r)
+		spec, err := api.DecodeSpec[api.SkillSpec](o)
+		if err != nil {
+			return nil, fmt.Errorf("decode skill %s/%s: %w", r.Scope, name, err)
+		}
+		if slices.ContainsFunc(spec.SharedWith, func(s string) bool { return slices.Contains(visible, s) }) {
+			found = append(found, o)
+		}
+	}
+	switch len(found) {
+	case 0:
+		return nil, nil
+	case 1:
+		return &found[0], nil
+	}
+	scopes := make([]string, len(found))
+	for i, o := range found {
+		scopes[i] = o.Metadata.Scope
+	}
+	return nil, fmt.Errorf("skill %q is shared with project %s from several scopes %v; define it closer to the project", name, project, scopes)
 }
 
 // RunInputs reads, with q (the caller's transaction), everything needed to
@@ -155,7 +245,7 @@ func (s *Service) RunInputs(ctx context.Context, q *db.Queries, project, workflo
 	}
 	in.OrgID = org.ID
 
-	l := &loader{q: q}
+	l := &loader{q: q, now: s.now()}
 	proj, err := q.GetLiveProject(ctx, project)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return in, fmt.Errorf("project %s: %w", project, ErrNotFound)

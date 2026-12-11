@@ -43,6 +43,16 @@ service ResourceService {
   rpc PushSkillBundle(PushSkillBundleRequest) returns (PushSkillBundleResponse) {
     option idempotency_level = IDEMPOTENT;
   }
+  // ApproveSkill approves a Skill's current bundle (ADR 0025): by one of its
+  // owners, never by whoever pushed the bundle or wrote the Skill's current
+  // revision. Approving again is a no-op.
+  rpc ApproveSkill(ApproveSkillRequest) returns (ApproveSkillResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // ListSkills lists Skills with the review state of their current bundle.
+  rpc ListSkills(ListSkillsRequest) returns (ListSkillsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
 }
 
 message Resource {
@@ -205,4 +215,42 @@ message PushSkillBundleResponse {
   // From the SKILL.md front matter.
   string name = 2;
   string description = 3;
+  // 0 instructions only, 1 ships scripts, 2 reaches the network or MCP.
+  int32 risk_tier = 4;
+}
+
+message ApproveSkillRequest {
+  string scope = 1;
+  string name = 2;
+}
+
+message ApproveSkillResponse {
+  SkillReview skill = 1;
+}
+
+message ListSkillsRequest {
+  // Empty: every scope.
+  string scope = 1;
+}
+
+message ListSkillsResponse {
+  repeated SkillReview skills = 1;
+}
+
+// SkillReview is a Skill and the review state of its current bundle.
+message SkillReview {
+  string scope = 1;
+  string name = 2;
+  string digest = 3;
+  string version = 4;
+  // -1 when the bundle was not pushed to this server.
+  int32 risk_tier = 5;
+  // pending, approved or auto-approved.
+  string state = 6;
+  // Who wrote the Skill's current revision.
+  string author = 7;
+  string approved_by = 8;
+  google.protobuf.Timestamp approved_at = 9;
+  string deprecated = 10;
+  string sunset = 11;
 }

@@ -230,6 +230,52 @@ func TestReconcile(t *testing.T) {
 					map[string]any{"type": "docs/notes.md", "path": "docs/notes.md"}, // a plain path
 				}, task.JobSpec["produces"])
 			}},
+		{name: "skills meet skills.required, maxActive and maxRiskTier",
+			snap: func(s *Snapshot) {
+				withPolicy(map[string]any{"skills": map[string]any{"required": []any{"secure"}, "maxActive": 2, "maxRiskTier": 1}})(s)
+				p := s.AgentProfiles["default"]
+				p.Skills = []string{"secure", "api"}
+				s.AgentProfiles["default"] = p
+				s.Skills = map[string]api.FrozenSkill{"secure": {Digest: "sha256:a", RiskTier: 0}, "api": {Digest: "sha256:b", RiskTier: 1}}
+			},
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				onlyTransition(t, d, "n1", NodeRunning)
+				require.Equal(t, []any{map[string]any{"name": "secure", "digest": "sha256:a"}, map[string]any{"name": "api", "digest": "sha256:b"}},
+					d.EnqueueTasks[0].JobSpec["agent"].(map[string]any)["skills"])
+			}},
+		{name: "profile misses a required skill",
+			snap:  withPolicy(map[string]any{"skills": map[string]any{"required": []any{"secure"}}}),
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				tr := onlyTransition(t, d, "n1", NodeFailed)
+				require.Contains(t, tr.Error.Message, `does not load skill "secure" required by skills.required`)
+			}},
+		{name: "too many skills",
+			snap: func(s *Snapshot) {
+				withPolicy(map[string]any{"skills": map[string]any{"maxActive": 1}})(s)
+				p := s.AgentProfiles["default"]
+				p.Skills = []string{"a", "b"}
+				s.AgentProfiles["default"] = p
+			},
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				tr := onlyTransition(t, d, "n1", NodeFailed)
+				require.Contains(t, tr.Error.Message, "loads 2 skills, more than skills.maxActive 1")
+			}},
+		{name: "skill above the risk ceiling",
+			snap: func(s *Snapshot) {
+				withPolicy(map[string]any{"skills": map[string]any{"maxRiskTier": 1}})(s)
+				p := s.AgentProfiles["default"]
+				p.Skills = []string{"net"}
+				s.AgentProfiles["default"] = p
+				s.Skills = map[string]api.FrozenSkill{"net": {Digest: "sha256:c", RiskTier: 2}}
+			},
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				tr := onlyTransition(t, d, "n1", NodeFailed)
+				require.Contains(t, tr.Error.Message, `skill "net" of agent profile "default" has risk tier 2, above skills.maxRiskTier 1`)
+			}},
 		{name: "policy forbids the profile's harness",
 			snap:  withPolicy(map[string]any{"agent": map[string]any{"allowedHarnesses": []any{"claude-code"}}}),
 			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},

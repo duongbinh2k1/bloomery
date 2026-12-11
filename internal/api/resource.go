@@ -58,9 +58,48 @@ func (h *ResourceHandler) PushSkillBundle(ctx context.Context, req *connect.Requ
 	if err != nil {
 		return nil, invalidArgument("bundle", err.Error())
 	}
-	h.log.InfoContext(ctx, "skill bundle stored", "skill", b.Manifest.Name, "digest", b.Digest, "by", actor(ctx))
+	tier, err := h.svc.RecordSkillBundle(ctx, actor(ctx), b)
+	if err != nil {
+		return nil, toConnectError(ctx, h.log, err)
+	}
+	h.log.InfoContext(ctx, "skill bundle stored", "skill", b.Manifest.Name, "digest", b.Digest, "risk_tier", tier, "by", actor(ctx))
 	return connect.NewResponse(&bloomeryv1.PushSkillBundleResponse{Digest: b.Digest, Name: b.Manifest.Name,
-		Description: b.Manifest.Description}), nil
+		Description: b.Manifest.Description, RiskTier: int32(tier)}), nil //nolint:gosec // 0..2
+}
+
+// ApproveSkill implements ResourceService.ApproveSkill.
+func (h *ResourceHandler) ApproveSkill(ctx context.Context, req *connect.Request[bloomeryv1.ApproveSkillRequest]) (*connect.Response[bloomeryv1.ApproveSkillResponse], error) {
+	if req.Msg.GetScope() == "" || req.Msg.GetName() == "" {
+		return nil, invalidArgument("scope", "scope and name are required")
+	}
+	r, err := h.svc.ApproveSkill(ctx, actor(ctx), req.Msg.GetScope(), req.Msg.GetName())
+	if err != nil {
+		return nil, toConnectError(ctx, h.log, err)
+	}
+	return connect.NewResponse(&bloomeryv1.ApproveSkillResponse{Skill: skillReviewProto(r)}), nil
+}
+
+// ListSkills implements ResourceService.ListSkills.
+func (h *ResourceHandler) ListSkills(ctx context.Context, req *connect.Request[bloomeryv1.ListSkillsRequest]) (*connect.Response[bloomeryv1.ListSkillsResponse], error) {
+	rs, err := h.svc.SkillReviews(ctx, req.Msg.GetScope())
+	if err != nil {
+		return nil, toConnectError(ctx, h.log, err)
+	}
+	out := &bloomeryv1.ListSkillsResponse{}
+	for _, r := range rs {
+		out.Skills = append(out.Skills, skillReviewProto(r))
+	}
+	return connect.NewResponse(out), nil
+}
+
+func skillReviewProto(r resource.SkillReview) *bloomeryv1.SkillReview {
+	p := &bloomeryv1.SkillReview{Scope: r.Scope, Name: r.Name, Digest: r.Digest, Version: r.Version,
+		RiskTier: int32(r.RiskTier), State: r.State, Author: r.Author, ApprovedBy: r.ApprovedBy, //nolint:gosec // -1..2
+		Deprecated: r.Deprecated, Sunset: r.Sunset}
+	if !r.ApprovedAt.IsZero() {
+		p.ApprovedAt = timestamppb.New(r.ApprovedAt)
+	}
+	return p
 }
 
 // actor is the authenticated caller (authn middleware), or anonymous.

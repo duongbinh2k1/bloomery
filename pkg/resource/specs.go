@@ -246,6 +246,22 @@ type SkillSpec struct {
 	Ref         string `json:"ref,omitempty" jsonschema:"description=oci:// or git reference"`
 	Version     string `json:"version,omitempty"`
 	Description string `json:"description,omitempty" jsonschema:"maxLength=1024"`
+	// Owners may approve the skill's bundles (not the bundle's author). Empty:
+	// anyone who may apply resources at the skill's scope.
+	Owners []string `json:"owners,omitempty"`
+	// SharedWith lets other units or projects (and their subtrees) see the
+	// skill, read-only.
+	SharedWith []string `json:"sharedWith,omitempty"`
+	// Deprecated, when set, is shown to people starting runs that use it.
+	Deprecated string `json:"deprecated,omitempty" jsonschema:"maxLength=512"`
+	// Sunset is the first day (YYYY-MM-DD, UTC) new runs may no longer use it.
+	Sunset string `json:"sunset,omitempty" jsonschema:"pattern=^[0-9]{4}-[0-9]{2}-[0-9]{2}$"`
+}
+
+// FrozenSkill is a skill as a run snapshot freezes it (ADR 0025).
+type FrozenSkill struct {
+	Digest   string `json:"digest"`
+	RiskTier int    `json:"riskTier"`
 }
 
 // McpServerSpec declares an allowed MCP server.

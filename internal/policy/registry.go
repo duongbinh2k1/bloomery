@@ -150,6 +150,9 @@ func DefaultFields() []Field {
 		{Path: "artifacts.required", Op: Superset, Type: TypeStringList},
 		{Path: "mcp.allowedServers", Op: Subset, Type: TypeStringList},
 		{Path: "skills.allowed", Op: Subset, Type: TypeStringList},
+		{Path: "skills.required", Op: Superset, Type: TypeStringList},
+		{Path: "skills.maxRiskTier", Op: Ceiling, Type: TypeInt},
+		{Path: "skills.maxActive", Op: Ceiling, Type: TypeInt},
 	}
 }
 

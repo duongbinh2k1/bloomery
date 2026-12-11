@@ -47,6 +47,9 @@ type File struct {
 type Manifest struct {
 	Name        string `yaml:"name"`
 	Description string `yaml:"description"`
+	// AllowedTools is the agent's tool list for the skill, if it sets one
+	// (a space-separated string or a list); it counts towards the risk tier.
+	AllowedTools yaml.Node `yaml:"allowed-tools"`
 }
 
 // Bundle is a checked bundle.

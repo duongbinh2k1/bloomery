@@ -37,10 +37,10 @@ Each field has one merge operator:
 
 | operator | meaning | fields |
 |---|---|---|
-| `ceiling` | the lowest number wins | `agent.maxTurns`, `task.timeoutMinutes`, `verify.maxFixRounds`, `budget.runUsdMax`, `budget.nodeUsdMax` |
+| `ceiling` | the lowest number wins | `agent.maxTurns`, `task.timeoutMinutes`, `verify.maxFixRounds`, `budget.runUsdMax`, `budget.nodeUsdMax`, `skills.maxRiskTier`, `skills.maxActive` |
 | `floor` | the highest number wins | `approval.minApprovers` |
 | `subset` | lists can only shrink | `agent.allowedHarnesses`, `agent.allowedTools`, `models.allowed`, `sandbox.egressAllow`, `mcp.allowedServers`, `skills.allowed` |
-| `superset` | lists can only grow | `verify.requiredChecks`, `approval.requiredForNodeTypes`, `artifacts.required` |
+| `superset` | lists can only grow | `verify.requiredChecks`, `approval.requiredForNodeTypes`, `artifacts.required`, `skills.required` |
 | `stickyTrue` | once true, stays true | `verify.required`, `approval.separationOfDuties`, `evidence.required` |
 | `ordered` | can only rise along `process < container < microvm` | `sandbox.minIsolation` |
 

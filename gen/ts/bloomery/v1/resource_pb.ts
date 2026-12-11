@@ -12,7 +12,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file bloomery/v1/resource.proto.
  */
 export const file_bloomery_v1_resource: GenFile = /*@__PURE__*/
-  fileDesc("ChpibG9vbWVyeS92MS9yZXNvdXJjZS5wcm90bxILYmxvb21lcnkudjEiqgEKCFJlc291cmNlEhMKC2FwaV92ZXJzaW9uGAEgASgJEgwKBGtpbmQYAiABKAkSJwoIbWV0YWRhdGEYAyABKAsyFS5ibG9vbWVyeS52MS5NZXRhZGF0YRIlCgRzcGVjGAQgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIrCgZzdGF0dXMYBSABKAsyGy5ibG9vbWVyeS52MS5SZXNvdXJjZVN0YXR1cyKJAQoITWV0YWRhdGESDAoEbmFtZRgBIAEoCRINCgVzY29wZRgCIAEoCRIxCgZsYWJlbHMYAyADKAsyIS5ibG9vbWVyeS52MS5NZXRhZGF0YS5MYWJlbHNFbnRyeRotCgtMYWJlbHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIpIBCg5SZXNvdXJjZVN0YXR1cxIKCgJpZBgBIAEoCRISCgpnZW5lcmF0aW9uGAIgASgDEi8KC2NyZWF0ZV90aW1lGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgt1cGRhdGVfdGltZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiSAoMQXBwbHlSZXF1ZXN0EicKCHJlc291cmNlGAEgASgLMhUuYmxvb21lcnkudjEuUmVzb3VyY2USDwoHZHJ5X3J1bhgCIAEoCCLxAQoNQXBwbHlSZXNwb25zZRInCghyZXNvdXJjZRgBIAEoCzIVLmJsb29tZXJ5LnYxLlJlc291cmNlEjcKCW9wZXJhdGlvbhgCIAEoDjIkLmJsb29tZXJ5LnYxLkFwcGx5UmVzcG9uc2UuT3BlcmF0aW9uEg8KB2RyeV9ydW4YAyABKAgibQoJT3BlcmF0aW9uEhkKFU9QRVJBVElPTl9VTlNQRUNJRklFRBAAEhUKEU9QRVJBVElPTl9DUkVBVEVEEAESFQoRT1BFUkFUSU9OX1VQREFURUQQAhIXChNPUEVSQVRJT05fVU5DSEFOR0VEEAMiNwoKR2V0UmVxdWVzdBIMCgRraW5kGAEgASgJEg0KBXNjb3BlGAIgASgJEgwKBG5hbWUYAyABKAkiNgoLR2V0UmVzcG9uc2USJwoIcmVzb3VyY2UYASABKAsyFS5ibG9vbWVyeS52MS5SZXNvdXJjZSJRCgtMaXN0UmVxdWVzdBIMCgRraW5kGAEgASgJEg0KBXNjb3BlGAIgASgJEhEKCXBhZ2Vfc2l6ZRgDIAEoBRISCgpwYWdlX3Rva2VuGAQgASgJIlEKDExpc3RSZXNwb25zZRIoCglyZXNvdXJjZXMYASADKAsyFS5ibG9vbWVyeS52MS5SZXNvdXJjZRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiOgoNRGVsZXRlUmVxdWVzdBIMCgRraW5kGAEgASgJEg0KBXNjb3BlGAIgASgJEgwKBG5hbWUYAyABKAkiOQoORGVsZXRlUmVzcG9uc2USJwoIcmVzb3VyY2UYASABKAsyFS5ibG9vbWVyeS52MS5SZXNvdXJjZSJBChRMaXN0UmV2aXNpb25zUmVxdWVzdBIMCgRraW5kGAEgASgJEg0KBXNjb3BlGAIgASgJEgwKBG5hbWUYAyABKAkiQQoVTGlzdFJldmlzaW9uc1Jlc3BvbnNlEigKCXJldmlzaW9ucxgBIAMoCzIVLmJsb29tZXJ5LnYxLlJldmlzaW9uIuwBCghSZXZpc2lvbhISCgpnZW5lcmF0aW9uGAEgASgDEiUKBHNwZWMYAiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EjEKBmxhYmVscxgDIAMoCzIhLmJsb29tZXJ5LnYxLlJldmlzaW9uLkxhYmVsc0VudHJ5EhIKCmNyZWF0ZWRfYnkYBCABKAkSLwoLY3JlYXRlX3RpbWUYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wGi0KC0xhYmVsc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiRwoURXhwbGFpblBvbGljeVJlcXVlc3QSDwoHcHJvamVjdBgBIAEoCRIQCgh3b3JrZmxvdxgCIAEoCRIMCgRub2RlGAMgASgJInMKFUV4cGxhaW5Qb2xpY3lSZXNwb25zZRIoCgZmaWVsZHMYASADKAsyGC5ibG9vbWVyeS52MS5Qb2xpY3lGaWVsZBIwCgp2aW9sYXRpb25zGAIgAygLMhwuYmxvb21lcnkudjEuUG9saWN5VmlvbGF0aW9uIq0BCgtQb2xpY3lGaWVsZBINCgVmaWVsZBgBIAEoCRIlCgV2YWx1ZRgCIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZRITCgt2YWx1ZV9sYXllchgDIAEoCRIpCgltYW5kYXRvcnkYBCABKAsyFi5nb29nbGUucHJvdG9idWYuVmFsdWUSFwoPbWFuZGF0b3J5X2xheWVyGAUgASgJEg8KB2NsYW1wZWQYBiABKAgingEKD1BvbGljeVZpb2xhdGlvbhINCgVmaWVsZBgBIAEoCRINCgVsYXllchgCIAEoCRIlCgV2YWx1ZRgDIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZRIlCgVsaW1pdBgEIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZRITCgtsaW1pdF9sYXllchgFIAEoCRIKCgJvcBgGIAEoCSIjChNFeHBvcnRTY2hlbWFSZXF1ZXN0EgwKBGtpbmQYASABKAkiQAoURXhwb3J0U2NoZW1hUmVzcG9uc2USKAoHc2NoZW1hcxgBIAMoCzIXLmJsb29tZXJ5LnYxLktpbmRTY2hlbWEiLwoKS2luZFNjaGVtYRIMCgRraW5kGAEgASgJEhMKC3NjaGVtYV9qc29uGAIgASgJIigKFlB1c2hTa2lsbEJ1bmRsZVJlcXVlc3QSDgoGYnVuZGxlGAEgASgMIkwKF1B1c2hTa2lsbEJ1bmRsZVJlc3BvbnNlEg4KBmRpZ2VzdBgBIAEoCRIMCgRuYW1lGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJMpYFCg9SZXNvdXJjZVNlcnZpY2USQwoFQXBwbHkSGS5ibG9vbWVyeS52MS5BcHBseVJlcXVlc3QaGi5ibG9vbWVyeS52MS5BcHBseVJlc3BvbnNlIgOQAgISPQoDR2V0EhcuYmxvb21lcnkudjEuR2V0UmVxdWVzdBoYLmJsb29tZXJ5LnYxLkdldFJlc3BvbnNlIgOQAgESQAoETGlzdBIYLmJsb29tZXJ5LnYxLkxpc3RSZXF1ZXN0GhkuYmxvb21lcnkudjEuTGlzdFJlc3BvbnNlIgOQAgESRgoGRGVsZXRlEhouYmxvb21lcnkudjEuRGVsZXRlUmVxdWVzdBobLmJsb29tZXJ5LnYxLkRlbGV0ZVJlc3BvbnNlIgOQAgISWwoNTGlzdFJldmlzaW9ucxIhLmJsb29tZXJ5LnYxLkxpc3RSZXZpc2lvbnNSZXF1ZXN0GiIuYmxvb21lcnkudjEuTGlzdFJldmlzaW9uc1Jlc3BvbnNlIgOQAgESWwoNRXhwbGFpblBvbGljeRIhLmJsb29tZXJ5LnYxLkV4cGxhaW5Qb2xpY3lSZXF1ZXN0GiIuYmxvb21lcnkudjEuRXhwbGFpblBvbGljeVJlc3BvbnNlIgOQAgESWAoMRXhwb3J0U2NoZW1hEiAuYmxvb21lcnkudjEuRXhwb3J0U2NoZW1hUmVxdWVzdBohLmJsb29tZXJ5LnYxLkV4cG9ydFNjaGVtYVJlc3BvbnNlIgOQAgESYQoPUHVzaFNraWxsQnVuZGxlEiMuYmxvb21lcnkudjEuUHVzaFNraWxsQnVuZGxlUmVxdWVzdBokLmJsb29tZXJ5LnYxLlB1c2hTa2lsbEJ1bmRsZVJlc3BvbnNlIgOQAgJCrQEKD2NvbS5ibG9vbWVyeS52MUINUmVzb3VyY2VQcm90b1ABWj5naXRodWIuY29tL2R1b25nYmluaDJrMS9ibG9vbWVyeS9nZW4vZ28vYmxvb21lcnkvdjE7Ymxvb21lcnl2MaICA0JYWKoCC0Jsb29tZXJ5LlYxygILQmxvb21lcnlcVjHiAhdCbG9vbWVyeVxWMVxHUEJNZXRhZGF0YeoCDEJsb29tZXJ5OjpWMWIGcHJvdG8z", [file_google_protobuf_struct, file_google_protobuf_timestamp]);
+  fileDesc("ChpibG9vbWVyeS92MS9yZXNvdXJjZS5wcm90bxILYmxvb21lcnkudjEiqgEKCFJlc291cmNlEhMKC2FwaV92ZXJzaW9uGAEgASgJEgwKBGtpbmQYAiABKAkSJwoIbWV0YWRhdGEYAyABKAsyFS5ibG9vbWVyeS52MS5NZXRhZGF0YRIlCgRzcGVjGAQgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIrCgZzdGF0dXMYBSABKAsyGy5ibG9vbWVyeS52MS5SZXNvdXJjZVN0YXR1cyKJAQoITWV0YWRhdGESDAoEbmFtZRgBIAEoCRINCgVzY29wZRgCIAEoCRIxCgZsYWJlbHMYAyADKAsyIS5ibG9vbWVyeS52MS5NZXRhZGF0YS5MYWJlbHNFbnRyeRotCgtMYWJlbHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIpIBCg5SZXNvdXJjZVN0YXR1cxIKCgJpZBgBIAEoCRISCgpnZW5lcmF0aW9uGAIgASgDEi8KC2NyZWF0ZV90aW1lGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgt1cGRhdGVfdGltZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiSAoMQXBwbHlSZXF1ZXN0EicKCHJlc291cmNlGAEgASgLMhUuYmxvb21lcnkudjEuUmVzb3VyY2USDwoHZHJ5X3J1bhgCIAEoCCLxAQoNQXBwbHlSZXNwb25zZRInCghyZXNvdXJjZRgBIAEoCzIVLmJsb29tZXJ5LnYxLlJlc291cmNlEjcKCW9wZXJhdGlvbhgCIAEoDjIkLmJsb29tZXJ5LnYxLkFwcGx5UmVzcG9uc2UuT3BlcmF0aW9uEg8KB2RyeV9ydW4YAyABKAgibQoJT3BlcmF0aW9uEhkKFU9QRVJBVElPTl9VTlNQRUNJRklFRBAAEhUKEU9QRVJBVElPTl9DUkVBVEVEEAESFQoRT1BFUkFUSU9OX1VQREFURUQQAhIXChNPUEVSQVRJT05fVU5DSEFOR0VEEAMiNwoKR2V0UmVxdWVzdBIMCgRraW5kGAEgASgJEg0KBXNjb3BlGAIgASgJEgwKBG5hbWUYAyABKAkiNgoLR2V0UmVzcG9uc2USJwoIcmVzb3VyY2UYASABKAsyFS5ibG9vbWVyeS52MS5SZXNvdXJjZSJRCgtMaXN0UmVxdWVzdBIMCgRraW5kGAEgASgJEg0KBXNjb3BlGAIgASgJEhEKCXBhZ2Vfc2l6ZRgDIAEoBRISCgpwYWdlX3Rva2VuGAQgASgJIlEKDExpc3RSZXNwb25zZRIoCglyZXNvdXJjZXMYASADKAsyFS5ibG9vbWVyeS52MS5SZXNvdXJjZRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiOgoNRGVsZXRlUmVxdWVzdBIMCgRraW5kGAEgASgJEg0KBXNjb3BlGAIgASgJEgwKBG5hbWUYAyABKAkiOQoORGVsZXRlUmVzcG9uc2USJwoIcmVzb3VyY2UYASABKAsyFS5ibG9vbWVyeS52MS5SZXNvdXJjZSJBChRMaXN0UmV2aXNpb25zUmVxdWVzdBIMCgRraW5kGAEgASgJEg0KBXNjb3BlGAIgASgJEgwKBG5hbWUYAyABKAkiQQoVTGlzdFJldmlzaW9uc1Jlc3BvbnNlEigKCXJldmlzaW9ucxgBIAMoCzIVLmJsb29tZXJ5LnYxLlJldmlzaW9uIuwBCghSZXZpc2lvbhISCgpnZW5lcmF0aW9uGAEgASgDEiUKBHNwZWMYAiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EjEKBmxhYmVscxgDIAMoCzIhLmJsb29tZXJ5LnYxLlJldmlzaW9uLkxhYmVsc0VudHJ5EhIKCmNyZWF0ZWRfYnkYBCABKAkSLwoLY3JlYXRlX3RpbWUYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wGi0KC0xhYmVsc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiRwoURXhwbGFpblBvbGljeVJlcXVlc3QSDwoHcHJvamVjdBgBIAEoCRIQCgh3b3JrZmxvdxgCIAEoCRIMCgRub2RlGAMgASgJInMKFUV4cGxhaW5Qb2xpY3lSZXNwb25zZRIoCgZmaWVsZHMYASADKAsyGC5ibG9vbWVyeS52MS5Qb2xpY3lGaWVsZBIwCgp2aW9sYXRpb25zGAIgAygLMhwuYmxvb21lcnkudjEuUG9saWN5VmlvbGF0aW9uIq0BCgtQb2xpY3lGaWVsZBINCgVmaWVsZBgBIAEoCRIlCgV2YWx1ZRgCIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZRITCgt2YWx1ZV9sYXllchgDIAEoCRIpCgltYW5kYXRvcnkYBCABKAsyFi5nb29nbGUucHJvdG9idWYuVmFsdWUSFwoPbWFuZGF0b3J5X2xheWVyGAUgASgJEg8KB2NsYW1wZWQYBiABKAgingEKD1BvbGljeVZpb2xhdGlvbhINCgVmaWVsZBgBIAEoCRINCgVsYXllchgCIAEoCRIlCgV2YWx1ZRgDIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZRIlCgVsaW1pdBgEIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZRITCgtsaW1pdF9sYXllchgFIAEoCRIKCgJvcBgGIAEoCSIjChNFeHBvcnRTY2hlbWFSZXF1ZXN0EgwKBGtpbmQYASABKAkiQAoURXhwb3J0U2NoZW1hUmVzcG9uc2USKAoHc2NoZW1hcxgBIAMoCzIXLmJsb29tZXJ5LnYxLktpbmRTY2hlbWEiLwoKS2luZFNjaGVtYRIMCgRraW5kGAEgASgJEhMKC3NjaGVtYV9qc29uGAIgASgJIigKFlB1c2hTa2lsbEJ1bmRsZVJlcXVlc3QSDgoGYnVuZGxlGAEgASgMIl8KF1B1c2hTa2lsbEJ1bmRsZVJlc3BvbnNlEg4KBmRpZ2VzdBgBIAEoCRIMCgRuYW1lGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEhEKCXJpc2tfdGllchgEIAEoBSIyChNBcHByb3ZlU2tpbGxSZXF1ZXN0Eg0KBXNjb3BlGAEgASgJEgwKBG5hbWUYAiABKAkiPwoUQXBwcm92ZVNraWxsUmVzcG9uc2USJwoFc2tpbGwYASABKAsyGC5ibG9vbWVyeS52MS5Ta2lsbFJldmlldyIiChFMaXN0U2tpbGxzUmVxdWVzdBINCgVzY29wZRgBIAEoCSI+ChJMaXN0U2tpbGxzUmVzcG9uc2USKAoGc2tpbGxzGAEgAygLMhguYmxvb21lcnkudjEuU2tpbGxSZXZpZXci5wEKC1NraWxsUmV2aWV3Eg0KBXNjb3BlGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGZGlnZXN0GAMgASgJEg8KB3ZlcnNpb24YBCABKAkSEQoJcmlza190aWVyGAUgASgFEg0KBXN0YXRlGAYgASgJEg4KBmF1dGhvchgHIAEoCRITCgthcHByb3ZlZF9ieRgIIAEoCRIvCgthcHByb3ZlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKZGVwcmVjYXRlZBgKIAEoCRIOCgZzdW5zZXQYCyABKAkyxAYKD1Jlc291cmNlU2VydmljZRJDCgVBcHBseRIZLmJsb29tZXJ5LnYxLkFwcGx5UmVxdWVzdBoaLmJsb29tZXJ5LnYxLkFwcGx5UmVzcG9uc2UiA5ACAhI9CgNHZXQSFy5ibG9vbWVyeS52MS5HZXRSZXF1ZXN0GhguYmxvb21lcnkudjEuR2V0UmVzcG9uc2UiA5ACARJACgRMaXN0EhguYmxvb21lcnkudjEuTGlzdFJlcXVlc3QaGS5ibG9vbWVyeS52MS5MaXN0UmVzcG9uc2UiA5ACARJGCgZEZWxldGUSGi5ibG9vbWVyeS52MS5EZWxldGVSZXF1ZXN0GhsuYmxvb21lcnkudjEuRGVsZXRlUmVzcG9uc2UiA5ACAhJbCg1MaXN0UmV2aXNpb25zEiEuYmxvb21lcnkudjEuTGlzdFJldmlzaW9uc1JlcXVlc3QaIi5ibG9vbWVyeS52MS5MaXN0UmV2aXNpb25zUmVzcG9uc2UiA5ACARJbCg1FeHBsYWluUG9saWN5EiEuYmxvb21lcnkudjEuRXhwbGFpblBvbGljeVJlcXVlc3QaIi5ibG9vbWVyeS52MS5FeHBsYWluUG9saWN5UmVzcG9uc2UiA5ACARJYCgxFeHBvcnRTY2hlbWESIC5ibG9vbWVyeS52MS5FeHBvcnRTY2hlbWFSZXF1ZXN0GiEuYmxvb21lcnkudjEuRXhwb3J0U2NoZW1hUmVzcG9uc2UiA5ACARJhCg9QdXNoU2tpbGxCdW5kbGUSIy5ibG9vbWVyeS52MS5QdXNoU2tpbGxCdW5kbGVSZXF1ZXN0GiQuYmxvb21lcnkudjEuUHVzaFNraWxsQnVuZGxlUmVzcG9uc2UiA5ACAhJYCgxBcHByb3ZlU2tpbGwSIC5ibG9vbWVyeS52MS5BcHByb3ZlU2tpbGxSZXF1ZXN0GiEuYmxvb21lcnkudjEuQXBwcm92ZVNraWxsUmVzcG9uc2UiA5ACAhJSCgpMaXN0U2tpbGxzEh4uYmxvb21lcnkudjEuTGlzdFNraWxsc1JlcXVlc3QaHy5ibG9vbWVyeS52MS5MaXN0U2tpbGxzUmVzcG9uc2UiA5ACAUKtAQoPY29tLmJsb29tZXJ5LnYxQg1SZXNvdXJjZVByb3RvUAFaPmdpdGh1Yi5jb20vZHVvbmdiaW5oMmsxL2Jsb29tZXJ5L2dlbi9nby9ibG9vbWVyeS92MTtibG9vbWVyeXYxogIDQlhYqgILQmxvb21lcnkuVjHKAgtCbG9vbWVyeVxWMeICF0Jsb29tZXJ5XFYxXEdQQk1ldGFkYXRh6gIMQmxvb21lcnk6OlYxYgZwcm90bzM", [file_google_protobuf_struct, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message bloomery.v1.Resource
@@ -681,6 +681,13 @@ export type PushSkillBundleResponse = Message<"bloomery.v1.PushSkillBundleRespon
    * @generated from field: string description = 3;
    */
   description: string;
+
+  /**
+   * 0 instructions only, 1 ships scripts, 2 reaches the network or MCP.
+   *
+   * @generated from field: int32 risk_tier = 4;
+   */
+  riskTier: number;
 };
 
 /**
@@ -689,6 +696,156 @@ export type PushSkillBundleResponse = Message<"bloomery.v1.PushSkillBundleRespon
  */
 export const PushSkillBundleResponseSchema: GenMessage<PushSkillBundleResponse> = /*@__PURE__*/
   messageDesc(file_bloomery_v1_resource, 22);
+
+/**
+ * @generated from message bloomery.v1.ApproveSkillRequest
+ */
+export type ApproveSkillRequest = Message<"bloomery.v1.ApproveSkillRequest"> & {
+  /**
+   * @generated from field: string scope = 1;
+   */
+  scope: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+};
+
+/**
+ * Describes the message bloomery.v1.ApproveSkillRequest.
+ * Use `create(ApproveSkillRequestSchema)` to create a new message.
+ */
+export const ApproveSkillRequestSchema: GenMessage<ApproveSkillRequest> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_resource, 23);
+
+/**
+ * @generated from message bloomery.v1.ApproveSkillResponse
+ */
+export type ApproveSkillResponse = Message<"bloomery.v1.ApproveSkillResponse"> & {
+  /**
+   * @generated from field: bloomery.v1.SkillReview skill = 1;
+   */
+  skill?: SkillReview | undefined;
+};
+
+/**
+ * Describes the message bloomery.v1.ApproveSkillResponse.
+ * Use `create(ApproveSkillResponseSchema)` to create a new message.
+ */
+export const ApproveSkillResponseSchema: GenMessage<ApproveSkillResponse> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_resource, 24);
+
+/**
+ * @generated from message bloomery.v1.ListSkillsRequest
+ */
+export type ListSkillsRequest = Message<"bloomery.v1.ListSkillsRequest"> & {
+  /**
+   * Empty: every scope.
+   *
+   * @generated from field: string scope = 1;
+   */
+  scope: string;
+};
+
+/**
+ * Describes the message bloomery.v1.ListSkillsRequest.
+ * Use `create(ListSkillsRequestSchema)` to create a new message.
+ */
+export const ListSkillsRequestSchema: GenMessage<ListSkillsRequest> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_resource, 25);
+
+/**
+ * @generated from message bloomery.v1.ListSkillsResponse
+ */
+export type ListSkillsResponse = Message<"bloomery.v1.ListSkillsResponse"> & {
+  /**
+   * @generated from field: repeated bloomery.v1.SkillReview skills = 1;
+   */
+  skills: SkillReview[];
+};
+
+/**
+ * Describes the message bloomery.v1.ListSkillsResponse.
+ * Use `create(ListSkillsResponseSchema)` to create a new message.
+ */
+export const ListSkillsResponseSchema: GenMessage<ListSkillsResponse> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_resource, 26);
+
+/**
+ * SkillReview is a Skill and the review state of its current bundle.
+ *
+ * @generated from message bloomery.v1.SkillReview
+ */
+export type SkillReview = Message<"bloomery.v1.SkillReview"> & {
+  /**
+   * @generated from field: string scope = 1;
+   */
+  scope: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string digest = 3;
+   */
+  digest: string;
+
+  /**
+   * @generated from field: string version = 4;
+   */
+  version: string;
+
+  /**
+   * -1 when the bundle was not pushed to this server.
+   *
+   * @generated from field: int32 risk_tier = 5;
+   */
+  riskTier: number;
+
+  /**
+   * pending, approved or auto-approved.
+   *
+   * @generated from field: string state = 6;
+   */
+  state: string;
+
+  /**
+   * Who wrote the Skill's current revision.
+   *
+   * @generated from field: string author = 7;
+   */
+  author: string;
+
+  /**
+   * @generated from field: string approved_by = 8;
+   */
+  approvedBy: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp approved_at = 9;
+   */
+  approvedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: string deprecated = 10;
+   */
+  deprecated: string;
+
+  /**
+   * @generated from field: string sunset = 11;
+   */
+  sunset: string;
+};
+
+/**
+ * Describes the message bloomery.v1.SkillReview.
+ * Use `create(SkillReviewSchema)` to create a new message.
+ */
+export const SkillReviewSchema: GenMessage<SkillReview> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_resource, 27);
 
 /**
  * ResourceService manages declarative resources (DESIGN §6). Writes go
@@ -779,6 +936,28 @@ export const ResourceService: GenService<{
     methodKind: "unary";
     input: typeof PushSkillBundleRequestSchema;
     output: typeof PushSkillBundleResponseSchema;
+  },
+  /**
+   * ApproveSkill approves a Skill's current bundle (ADR 0025): by one of its
+   * owners, never by whoever pushed the bundle or wrote the Skill's current
+   * revision. Approving again is a no-op.
+   *
+   * @generated from rpc bloomery.v1.ResourceService.ApproveSkill
+   */
+  approveSkill: {
+    methodKind: "unary";
+    input: typeof ApproveSkillRequestSchema;
+    output: typeof ApproveSkillResponseSchema;
+  },
+  /**
+   * ListSkills lists Skills with the review state of their current bundle.
+   *
+   * @generated from rpc bloomery.v1.ResourceService.ListSkills
+   */
+  listSkills: {
+    methodKind: "unary";
+    input: typeof ListSkillsRequestSchema;
+    output: typeof ListSkillsResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_bloomery_v1_resource, 0);

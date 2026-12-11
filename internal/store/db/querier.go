@@ -35,6 +35,8 @@ type Querier interface {
 	DeleteWakeup(ctx context.Context, runID pgtype.UUID) error
 	// Live resources of a kind with a name, in any of the given scopes.
 	FindLiveByKindName(ctx context.Context, arg FindLiveByKindNameParams) ([]Resource, error)
+	// Live resources of a kind with a name, in every scope (ADR 0025 sharedWith).
+	FindLiveByKindNameAnyScope(ctx context.Context, arg FindLiveByKindNameAnyScopeParams) ([]Resource, error)
 	// Completes a task that is still active; returns no row if it already finished.
 	FinishTask(ctx context.Context, arg FinishTaskParams) (Task, error)
 	ForgetInboundDelivery(ctx context.Context, arg ForgetInboundDeliveryParams) error
@@ -54,6 +56,8 @@ type Querier interface {
 	GetRunArtifact(ctx context.Context, arg GetRunArtifactParams) (GetRunArtifactRow, error)
 	GetRunner(ctx context.Context, id pgtype.UUID) (Runner, error)
 	GetRunnerByCredential(ctx context.Context, credentialHash []byte) (Runner, error)
+	GetSkillApproval(ctx context.Context, arg GetSkillApprovalParams) (SkillApproval, error)
+	GetSkillBundle(ctx context.Context, digest string) (SkillBundle, error)
 	GetTask(ctx context.Context, id pgtype.UUID) (Task, error)
 	GetTaskForUpdate(ctx context.Context, id pgtype.UUID) (Task, error)
 	// Extends a live lease; returns no row if the lease is gone.
@@ -77,11 +81,16 @@ type Querier interface {
 	InsertRunner(ctx context.Context, arg InsertRunnerParams) (Runner, error)
 	InsertSession(ctx context.Context, arg InsertSessionParams) error
 	InsertSignal(ctx context.Context, arg InsertSignalParams) (Signal, error)
+	InsertSkillApproval(ctx context.Context, arg InsertSkillApprovalParams) (int64, error)
+	// The first push of a digest wins; later pushes of the same bytes are no-ops.
+	InsertSkillBundle(ctx context.Context, arg InsertSkillBundleParams) (int64, error)
 	InsertTask(ctx context.Context, arg InsertTaskParams) (Task, error)
 	InsertTaskLog(ctx context.Context, arg InsertTaskLogParams) error
 	LastAudit(ctx context.Context, orgID pgtype.UUID) (LastAuditRow, error)
 	LastAuditCheckpoint(ctx context.Context, orgID pgtype.UUID) (AuditCheckpoint, error)
 	LastAuditHash(ctx context.Context, orgID pgtype.UUID) ([]byte, error)
+	// Who wrote the current generation of a live resource.
+	LatestRevisionAuthor(ctx context.Context, arg LatestRevisionAuthorParams) (string, error)
 	LeaseTask(ctx context.Context, arg LeaseTaskParams) (Task, error)
 	ListAPITokens(ctx context.Context, userID string) ([]ApiToken, error)
 	ListApprovals(ctx context.Context, runID pgtype.UUID) ([]Approval, error)
@@ -110,6 +119,8 @@ type Querier interface {
 	ListRunsForInbound(ctx context.Context, arg ListRunsForInboundParams) ([]pgtype.UUID, error)
 	ListServerKeys(ctx context.Context) ([]ServerKey, error)
 	ListSignals(ctx context.Context, runID pgtype.UUID) ([]Signal, error)
+	ListSkillApprovals(ctx context.Context, scopes []string) ([]SkillApproval, error)
+	ListSkillBundles(ctx context.Context, digests []string) ([]SkillBundle, error)
 	ListTaskArtifacts(ctx context.Context, taskID pgtype.UUID) ([]Artifact, error)
 	ListTaskLogs(ctx context.Context, arg ListTaskLogsParams) ([]TaskLog, error)
 	ListTasks(ctx context.Context, runID pgtype.UUID) ([]Task, error)

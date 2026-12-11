@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"text/tabwriter"
 
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
@@ -13,10 +14,12 @@ import (
 )
 
 func newSkillCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "skill", Short: "Publish Agent Skills (ADR 0025)", Args: cobra.NoArgs}
-	cmd.AddCommand(newSkillPushCmd())
+	cmd := &cobra.Command{Use: "skill", Short: "Publish, review and list Agent Skills (ADR 0025)", Args: cobra.NoArgs}
+	cmd.AddCommand(newSkillPushCmd(), newSkillApproveCmd(), newSkillListCmd())
 	return cmd
 }
+
+var tierNames = map[int32]string{-1: "unknown", 0: "0 instructions", 1: "1 scripts", 2: "2 network"}
 
 func newSkillPushCmd() *cobra.Command {
 	var scope, version string
@@ -27,8 +30,11 @@ func newSkillPushCmd() *cobra.Command {
 		Long: `Push packs a directory with a SKILL.md at its root into a canonical
 bundle (hidden files skipped, symlinks rejected), uploads it, and applies a
 Skill named after the SKILL.md front matter at --scope, pinned to the
-bundle's digest. Agent profiles in that scope and below can then list the
-skill by name; a run freezes the digest it started with.`,
+bundle's digest. Owners, sharing and lifecycle fields of an existing Skill
+are kept. The server refuses bundles that look like they contain secrets
+and derives a risk tier: 0 instructions only, 1 ships scripts, 2 reaches
+the network or MCP. A new bundle must be approved by an owner other than
+the pusher before runs can use it (tier 0 at project scope needs none).`,
 		Args: cobra.ExactArgs(1),
 	}
 	newClients := serverFlag(cmd)
@@ -49,18 +55,117 @@ skill by name; a run freezes the digest it started with.`,
 		if err != nil {
 			return rpcError("push skill "+b.Manifest.Name, err)
 		}
-		spec, err := json.Marshal(api.SkillSpec{Digest: pushed.Msg.GetDigest(), Version: version, Description: b.Manifest.Description})
+		spec, err := currentSkill(cmd, c, scope, b.Manifest.Name)
+		if err != nil {
+			return err
+		}
+		spec.Digest, spec.Description = pushed.Msg.GetDigest(), b.Manifest.Description
+		if version != "" {
+			spec.Version = version
+		}
+		raw, err := json.Marshal(spec)
 		if err != nil {
 			return fmt.Errorf("encode skill: %w", err)
 		}
 		obj := api.Object{APIVersion: api.APIVersion, Kind: api.KindSkill,
-			Metadata: api.Metadata{Name: b.Manifest.Name, Scope: scope}, Spec: spec}
+			Metadata: api.Metadata{Name: b.Manifest.Name, Scope: scope}, Spec: raw}
 		res, err := applyOne(cmd, c, obj, dryRun)
 		if err != nil {
 			return err
 		}
-		_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s %s %s (%d files)\n", obj.Ref(), opName(res), pushed.Msg.GetDigest(), len(b.Files))
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s %s %s (%d files, risk tier %s)\n", obj.Ref(), opName(res),
+			pushed.Msg.GetDigest(), len(b.Files), tierNames[pushed.Msg.GetRiskTier()])
 		return err
 	}
 	return cmd
+}
+
+// currentSkill returns the spec of the Skill at scope/name, or an empty one.
+func currentSkill(cmd *cobra.Command, c clients, scope, name string) (api.SkillSpec, error) {
+	resp, err := c.resources.Get(cmd.Context(), connect.NewRequest(&bloomeryv1.GetRequest{Kind: api.KindSkill, Scope: scope, Name: name}))
+	if connect.CodeOf(err) == connect.CodeNotFound {
+		return api.SkillSpec{}, nil
+	}
+	if err != nil {
+		return api.SkillSpec{}, rpcError("get skill "+name, err)
+	}
+	raw, err := resp.Msg.GetResource().GetSpec().MarshalJSON()
+	if err != nil {
+		return api.SkillSpec{}, fmt.Errorf("encode skill: %w", err)
+	}
+	var spec api.SkillSpec
+	if err := json.Unmarshal(raw, &spec); err != nil {
+		return api.SkillSpec{}, fmt.Errorf("decode skill %s: %w", name, err)
+	}
+	return spec, nil
+}
+
+func newSkillApproveCmd() *cobra.Command {
+	var scope string
+	cmd := &cobra.Command{
+		Use:   "approve <name> --scope <scope>",
+		Short: "Approve the current bundle of a Skill",
+		Long: `Approve lets runs use the Skill's current bundle. Only an owner listed in
+spec.owners (or, with none, someone who may apply resources at the scope)
+may approve, and never whoever pushed the bundle or wrote the Skill's
+current revision.`,
+		Args: cobra.ExactArgs(1),
+	}
+	newClients := serverFlag(cmd)
+	cmd.Flags().StringVar(&scope, "scope", "", "org, unit/<path> or project/<name>")
+	_ = cmd.MarkFlagRequired("scope")
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		c, err := newClients()
+		if err != nil {
+			return err
+		}
+		resp, err := c.resources.ApproveSkill(cmd.Context(), connect.NewRequest(&bloomeryv1.ApproveSkillRequest{Scope: scope, Name: args[0]}))
+		if err != nil {
+			return rpcError("approve skill "+args[0], err)
+		}
+		s := resp.Msg.GetSkill()
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Skill %s/%s %s %s by %s\n", s.GetScope(), s.GetName(), s.GetDigest(), s.GetState(), s.GetApprovedBy())
+		return err
+	}
+	return cmd
+}
+
+func newSkillListCmd() *cobra.Command {
+	var scope string
+	cmd := &cobra.Command{
+		Use:   "list [--scope <scope>]",
+		Short: "List Skills with the review state of their current bundle",
+		Args:  cobra.NoArgs,
+	}
+	newClients := serverFlag(cmd)
+	cmd.Flags().StringVar(&scope, "scope", "", "only this scope")
+	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
+		c, err := newClients()
+		if err != nil {
+			return err
+		}
+		resp, err := c.resources.ListSkills(cmd.Context(), connect.NewRequest(&bloomeryv1.ListSkillsRequest{Scope: scope}))
+		if err != nil {
+			return rpcError("list skills", err)
+		}
+		tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
+		_, _ = fmt.Fprintln(tw, "SCOPE\tNAME\tVERSION\tTIER\tSTATE\tAUTHOR\tAPPROVED BY\tNOTE")
+		for _, s := range resp.Msg.GetSkills() {
+			note := s.GetDeprecated()
+			if s.GetSunset() != "" {
+				note = joinNote(note, "sunset "+s.GetSunset())
+			}
+			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", s.GetScope(), s.GetName(), s.GetVersion(),
+				tierNames[s.GetRiskTier()], s.GetState(), s.GetAuthor(), s.GetApprovedBy(), note)
+		}
+		return tw.Flush()
+	}
+	return cmd
+}
+
+func joinNote(a, b string) string {
+	if a == "" {
+		return b
+	}
+	return a + "; " + b
 }

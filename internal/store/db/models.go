@@ -272,6 +272,24 @@ type Signal struct {
 	CreatedAt      pgtype.Timestamptz
 }
 
+type SkillApproval struct {
+	Scope      string
+	Name       string
+	Digest     string
+	ApprovedBy string
+	ApprovedAt pgtype.Timestamptz
+}
+
+type SkillBundle struct {
+	Digest    string
+	Name      string
+	RiskTier  int32
+	SizeBytes int64
+	Files     int32
+	PushedBy  string
+	PushedAt  pgtype.Timestamptz
+}
+
 type Task struct {
 	ID             pgtype.UUID
 	NodeID         pgtype.UUID

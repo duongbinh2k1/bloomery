@@ -37,10 +37,10 @@ Mỗi trường có một toán tử gộp:
 
 | toán tử | ý nghĩa | trường |
 |---|---|---|
-| `ceiling` | số nhỏ nhất thắng | `agent.maxTurns`, `task.timeoutMinutes`, `verify.maxFixRounds`, `budget.runUsdMax`, `budget.nodeUsdMax` |
+| `ceiling` | số nhỏ nhất thắng | `agent.maxTurns`, `task.timeoutMinutes`, `verify.maxFixRounds`, `budget.runUsdMax`, `budget.nodeUsdMax`, `skills.maxRiskTier`, `skills.maxActive` |
 | `floor` | số lớn nhất thắng | `approval.minApprovers` |
 | `subset` | danh sách chỉ được thu hẹp | `agent.allowedHarnesses`, `agent.allowedTools`, `models.allowed`, `sandbox.egressAllow`, `mcp.allowedServers`, `skills.allowed` |
-| `superset` | danh sách chỉ được mở rộng | `verify.requiredChecks`, `approval.requiredForNodeTypes`, `artifacts.required` |
+| `superset` | danh sách chỉ được mở rộng | `verify.requiredChecks`, `approval.requiredForNodeTypes`, `artifacts.required`, `skills.required` |
 | `stickyTrue` | đã true thì giữ true | `verify.required`, `approval.separationOfDuties`, `evidence.required` |
 | `ordered` | chỉ được tăng theo `process < container < microvm` | `sandbox.minIsolation` |
 
