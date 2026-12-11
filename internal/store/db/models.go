@@ -88,17 +88,18 @@ type JoinToken struct {
 }
 
 type MergeRequest struct {
-	ID           pgtype.UUID
-	RunID        pgtype.UUID
-	NodeID       pgtype.UUID
-	TaskID       pgtype.UUID
-	Provider     string
-	ExternalID   string
-	Url          string
-	SourceBranch string
-	TargetBranch string
-	SourceSha    string
-	CreatedAt    pgtype.Timestamptz
+	ID                      pgtype.UUID
+	RunID                   pgtype.UUID
+	NodeID                  pgtype.UUID
+	TaskID                  pgtype.UUID
+	Provider                string
+	ExternalID              string
+	Url                     string
+	SourceBranch            string
+	TargetBranch            string
+	SourceSha               string
+	CreatedAt               pgtype.Timestamptz
+	VerificationCommentedAt pgtype.Timestamptz
 }
 
 type NodeInstance struct {

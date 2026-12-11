@@ -137,6 +137,10 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	if err != nil {
 		return err
 	}
+	mrCtx, stopMR := context.WithCancel(ctx)
+	mrDone := make(chan struct{})
+	go func() { runs.NewMRCommenter(st, runs.SCMResolver(scmFor), 0, log).Run(mrCtx); close(mrDone) }()
+	defer func() { stopMR(); <-mrDone }()
 	actionsCtx, stopActions := context.WithCancel(ctx)
 	actionsDone := make(chan struct{})
 	go func() { runners.RunActions(actionsCtx); close(actionsDone) }()

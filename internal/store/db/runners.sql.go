@@ -71,6 +71,37 @@ func (q *Queries) ClaimJoinToken(ctx context.Context, arg ClaimJoinTokenParams) 
 	return i, err
 }
 
+const claimUncommentedMergeRequest = `-- name: ClaimUncommentedMergeRequest :one
+SELECT mr.id, mr.run_id, mr.node_id, mr.task_id, mr.provider, mr.external_id, mr.url, mr.source_branch, mr.target_branch, mr.source_sha, mr.created_at, mr.verification_commented_at FROM merge_requests mr
+WHERE mr.verification_commented_at IS NULL
+  AND EXISTS (SELECT 1 FROM attestations a WHERE a.subject_kind = 'run' AND a.subject_id = mr.run_id)
+ORDER BY mr.created_at, mr.id
+LIMIT 1
+FOR UPDATE OF mr SKIP LOCKED
+`
+
+// A merge request whose run has a run attestation and whose verification
+// result is not commented yet; locked so replicas comment each once.
+func (q *Queries) ClaimUncommentedMergeRequest(ctx context.Context) (MergeRequest, error) {
+	row := q.db.QueryRow(ctx, claimUncommentedMergeRequest)
+	var i MergeRequest
+	err := row.Scan(
+		&i.ID,
+		&i.RunID,
+		&i.NodeID,
+		&i.TaskID,
+		&i.Provider,
+		&i.ExternalID,
+		&i.Url,
+		&i.SourceBranch,
+		&i.TargetBranch,
+		&i.SourceSha,
+		&i.CreatedAt,
+		&i.VerificationCommentedAt,
+	)
+	return i, err
+}
+
 const completeTask = `-- name: CompleteTask :one
 UPDATE tasks SET status = $1, result = $2, error = $3,
     cost_usd = $4, complete_key = $5, finished_at = $6,
@@ -282,7 +313,7 @@ INSERT INTO merge_requests (run_id, node_id, task_id, provider, external_id, url
                             target_branch, source_sha, created_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 ON CONFLICT (task_id) DO UPDATE SET url = EXCLUDED.url
-RETURNING id, run_id, node_id, task_id, provider, external_id, url, source_branch, target_branch, source_sha, created_at
+RETURNING id, run_id, node_id, task_id, provider, external_id, url, source_branch, target_branch, source_sha, created_at, verification_commented_at
 `
 
 type InsertMergeRequestParams struct {
@@ -324,6 +355,7 @@ func (q *Queries) InsertMergeRequest(ctx context.Context, arg InsertMergeRequest
 		&i.TargetBranch,
 		&i.SourceSha,
 		&i.CreatedAt,
+		&i.VerificationCommentedAt,
 	)
 	return i, err
 }
@@ -466,7 +498,7 @@ func (q *Queries) LeaseTask(ctx context.Context, arg LeaseTaskParams) (Task, err
 }
 
 const listMergeRequests = `-- name: ListMergeRequests :many
-SELECT id, run_id, node_id, task_id, provider, external_id, url, source_branch, target_branch, source_sha, created_at FROM merge_requests WHERE run_id = $1 ORDER BY created_at, id
+SELECT id, run_id, node_id, task_id, provider, external_id, url, source_branch, target_branch, source_sha, created_at, verification_commented_at FROM merge_requests WHERE run_id = $1 ORDER BY created_at, id
 `
 
 func (q *Queries) ListMergeRequests(ctx context.Context, runID pgtype.UUID) ([]MergeRequest, error) {
@@ -490,6 +522,7 @@ func (q *Queries) ListMergeRequests(ctx context.Context, runID pgtype.UUID) ([]M
 			&i.TargetBranch,
 			&i.SourceSha,
 			&i.CreatedAt,
+			&i.VerificationCommentedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -611,6 +644,20 @@ func (q *Queries) ListTaskLogs(ctx context.Context, arg ListTaskLogsParams) ([]T
 		return nil, err
 	}
 	return items, nil
+}
+
+const markMergeRequestCommented = `-- name: MarkMergeRequestCommented :exec
+UPDATE merge_requests SET verification_commented_at = $1 WHERE id = $2
+`
+
+type MarkMergeRequestCommentedParams struct {
+	Now pgtype.Timestamptz
+	ID  pgtype.UUID
+}
+
+func (q *Queries) MarkMergeRequestCommented(ctx context.Context, arg MarkMergeRequestCommentedParams) error {
+	_, err := q.db.Exec(ctx, markMergeRequestCommented, arg.Now, arg.ID)
+	return err
 }
 
 const nextQueuedTask = `-- name: NextQueuedTask :one

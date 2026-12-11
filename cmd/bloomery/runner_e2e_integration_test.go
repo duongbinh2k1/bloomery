@@ -153,6 +153,21 @@ func TestRunnerEndToEnd(t *testing.T) {
 	require.Len(t, mrs, 1)
 	require.Equal(t, "Add greeting", mrs[0].Title)
 	require.Equal(t, branch, mrs[0].SourceBranch)
+
+	// DESIGN §18.2: once the run attestation exists the server comments the
+	// verification result on the merge request, once.
+	require.Eventually(t, func() bool {
+		mrs, err = scmlocal.New(scmlocal.Config{}).ListMergeRequests(t.Context(), scm.RepoRef{Provider: "local", URL: bare})
+		return err == nil && len(mrs[0].Comments) > 0
+	}, 10*time.Second, 50*time.Millisecond)
+	body := mrs[0].Comments[0].Body
+	require.Contains(t, body, "Bloomery evidence verified")
+	require.Contains(t, body, v.ID)
+	require.Contains(t, body, "1 run")
+	time.Sleep(1500 * time.Millisecond)
+	mrs, err = scmlocal.New(scmlocal.Config{}).ListMergeRequests(t.Context(), scm.RepoRef{Provider: "local", URL: bare})
+	require.NoError(t, err)
+	require.Len(t, mrs[0].Comments, 1, "commented once")
 }
 
 // M3 DoD 2: a runner dies mid-task; the lease expires, another runner

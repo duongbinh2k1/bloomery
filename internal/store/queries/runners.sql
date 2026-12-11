@@ -100,3 +100,16 @@ UPDATE node_instances SET cost_usd = cost_usd + sqlc.arg(cost_usd)::numeric WHER
 -- name: AddRunCost :one
 UPDATE runs SET cost_usd = cost_usd + sqlc.arg(cost_usd)::numeric WHERE id = sqlc.arg(id)
 RETURNING parent_run_id;
+
+-- name: ClaimUncommentedMergeRequest :one
+-- A merge request whose run has a run attestation and whose verification
+-- result is not commented yet; locked so replicas comment each once.
+SELECT mr.* FROM merge_requests mr
+WHERE mr.verification_commented_at IS NULL
+  AND EXISTS (SELECT 1 FROM attestations a WHERE a.subject_kind = 'run' AND a.subject_id = mr.run_id)
+ORDER BY mr.created_at, mr.id
+LIMIT 1
+FOR UPDATE OF mr SKIP LOCKED;
+
+-- name: MarkMergeRequestCommented :exec
+UPDATE merge_requests SET verification_commented_at = @now WHERE id = @id;

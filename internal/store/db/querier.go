@@ -20,6 +20,9 @@ type Querier interface {
 	// Uses a join token once; returns no row if it is unknown, used or expired.
 	ClaimJoinToken(ctx context.Context, arg ClaimJoinTokenParams) (JoinToken, error)
 	ClaimOutbox(ctx context.Context, max int32) ([]Outbox, error)
+	// A merge request whose run has a run attestation and whose verification
+	// result is not commented yet; locked so replicas comment each once.
+	ClaimUncommentedMergeRequest(ctx context.Context) (MergeRequest, error)
 	ClaimWakeups(ctx context.Context, arg ClaimWakeupsParams) ([]RunWakeup, error)
 	CompleteTask(ctx context.Context, arg CompleteTaskParams) (Task, error)
 	ConsumeSignal(ctx context.Context, arg ConsumeSignalParams) (int64, error)
@@ -111,6 +114,7 @@ type Querier interface {
 	LockResourceWrites(ctx context.Context) error
 	// Serializes changes to one run between API calls and engine workers.
 	LockRun(ctx context.Context, runID pgtype.UUID) error
+	MarkMergeRequestCommented(ctx context.Context, arg MarkMergeRequestCommentedParams) error
 	MarkOutboxDispatched(ctx context.Context, arg MarkOutboxDispatchedParams) error
 	// The oldest queued task this runner can take (DESIGN §12.2). Locks the row;
 	// the caller then takes the run lock without waiting and leases it.
