@@ -67,6 +67,11 @@ type Error struct {
 // Bloomery's policy refuses a message (in the implementation-defined range).
 const ErrorCodePolicy = -32001
 
+// TaskErrorPinMismatch is the task error code when the runner's gateway
+// refused an unpinned tool or saw a pinned tool change (ADR 0025). The
+// server records it as its own audit event (mcp.pin_mismatch).
+const TaskErrorPinMismatch = "mcp_pin_mismatch"
+
 // ParseBody splits a JSON-RPC body into messages: a single object or a batch.
 func ParseBody(body []byte) ([]Message, bool, error) {
 	body = bytes.TrimSpace(body)

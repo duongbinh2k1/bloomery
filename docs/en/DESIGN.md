@@ -957,6 +957,8 @@ type Signer interface {
   - `dev.bloomery.branch.moved`
   - `dev.bloomery.mr.verification_commented`
   - `dev.bloomery.runner.unhealthy`
+  - `dev.bloomery.skill.pushed`, `dev.bloomery.skill.approved`, `dev.bloomery.mcp.approved` (ADR 0025, 0027)
+  - `dev.bloomery.mcp.pin_mismatch`: the runner's MCP gateway refused an unpinned tool or saw a pinned tool change; also audited as `mcp.pin_mismatch`
 - **Transactional outbox:** events are inserted into `outbox` in the same transaction as the state change. The dispatcher reads with `SKIP LOCKED` and delivers to sinks.
 - **Outbound webhooks:** header `Bloomery-Signature: t=<unix>,v1=<hex(HMAC-SHA256(secret, t + "." + body))>` against forgery and replay (receivers check `t` within ±5 minutes). Retries with exponential backoff plus jitter, up to 24 hours. A `webhook_deliveries` table allows inspection and redelivery.
 - **Inbound hooks:** `POST /hooks/<provider>/<webhookId>` → `SCMProvider.VerifyInboundWebhook` → create a `signal` → wake up runs with a matching `wait` node. An event with `InboundEvent.MergedMR` also marks that merge request merged (§22.2, ADR 0022). A provider that sends a delivery id fills `InboundEvent.DeliveryID` (GitLab: `X-Gitlab-Event-UUID`); the server remembers ids for 30 days in `inbound_deliveries` and answers a repeated id with `202 {"duplicate":true}` without signaling again (M9).

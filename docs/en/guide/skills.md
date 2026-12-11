@@ -127,7 +127,10 @@ spec:
   The gateway refuses calls to tools that are not pinned. If the server
   changes a pinned tool's description or schema (tool poisoning), the
   gateway answers with an error instead of the new list. Either case fails
-  the task with `mcp_pin_mismatch` before anything is pushed.
+  the task with `mcp_pin_mismatch` before anything is pushed. The server
+  records it as its own audit entry (`mcp.pin_mismatch`) and event
+  (`dev.bloomery.mcp.pin_mismatch`), so a webhook can alert whoever owns
+  the server.
 - **stdio servers** run inside the sandbox, with no credentials and no
   network.
 - `mcp.allowedServers` in policy limits which servers a project may use.

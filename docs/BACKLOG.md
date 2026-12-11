@@ -61,7 +61,7 @@ expected within the first months, **P3** later or for specific sectors.
 
 | Item | Priority | Notes |
 |---|---|---|
-| Skill and MCP registry: what is left | P1 | ADR 0025 steps A–C, the Skills UI, group owners, shadow checks and bundle file view are done. Left: OCI/git sources; for MCP servers: stdio servers as pinned images (McpServer review done, ADR 0027), a dedicated audit event on pin mismatch (gateway and pins done in step C). |
+| Skill and MCP registry: what is left | P1 | ADR 0025 steps A–C, the Skills UI, group owners, shadow checks and bundle file view are done. Left: OCI/git sources; for MCP servers: stdio servers as pinned images (McpServer review done, ADR 0027) (gateway, pins and the pin-mismatch audit event done). |
 | AGENTS.md for agents that read another file | P2 | ADR 0008. AGENTS.md sits in the workspace, but Claude Code reads `CLAUDE.md`. The claude-code harness could pass AGENTS.md (for example with `--append-system-prompt`) when the repository has no CLAUDE.md. |
 | Knowledge sources with permission-aware retrieval and lessons | P1 | ADR 0026. |
 | Run triggers: schedules and events | P1 | Runs only start from the API, CLI or UI. Add a `Trigger` resource: cron, issue labeled or assigned, MR comment command, inbound webhook; runs started by a service account with the trigger recorded. |

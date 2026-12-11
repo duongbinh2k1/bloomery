@@ -126,7 +126,9 @@ spec:
   Gateway từ chối gọi tool chưa ghim. Nếu server đổi mô tả hay schema của
   một tool đã ghim (tool poisoning), gateway trả về lỗi thay cho danh sách
   mới. Cả hai trường hợp đều làm task fail với mã `mcp_pin_mismatch`, trước
-  khi có gì được push.
+  khi có gì được push. Server ghi việc này thành một mục audit riêng
+  (`mcp.pin_mismatch`) và một event (`dev.bloomery.mcp.pin_mismatch`), để
+  webhook báo cho người phụ trách server.
 - **Server stdio** chạy trong sandbox, không có credential và không có
   mạng.
 - `mcp.allowedServers` trong policy giới hạn server mà một project được

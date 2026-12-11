@@ -957,6 +957,8 @@ type Signer interface {
   - `dev.bloomery.branch.moved`
   - `dev.bloomery.mr.verification_commented`
   - `dev.bloomery.runner.unhealthy`
+  - `dev.bloomery.skill.pushed`, `dev.bloomery.skill.approved`, `dev.bloomery.mcp.approved` (ADR 0025, 0027)
+  - `dev.bloomery.mcp.pin_mismatch`: MCP gateway của runner từ chối một tool chưa ghim hoặc thấy một tool đã ghim bị đổi; đồng thời ghi audit `mcp.pin_mismatch`
 - **Transactional outbox:** event được chèn vào `outbox` trong cùng transaction với thay đổi trạng thái. Dispatcher đọc bằng `SKIP LOCKED` rồi giao cho các sink.
 - **Webhook ra:** header `Bloomery-Signature: t=<unix>,v1=<hex(HMAC-SHA256(secret, t + "." + body))>` để chống giả mạo và replay (người nhận kiểm tra `t` trong ±5 phút). Retry với exponential backoff kèm jitter, tối đa 24 giờ. Có bảng `webhook_deliveries` để xem lại hoặc gửi lại.
 - **Hook vào:** `POST /hooks/<provider>/<webhookId>` → `SCMProvider.VerifyInboundWebhook` → tạo `signal` → wakeup các run có node `wait` khớp. Sự kiện có `InboundEvent.MergedMR` còn đánh dấu merge request đó đã merge (§22.2, ADR 0022). Provider nào gửi kèm id của lần giao thì điền `InboundEvent.DeliveryID` (GitLab: `X-Gitlab-Event-UUID`); server nhớ các id này 30 ngày trong bảng `inbound_deliveries`, gặp lại id cũ thì trả `202 {"duplicate":true}` và không tạo signal nữa (M9).

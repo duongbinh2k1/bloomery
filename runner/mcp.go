@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/duongbinh2k1/bloomery/pkg/mcp"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
 )
 
@@ -82,5 +83,5 @@ func (x *execution) mcpViolations() error {
 	if len(v) == 0 {
 		return nil
 	}
-	return fail("mcp_pin_mismatch", "%s", strings.Join(v, "; "))
+	return fail(mcp.TaskErrorPinMismatch, "%s", strings.Join(v, "; "))
 }

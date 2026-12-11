@@ -23,6 +23,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/skills"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
 	"github.com/duongbinh2k1/bloomery/pkg/evidence"
+	"github.com/duongbinh2k1/bloomery/pkg/mcp"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/artifact"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/gateway"
 )
@@ -381,6 +382,11 @@ func (s *Service) record(ctx context.Context, q *db.Queries, r *Runner, t db.Tas
 	}
 	if err := branchMoved(ctx, q, row, outputs, now); err != nil {
 		return "", err
+	}
+	if !res.Succeeded && res.ErrorCode == mcp.TaskErrorPinMismatch {
+		if err := pinMismatch(ctx, q, run.OrgID, actor, row, res.ErrorMessage, now); err != nil {
+			return "", err
+		}
 	}
 	return status, engine.Wake(ctx, q, row.RunID, now)
 }

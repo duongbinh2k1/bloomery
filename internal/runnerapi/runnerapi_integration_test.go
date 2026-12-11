@@ -32,6 +32,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/store"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
 	"github.com/duongbinh2k1/bloomery/pkg/evidence"
+	"github.com/duongbinh2k1/bloomery/pkg/mcp"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/artifact"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 	api "github.com/duongbinh2k1/bloomery/pkg/resource"
@@ -458,4 +459,42 @@ func TestLeaseHonoursIsolation(t *testing.T) {
 	l, err = f.svc.Lease(ctx, strong, 0)
 	require.NoError(t, err)
 	require.NotNil(t, l, "a container runner can")
+}
+
+// TestMcpPinMismatchIsAudited (ADR 0025): a task the runner failed with
+// mcp_pin_mismatch gets its own audit entry and event, in the completion
+// transaction, besides task.complete.
+func TestMcpPinMismatchIsAudited(t *testing.T) {
+	f := setup(t, Options{})
+	ctx := t.Context()
+	r := f.register(t, "r1")
+	_, err := f.runs.StartRun(ctx, "cody", "", "code", "build", nil)
+	require.NoError(t, err)
+	f.settle(t)
+	l, err := f.svc.Lease(ctx, r, time.Second)
+	require.NoError(t, err)
+	require.NotNil(t, l)
+	tid := audit.UUIDString(l.Task.ID)
+	msg := `jira: tool "delete_issue" is not pinned`
+	status, err := f.svc.Complete(ctx, r, tid, l.LeaseID, "k", l.JobSpecHash,
+		signResult(t, r, l, Result{Succeeded: false, ErrorCode: mcp.TaskErrorPinMismatch, ErrorMessage: msg}, nil))
+	require.NoError(t, err)
+	require.Equal(t, "failed", status)
+
+	q := f.st.Queries()
+	org, err := q.GetLiveOrganization(ctx)
+	require.NoError(t, err)
+	entries, err := q.ListAudit(ctx, db.ListAuditParams{OrgID: org.ID, ID: 0, Limit: 1000})
+	require.NoError(t, err)
+	var found map[string]any
+	for _, e := range entries {
+		if e.Action == AuditActionMcpPinMismatch {
+			require.Nil(t, found, "one entry")
+			require.Equal(t, "task/"+tid, e.Target)
+			require.NoError(t, json.Unmarshal(e.Data, &found))
+		}
+	}
+	require.NotNil(t, found)
+	require.Equal(t, msg, found["violations"])
+	require.Equal(t, audit.UUIDString(l.Task.RunID), found["runId"])
 }

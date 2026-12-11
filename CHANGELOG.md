@@ -20,6 +20,8 @@ and may change between minor versions.
   current spec is approved by an owner other than its author
   (`bloomery mcp approve`, `bloomery mcp list`, or the Inbox). **Existing
   McpServers need one approval before new runs can use them.**
+- A task failed by an MCP pin mismatch is audited as `mcp.pin_mismatch` and
+  emits `dev.bloomery.mcp.pin_mismatch`.
   `sharedWith`, `deprecated` and `sunset` on Skills. Policy fields
   `skills.required`, `skills.maxActive`, `skills.maxRiskTier`.
 - Runs freeze skill digests in their snapshot; runners fetch only the
