@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"sync"
 	"time"
 
 	"github.com/duongbinh2k1/bloomery/internal/audit"
@@ -40,8 +41,17 @@ type actionSpec struct {
 }
 
 // RunActions executes `action` tasks on the server until ctx ends (ADR
-// 0012). Several replicas may run it; leases keep them apart.
+// 0012), with Options.ActionWorkers workers. Several replicas may run it;
+// leases keep them apart.
 func (s *Service) RunActions(ctx context.Context) {
+	var wg sync.WaitGroup
+	for range s.opts.ActionWorkers {
+		wg.Go(func() { s.actionWorker(ctx) })
+	}
+	wg.Wait()
+}
+
+func (s *Service) actionWorker(ctx context.Context) {
 	for ctx.Err() == nil {
 		did, err := s.StepAction(ctx)
 		if err != nil && ctx.Err() == nil {

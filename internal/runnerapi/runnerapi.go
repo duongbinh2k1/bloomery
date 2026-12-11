@@ -66,7 +66,14 @@ type Options struct {
 	MaxLogBytes  int64
 	// Gateway issues per-task model keys (DESIGN §16); nil issues none.
 	Gateway gateway.Gateway
+	// ActionWorkers is how many `action` tasks one server runs at once;
+	// zero means DefaultActionWorkers.
+	ActionWorkers int
 }
+
+// DefaultActionWorkers bounds concurrent server-side actions per replica.
+// Actions mostly wait on the SCM, so this is above the CPU count.
+const DefaultActionWorkers = 16
 
 // Service implements the runner protocol.
 type Service struct {
@@ -83,6 +90,9 @@ type Service struct {
 func New(st *store.Store, az authz.Authorizer, artifacts artifact.Store, scmFor SCMResolver, opts Options, log *slog.Logger) *Service {
 	if opts.Lease == 0 {
 		opts.Lease = DefaultLease
+	}
+	if opts.ActionWorkers <= 0 {
+		opts.ActionWorkers = DefaultActionWorkers
 	}
 	if opts.PollInterval == 0 {
 		opts.PollInterval = DefaultPollInterval

@@ -16,7 +16,7 @@ tool_pkg_protoc-gen-go-grpc    := google.golang.org/grpc/cmd/protoc-gen-go-grpc
 tool_pkg_sqlc                  := github.com/sqlc-dev/sqlc/cmd/sqlc
 tool_pkg_golangci-lint         := github.com/golangci/golangci-lint/v2/cmd/golangci-lint
 
-.PHONY: test-chaos all build test test-integration test-stress lint generate generate-check web e2e tools clean
+.PHONY: perf test-chaos all build test test-integration test-stress lint generate generate-check web e2e tools clean
 
 all: lint test build
 
@@ -34,6 +34,14 @@ test-integration:
 CHAOS_COUNT ?= 10
 test-chaos:
 	BLOOMERY_CHAOS_KILLS=10 $(GO) test -tags integration -count=$(CHAOS_COUNT) -timeout 30m -run TestChaosServerKills ./cmd/bloomery/
+
+# Performance evaluation (docs/perf.md): PERF_RUNS concurrent runs, one
+# agent task each, against one PostgreSQL.
+PERF_RUNS ?= 200
+perf:
+	BLOOMERY_PERF=1 BLOOMERY_PERF_RUNS=$(PERF_RUNS) BLOOMERY_PERF_OUT=$(CURDIR)/bin/perf.txt \
+		$(GO) test -tags integration -count=1 -timeout 30m -run TestPerfConcurrentTasks -v ./cmd/bloomery/
+	@cat $(CURDIR)/bin/perf.txt
 
 # Engine crash and concurrency tests, repeated (nightly CI; DESIGN §9.3).
 STRESS_COUNT ?= 50
