@@ -304,7 +304,7 @@ label.field .hint, .hint { font-weight: 400; font-size: var(--text-xs); color: v
 .callout a { color: var(--wait); text-decoration: underline; }
 
 /* ---------- tables ---------- */
-.table-wrap { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow-x: auto; }
+.table-wrap { position: relative; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow-x: auto; }
 table.ledger { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--text-sm); }
 .ledger th {
   text-align: left; font: 500 var(--text-xs) var(--font-body); text-transform: uppercase; letter-spacing: 0.05em;
@@ -557,7 +557,25 @@ pre.doc {
 .ln { display: inline-block; width: 3.25rem; padding-right: var(--space-4); text-align: right; color: var(--ln); user-select: none; }
 .t-key { color: var(--info-ink); } .t-str { color: var(--ok-ink); } .t-num { color: var(--ember-soft); } .t-punct { color: var(--faint); } .t-comment { color: var(--faint); font-style: italic; }
 
-/* ---------- login ---------- */
+/* ---------- api tokens ---------- */
+.lede { max-width: 46rem; margin: calc(-1 * var(--space-2)) 0 var(--space-5); line-height: 1.6; }
+.token-new { display: flex; flex-direction: column; gap: var(--space-4); background: var(--card); margin-bottom: var(--space-6); }
+.token-new h2, .token-list-head h2 { font: 600 var(--text-lg) var(--font-body); }
+.token-list-head h2 .note { font-weight: 400; margin-left: var(--space-2); }
+.token-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4); }
+.token-form .grow { flex: 1 1 16rem; }
+fieldset.field { border: 0; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+fieldset.field legend { padding: 0; margin-bottom: var(--space-2); font-size: var(--text-sm); color: var(--text-2); font-weight: 500; }
+.secret {
+  display: flex; flex-direction: column; gap: var(--space-3); align-items: flex-start; padding: var(--space-4);
+  border: 1px solid var(--ember-border); border-radius: var(--radius); background: var(--ember-surface);
+  animation: rise 0.3s var(--ease-out) both;
+}
+.secret p { margin: 0; }
+.secret-head { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: baseline; font-size: var(--text-sm); }
+.secret-row { display: flex; gap: var(--space-2); align-items: center; width: 100%; }
+.secret-row code { flex: 1; min-width: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--well); border: 1px solid var(--line); word-break: break-all; user-select: all; }
+
 .login {
   min-height: 100%; display: grid; place-items: center; padding: var(--space-8);
   background: radial-gradient(900px 500px at 70% -10%, rgb(255 122 26 / 0.1), transparent 60%), var(--bg);

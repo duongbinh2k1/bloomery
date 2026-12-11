@@ -5,13 +5,14 @@ import { AuthGate, useMe } from "./auth";
 import { lazy, Suspense } from "react";
 import { CommandPalette, type Command } from "./components/CommandPalette";
 import { ThemeSwitch } from "./components/ThemeSwitch";
-import { BrandMark, InboxIcon, MetricsIcon, ResourcesIcon, RunnersIcon, RunsIcon } from "./components/icons";
+import { BrandMark, InboxIcon, KeyIcon, MetricsIcon, ResourcesIcon, RunnersIcon, RunsIcon } from "./components/icons";
 import { InboxPage } from "./pages/Inbox";
 import { RunPage } from "./pages/Run";
 import { RunsPage } from "./pages/Runs";
 
 const MetricsPage = lazy(() => import("./pages/Metrics").then((m) => ({ default: m.MetricsPage })));
 const ResourcesPage = lazy(() => import("./pages/Resources").then((m) => ({ default: m.ResourcesPage })));
+const TokensPage = lazy(() => import("./pages/Tokens").then((m) => ({ default: m.TokensPage })));
 const RunnersPage = lazy(() => import("./pages/Runners").then((m) => ({ default: m.RunnersPage })));
 
 export function App() {
@@ -39,6 +40,7 @@ function Shell() {
     { id: "metrics", label: "Go to Metrics", to: "/metrics" },
     ...(me.orgAdmin ? [{ id: "runners", label: "Go to Runners", to: "/runners" }] : []),
     { id: "resources", label: "Go to Resources", to: "/resources" },
+    { id: "tokens", label: "Manage API tokens", hint: "for the CLI and scripts", to: "/tokens" },
   ];
   return (
     <div className="shell">
@@ -71,6 +73,9 @@ function Shell() {
           <NavLink to="/resources">
             <ResourcesIcon /> Resources
           </NavLink>
+          <NavLink to="/tokens">
+            <KeyIcon /> API tokens
+          </NavLink>
         </nav>
         <ThemeSwitch />
         <div className="rail-foot">
@@ -98,6 +103,7 @@ function Shell() {
           <Route path="/metrics" element={<MetricsPage />} />
           <Route path="/runners" element={<RunnersPage />} />
           <Route path="/resources" element={<ResourcesPage />} />
+          <Route path="/tokens" element={<TokensPage />} />
           <Route path="*" element={<Navigate to="/runs" replace />} />
         </Routes>
         </Suspense>
