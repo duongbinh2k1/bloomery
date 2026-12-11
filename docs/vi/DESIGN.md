@@ -786,6 +786,7 @@ type RunResult struct {
 - **`mock`:** deterministic, đọc kịch bản từ cấu hình (danh sách thay đổi file cho từng lần chạy, cost giả). Bắt buộc có để e2e test chạy không cần mạng.
 - **`claude-code`:** gọi CLI ở chế độ không tương tác, xuất JSON. Tham số lấy từ JobSpec: max turns, allowed tools, model, base URL của gateway và virtual key qua biến môi trường. Resume bằng session id. Đọc `session_id` và chi phí từ output JSON. Cách hiện thực (ADR 0014): `claude -p --output-format json --permission-mode dontAsk --strict-mcp-config`, prompt đưa qua stdin; `CLAUDE_CONFIG_DIR` trỏ vào thư mục trạng thái của harness `.bloomery/harness/` (không bao giờ commit), nên skill nằm ở `skills/` trong đó và transcript của session ở lại đó để resume; MCP server ghi vào `.bloomery/harness/mcp.json` (`--mcp-config`), cấu hình MCP sẵn có của repo bị bỏ qua. Khóa gateway chỉ giữ trong bộ nhớ và truyền qua `ANTHROPIC_API_KEY`, không bao giờ ghi vào workspace.
   - Lưu ý cho người hiện thực: xác minh lại tên cờ và cấu trúc output với phiên bản CLI đang dùng, và viết test với một CLI giả có cùng giao diện.
+- **`cli`** (ADR 0030): mọi agent CLI có chế độ headless, mô tả bằng một profile trong `harnessConfig` thay vì viết code. Profile gồm `command`, các nhóm tham số `args` và `resumeArgs` (nhóm nào dùng biến rỗng thì bị bỏ), `env`, `skillsDir` và `mcp {file, format: mcpServers|codex}` nằm trong thư mục trạng thái, và `output {format: json|jsonl|text, sessionID, inputTokens, outputTokens, costUSD, failure}` dưới dạng đường dẫn có dấu chấm. Biến: `${model}`, `${maxTurns}`, `${allowedTools}`, `${systemPrompt}`, `${prompt}`, `${session}`, `${gatewayURL}`, `${gatewayKey}` (chỉ trong env), `${stateDir}`, `${mcpConfig}`, `${skillsDir}`; biến đường dẫn trong `env` được đổi thành đường dẫn tuyệt đối bên trong sandbox. Prompt đi qua stdin trừ khi có nhóm dùng `${prompt}`; system prompt được đặt trước prompt trừ khi có nhóm dùng `${systemPrompt}`. `Prepare` từ chối JobSpec có allowed tools, skill hay MCP server mà profile không truyền được; `maxTurns` không truyền được thì chỉ ghi chú vào log, giới hạn chi phí do ngân sách đảm nhận. `harnessPlugins` của runner cho nhiều tên dùng chung plugin này (`codex: cli`), và policy cùng evidence thấy các tên đó. Profile cho Codex, Gemini CLI và Aider nằm trong `examples/harnesses/`.
 
 ### 15.3 Đầu ra có cấu trúc
 
@@ -1224,6 +1225,7 @@ sandbox: {plugin: docker, config: {egressProxyBinary: /usr/local/bin/bloomery}} 
 egressNames: {gateway: "litellm.internal:4000", registry: "nexus.internal:443"}  # git mặc định là host của repository
 harnesses: [claude-code, mock]
 harnessConfig: {claude-code: {command: [/usr/local/bin/claude]}}
+harnessPlugins: {}                                      # tên -> plugin khi nhiều tên dùng chung, ví dụ {codex: cli} (ADR 0030)
 cacheDir: /var/cache/bloomery                           # bản mirror của repo
 workDir: /var/lib/bloomery-runner/work                  # workspace của task
 plugins: {echo: {path: /opt/bloomery/plugins/sandbox-echo, env: []}}  # plugin ngoài tiến trình, rồi dùng ví dụ sandbox: {plugin: echo}
@@ -1328,6 +1330,8 @@ Ghi trong `docs/adr/NNNN-<tên>.md` theo mẫu: Context, Decision, Consequences,
 | 0026 | Nguồn tri thức |
 | 0027 | Duyệt thay đổi McpServer |
 | 0028 | SCM provider GitHub |
+| 0029 | Trigger từ issue và liên kết danh tính SCM |
+| 0030 | Harness `cli` khai báo bằng cấu hình |
 
 ---
 

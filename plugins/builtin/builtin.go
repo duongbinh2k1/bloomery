@@ -10,6 +10,7 @@ import (
 	_ "github.com/duongbinh2k1/bloomery/plugins/gateway-litellm"     // gateway: litellm
 	_ "github.com/duongbinh2k1/bloomery/plugins/gateway-passthrough" // gateway: passthrough
 	_ "github.com/duongbinh2k1/bloomery/plugins/harness-claudecode"  // harness: claude-code
+	_ "github.com/duongbinh2k1/bloomery/plugins/harness-cli"         // harness: cli
 	_ "github.com/duongbinh2k1/bloomery/plugins/harness-mock"        // harness: mock
 	_ "github.com/duongbinh2k1/bloomery/plugins/sandbox-docker"      // sandbox: docker
 	_ "github.com/duongbinh2k1/bloomery/plugins/sandbox-process"     // sandbox: process

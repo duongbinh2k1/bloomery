@@ -101,16 +101,16 @@ tool, with "one command, under five minutes" as the bar.
 2. **GitHub SCM and GitHub App** (provider done, ADR 0028), then a label or
    comment trigger, which needs its own ADR: it adds a trigger concept to
    the core.
-3. **Declarative `cli` harness**, then Codex and OpenCode, so the first
-   real run uses the agent people already have.
+3. **Declarative `cli` harness** (done, ADR 0030), then Codex and
+   OpenCode, so the first real run uses the agent people already have.
 4. **Starter packs** for issue → PR and dependency upgrades, run against a
    real repository in the quickstart.
 5. **Docs site** with a recorded demo and a comparison page.
 
 | Item | Priority | Notes |
 |---|---|---|
-| Declarative `cli` harness | P1 | Every major agent has a headless mode (`codex exec`, `opencode run`, `gemini -p`, `copilot -p`, `goose run`, `aider --message`, `cursor agent -p`). One harness configured by YAML (command template, env from the JobSpec, where skills and MCP config go, how to read cost and outputs) covers the long tail without a plugin per agent. |
-| First-class Codex and OpenCode harnesses | P1 | The two largest open agent CLIs; resume, structured output and cost need more than the generic harness. A5 lists Codex and goose for v0.2. |
+| Verify the example `cli` profiles against real CLIs | P1 | ADR 0030 shipped profiles for Codex, Gemini CLI and Aider written from their docs and tested against a fake CLI. Run each with the real CLI behind the `realagent` tag, fix what differs, and add OpenCode, goose and Copilot CLI profiles once their headless output is checked. Gemini's JSON reports tokens per model under dynamic keys; reading it needs a path wildcard or a dedicated harness. |
+| First-class Codex and OpenCode harnesses | P1 | The two largest open agent CLIs; the `cli` profile (ADR 0030) runs them, but structured outputs (`--output-schema`), a tool allowlist mapped from policy and cost need more than a profile. A5 lists Codex and goose for v0.2. |
 | One webhook URL for a GitHub App | P2 | Inbound hooks are routed by project (`/hooks/<provider>/<project>`), so each repository needs its own webhook. Routing an App's single webhook by repository URL would remove that step; it belongs with the trigger ADR, which needs the same lookup. |
 | GitLab issue triggers | P2 | ADR 0029 is built for `github`. GitLab's provider still has to map Issue Hook (label added) and Note Hook (issue comment) to `InboundEvent.Issue`; the core needs no change. |
 | Check runs with the evidence link | P2 | Post a GitHub check run (or GitLab commit status) on the run's pull request that links its evidence, so reviewers see it in the SCM. |

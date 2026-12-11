@@ -10,7 +10,7 @@ tiến trình), ADR 0024 (đóng gói OCI).
 | interface | builtin |
 |---|---|
 | sandbox | `process` (dev/test, độ tin cậy thấp), `docker` (Docker hoặc Podman, có egress proxy) |
-| harness | `mock` (theo kịch bản, cho test và demo), `claude-code` |
+| harness | `mock` (theo kịch bản, cho test và demo), `claude-code`, `cli` (mọi agent CLI, mô tả bằng profile) |
 | scm | `local` (bare repository trên đĩa), `gitlab`, `github` (token hoặc GitHub App) |
 | gateway | `passthrough`, `litellm` (mỗi task một virtual key có trần) |
 | signer | `file` (khóa Ed25519 trên đĩa) |
@@ -22,6 +22,47 @@ tiến trình), ADR 0024 (đóng gói OCI).
 Chọn chúng trong `server.yaml` (`scm`, `gateway`, `signer`,
 `artifactStore`, `eventSinks`) và `runner.yaml` (`sandbox`, `harnesses`).
 Mọi khóa cấu hình xem ở DESIGN §27.
+
+## Dùng agent CLI khác
+
+Harness `cli` chạy mọi agent có chế độ headless (Codex, Gemini CLI, Aider,
+goose, OpenCode...) từ một profile trong `runner.yaml`, không cần viết
+plugin riêng cho từng agent (ADR 0030). Lấy một file trong
+`examples/harnesses/` và gộp vào `runner.yaml`:
+
+```yaml
+harnesses: [claude-code, codex]
+harnessPlugins: {codex: cli}       # tên workflow dùng -> plugin
+harnessConfig:
+  codex:
+    command: [codex]
+    args:
+      - [exec, --json, --skip-git-repo-check, --sandbox, workspace-write]
+      - [--model, "${model}"]      # bị bỏ khi node không chỉ định model
+    env:
+      CODEX_HOME: "${stateDir}/codex"
+      CODEX_API_KEY: "${gatewayKey}"
+    output: {format: jsonl, sessionID: [thread_id]}
+```
+
+Sau đó dùng tên này trong workflow (`agent: {harness: codex}`) và cho phép
+nó trong policy (`agent.allowedHarnesses`).
+
+- **Bạn khai báo:** lệnh và các nhóm tham số, biến môi trường, nơi đặt
+  skill và cấu hình MCP (`skillsDir`, `mcp: {file, format}`), và cách đọc
+  output (`json`, `jsonl` hoặc `text`, với đường dẫn có dấu chấm tới
+  session id, token, chi phí và dấu hiệu lỗi). DESIGN §15.2 liệt kê mọi
+  khóa và biến.
+- **Vẫn được kiểm soát:** agent chạy trong cùng sandbox, lời gọi model đi
+  qua gateway bằng key có trần của task (`${gatewayKey}` chỉ được dùng
+  trong `env`), và evidence ghi tên harness cùng `version` của profile.
+- **Từ chối chứ không bỏ qua:** node đặt `allowedTools`, skill hay MCP
+  server sẽ lỗi `harness_failed` nếu profile không truyền được chúng. Tên
+  tool mỗi agent một khác, nên chỉ đặt `allowedTools` trên node ghim một
+  harness hiểu được các tên đó.
+- **Kiểm tra profile:** các profile mẫu được viết theo tài liệu của từng
+  CLI. Hãy chạy thử một node với CLI thật trước, và đổi `version` mỗi khi
+  sửa profile.
 
 ## Plugin chạy ngoài tiến trình
 

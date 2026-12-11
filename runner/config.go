@@ -6,6 +6,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/pkg/pluginhost"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/duongbinh2k1/bloomery/pkg/telemetry"
@@ -34,6 +35,10 @@ type Config struct {
 	Capacity  int          `yaml:"capacity"`
 	Sandbox   PluginConfig `yaml:"sandbox"`
 	Harnesses []string     `yaml:"harnesses"`
+	// HarnessPlugins maps a harness name to the plugin serving it, so
+	// several names can share one plugin (ADR 0030: `codex: cli`); a name
+	// without an entry is served by the plugin of the same name.
+	HarnessPlugins map[string]string `yaml:"harnessPlugins"`
 	// HarnessConfig holds per-harness plugin configs, keyed by name.
 	HarnessConfig map[string]map[string]any `yaml:"harnessConfig"`
 	// CacheDir holds repository mirrors (mounted read-only later).
@@ -111,6 +116,14 @@ func (c Config) withDefaults() (Config, error) {
 		}
 		*p = abs
 	}
+	for name, plug := range c.HarnessPlugins {
+		if !slices.Contains(c.Harnesses, name) {
+			return c, fmt.Errorf("runner config: harnessPlugins.%s: %s is not listed in harnesses", name, name)
+		}
+		if plug == "" {
+			return c, fmt.Errorf("runner config: harnessPlugins.%s: plugin name is empty", name)
+		}
+	}
 	// Secrets never live where a sandbox can see them (CLAUDE.md, DESIGN §19.3).
 	mounted := []string{c.WorkDir, c.CacheDir}
 	for _, secret := range []string{c.KeyFile, c.CredentialFile} {
@@ -119,6 +132,14 @@ func (c Config) withDefaults() (Config, error) {
 		}
 	}
 	return c, nil
+}
+
+// harnessPlugin is the plugin that serves a harness name.
+func (c Config) harnessPlugin(name string) string {
+	if p := c.HarnessPlugins[name]; p != "" {
+		return p
+	}
+	return name
 }
 
 // outside fails when path is inside any of dirs, after resolving symlinks.

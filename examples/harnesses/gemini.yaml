@@ -1,0 +1,27 @@
+# Gemini CLI through the `cli` harness (ADR 0030). Merge into runner.yaml.
+# Written from the Gemini CLI headless documentation of 2026-12; not yet run
+# against the real CLI here.
+#
+# - The prompt goes on stdin; `-p ""` keeps the CLI in headless mode.
+# - The JSON result reports tokens per model under keys that change with
+#   the model, so usage is left to the gateway (DESIGN §16.1) and no
+#   session id is read: no resume, so a failed check starts a fresh run.
+# - Skills, MCP servers and tool allowlists are not passed yet; nodes that
+#   set them are refused on this harness.
+harnesses: [gemini]
+harnessPlugins: {gemini: cli}
+harnessConfig:
+  gemini:
+    version: gemini-cli-2026.12
+    command: [gemini]
+    args:
+      - [-p, ""]
+      - [--output-format, json]
+      - [--approval-mode, yolo]
+      - [--model, "${model}"]
+    env:
+      GEMINI_API_KEY: "${gatewayKey}"
+      GOOGLE_GEMINI_BASE_URL: "${gatewayURL}"
+    output:
+      format: json
+      failure: [error]

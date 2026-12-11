@@ -21,6 +21,12 @@ and may change between minor versions.
   `bloomery identity link|list|unlink` and `IdentityService` manage the
   links, proved by a one-time code posted from the login. New server
   setting `publicURL`.
+- `cli` harness (ADR 0030): run any agent CLI with a headless mode from a
+  profile in `runner.yaml` (command, argument groups, environment, where
+  skills and MCP configuration go, how to read session id and usage).
+  Runner setting `harnessPlugins` lets names such as `codex` share it.
+  Example profiles for Codex, Gemini CLI and Aider in `examples/harnesses/`.
+  See [Using another agent CLI](docs/en/guide/plugins.md#using-another-agent-cli).
 
 ## [0.1.0] — 2026-12-12
 

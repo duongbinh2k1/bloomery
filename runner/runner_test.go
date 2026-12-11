@@ -10,6 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
+	"github.com/duongbinh2k1/bloomery/pkg/pluginhost"
+	_ "github.com/duongbinh2k1/bloomery/plugins/harness-cli"
 )
 
 func baseConfig(dir string) Config {
@@ -152,4 +154,31 @@ func TestWorkspaceCommitPushAndReuse(t *testing.T) {
 	require.False(t, changed)
 	require.Equal(t, sha, head)
 	require.Equal(t, "2", gitT(t, repo, "rev-list", "--count", branch))
+}
+
+// ADR 0030: several harness names can share one plugin, each with its own
+// configuration; a name without an entry is its own plugin.
+func TestHarnessPlugins(t *testing.T) {
+	dir := t.TempDir()
+	c := baseConfig(dir)
+	c.Harnesses = []string{"mock", "codex", "aider"}
+	c.HarnessPlugins = map[string]string{"codex": "cli", "aider": "cli"}
+	c.HarnessConfig = map[string]map[string]any{
+		"codex": {"version": "codex-1", "command": []any{"codex"}, "output": map[string]any{"format": "text"}},
+		"aider": {"version": "aider-1", "command": []any{"aider"}, "output": map[string]any{"format": "text"}},
+	}
+	c, err := c.withDefaults()
+	require.NoError(t, err)
+	host, err := pluginhost.New(nil)
+	require.NoError(t, err)
+	r := &Runner{cfg: c, plugins: host}
+	require.NoError(t, r.openPlugins(t.Context()))
+	require.Equal(t, "mock", r.harnesses["mock"].Info().Name)
+	require.Equal(t, "codex-1", r.harnesses["codex"].Info().Version)
+	require.Equal(t, "aider-1", r.harnesses["aider"].Info().Version)
+
+	bad := baseConfig(dir)
+	bad.HarnessPlugins = map[string]string{"codex": "cli"}
+	_, err = bad.withDefaults()
+	require.ErrorContains(t, err, "harnessPlugins.codex: codex is not listed in harnesses")
 }

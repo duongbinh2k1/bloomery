@@ -1,0 +1,41 @@
+# OpenAI Codex CLI through the `cli` harness (ADR 0030). Merge into
+# runner.yaml. Written from the `codex exec` documentation of 2026-12; not
+# yet run against the real CLI here, so check flags with `codex exec --help`
+# for your version and report what differs.
+#
+# - Sessions, skills and MCP configuration live in CODEX_HOME, inside the
+#   harness state directory, so a resume in the same sandbox finds them and
+#   nothing is committed.
+# - Model calls go through the Bloomery gateway: its URL as
+#   openai_base_url, the task's virtual key as CODEX_API_KEY.
+# - Codex's own sandbox runs inside Bloomery's. If the sandbox provider
+#   blocks Codex's sandboxing (some containers do), use
+#   `--sandbox danger-full-access`: Bloomery's sandbox stays the boundary.
+# - Codex has no tool allowlist, so nodes that set `allowedTools` are
+#   refused on this harness.
+harnesses: [codex]
+harnessPlugins: {codex: cli}
+harnessConfig:
+  codex:
+    version: codex-exec-2026.12
+    command: [codex]
+    args:
+      - [exec, --json, --skip-git-repo-check, --sandbox, workspace-write]
+      - [--model, "${model}"]
+      - [-c, 'openai_base_url="${gatewayURL}"']
+    resumeArgs:
+      - [exec, --json, --skip-git-repo-check, --sandbox, workspace-write]
+      - [--model, "${model}"]
+      - [-c, 'openai_base_url="${gatewayURL}"']
+      - [resume, "${session}"]
+    env:
+      CODEX_HOME: "${stateDir}/codex"
+      CODEX_API_KEY: "${gatewayKey}"
+    skillsDir: codex/skills
+    mcp: {file: codex/config.toml, format: codex}
+    output:
+      format: jsonl
+      sessionID: [thread_id]
+      inputTokens: [usage.input_tokens]
+      outputTokens: [usage.output_tokens]
+      failure: [type=turn.failed, type=error]

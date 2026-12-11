@@ -10,7 +10,7 @@ DESIGN §23, ADR 0023 (out-of-process protocol), ADR 0024 (OCI packaging).
 | interface | builtins |
 |---|---|
 | sandbox | `process` (dev/test, low assurance), `docker` (Docker or Podman, egress proxy) |
-| harness | `mock` (scripted, for tests and demos), `claude-code` |
+| harness | `mock` (scripted, for tests and demos), `claude-code`, `cli` (any agent CLI from a profile) |
 | scm | `local` (bare repositories on disk), `gitlab`, `github` (token or GitHub App) |
 | gateway | `passthrough`, `litellm` (one capped virtual key per task) |
 | signer | `file` (Ed25519 key on disk) |
@@ -22,6 +22,48 @@ DESIGN §23, ADR 0023 (out-of-process protocol), ADR 0024 (OCI packaging).
 Pick them in `server.yaml` (`scm`, `gateway`, `signer`, `artifactStore`,
 `eventSinks`) and `runner.yaml` (`sandbox`, `harnesses`). See DESIGN §27
 for every key.
+
+## Using another agent CLI
+
+The `cli` harness runs any agent that has a headless mode (Codex, Gemini
+CLI, Aider, goose, OpenCode...) from a profile in `runner.yaml`, without
+a plugin per agent (ADR 0030). Start from a file in `examples/harnesses/`
+and merge it into `runner.yaml`:
+
+```yaml
+harnesses: [claude-code, codex]
+harnessPlugins: {codex: cli}       # the name workflows use -> the plugin
+harnessConfig:
+  codex:
+    command: [codex]
+    args:
+      - [exec, --json, --skip-git-repo-check, --sandbox, workspace-write]
+      - [--model, "${model}"]      # left out when the node names no model
+    env:
+      CODEX_HOME: "${stateDir}/codex"
+      CODEX_API_KEY: "${gatewayKey}"
+    output: {format: jsonl, sessionID: [thread_id]}
+```
+
+Then use the name in a workflow (`agent: {harness: codex}`) and allow it
+in policy (`agent.allowedHarnesses`).
+
+- **What you write:** the command and argument groups, the environment,
+  where skills and MCP configuration go (`skillsDir`,
+  `mcp: {file, format}`), and how to read the output (`json`, `jsonl` or
+  `text`, with dotted paths to the session id, tokens, cost and failure
+  markers). DESIGN §15.2 lists every key and variable.
+- **What stays enforced:** the agent runs in the same sandbox, its model
+  calls go through the gateway with the task's capped key (`${gatewayKey}`
+  is only allowed in `env`), and evidence records the harness name and the
+  profile's `version`.
+- **Refused, not dropped:** a node that sets `allowedTools`, skills or MCP
+  servers fails with `harness_failed` on a profile that cannot pass them.
+  Tool names differ between agents, so set `allowedTools` only on nodes
+  that pin a harness that understands them.
+- **Check the profile:** the example profiles were written from each
+  CLI's documentation. Run one node with the real CLI first, and set
+  `version` when you change a profile.
 
 ## Out-of-process plugins
 

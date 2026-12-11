@@ -19,7 +19,20 @@ import (
 func configs(t *testing.T) map[string]plugin.Config {
 	fake, err := filepath.Abs("../../plugins/harness-claudecode/testdata/fake-claude")
 	require.NoError(t, err)
-	return map[string]plugin.Config{"claude-code": {"command": []any{fake}}}
+	agent, err := filepath.Abs("../../plugins/harness-cli/testdata/fake-agent")
+	require.NoError(t, err)
+	return map[string]plugin.Config{
+		"claude-code": {"command": []any{fake}},
+		// A profile shaped like examples/harnesses/codex.yaml.
+		"cli": {
+			"command":    []any{agent},
+			"args":       []any{[]any{"exec", "--json"}, []any{"--model", "${model}"}},
+			"resumeArgs": []any{[]any{"exec", "--json", "resume", "${session}"}},
+			"env":        map[string]any{"AGENT_HOME": "${stateDir}/agent", "CODEX_API_KEY": "${gatewayKey}"},
+			"output": map[string]any{"format": "jsonl", "sessionID": []any{"thread_id"},
+				"inputTokens": []any{"usage.input_tokens"}, "outputTokens": []any{"usage.output_tokens"}},
+		},
+	}
 }
 
 func TestBuiltinHarnesses(t *testing.T) {

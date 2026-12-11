@@ -1,0 +1,39 @@
+#!/bin/sh
+# A fake agent CLI in the style of `codex exec --json`: it records its
+# arguments, environment and stdin, writes a file like an agent would and
+# prints JSONL events. With a `resume` argument the session id is the last
+# argument. AGENT_HOME and CODEX_HOME, when set, must be absolute; FAKE_AGENT controls
+# failures:
+#   failed  a turn.failed event (exit 0)
+#   crash   exit 2 with no events
+#   silent  exit 0 with no events
+set -eu
+if [ -n "${AGENT_HOME:-}" ]; then
+  case "$AGENT_HOME" in /*) ;; *) echo "fake-agent: AGENT_HOME is not absolute" >&2; exit 65 ;; esac
+else
+  AGENT_HOME="$PWD/.bloomery/harness/fake"
+fi
+case "${CODEX_HOME:-/}" in /*) ;; *) echo "fake-agent: CODEX_HOME is not absolute" >&2; exit 65 ;; esac
+mkdir -p "$AGENT_HOME"
+session="thr-0001"
+resume=""
+for a in "$@"; do
+  if [ -n "$resume" ]; then session="$a"; fi
+  if [ "$a" = resume ]; then resume=1; fi
+done
+prompt=$(cat)
+{
+  printf 'args=%s\n' "$*"
+  printf 'key=%s base=%s abs=%s\n' "${AGENT_KEY:+set}" "${AGENT_BASE:-}" "${BLOOMERY_ABS_ENV:-unset}"
+  printf 'stdin=%s\n' "$prompt"
+} >>"$AGENT_HOME/calls.log"
+case "${FAKE_AGENT:-}" in
+  crash) echo "fake-agent: boom" >&2; exit 2 ;;
+  silent) exit 0 ;;
+esac
+printf '%s\n' "$prompt" >>notes.md
+printf '{"type":"thread.started","thread_id":"%s"}\n' "$session"
+echo "not json"
+echo '{"type":"turn.completed","usage":{"input_tokens":100,"cached_input_tokens":80,"output_tokens":10}}'
+echo '{"type":"turn.completed","usage":{"input_tokens":50,"output_tokens":5}}'
+if [ "${FAKE_AGENT:-}" = failed ]; then echo '{"type":"turn.failed","error":{"message":"rate limited"}}'; fi

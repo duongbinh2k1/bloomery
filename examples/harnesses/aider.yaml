@@ -1,0 +1,19 @@
+# Aider through the `cli` harness (ADR 0030). Merge into runner.yaml.
+# Aider prints text, so nothing is read from its output: no session, no
+# usage (left to the gateway). It must not commit by itself: the runner
+# commits the workspace.
+harnesses: [aider]
+harnessPlugins: {aider: cli}
+harnessConfig:
+  aider:
+    version: aider-2026.12
+    command: [aider]
+    args:
+      - [--yes-always, --no-auto-commits, --no-check-update, --no-pretty]
+      - [--model, "${model}"]
+      - [--message, "${prompt}"]
+    env:
+      OPENAI_API_BASE: "${gatewayURL}"
+      OPENAI_API_KEY: "${gatewayKey}"
+    output:
+      format: text

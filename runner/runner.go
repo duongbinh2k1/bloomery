@@ -189,7 +189,7 @@ func (r *Runner) openPlugins(ctx context.Context) error {
 	r.sandbox = sp
 	r.harnesses = make(map[string]harness.Harness, len(r.cfg.Harnesses))
 	for _, name := range r.cfg.Harnesses {
-		h, err := pluginhost.Open(ctx, r.plugins, harness.Builtins, name, plugin.Config(r.cfg.HarnessConfig[name]))
+		h, err := pluginhost.Open(ctx, r.plugins, harness.Builtins, r.cfg.harnessPlugin(name), plugin.Config(r.cfg.HarnessConfig[name]))
 		if err != nil {
 			return fmt.Errorf("harness %s: %w", name, err)
 		}
