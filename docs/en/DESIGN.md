@@ -232,6 +232,22 @@ spec:
 - A project uses a pack via `spec.packs: [{name: speckit, version: "^1.2", roleMapping: {PM: BA, Dev: Dev}}]`.
 - Pack upgrades use a 3-way merge: old upstream, new upstream, and the project's customizations. Conflicts are reported for a human to resolve. (Full implementation in v0.2. v0.1 only needs version pinning.)
 
+### 6.4 Skills, MCP servers and knowledge (v0.2, proposed: ADR 0025, 0026)
+
+Agents draw on four kinds of company knowledge, each with its own resource:
+
+| Knowledge | Resource | How it reaches the agent |
+|---|---|---|
+| Procedures (standards, checklists) | `Skill` | Bundle frozen by digest in the snapshot, installed by the harness |
+| Reference documents (wiki, specs, ADRs) | `KnowledgeSource` | Pinned passages at task creation, or search through the runner's MCP gateway |
+| Live systems (tracker, CMDB) | `McpServer` | Runner-side MCP gateway, credentials never in the sandbox |
+| Lessons from runs | builtin `lessons` source | Proposed by an agent, stored only after a person approves |
+
+- **Departments are Units.** A skill, MCP server or knowledge source at `unit/<path>` is visible to that subtree; `sharedWith` grants other subtrees read access. Nearest scope wins on a name clash, except for names a higher layer requires (`skills.required`).
+- **Governed publishing.** Unit- and org-scoped skills and MCP servers are pinned by digest, scanned, given a risk tier and approved by an owner other than the author before use; they can be deprecated and sunset.
+- **Permission-aware retrieval.** Queries carry the run's principal; results are filtered in the index by scope, policy, the document ACL mirrored from the source and data classification. Every passage read is listed in the task attestation.
+- **New policy fields:** `skills.required`, `skills.maxRiskTier`, `skills.maxActive`, `knowledge.allowedSources`, `knowledge.maxClassification`, `knowledge.requirePinned`.
+
 ---
 
 ## 7. Domain model and lifecycle
@@ -1259,7 +1275,7 @@ As built (M7): `bloomery demo` runs the E2E flow above (`examples/workflows/demo
 - Minimal UI: run list, run detail (node graph and states, logs, artifacts), inbox, evidence, runners, metrics.
 - OIDC, docker-compose.
 
-**Out of v0.1 (v0.2+):** subflow, microVM sandbox (Kata), `branch`/`sharedReadOnly` data, Windows runners, GitHub SCM, Codex/goose harnesses, Sigstore/KMS signers, 3-way merge on pack upgrade, OpenFGA/Cedar, Helm chart, A2A, skill marketplace UI, runner self-update (canary/rollback), `agentFix` on conflicts.
+**Out of v0.1 (v0.2+):** subflow, microVM sandbox (Kata), `branch`/`sharedReadOnly` data, Windows runners, GitHub SCM, Codex/goose harnesses, Sigstore/KMS signers, 3-way merge on pack upgrade, OpenFGA/Cedar, Helm chart, A2A, skill and MCP registry with approval and the Skills catalog UI (ADR 0025), knowledge sources (ADR 0026), runner self-update (canary/rollback), `agentFix` on conflicts.
 
 ---
 

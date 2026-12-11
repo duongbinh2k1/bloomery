@@ -20,7 +20,7 @@ or to an issue.
 | Node policy violation at task creation fails the node | DESIGN §10.3, M2 | DESIGN says `blocked(policy)` until unblocked; not implemented. |
 | `process` sandbox applies no rlimits and no read-only mounts | DESIGN §13.2, M3 | Dev/test only and recorded as `isolation: process`; DESIGN lists rlimits. Add `ulimit` wrapping or drop the claim. |
 | Runner labels and per-project pools | DESIGN §12.2, M3 | Leases match harness and isolation in the single `default` pool; labels are stored but not matched. |
-| Skills, MCP servers and AGENTS.md handed to the harness | DESIGN §12.4 step 3, M3 | The JobSpec only names them (no bundle digests, commands or URLs), so the runner passes model, turns and tools; the `claude-code` harness already installs skills and MCP config it is given (ADR 0014). Needs skill bundles in the snapshot and an MCP server resource. |
+| Skills, MCP servers and AGENTS.md handed to the harness | DESIGN §12.4 step 3, M3 | The JobSpec only names them (no bundle digests, commands or URLs), so the runner passes model, turns and tools; the `claude-code` harness already installs skills and MCP config it is given (ADR 0014). Needs skill bundles in the snapshot and an MCP server resource; designed in ADR 0025. |
 | Policy that allows editing `verify.protectedPaths` | DESIGN §17.1, M4 | A protected-path hit always fails the task (ADR 0013). |
 | Verify loop ignores the budget | DESIGN §17.1, M4 | Fix rounds stop at `maxFixRounds` only. Since M6 a LiteLLM key caps spend inside the task (`max_budget`), but the runner does not stop the loop when the budget runs out, and harness-reported cost is only checked between visits. |
 | Agent outputs validated against `outputsSchema` | DESIGN §15.3 | The runner reads `.bloomery/outputs.json` without a schema check. |
@@ -53,3 +53,29 @@ or to an issue.
 | Node progress in the runs list | UI redesign | `ListRuns` returns runs without nodes, so the Runs table cannot show per-node progress segments; add a compact node-status summary to the list response. |
 | Server-side metric time series | DESIGN §22.2, UI redesign | Metrics charts (runs per day, lead time, per workflow) are computed in the browser from the latest 500 runs; add a bucketed series to `ProcessMetrics`, plus where lead time goes (agents, people, CI, budget). |
 | Live log of the selected node in the graph view | UI redesign | Logs live in the Tasks tab; the graph's node panel could tail the node's current task. |
+
+## Enterprise readiness (v0.2+)
+
+Gaps found by comparing v0.1 with what enterprises adopting coding agents
+ask for (2026-12). Priority: **P1** blocks most enterprise pilots, **P2**
+expected within the first months, **P3** later or for specific sectors.
+
+| Item | Priority | Notes |
+|---|---|---|
+| Skill and MCP registry with approval, risk tiers, gateway | P1 | ADR 0025. Today skills are names only. |
+| Knowledge sources with permission-aware retrieval and lessons | P1 | ADR 0026. |
+| Run triggers: schedules and events | P1 | Runs only start from the API, CLI or UI. Add a `Trigger` resource: cron, issue labeled or assigned, MR comment command, inbound webhook; runs started by a service account with the trigger recorded. |
+| Issue tracker integration (Jira, GitLab issues) | P1 | Start a run from a ticket, link the run and its MR back, post status and the evidence link. Most enterprise work is tracked there, not in git. |
+| Chat notifications and approvals (Slack, Teams) | P1 | DESIGN §8.2 names `notify.slack` but no plugin exists. Inbox items should reach people where they are and be decidable there (signed callback, same authz as the API). |
+| Secret provider plugin (Vault, cloud secret managers) | P1 | Secrets come from environment variables only (`tokenEnv`, `secretEnv`). Needs `pkg/plugin/secrets`, short-lived leases, rotation, and references from resources instead of env names. |
+| Secret and PII scanning of agent output | P1 | Nothing stops an agent committing a credential or customer data. Scan the diff and artifacts on the runner before CompleteTask; a hit fails the task (like protected paths) and is recorded in evidence. Redact the same patterns from logs. |
+| Data classification on projects | P2 | `Project.spec.classification` drives policy: which models (self-hosted only for confidential code), which egress, which knowledge sources. Needed for data residency rules. |
+| Periodic budgets and chargeback | P2 | Budgets are per run and node. Add monthly ceilings per unit and project, alerts at thresholds, and a cost report by unit, project, workflow and model for chargeback. |
+| OIDC groups and SCIM provisioning | P2 | Extends "OIDC group → job role mapping" above: roles and admins from IdP groups, deprovisioned users lose access and their tokens. |
+| Retention, legal hold and SIEM export | P2 | No retention for logs, artifacts, evidence or audit. Per-scope retention policies, legal hold on a run, and a documented audit/event export (OTel logs or syslog/CEF through an EventSink). |
+| Kubernetes sandbox and Helm chart | P2 | One Pod per task (no Docker socket on nodes), RuntimeClass for Kata; Helm chart for server and runners (DESIGN §30). |
+| GitHub, Bitbucket, Azure DevOps SCMs | P2 | GitHub is planned for v0.2 (A4); the other two are common in enterprises. |
+| Agent and workflow evaluation | P2 | Compare models, skills and workflow versions on acceptance rate, rework and cost; run Pack eval suites before rolling a skill or model out. |
+| Air-gapped installation | P3 | DESIGN Q2. Offline bundle of images, plugins and embedded Postgres; no outbound calls at start. |
+| Compliance reports | P3 | Exportable report per period: runs, approvals, policy exceptions, evidence verification status, mapped to ISO 27001 / SOC 2 controls (DESIGN Q1). |
+

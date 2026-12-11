@@ -232,6 +232,22 @@ spec:
 - Project dùng pack bằng `spec.packs: [{name: speckit, version: "^1.2", roleMapping: {PM: BA, Dev: Dev}}]`.
 - Nâng cấp pack dùng 3-way merge: bản gốc cũ, bản mới, phần tùy chỉnh của project. Xung đột thì báo lỗi để người xử lý. (Hiện thực đầy đủ ở v0.2. v0.1 chỉ cần ghim phiên bản.)
 
+### 6.4 Skill, MCP server và tri thức (v0.2, đề xuất: ADR 0025, 0026)
+
+Agent dùng bốn loại tri thức doanh nghiệp, mỗi loại một resource:
+
+| Tri thức | Resource | Cách đến tay agent |
+|---|---|---|
+| Quy trình (chuẩn, checklist) | `Skill` | Bundle đóng băng theo digest trong snapshot, harness cài vào |
+| Tài liệu tra cứu (wiki, spec, ADR) | `KnowledgeSource` | Đoạn trích ghim sẵn lúc tạo task, hoặc tìm qua MCP gateway của runner |
+| Hệ thống đang chạy (tracker, CMDB) | `McpServer` | MCP gateway phía runner, credential không bao giờ vào sandbox |
+| Bài học từ các run | nguồn dựng sẵn `lessons` | Agent đề xuất, chỉ lưu sau khi có người duyệt |
+
+- **Phòng ban là Unit.** Skill, MCP server hay nguồn tri thức ở `unit/<path>` hiển thị cho cả nhánh đó; `sharedWith` cho nhánh khác quyền đọc. Trùng tên thì scope gần nhất thắng, trừ tên mà tầng trên bắt buộc (`skills.required`).
+- **Đăng có kiểm soát.** Skill và MCP server ở scope unit/org được ghim theo digest, quét, xếp mức rủi ro và được một owner khác tác giả duyệt trước khi dùng; có thể đánh dấu ngừng dùng và hạn chót.
+- **Truy xuất theo quyền.** Truy vấn mang theo principal của run; kết quả được lọc ngay trong chỉ mục theo scope, policy, ACL tài liệu đồng bộ từ hệ thống gốc và mức phân loại dữ liệu. Mọi đoạn đã đọc được liệt kê trong attestation của task.
+- **Trường policy mới:** `skills.required`, `skills.maxRiskTier`, `skills.maxActive`, `knowledge.allowedSources`, `knowledge.maxClassification`, `knowledge.requirePinned`.
+
 ---
 
 ## 7. Mô hình miền và vòng đời
@@ -1259,7 +1275,7 @@ Cách hiện thực (M7): `bloomery demo` chạy luồng E2E ở trên (`example
 - UI tối thiểu: danh sách run, chi tiết run (đồ thị node và trạng thái, log, artifact), inbox, bằng chứng, runner, chỉ số.
 - OIDC, docker-compose.
 
-**Ngoài v0.1 (v0.2+):** subflow, sandbox microVM (Kata), data `branch`/`sharedReadOnly`, Windows runner, GitHub SCM, Codex/goose harness, Sigstore/KMS signer, 3-way merge khi nâng cấp pack, OpenFGA/Cedar, Helm chart, A2A, giao diện chợ skill, tự cập nhật runner (canary/rollback), `agentFix` khi xung đột.
+**Ngoài v0.1 (v0.2+):** subflow, sandbox microVM (Kata), data `branch`/`sharedReadOnly`, Windows runner, GitHub SCM, Codex/goose harness, Sigstore/KMS signer, 3-way merge khi nâng cấp pack, OpenFGA/Cedar, Helm chart, A2A, kho skill và MCP có duyệt cùng trang danh mục Skills (ADR 0025), nguồn tri thức (ADR 0026), tự cập nhật runner (canary/rollback), `agentFix` khi xung đột.
 
 ---
 
