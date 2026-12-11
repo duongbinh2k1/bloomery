@@ -26,6 +26,9 @@ type RunInputs struct {
 	AgentProfiles    map[string]api.AgentProfileSpec
 	SandboxTemplates map[string]api.SandboxTemplateSpec
 	DataPlans        map[string]api.DataPlanSpec
+	// Skills are the bundle digests of the skills the agent profiles list,
+	// by name (ADR 0025).
+	Skills map[string]string
 	// ArtifactTypes are the artifact contracts of the project's packs, by
 	// name (DESIGN §17.3); `produces` entries resolve against them.
 	ArtifactTypes map[string]api.ArtifactType
@@ -62,6 +65,7 @@ func (l *loader) referenced(ctx context.Context, project, ref string, wf api.Wor
 	in.AgentProfiles = map[string]api.AgentProfileSpec{}
 	in.SandboxTemplates = map[string]api.SandboxTemplateSpec{}
 	in.DataPlans = map[string]api.DataPlanSpec{}
+	in.Skills = map[string]string{}
 	scope := api.Scope{Type: api.ScopeProject, Project: project}
 	find := func(kind, name string) (api.Object, error) {
 		obj, err := l.findVisible(ctx, scope, kind, name)
@@ -84,6 +88,9 @@ func (l *loader) referenced(ctx context.Context, project, ref string, wf api.Wor
 				return fmt.Errorf("decode agent profile %s: %w", n.Agent, err)
 			}
 		}
+		if err := l.skills(in, find, n.Agent); err != nil {
+			return err
+		}
 		if _, done := in.SandboxTemplates[n.Sandbox]; n.Sandbox != "" && !done {
 			obj, err := find(api.KindSandboxTemplate, n.Sandbox)
 			if err != nil {
@@ -102,6 +109,33 @@ func (l *loader) referenced(ctx context.Context, project, ref string, wf api.Wor
 				return fmt.Errorf("decode data plan %s: %w", n.DataPlan, err)
 			}
 		}
+	}
+	return nil
+}
+
+// skills freezes the bundle digest of every skill the agent profile lists.
+func (l *loader) skills(in *RunInputs, find func(kind, name string) (api.Object, error), agent string) error {
+	prof, ok := in.AgentProfiles[agent]
+	if !ok {
+		return nil
+	}
+	for _, name := range prof.Skills {
+		if _, done := in.Skills[name]; done {
+			continue
+		}
+		obj, err := find(api.KindSkill, name)
+		if err != nil {
+			return err
+		}
+		spec, err := api.DecodeSpec[api.SkillSpec](obj)
+		if err != nil {
+			return fmt.Errorf("decode skill %s: %w", name, err)
+		}
+		if spec.Digest == "" {
+			return &AdmissionError{Ref: obj.Ref(), Reason: ReasonInvalid,
+				Problems: []Problem{{Message: fmt.Sprintf("skill %q has no bundle digest; push it with `bloomery skill push`", name)}}}
+		}
+		in.Skills[name] = spec.Digest
 	}
 	return nil
 }

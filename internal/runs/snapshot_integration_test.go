@@ -127,3 +127,37 @@ func TestStartRunNeedsReadableRepo(t *testing.T) {
 	_, err = noSCM.svc.StartRun(ctx, "olga", "", "other", "w", nil)
 	require.NoError(t, err)
 }
+
+// TestStartRunFreezesSkillDigests (ADR 0025): the nearest visible Skill
+// wins, its digest is frozen in the snapshot and the JobSpec, and pushing a
+// new bundle later does not reach the running run.
+func TestStartRunFreezesSkillDigests(t *testing.T) {
+	f := setup(t, WithSCM(localSCM))
+	bare, _ := bareRepo(t)
+	codeProject(t, f, bare)
+	ctx := t.Context()
+	d := func(c string) string { return "sha256:" + strings.Repeat(c, 64) }
+	apply(t, f, `{"kind":"Skill","metadata":{"name":"api-standard","scope":"org"},"spec":{"digest":"`+d("a")+`"}}`)
+	apply(t, f, `{"kind":"Skill","metadata":{"name":"api-standard","scope":"unit/dev"},"spec":{"digest":"`+d("b")+`"}}`)
+	apply(t, f, `{"kind":"AgentProfile","metadata":{"name":"coder","scope":"unit/dev"},
+		"spec":{"harness":"mock","maxTurns":7,"skills":["api-standard"]}}`)
+
+	v, err := f.svc.StartRun(ctx, "cody", "", "code", "build", nil)
+	require.NoError(t, err)
+	require.Equal(t, map[string]string{"api-standard": d("b")}, v.Snap.Skills, "the unit's skill shadows the org's")
+
+	apply(t, f, `{"kind":"Skill","metadata":{"name":"api-standard","scope":"unit/dev"},"spec":{"digest":"`+d("c")+`"}}`)
+	f.settle(t)
+	tasks, err := f.st.Queries().ListTasks(ctx, v.Row.ID)
+	require.NoError(t, err)
+	require.Len(t, tasks, 1)
+	var spec map[string]any
+	require.NoError(t, json.Unmarshal(tasks[0].Jobspec, &spec))
+	require.Equal(t, []any{map[string]any{"name": "api-standard", "digest": d("b")}}, spec["agent"].(map[string]any)["skills"])
+
+	apply(t, f, `{"kind":"AgentProfile","metadata":{"name":"coder","scope":"unit/dev"},
+		"spec":{"harness":"mock","skills":["missing"]}}`)
+	_, err = f.svc.StartRun(ctx, "cody", "", "code", "build", nil)
+	require.Equal(t, resource.ReasonReferenceNotFound, code(err))
+	require.ErrorContains(t, err, `Skill "missing" is not visible`)
+}

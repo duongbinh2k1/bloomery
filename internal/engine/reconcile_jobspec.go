@@ -127,6 +127,21 @@ type allowList struct {
 	want        []string
 }
 
+// skillRefs is the JobSpec's skills: name and the digest frozen in the
+// snapshot. Runs started before ADR 0025 have no digests; their skills are
+// passed by name only, as before.
+func (b *builder) skillRefs(names []string) []any {
+	out := make([]any, 0, len(names))
+	for _, n := range names {
+		ref := map[string]any{"name": n}
+		if d := b.snap.Skills[n]; d != "" {
+			ref["digest"] = d
+		}
+		out = append(out, ref)
+	}
+	return out
+}
+
 // agentSection meets the frozen AgentProfile with the effective policy
 // (ADR 0012) and returns the JobSpec `agent` section and the harness.
 func (b *builder) agentSection(spec api.Node, pv policyView, prompt string) (map[string]any, string, *Error) {
@@ -168,7 +183,7 @@ func (b *builder) agentSection(spec api.Node, pv policyView, prompt string) (map
 	}
 	return map[string]any{
 		"profile": spec.Agent, "harness": prof.Harness, "model": prof.Model, "maxTurns": maxTurns,
-		"allowedTools": toAny(tools), "skills": toAny(nonNil(prof.Skills)), "mcpServers": toAny(nonNil(prof.McpServers)),
+		"allowedTools": toAny(tools), "skills": b.skillRefs(prof.Skills), "mcpServers": toAny(nonNil(prof.McpServers)),
 		"prompt": prompt,
 	}, prof.Harness, nil
 }
