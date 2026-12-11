@@ -79,3 +79,27 @@ expected within the first months, **P3** later or for specific sectors.
 | Air-gapped installation | P3 | DESIGN Q2. Offline bundle of images, plugins and embedded Postgres; no outbound calls at start. |
 | Compliance reports | P3 | Exportable report per period: runs, approvals, policy exceptions, evidence verification status, mapped to ISO 27001 / SOC 2 controls (DESIGN Q1). |
 
+
+## Ecosystem and adoption (v0.2+)
+
+What would let many teams adopt Bloomery, from a survey of open-source agent
+tools (2026-12). Developer-centric orchestrators (OpenHands, Paseo, Orca)
+run many agents in parallel for one person; Bloomery's niche is a governed
+process for an organization. Adoption therefore hinges on running the
+agents people already use, on GitHub, and on ready-made processes.
+
+| Item | Priority | Notes |
+|---|---|---|
+| Declarative `cli` harness | P1 | Every major agent has a headless mode (`codex exec`, `opencode run`, `gemini -p`, `copilot -p`, `goose run`, `aider --message`, `cursor agent -p`). One harness configured by YAML (command template, env from the JobSpec, where skills and MCP config go, how to read cost and outputs) covers the long tail without a plugin per agent. |
+| First-class Codex and OpenCode harnesses | P1 | The two largest open agent CLIs; resume, structured output and cost need more than the generic harness. A5 lists Codex and goose for v0.2. |
+| GitHub SCM and GitHub App | P1 | Most open-source users are on GitHub (A4 plans it for v0.2). The App receives webhooks, opens PRs, posts checks with the evidence link, and accepts `/bloomery run <workflow>` comments. |
+| CI signal plugins | P1 | GitHub Actions, GitLab CI and Jenkins completion delivered as signals, so `wait` nodes need no hand-written webhook glue. |
+| Starter pack library | P1 | Ship tested packs for common work: fix a bug from an issue, dependency upgrade, raise test coverage, fix a scanner finding (SAST/SCA → MR), framework migration, docs refresh, review an MR. The first run should be a real use case, not the demo. |
+| Plugin and pack catalog | P2 | A curated index repository (OCI refs, digests, signatures, conformance status) and `bloomery pack install` / `plugin install` from it; community plugins listed after review. |
+| Plugin SDKs for TypeScript and Python | P2 | A2 defers them. Plus `bloomery plugin init` templates and a conformance runner external authors can use in their own CI. |
+| Remote sandbox providers | P2 | Besides Kubernetes (enterprise table): E2B, Daytona, Modal for teams without runner hosts. Must keep keys on the runner and egress control. |
+| Backstage plugin | P2 | Platform teams (A1) run Backstage: show runs and evidence per component and start workflows from it. |
+| Docs site and comparison | P2 | Hosted docs, a "Bloomery vs agent orchestrators" page, recorded demo; the README links to them. |
+| GitOps guides | P3 | `apply -f --prune` with Argo CD or Flux; a Terraform/OpenTofu provider only if asked for. |
+| A2A | P3 | A2A 1.0 is stable under the Linux Foundation but production use is uneven. Expose workflows as A2A agents and add an `a2a` node type once demand shows (DESIGN §30 lists A2A). |
+| Editor entry point | P3 | A thin VS Code extension to start runs and answer the inbox; the UI itself stays out of the editor (non-goal). |
