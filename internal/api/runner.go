@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
 	"github.com/duongbinh2k1/bloomery/internal/audit"
 	"github.com/duongbinh2k1/bloomery/internal/authn"
+	"github.com/duongbinh2k1/bloomery/internal/outbox/deliveries"
 	"github.com/duongbinh2k1/bloomery/internal/runnerapi"
 )
 
@@ -160,16 +162,57 @@ func (h *RunnerHandler) CompleteTask(ctx context.Context, req *connect.Request[b
 // AdminHandler implements bloomery.v1.AdminService.
 type AdminHandler struct {
 	*ResourceHandler
-	runners *runnerapi.Service
+	runners    *runnerapi.Service
+	deliveries *deliveries.Service
 }
 
 var _ bloomeryv1connect.AdminServiceHandler = (*AdminHandler)(nil)
 
 // NewAdminHandler serves AdminService; runners may be nil (runner RPCs then
 // fail as unimplemented).
-func NewAdminHandler(res *ResourceHandler, runners *runnerapi.Service) *AdminHandler {
-	return &AdminHandler{ResourceHandler: res, runners: runners}
+func NewAdminHandler(res *ResourceHandler, runners *runnerapi.Service, dl *deliveries.Service) *AdminHandler {
+	return &AdminHandler{ResourceHandler: res, runners: runners, deliveries: dl}
 }
+
+// ListDeliveries implements AdminService.ListDeliveries.
+func (h *AdminHandler) ListDeliveries(ctx context.Context, req *connect.Request[bloomeryv1.ListDeliveriesRequest]) (*connect.Response[bloomeryv1.ListDeliveriesResponse], error) {
+	if h.deliveries == nil {
+		return nil, connect.NewError(connect.CodeUnimplemented, errNoDeliveries)
+	}
+	m := req.Msg
+	rows, err := h.deliveries.List(ctx, authn.SubjectFrom(ctx).ID, deliveries.Filter{Status: m.GetStatus(), Sink: m.GetSink(),
+		Before: m.GetBefore(), Max: int(m.GetPageSize())})
+	if err != nil {
+		return nil, toConnectError(ctx, h.log, err)
+	}
+	resp := &bloomeryv1.ListDeliveriesResponse{}
+	for _, r := range rows {
+		d := &bloomeryv1.Delivery{Id: r.ID, Sink: r.Sink, Status: r.Status, Attempts: r.Attempts, EventType: r.EventType,
+			Subject: r.Subject, EventId: r.OutboxID, LastError: r.LastError.String, CreatedAt: timestamppb.New(r.CreatedAt.Time),
+			NextAttemptAt: timestamppb.New(r.NextAttemptAt.Time)}
+		if r.LastAttemptAt.Valid {
+			d.LastAttemptAt = timestamppb.New(r.LastAttemptAt.Time)
+		}
+		if r.FinishedAt.Valid {
+			d.FinishedAt = timestamppb.New(r.FinishedAt.Time)
+		}
+		resp.Deliveries = append(resp.Deliveries, d)
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// Redeliver implements AdminService.Redeliver.
+func (h *AdminHandler) Redeliver(ctx context.Context, req *connect.Request[bloomeryv1.RedeliverRequest]) (*connect.Response[bloomeryv1.RedeliverResponse], error) {
+	if h.deliveries == nil {
+		return nil, connect.NewError(connect.CodeUnimplemented, errNoDeliveries)
+	}
+	if _, err := h.deliveries.Redeliver(ctx, authn.SubjectFrom(ctx).ID, req.Msg.GetId()); err != nil {
+		return nil, toConnectError(ctx, h.log, err)
+	}
+	return connect.NewResponse(&bloomeryv1.RedeliverResponse{}), nil
+}
+
+var errNoDeliveries = errors.New("event deliveries are not served by this server")
 
 func (h *AdminHandler) runnersOrUnimplemented() error {
 	if h.runners == nil {

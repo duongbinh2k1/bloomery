@@ -14,8 +14,12 @@ type Querier interface {
 	AddNodeCost(ctx context.Context, arg AddNodeCostParams) error
 	AddRunCost(ctx context.Context, arg AddRunCostParams) (pgtype.UUID, error)
 	CancelTask(ctx context.Context, arg CancelTaskParams) (int64, error)
+	// Due deliveries; next_attempt_at moves to lease_until so a dispatcher that
+	// dies mid-attempt leaves them to be retried.
+	ClaimDeliveries(ctx context.Context, arg ClaimDeliveriesParams) ([]ClaimDeliveriesRow, error)
 	// Uses a join token once; returns no row if it is unknown, used or expired.
 	ClaimJoinToken(ctx context.Context, arg ClaimJoinTokenParams) (JoinToken, error)
+	ClaimOutbox(ctx context.Context, max int32) ([]Outbox, error)
 	ClaimWakeups(ctx context.Context, arg ClaimWakeupsParams) ([]RunWakeup, error)
 	CompleteTask(ctx context.Context, arg CompleteTaskParams) (Task, error)
 	ConsumeSignal(ctx context.Context, arg ConsumeSignalParams) (int64, error)
@@ -52,6 +56,7 @@ type Querier interface {
 	InsertAttestation(ctx context.Context, arg InsertAttestationParams) error
 	InsertAudit(ctx context.Context, arg InsertAuditParams) (int64, error)
 	InsertAuditCheckpoint(ctx context.Context, arg InsertAuditCheckpointParams) error
+	InsertDelivery(ctx context.Context, arg InsertDeliveryParams) error
 	InsertIdempotency(ctx context.Context, arg InsertIdempotencyParams) error
 	// Runners and the task lease protocol (DESIGN §12; ADR 0012).
 	InsertJoinToken(ctx context.Context, arg InsertJoinTokenParams) (JoinToken, error)
@@ -74,6 +79,7 @@ type Querier interface {
 	ListAudit(ctx context.Context, arg ListAuditParams) ([]AuditLog, error)
 	ListAuditCheckpoints(ctx context.Context, orgID pgtype.UUID) ([]AuditCheckpoint, error)
 	ListAuditOrgs(ctx context.Context) ([]pgtype.UUID, error)
+	ListDeliveries(ctx context.Context, arg ListDeliveriesParams) ([]ListDeliveriesRow, error)
 	ListExpiredLeaseIDs(ctx context.Context, arg ListExpiredLeaseIDsParams) ([]ListExpiredLeaseIDsRow, error)
 	// Human nodes waiting for approval and nodes blocked(budget), in active runs.
 	ListInboxNodes(ctx context.Context, project string) ([]ListInboxNodesRow, error)
@@ -102,12 +108,18 @@ type Querier interface {
 	LockResourceWrites(ctx context.Context) error
 	// Serializes changes to one run between API calls and engine workers.
 	LockRun(ctx context.Context, runID pgtype.UUID) error
+	MarkOutboxDispatched(ctx context.Context, arg MarkOutboxDispatchedParams) error
 	// The oldest queued task this runner can take (DESIGN §12.2). Locks the row;
 	// the caller then takes the run lock without waiting and leases it.
 	NextQueuedTask(ctx context.Context, arg NextQueuedTaskParams) (NextQueuedTaskRow, error)
 	NotifyWakeup(ctx context.Context, runID pgtype.UUID) error
 	// Round-trips a query through the pool; used by the health check.
 	Ping(ctx context.Context) (int32, error)
+	// A NULL next_attempt_at gives up: the delivery is failed.
+	RecordDeliveryFailure(ctx context.Context, arg RecordDeliveryFailureParams) error
+	RecordDeliverySuccess(ctx context.Context, arg RecordDeliverySuccessParams) error
+	// Queues a delivery again now; its attempt count is kept.
+	Redeliver(ctx context.Context, arg RedeliverParams) (WebhookDelivery, error)
 	RequestRunCancel(ctx context.Context, arg RequestRunCancelParams) (Run, error)
 	RequeueTask(ctx context.Context, id pgtype.UUID) (int64, error)
 	RevokeRunner(ctx context.Context, arg RevokeRunnerParams) (int64, error)

@@ -253,3 +253,16 @@ type TaskLog struct {
 	Data      []byte
 	CreatedAt pgtype.Timestamptz
 }
+
+type WebhookDelivery struct {
+	ID            int64
+	OutboxID      int64
+	Sink          string
+	Status        string
+	Attempts      int32
+	NextAttemptAt pgtype.Timestamptz
+	LastAttemptAt pgtype.Timestamptz
+	LastError     pgtype.Text
+	CreatedAt     pgtype.Timestamptz
+	FinishedAt    pgtype.Timestamptz
+}

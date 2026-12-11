@@ -933,6 +933,7 @@ type Signer interface {
 - **Webhook ra:** header `Bloomery-Signature: t=<unix>,v1=<hex(HMAC-SHA256(secret, t + "." + body))>` để chống giả mạo và replay (người nhận kiểm tra `t` trong ±5 phút). Retry với exponential backoff kèm jitter, tối đa 24 giờ. Có bảng `webhook_deliveries` để xem lại hoặc gửi lại.
 - **Hook vào:** `POST /hooks/<provider>/<webhookId>` → `SCMProvider.VerifyInboundWebhook` → tạo `signal` → wakeup các run có node `wait` khớp.
 - `EventSink` plugin: Kafka, NATS, Slack (cộng đồng).
+- Cách hiện thực (M6): `events.Sink` gồm `Info()` và `Deliver(ctx, deliveryID, Event) error`, mỗi lần gọi là một lần thử; bọc `events.ErrPermanent` thì không thử lại (sink webhook làm vậy với 4xx trừ 408/429). Dispatcher (chạy trong mọi process server) lấy dòng outbox bằng `SKIP LOCKED`, chèn một dòng `webhook_deliveries` cho mỗi sink khớp (`types` là pattern kiểu `path.Match`) và đánh dấu dòng đã dispatch trong cùng transaction; delivery đến hạn được nhận kèm lease 2 phút cho mỗi lần thử, nên crash giữa chừng sẽ được thử lại. Lần lỗi thứ n chờ `min(retryBase·2^(n−1), retryMax)` ±20% jitter (mặc định 30s, 1h), và delivery bị đánh dấu failed khi lần thử tiếp theo bắt đầu muộn hơn `retryFor` (24h) tính từ lúc có event. `id` của CloudEvents là id của outbox (giữ nguyên qua các lần thử, để dedupe), `source` mặc định `/bloomery`; header `Bloomery-Delivery` và `Bloomery-Event` đi kèm chữ ký. Secret của webhook lấy từ biến môi trường (`secretEnv`). `bloomery events deliveries` và `bloomery events redeliver ID` (AdminService, org-admin) để xem và xếp hàng gửi lại; việc gửi lại được ghi audit.
 
 ---
 
@@ -1145,6 +1146,9 @@ auth:
   oidc: {issuer: "...", clientId: "...", clientSecretEnv: OIDC_SECRET}   # dự kiến
 signer: {plugin: file, config: {path: /var/lib/bloomery/server.key}}   # mặc định: {plugin: file, config: {path: .bloomery/server-key.pem, create: true}}
 audit: {checkpointInterval: 1h}          # mặc định 1h (DESIGN §20)
+eventSinks:                              # mặc định: không có (DESIGN §21)
+  - {name: ops, plugin: webhook, config: {url: "https://hooks.example.com/bloomery", secretEnv: BLOOMERY_WEBHOOK_SECRET}, types: ["dev.bloomery.budget.*", "dev.bloomery.run.*"]}
+events: {retryBase: 30s, retryMax: 1h, retryFor: 24h}   # mặc định
 gateway: {plugin: litellm, config: {url: http://litellm.internal:4000, masterKeyEnv: LITELLM_MASTER_KEY}}   # mặc định: passthrough (DESIGN §16)
 engine: {workers: 8, pollInterval: 1s}
 telemetry: {otlpEndpoint: "otel-collector:4317"}

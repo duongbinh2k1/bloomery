@@ -33,7 +33,7 @@ func newAPI(t *testing.T) (bloomeryv1connect.ResourceServiceClient, bloomeryv1co
 	h := NewResourceHandler(resource.NewService(st, resource.Options{}), discard)
 	mux := http.NewServeMux()
 	mux.Handle(bloomeryv1connect.NewResourceServiceHandler(h))
-	mux.Handle(bloomeryv1connect.NewAdminServiceHandler(NewAdminHandler(h, nil)))
+	mux.Handle(bloomeryv1connect.NewAdminServiceHandler(NewAdminHandler(h, nil, nil)))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return bloomeryv1connect.NewResourceServiceClient(srv.Client(), srv.URL),

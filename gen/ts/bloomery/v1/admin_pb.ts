@@ -12,7 +12,164 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file bloomery/v1/admin.proto.
  */
 export const file_bloomery_v1_admin: GenFile = /*@__PURE__*/
-  fileDesc("ChdibG9vbWVyeS92MS9hZG1pbi5wcm90bxILYmxvb21lcnkudjEiOwoWQ3JlYXRlSm9pblRva2VuUmVxdWVzdBIMCgRwb29sGAEgASgJEhMKC3R0bF9zZWNvbmRzGAIgASgDIlgKF0NyZWF0ZUpvaW5Ub2tlblJlc3BvbnNlEg0KBXRva2VuGAEgASgJEi4KCmV4cGlyZXNfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIhQKEkxpc3RSdW5uZXJzUmVxdWVzdCLpAQoGUnVubmVyEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEcG9vbBgDIAEoCRIOCgZrZXlfaWQYBCABKAkSDgoGbGFiZWxzGAUgAygJEhEKCWhhcm5lc3NlcxgGIAMoCRIRCglpc29sYXRpb24YByABKAkSLgoKY3JlYXRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMbGFzdF9zZWVuX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdyZXZva2VkGAogASgIIjsKE0xpc3RSdW5uZXJzUmVzcG9uc2USJAoHcnVubmVycxgBIAMoCzITLmJsb29tZXJ5LnYxLlJ1bm5lciIoChNSZXZva2VSdW5uZXJSZXF1ZXN0EhEKCXJ1bm5lcl9pZBgBIAEoCSIWChRSZXZva2VSdW5uZXJSZXNwb25zZSIUChJBdWRpdFZlcmlmeVJlcXVlc3QilQEKE0F1ZGl0VmVyaWZ5UmVzcG9uc2USCgoCb2sYASABKAgSDwoHZW50cmllcxgCIAEoAxIPCgdsYXN0X2lkGAMgASgDEhEKCWxhc3RfaGFzaBgEIAEoCRIRCglicm9rZW5faWQYBSABKAMSFQoNYnJva2VuX3JlYXNvbhgGIAEoCRITCgtjaGVja3BvaW50cxgHIAEoAzLvAgoMQWRtaW5TZXJ2aWNlElUKC0F1ZGl0VmVyaWZ5Eh8uYmxvb21lcnkudjEuQXVkaXRWZXJpZnlSZXF1ZXN0GiAuYmxvb21lcnkudjEuQXVkaXRWZXJpZnlSZXNwb25zZSIDkAIBElwKD0NyZWF0ZUpvaW5Ub2tlbhIjLmJsb29tZXJ5LnYxLkNyZWF0ZUpvaW5Ub2tlblJlcXVlc3QaJC5ibG9vbWVyeS52MS5DcmVhdGVKb2luVG9rZW5SZXNwb25zZRJVCgtMaXN0UnVubmVycxIfLmJsb29tZXJ5LnYxLkxpc3RSdW5uZXJzUmVxdWVzdBogLmJsb29tZXJ5LnYxLkxpc3RSdW5uZXJzUmVzcG9uc2UiA5ACARJTCgxSZXZva2VSdW5uZXISIC5ibG9vbWVyeS52MS5SZXZva2VSdW5uZXJSZXF1ZXN0GiEuYmxvb21lcnkudjEuUmV2b2tlUnVubmVyUmVzcG9uc2VCqgEKD2NvbS5ibG9vbWVyeS52MUIKQWRtaW5Qcm90b1ABWj5naXRodWIuY29tL2R1b25nYmluaDJrMS9ibG9vbWVyeS9nZW4vZ28vYmxvb21lcnkvdjE7Ymxvb21lcnl2MaICA0JYWKoCC0Jsb29tZXJ5LlYxygILQmxvb21lcnlcVjHiAhdCbG9vbWVyeVxWMVxHUEJNZXRhZGF0YeoCDEJsb29tZXJ5OjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("ChdibG9vbWVyeS92MS9hZG1pbi5wcm90bxILYmxvb21lcnkudjEiWAoVTGlzdERlbGl2ZXJpZXNSZXF1ZXN0Eg4KBnN0YXR1cxgBIAEoCRIMCgRzaW5rGAIgASgJEg4KBmJlZm9yZRgDIAEoAxIRCglwYWdlX3NpemUYBCABKAUi3AIKCERlbGl2ZXJ5EgoKAmlkGAEgASgDEgwKBHNpbmsYAiABKAkSDgoGc3RhdHVzGAMgASgJEhAKCGF0dGVtcHRzGAQgASgFEhIKCmV2ZW50X3R5cGUYBSABKAkSDwoHc3ViamVjdBgGIAEoCRIQCghldmVudF9pZBgHIAEoAxISCgpsYXN0X2Vycm9yGAggASgJEi4KCmNyZWF0ZWRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjMKD25leHRfYXR0ZW1wdF9hdBgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMwoPbGFzdF9hdHRlbXB0X2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtmaW5pc2hlZF9hdBgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiQwoWTGlzdERlbGl2ZXJpZXNSZXNwb25zZRIpCgpkZWxpdmVyaWVzGAEgAygLMhUuYmxvb21lcnkudjEuRGVsaXZlcnkiHgoQUmVkZWxpdmVyUmVxdWVzdBIKCgJpZBgBIAEoAyITChFSZWRlbGl2ZXJSZXNwb25zZSI7ChZDcmVhdGVKb2luVG9rZW5SZXF1ZXN0EgwKBHBvb2wYASABKAkSEwoLdHRsX3NlY29uZHMYAiABKAMiWAoXQ3JlYXRlSm9pblRva2VuUmVzcG9uc2USDQoFdG9rZW4YASABKAkSLgoKZXhwaXJlc19hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiFAoSTGlzdFJ1bm5lcnNSZXF1ZXN0IukBCgZSdW5uZXISCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIMCgRwb29sGAMgASgJEg4KBmtleV9pZBgEIAEoCRIOCgZsYWJlbHMYBSADKAkSEQoJaGFybmVzc2VzGAYgAygJEhEKCWlzb2xhdGlvbhgHIAEoCRIuCgpjcmVhdGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIwCgxsYXN0X3NlZW5fYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB3Jldm9rZWQYCiABKAgiOwoTTGlzdFJ1bm5lcnNSZXNwb25zZRIkCgdydW5uZXJzGAEgAygLMhMuYmxvb21lcnkudjEuUnVubmVyIigKE1Jldm9rZVJ1bm5lclJlcXVlc3QSEQoJcnVubmVyX2lkGAEgASgJIhYKFFJldm9rZVJ1bm5lclJlc3BvbnNlIhQKEkF1ZGl0VmVyaWZ5UmVxdWVzdCKVAQoTQXVkaXRWZXJpZnlSZXNwb25zZRIKCgJvaxgBIAEoCBIPCgdlbnRyaWVzGAIgASgDEg8KB2xhc3RfaWQYAyABKAMSEQoJbGFzdF9oYXNoGAQgASgJEhEKCWJyb2tlbl9pZBgFIAEoAxIVCg1icm9rZW5fcmVhc29uGAYgASgJEhMKC2NoZWNrcG9pbnRzGAcgASgDMqAECgxBZG1pblNlcnZpY2USVQoLQXVkaXRWZXJpZnkSHy5ibG9vbWVyeS52MS5BdWRpdFZlcmlmeVJlcXVlc3QaIC5ibG9vbWVyeS52MS5BdWRpdFZlcmlmeVJlc3BvbnNlIgOQAgESXAoPQ3JlYXRlSm9pblRva2VuEiMuYmxvb21lcnkudjEuQ3JlYXRlSm9pblRva2VuUmVxdWVzdBokLmJsb29tZXJ5LnYxLkNyZWF0ZUpvaW5Ub2tlblJlc3BvbnNlElUKC0xpc3RSdW5uZXJzEh8uYmxvb21lcnkudjEuTGlzdFJ1bm5lcnNSZXF1ZXN0GiAuYmxvb21lcnkudjEuTGlzdFJ1bm5lcnNSZXNwb25zZSIDkAIBElMKDFJldm9rZVJ1bm5lchIgLmJsb29tZXJ5LnYxLlJldm9rZVJ1bm5lclJlcXVlc3QaIS5ibG9vbWVyeS52MS5SZXZva2VSdW5uZXJSZXNwb25zZRJeCg5MaXN0RGVsaXZlcmllcxIiLmJsb29tZXJ5LnYxLkxpc3REZWxpdmVyaWVzUmVxdWVzdBojLmJsb29tZXJ5LnYxLkxpc3REZWxpdmVyaWVzUmVzcG9uc2UiA5ACARJPCglSZWRlbGl2ZXISHS5ibG9vbWVyeS52MS5SZWRlbGl2ZXJSZXF1ZXN0Gh4uYmxvb21lcnkudjEuUmVkZWxpdmVyUmVzcG9uc2UiA5ACAkKqAQoPY29tLmJsb29tZXJ5LnYxQgpBZG1pblByb3RvUAFaPmdpdGh1Yi5jb20vZHVvbmdiaW5oMmsxL2Jsb29tZXJ5L2dlbi9nby9ibG9vbWVyeS92MTtibG9vbWVyeXYxogIDQlhYqgILQmxvb21lcnkuVjHKAgtCbG9vbWVyeVxWMeICF0Jsb29tZXJ5XFYxXEdQQk1ldGFkYXRh6gIMQmxvb21lcnk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp]);
+
+/**
+ * @generated from message bloomery.v1.ListDeliveriesRequest
+ */
+export type ListDeliveriesRequest = Message<"bloomery.v1.ListDeliveriesRequest"> & {
+  /**
+   * pending, succeeded or failed; empty means all.
+   *
+   * @generated from field: string status = 1;
+   */
+  status: string;
+
+  /**
+   * @generated from field: string sink = 2;
+   */
+  sink: string;
+
+  /**
+   * Page backwards: only ids below before. Zero starts at the newest.
+   *
+   * @generated from field: int64 before = 3;
+   */
+  before: bigint;
+
+  /**
+   * At most 500; zero means 500.
+   *
+   * @generated from field: int32 page_size = 4;
+   */
+  pageSize: number;
+};
+
+/**
+ * Describes the message bloomery.v1.ListDeliveriesRequest.
+ * Use `create(ListDeliveriesRequestSchema)` to create a new message.
+ */
+export const ListDeliveriesRequestSchema: GenMessage<ListDeliveriesRequest> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_admin, 0);
+
+/**
+ * @generated from message bloomery.v1.Delivery
+ */
+export type Delivery = Message<"bloomery.v1.Delivery"> & {
+  /**
+   * @generated from field: int64 id = 1;
+   */
+  id: bigint;
+
+  /**
+   * @generated from field: string sink = 2;
+   */
+  sink: string;
+
+  /**
+   * @generated from field: string status = 3;
+   */
+  status: string;
+
+  /**
+   * @generated from field: int32 attempts = 4;
+   */
+  attempts: number;
+
+  /**
+   * @generated from field: string event_type = 5;
+   */
+  eventType: string;
+
+  /**
+   * @generated from field: string subject = 6;
+   */
+  subject: string;
+
+  /**
+   * @generated from field: int64 event_id = 7;
+   */
+  eventId: bigint;
+
+  /**
+   * @generated from field: string last_error = 8;
+   */
+  lastError: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 9;
+   */
+  createdAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp next_attempt_at = 10;
+   */
+  nextAttemptAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp last_attempt_at = 11;
+   */
+  lastAttemptAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp finished_at = 12;
+   */
+  finishedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message bloomery.v1.Delivery.
+ * Use `create(DeliverySchema)` to create a new message.
+ */
+export const DeliverySchema: GenMessage<Delivery> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_admin, 1);
+
+/**
+ * @generated from message bloomery.v1.ListDeliveriesResponse
+ */
+export type ListDeliveriesResponse = Message<"bloomery.v1.ListDeliveriesResponse"> & {
+  /**
+   * @generated from field: repeated bloomery.v1.Delivery deliveries = 1;
+   */
+  deliveries: Delivery[];
+};
+
+/**
+ * Describes the message bloomery.v1.ListDeliveriesResponse.
+ * Use `create(ListDeliveriesResponseSchema)` to create a new message.
+ */
+export const ListDeliveriesResponseSchema: GenMessage<ListDeliveriesResponse> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_admin, 2);
+
+/**
+ * @generated from message bloomery.v1.RedeliverRequest
+ */
+export type RedeliverRequest = Message<"bloomery.v1.RedeliverRequest"> & {
+  /**
+   * @generated from field: int64 id = 1;
+   */
+  id: bigint;
+};
+
+/**
+ * Describes the message bloomery.v1.RedeliverRequest.
+ * Use `create(RedeliverRequestSchema)` to create a new message.
+ */
+export const RedeliverRequestSchema: GenMessage<RedeliverRequest> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_admin, 3);
+
+/**
+ * @generated from message bloomery.v1.RedeliverResponse
+ */
+export type RedeliverResponse = Message<"bloomery.v1.RedeliverResponse"> & {
+};
+
+/**
+ * Describes the message bloomery.v1.RedeliverResponse.
+ * Use `create(RedeliverResponseSchema)` to create a new message.
+ */
+export const RedeliverResponseSchema: GenMessage<RedeliverResponse> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_admin, 4);
 
 /**
  * @generated from message bloomery.v1.CreateJoinTokenRequest
@@ -38,7 +195,7 @@ export type CreateJoinTokenRequest = Message<"bloomery.v1.CreateJoinTokenRequest
  * Use `create(CreateJoinTokenRequestSchema)` to create a new message.
  */
 export const CreateJoinTokenRequestSchema: GenMessage<CreateJoinTokenRequest> = /*@__PURE__*/
-  messageDesc(file_bloomery_v1_admin, 0);
+  messageDesc(file_bloomery_v1_admin, 5);
 
 /**
  * @generated from message bloomery.v1.CreateJoinTokenResponse
@@ -60,7 +217,7 @@ export type CreateJoinTokenResponse = Message<"bloomery.v1.CreateJoinTokenRespon
  * Use `create(CreateJoinTokenResponseSchema)` to create a new message.
  */
 export const CreateJoinTokenResponseSchema: GenMessage<CreateJoinTokenResponse> = /*@__PURE__*/
-  messageDesc(file_bloomery_v1_admin, 1);
+  messageDesc(file_bloomery_v1_admin, 6);
 
 /**
  * @generated from message bloomery.v1.ListRunnersRequest
@@ -73,7 +230,7 @@ export type ListRunnersRequest = Message<"bloomery.v1.ListRunnersRequest"> & {
  * Use `create(ListRunnersRequestSchema)` to create a new message.
  */
 export const ListRunnersRequestSchema: GenMessage<ListRunnersRequest> = /*@__PURE__*/
-  messageDesc(file_bloomery_v1_admin, 2);
+  messageDesc(file_bloomery_v1_admin, 7);
 
 /**
  * @generated from message bloomery.v1.Runner
@@ -135,7 +292,7 @@ export type Runner = Message<"bloomery.v1.Runner"> & {
  * Use `create(RunnerSchema)` to create a new message.
  */
 export const RunnerSchema: GenMessage<Runner> = /*@__PURE__*/
-  messageDesc(file_bloomery_v1_admin, 3);
+  messageDesc(file_bloomery_v1_admin, 8);
 
 /**
  * @generated from message bloomery.v1.ListRunnersResponse
@@ -152,7 +309,7 @@ export type ListRunnersResponse = Message<"bloomery.v1.ListRunnersResponse"> & {
  * Use `create(ListRunnersResponseSchema)` to create a new message.
  */
 export const ListRunnersResponseSchema: GenMessage<ListRunnersResponse> = /*@__PURE__*/
-  messageDesc(file_bloomery_v1_admin, 4);
+  messageDesc(file_bloomery_v1_admin, 9);
 
 /**
  * @generated from message bloomery.v1.RevokeRunnerRequest
@@ -169,7 +326,7 @@ export type RevokeRunnerRequest = Message<"bloomery.v1.RevokeRunnerRequest"> & {
  * Use `create(RevokeRunnerRequestSchema)` to create a new message.
  */
 export const RevokeRunnerRequestSchema: GenMessage<RevokeRunnerRequest> = /*@__PURE__*/
-  messageDesc(file_bloomery_v1_admin, 5);
+  messageDesc(file_bloomery_v1_admin, 10);
 
 /**
  * @generated from message bloomery.v1.RevokeRunnerResponse
@@ -182,7 +339,7 @@ export type RevokeRunnerResponse = Message<"bloomery.v1.RevokeRunnerResponse"> &
  * Use `create(RevokeRunnerResponseSchema)` to create a new message.
  */
 export const RevokeRunnerResponseSchema: GenMessage<RevokeRunnerResponse> = /*@__PURE__*/
-  messageDesc(file_bloomery_v1_admin, 6);
+  messageDesc(file_bloomery_v1_admin, 11);
 
 /**
  * @generated from message bloomery.v1.AuditVerifyRequest
@@ -195,7 +352,7 @@ export type AuditVerifyRequest = Message<"bloomery.v1.AuditVerifyRequest"> & {
  * Use `create(AuditVerifyRequestSchema)` to create a new message.
  */
 export const AuditVerifyRequestSchema: GenMessage<AuditVerifyRequest> = /*@__PURE__*/
-  messageDesc(file_bloomery_v1_admin, 7);
+  messageDesc(file_bloomery_v1_admin, 12);
 
 /**
  * @generated from message bloomery.v1.AuditVerifyResponse
@@ -250,7 +407,7 @@ export type AuditVerifyResponse = Message<"bloomery.v1.AuditVerifyResponse"> & {
  * Use `create(AuditVerifyResponseSchema)` to create a new message.
  */
 export const AuditVerifyResponseSchema: GenMessage<AuditVerifyResponse> = /*@__PURE__*/
-  messageDesc(file_bloomery_v1_admin, 8);
+  messageDesc(file_bloomery_v1_admin, 13);
 
 /**
  * AdminService holds operator tasks.
@@ -299,6 +456,26 @@ export const AdminService: GenService<{
     methodKind: "unary";
     input: typeof RevokeRunnerRequestSchema;
     output: typeof RevokeRunnerResponseSchema;
+  },
+  /**
+   * ListDeliveries shows event deliveries to sinks, newest first (DESIGN §21). Org-admin only.
+   *
+   * @generated from rpc bloomery.v1.AdminService.ListDeliveries
+   */
+  listDeliveries: {
+    methodKind: "unary";
+    input: typeof ListDeliveriesRequestSchema;
+    output: typeof ListDeliveriesResponseSchema;
+  },
+  /**
+   * Redeliver queues a delivery for an attempt now. Org-admin only.
+   *
+   * @generated from rpc bloomery.v1.AdminService.Redeliver
+   */
+  redeliver: {
+    methodKind: "unary";
+    input: typeof RedeliverRequestSchema;
+    output: typeof RedeliverResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_bloomery_v1_admin, 0);

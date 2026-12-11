@@ -22,6 +22,333 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type ListDeliveriesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// pending, succeeded or failed; empty means all.
+	Status string `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
+	Sink   string `protobuf:"bytes,2,opt,name=sink,proto3" json:"sink,omitempty"`
+	// Page backwards: only ids below before. Zero starts at the newest.
+	Before int64 `protobuf:"varint,3,opt,name=before,proto3" json:"before,omitempty"`
+	// At most 500; zero means 500.
+	PageSize      int32 `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListDeliveriesRequest) Reset() {
+	*x = ListDeliveriesRequest{}
+	mi := &file_bloomery_v1_admin_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListDeliveriesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListDeliveriesRequest) ProtoMessage() {}
+
+func (x *ListDeliveriesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_admin_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListDeliveriesRequest.ProtoReflect.Descriptor instead.
+func (*ListDeliveriesRequest) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_admin_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *ListDeliveriesRequest) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *ListDeliveriesRequest) GetSink() string {
+	if x != nil {
+		return x.Sink
+	}
+	return ""
+}
+
+func (x *ListDeliveriesRequest) GetBefore() int64 {
+	if x != nil {
+		return x.Before
+	}
+	return 0
+}
+
+func (x *ListDeliveriesRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+type Delivery struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	Sink          string                 `protobuf:"bytes,2,opt,name=sink,proto3" json:"sink,omitempty"`
+	Status        string                 `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`
+	Attempts      int32                  `protobuf:"varint,4,opt,name=attempts,proto3" json:"attempts,omitempty"`
+	EventType     string                 `protobuf:"bytes,5,opt,name=event_type,json=eventType,proto3" json:"event_type,omitempty"`
+	Subject       string                 `protobuf:"bytes,6,opt,name=subject,proto3" json:"subject,omitempty"`
+	EventId       int64                  `protobuf:"varint,7,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
+	LastError     string                 `protobuf:"bytes,8,opt,name=last_error,json=lastError,proto3" json:"last_error,omitempty"`
+	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	NextAttemptAt *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=next_attempt_at,json=nextAttemptAt,proto3" json:"next_attempt_at,omitempty"`
+	LastAttemptAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=last_attempt_at,json=lastAttemptAt,proto3" json:"last_attempt_at,omitempty"`
+	FinishedAt    *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Delivery) Reset() {
+	*x = Delivery{}
+	mi := &file_bloomery_v1_admin_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Delivery) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Delivery) ProtoMessage() {}
+
+func (x *Delivery) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_admin_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Delivery.ProtoReflect.Descriptor instead.
+func (*Delivery) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_admin_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *Delivery) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *Delivery) GetSink() string {
+	if x != nil {
+		return x.Sink
+	}
+	return ""
+}
+
+func (x *Delivery) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *Delivery) GetAttempts() int32 {
+	if x != nil {
+		return x.Attempts
+	}
+	return 0
+}
+
+func (x *Delivery) GetEventType() string {
+	if x != nil {
+		return x.EventType
+	}
+	return ""
+}
+
+func (x *Delivery) GetSubject() string {
+	if x != nil {
+		return x.Subject
+	}
+	return ""
+}
+
+func (x *Delivery) GetEventId() int64 {
+	if x != nil {
+		return x.EventId
+	}
+	return 0
+}
+
+func (x *Delivery) GetLastError() string {
+	if x != nil {
+		return x.LastError
+	}
+	return ""
+}
+
+func (x *Delivery) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *Delivery) GetNextAttemptAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.NextAttemptAt
+	}
+	return nil
+}
+
+func (x *Delivery) GetLastAttemptAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastAttemptAt
+	}
+	return nil
+}
+
+func (x *Delivery) GetFinishedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.FinishedAt
+	}
+	return nil
+}
+
+type ListDeliveriesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Deliveries    []*Delivery            `protobuf:"bytes,1,rep,name=deliveries,proto3" json:"deliveries,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListDeliveriesResponse) Reset() {
+	*x = ListDeliveriesResponse{}
+	mi := &file_bloomery_v1_admin_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListDeliveriesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListDeliveriesResponse) ProtoMessage() {}
+
+func (x *ListDeliveriesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_admin_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListDeliveriesResponse.ProtoReflect.Descriptor instead.
+func (*ListDeliveriesResponse) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_admin_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ListDeliveriesResponse) GetDeliveries() []*Delivery {
+	if x != nil {
+		return x.Deliveries
+	}
+	return nil
+}
+
+type RedeliverRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RedeliverRequest) Reset() {
+	*x = RedeliverRequest{}
+	mi := &file_bloomery_v1_admin_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RedeliverRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RedeliverRequest) ProtoMessage() {}
+
+func (x *RedeliverRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_admin_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RedeliverRequest.ProtoReflect.Descriptor instead.
+func (*RedeliverRequest) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_admin_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *RedeliverRequest) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+type RedeliverResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RedeliverResponse) Reset() {
+	*x = RedeliverResponse{}
+	mi := &file_bloomery_v1_admin_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RedeliverResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RedeliverResponse) ProtoMessage() {}
+
+func (x *RedeliverResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_admin_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RedeliverResponse.ProtoReflect.Descriptor instead.
+func (*RedeliverResponse) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_admin_proto_rawDescGZIP(), []int{4}
+}
+
 type CreateJoinTokenRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Empty means "default".
@@ -34,7 +361,7 @@ type CreateJoinTokenRequest struct {
 
 func (x *CreateJoinTokenRequest) Reset() {
 	*x = CreateJoinTokenRequest{}
-	mi := &file_bloomery_v1_admin_proto_msgTypes[0]
+	mi := &file_bloomery_v1_admin_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -46,7 +373,7 @@ func (x *CreateJoinTokenRequest) String() string {
 func (*CreateJoinTokenRequest) ProtoMessage() {}
 
 func (x *CreateJoinTokenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bloomery_v1_admin_proto_msgTypes[0]
+	mi := &file_bloomery_v1_admin_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -59,7 +386,7 @@ func (x *CreateJoinTokenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateJoinTokenRequest.ProtoReflect.Descriptor instead.
 func (*CreateJoinTokenRequest) Descriptor() ([]byte, []int) {
-	return file_bloomery_v1_admin_proto_rawDescGZIP(), []int{0}
+	return file_bloomery_v1_admin_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *CreateJoinTokenRequest) GetPool() string {
@@ -86,7 +413,7 @@ type CreateJoinTokenResponse struct {
 
 func (x *CreateJoinTokenResponse) Reset() {
 	*x = CreateJoinTokenResponse{}
-	mi := &file_bloomery_v1_admin_proto_msgTypes[1]
+	mi := &file_bloomery_v1_admin_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -98,7 +425,7 @@ func (x *CreateJoinTokenResponse) String() string {
 func (*CreateJoinTokenResponse) ProtoMessage() {}
 
 func (x *CreateJoinTokenResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bloomery_v1_admin_proto_msgTypes[1]
+	mi := &file_bloomery_v1_admin_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -111,7 +438,7 @@ func (x *CreateJoinTokenResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateJoinTokenResponse.ProtoReflect.Descriptor instead.
 func (*CreateJoinTokenResponse) Descriptor() ([]byte, []int) {
-	return file_bloomery_v1_admin_proto_rawDescGZIP(), []int{1}
+	return file_bloomery_v1_admin_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *CreateJoinTokenResponse) GetToken() string {
@@ -136,7 +463,7 @@ type ListRunnersRequest struct {
 
 func (x *ListRunnersRequest) Reset() {
 	*x = ListRunnersRequest{}
-	mi := &file_bloomery_v1_admin_proto_msgTypes[2]
+	mi := &file_bloomery_v1_admin_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -148,7 +475,7 @@ func (x *ListRunnersRequest) String() string {
 func (*ListRunnersRequest) ProtoMessage() {}
 
 func (x *ListRunnersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bloomery_v1_admin_proto_msgTypes[2]
+	mi := &file_bloomery_v1_admin_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -161,7 +488,7 @@ func (x *ListRunnersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRunnersRequest.ProtoReflect.Descriptor instead.
 func (*ListRunnersRequest) Descriptor() ([]byte, []int) {
-	return file_bloomery_v1_admin_proto_rawDescGZIP(), []int{2}
+	return file_bloomery_v1_admin_proto_rawDescGZIP(), []int{7}
 }
 
 type Runner struct {
@@ -182,7 +509,7 @@ type Runner struct {
 
 func (x *Runner) Reset() {
 	*x = Runner{}
-	mi := &file_bloomery_v1_admin_proto_msgTypes[3]
+	mi := &file_bloomery_v1_admin_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -194,7 +521,7 @@ func (x *Runner) String() string {
 func (*Runner) ProtoMessage() {}
 
 func (x *Runner) ProtoReflect() protoreflect.Message {
-	mi := &file_bloomery_v1_admin_proto_msgTypes[3]
+	mi := &file_bloomery_v1_admin_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -207,7 +534,7 @@ func (x *Runner) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Runner.ProtoReflect.Descriptor instead.
 func (*Runner) Descriptor() ([]byte, []int) {
-	return file_bloomery_v1_admin_proto_rawDescGZIP(), []int{3}
+	return file_bloomery_v1_admin_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Runner) GetId() string {
@@ -289,7 +616,7 @@ type ListRunnersResponse struct {
 
 func (x *ListRunnersResponse) Reset() {
 	*x = ListRunnersResponse{}
-	mi := &file_bloomery_v1_admin_proto_msgTypes[4]
+	mi := &file_bloomery_v1_admin_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -301,7 +628,7 @@ func (x *ListRunnersResponse) String() string {
 func (*ListRunnersResponse) ProtoMessage() {}
 
 func (x *ListRunnersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bloomery_v1_admin_proto_msgTypes[4]
+	mi := &file_bloomery_v1_admin_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -314,7 +641,7 @@ func (x *ListRunnersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRunnersResponse.ProtoReflect.Descriptor instead.
 func (*ListRunnersResponse) Descriptor() ([]byte, []int) {
-	return file_bloomery_v1_admin_proto_rawDescGZIP(), []int{4}
+	return file_bloomery_v1_admin_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListRunnersResponse) GetRunners() []*Runner {
@@ -333,7 +660,7 @@ type RevokeRunnerRequest struct {
 
 func (x *RevokeRunnerRequest) Reset() {
 	*x = RevokeRunnerRequest{}
-	mi := &file_bloomery_v1_admin_proto_msgTypes[5]
+	mi := &file_bloomery_v1_admin_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -345,7 +672,7 @@ func (x *RevokeRunnerRequest) String() string {
 func (*RevokeRunnerRequest) ProtoMessage() {}
 
 func (x *RevokeRunnerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bloomery_v1_admin_proto_msgTypes[5]
+	mi := &file_bloomery_v1_admin_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -358,7 +685,7 @@ func (x *RevokeRunnerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeRunnerRequest.ProtoReflect.Descriptor instead.
 func (*RevokeRunnerRequest) Descriptor() ([]byte, []int) {
-	return file_bloomery_v1_admin_proto_rawDescGZIP(), []int{5}
+	return file_bloomery_v1_admin_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *RevokeRunnerRequest) GetRunnerId() string {
@@ -376,7 +703,7 @@ type RevokeRunnerResponse struct {
 
 func (x *RevokeRunnerResponse) Reset() {
 	*x = RevokeRunnerResponse{}
-	mi := &file_bloomery_v1_admin_proto_msgTypes[6]
+	mi := &file_bloomery_v1_admin_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -388,7 +715,7 @@ func (x *RevokeRunnerResponse) String() string {
 func (*RevokeRunnerResponse) ProtoMessage() {}
 
 func (x *RevokeRunnerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bloomery_v1_admin_proto_msgTypes[6]
+	mi := &file_bloomery_v1_admin_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -401,7 +728,7 @@ func (x *RevokeRunnerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeRunnerResponse.ProtoReflect.Descriptor instead.
 func (*RevokeRunnerResponse) Descriptor() ([]byte, []int) {
-	return file_bloomery_v1_admin_proto_rawDescGZIP(), []int{6}
+	return file_bloomery_v1_admin_proto_rawDescGZIP(), []int{11}
 }
 
 type AuditVerifyRequest struct {
@@ -412,7 +739,7 @@ type AuditVerifyRequest struct {
 
 func (x *AuditVerifyRequest) Reset() {
 	*x = AuditVerifyRequest{}
-	mi := &file_bloomery_v1_admin_proto_msgTypes[7]
+	mi := &file_bloomery_v1_admin_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -424,7 +751,7 @@ func (x *AuditVerifyRequest) String() string {
 func (*AuditVerifyRequest) ProtoMessage() {}
 
 func (x *AuditVerifyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bloomery_v1_admin_proto_msgTypes[7]
+	mi := &file_bloomery_v1_admin_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -437,7 +764,7 @@ func (x *AuditVerifyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditVerifyRequest.ProtoReflect.Descriptor instead.
 func (*AuditVerifyRequest) Descriptor() ([]byte, []int) {
-	return file_bloomery_v1_admin_proto_rawDescGZIP(), []int{7}
+	return file_bloomery_v1_admin_proto_rawDescGZIP(), []int{12}
 }
 
 type AuditVerifyResponse struct {
@@ -459,7 +786,7 @@ type AuditVerifyResponse struct {
 
 func (x *AuditVerifyResponse) Reset() {
 	*x = AuditVerifyResponse{}
-	mi := &file_bloomery_v1_admin_proto_msgTypes[8]
+	mi := &file_bloomery_v1_admin_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -471,7 +798,7 @@ func (x *AuditVerifyResponse) String() string {
 func (*AuditVerifyResponse) ProtoMessage() {}
 
 func (x *AuditVerifyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bloomery_v1_admin_proto_msgTypes[8]
+	mi := &file_bloomery_v1_admin_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -484,7 +811,7 @@ func (x *AuditVerifyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditVerifyResponse.ProtoReflect.Descriptor instead.
 func (*AuditVerifyResponse) Descriptor() ([]byte, []int) {
-	return file_bloomery_v1_admin_proto_rawDescGZIP(), []int{8}
+	return file_bloomery_v1_admin_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *AuditVerifyResponse) GetOk() bool {
@@ -540,7 +867,37 @@ var File_bloomery_v1_admin_proto protoreflect.FileDescriptor
 
 const file_bloomery_v1_admin_proto_rawDesc = "" +
 	"\n" +
-	"\x17bloomery/v1/admin.proto\x12\vbloomery.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"M\n" +
+	"\x17bloomery/v1/admin.proto\x12\vbloomery.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"x\n" +
+	"\x15ListDeliveriesRequest\x12\x16\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\x12\x12\n" +
+	"\x04sink\x18\x02 \x01(\tR\x04sink\x12\x16\n" +
+	"\x06before\x18\x03 \x01(\x03R\x06before\x12\x1b\n" +
+	"\tpage_size\x18\x04 \x01(\x05R\bpageSize\"\xd5\x03\n" +
+	"\bDelivery\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
+	"\x04sink\x18\x02 \x01(\tR\x04sink\x12\x16\n" +
+	"\x06status\x18\x03 \x01(\tR\x06status\x12\x1a\n" +
+	"\battempts\x18\x04 \x01(\x05R\battempts\x12\x1d\n" +
+	"\n" +
+	"event_type\x18\x05 \x01(\tR\teventType\x12\x18\n" +
+	"\asubject\x18\x06 \x01(\tR\asubject\x12\x19\n" +
+	"\bevent_id\x18\a \x01(\x03R\aeventId\x12\x1d\n" +
+	"\n" +
+	"last_error\x18\b \x01(\tR\tlastError\x129\n" +
+	"\n" +
+	"created_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12B\n" +
+	"\x0fnext_attempt_at\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\rnextAttemptAt\x12B\n" +
+	"\x0flast_attempt_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\rlastAttemptAt\x12;\n" +
+	"\vfinished_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"finishedAt\"O\n" +
+	"\x16ListDeliveriesResponse\x125\n" +
+	"\n" +
+	"deliveries\x18\x01 \x03(\v2\x15.bloomery.v1.DeliveryR\n" +
+	"deliveries\"\"\n" +
+	"\x10RedeliverRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\"\x13\n" +
+	"\x11RedeliverResponse\"M\n" +
 	"\x16CreateJoinTokenRequest\x12\x12\n" +
 	"\x04pool\x18\x01 \x01(\tR\x04pool\x12\x1f\n" +
 	"\vttl_seconds\x18\x02 \x01(\x03R\n" +
@@ -577,12 +934,14 @@ const file_bloomery_v1_admin_proto_rawDesc = "" +
 	"\tlast_hash\x18\x04 \x01(\tR\blastHash\x12\x1b\n" +
 	"\tbroken_id\x18\x05 \x01(\x03R\bbrokenId\x12#\n" +
 	"\rbroken_reason\x18\x06 \x01(\tR\fbrokenReason\x12 \n" +
-	"\vcheckpoints\x18\a \x01(\x03R\vcheckpoints2\xef\x02\n" +
+	"\vcheckpoints\x18\a \x01(\x03R\vcheckpoints2\xa0\x04\n" +
 	"\fAdminService\x12U\n" +
 	"\vAuditVerify\x12\x1f.bloomery.v1.AuditVerifyRequest\x1a .bloomery.v1.AuditVerifyResponse\"\x03\x90\x02\x01\x12\\\n" +
 	"\x0fCreateJoinToken\x12#.bloomery.v1.CreateJoinTokenRequest\x1a$.bloomery.v1.CreateJoinTokenResponse\x12U\n" +
 	"\vListRunners\x12\x1f.bloomery.v1.ListRunnersRequest\x1a .bloomery.v1.ListRunnersResponse\"\x03\x90\x02\x01\x12S\n" +
-	"\fRevokeRunner\x12 .bloomery.v1.RevokeRunnerRequest\x1a!.bloomery.v1.RevokeRunnerResponseB\xaa\x01\n" +
+	"\fRevokeRunner\x12 .bloomery.v1.RevokeRunnerRequest\x1a!.bloomery.v1.RevokeRunnerResponse\x12^\n" +
+	"\x0eListDeliveries\x12\".bloomery.v1.ListDeliveriesRequest\x1a#.bloomery.v1.ListDeliveriesResponse\"\x03\x90\x02\x01\x12O\n" +
+	"\tRedeliver\x12\x1d.bloomery.v1.RedeliverRequest\x1a\x1e.bloomery.v1.RedeliverResponse\"\x03\x90\x02\x02B\xaa\x01\n" +
 	"\x0fcom.bloomery.v1B\n" +
 	"AdminProtoP\x01Z>github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1;bloomeryv1\xa2\x02\x03BXX\xaa\x02\vBloomery.V1\xca\x02\vBloomery\\V1\xe2\x02\x17Bloomery\\V1\\GPBMetadata\xea\x02\fBloomery::V1b\x06proto3"
 
@@ -598,37 +957,51 @@ func file_bloomery_v1_admin_proto_rawDescGZIP() []byte {
 	return file_bloomery_v1_admin_proto_rawDescData
 }
 
-var file_bloomery_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_bloomery_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_bloomery_v1_admin_proto_goTypes = []any{
-	(*CreateJoinTokenRequest)(nil),  // 0: bloomery.v1.CreateJoinTokenRequest
-	(*CreateJoinTokenResponse)(nil), // 1: bloomery.v1.CreateJoinTokenResponse
-	(*ListRunnersRequest)(nil),      // 2: bloomery.v1.ListRunnersRequest
-	(*Runner)(nil),                  // 3: bloomery.v1.Runner
-	(*ListRunnersResponse)(nil),     // 4: bloomery.v1.ListRunnersResponse
-	(*RevokeRunnerRequest)(nil),     // 5: bloomery.v1.RevokeRunnerRequest
-	(*RevokeRunnerResponse)(nil),    // 6: bloomery.v1.RevokeRunnerResponse
-	(*AuditVerifyRequest)(nil),      // 7: bloomery.v1.AuditVerifyRequest
-	(*AuditVerifyResponse)(nil),     // 8: bloomery.v1.AuditVerifyResponse
-	(*timestamppb.Timestamp)(nil),   // 9: google.protobuf.Timestamp
+	(*ListDeliveriesRequest)(nil),   // 0: bloomery.v1.ListDeliveriesRequest
+	(*Delivery)(nil),                // 1: bloomery.v1.Delivery
+	(*ListDeliveriesResponse)(nil),  // 2: bloomery.v1.ListDeliveriesResponse
+	(*RedeliverRequest)(nil),        // 3: bloomery.v1.RedeliverRequest
+	(*RedeliverResponse)(nil),       // 4: bloomery.v1.RedeliverResponse
+	(*CreateJoinTokenRequest)(nil),  // 5: bloomery.v1.CreateJoinTokenRequest
+	(*CreateJoinTokenResponse)(nil), // 6: bloomery.v1.CreateJoinTokenResponse
+	(*ListRunnersRequest)(nil),      // 7: bloomery.v1.ListRunnersRequest
+	(*Runner)(nil),                  // 8: bloomery.v1.Runner
+	(*ListRunnersResponse)(nil),     // 9: bloomery.v1.ListRunnersResponse
+	(*RevokeRunnerRequest)(nil),     // 10: bloomery.v1.RevokeRunnerRequest
+	(*RevokeRunnerResponse)(nil),    // 11: bloomery.v1.RevokeRunnerResponse
+	(*AuditVerifyRequest)(nil),      // 12: bloomery.v1.AuditVerifyRequest
+	(*AuditVerifyResponse)(nil),     // 13: bloomery.v1.AuditVerifyResponse
+	(*timestamppb.Timestamp)(nil),   // 14: google.protobuf.Timestamp
 }
 var file_bloomery_v1_admin_proto_depIdxs = []int32{
-	9, // 0: bloomery.v1.CreateJoinTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
-	9, // 1: bloomery.v1.Runner.created_at:type_name -> google.protobuf.Timestamp
-	9, // 2: bloomery.v1.Runner.last_seen_at:type_name -> google.protobuf.Timestamp
-	3, // 3: bloomery.v1.ListRunnersResponse.runners:type_name -> bloomery.v1.Runner
-	7, // 4: bloomery.v1.AdminService.AuditVerify:input_type -> bloomery.v1.AuditVerifyRequest
-	0, // 5: bloomery.v1.AdminService.CreateJoinToken:input_type -> bloomery.v1.CreateJoinTokenRequest
-	2, // 6: bloomery.v1.AdminService.ListRunners:input_type -> bloomery.v1.ListRunnersRequest
-	5, // 7: bloomery.v1.AdminService.RevokeRunner:input_type -> bloomery.v1.RevokeRunnerRequest
-	8, // 8: bloomery.v1.AdminService.AuditVerify:output_type -> bloomery.v1.AuditVerifyResponse
-	1, // 9: bloomery.v1.AdminService.CreateJoinToken:output_type -> bloomery.v1.CreateJoinTokenResponse
-	4, // 10: bloomery.v1.AdminService.ListRunners:output_type -> bloomery.v1.ListRunnersResponse
-	6, // 11: bloomery.v1.AdminService.RevokeRunner:output_type -> bloomery.v1.RevokeRunnerResponse
-	8, // [8:12] is the sub-list for method output_type
-	4, // [4:8] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	14, // 0: bloomery.v1.Delivery.created_at:type_name -> google.protobuf.Timestamp
+	14, // 1: bloomery.v1.Delivery.next_attempt_at:type_name -> google.protobuf.Timestamp
+	14, // 2: bloomery.v1.Delivery.last_attempt_at:type_name -> google.protobuf.Timestamp
+	14, // 3: bloomery.v1.Delivery.finished_at:type_name -> google.protobuf.Timestamp
+	1,  // 4: bloomery.v1.ListDeliveriesResponse.deliveries:type_name -> bloomery.v1.Delivery
+	14, // 5: bloomery.v1.CreateJoinTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
+	14, // 6: bloomery.v1.Runner.created_at:type_name -> google.protobuf.Timestamp
+	14, // 7: bloomery.v1.Runner.last_seen_at:type_name -> google.protobuf.Timestamp
+	8,  // 8: bloomery.v1.ListRunnersResponse.runners:type_name -> bloomery.v1.Runner
+	12, // 9: bloomery.v1.AdminService.AuditVerify:input_type -> bloomery.v1.AuditVerifyRequest
+	5,  // 10: bloomery.v1.AdminService.CreateJoinToken:input_type -> bloomery.v1.CreateJoinTokenRequest
+	7,  // 11: bloomery.v1.AdminService.ListRunners:input_type -> bloomery.v1.ListRunnersRequest
+	10, // 12: bloomery.v1.AdminService.RevokeRunner:input_type -> bloomery.v1.RevokeRunnerRequest
+	0,  // 13: bloomery.v1.AdminService.ListDeliveries:input_type -> bloomery.v1.ListDeliveriesRequest
+	3,  // 14: bloomery.v1.AdminService.Redeliver:input_type -> bloomery.v1.RedeliverRequest
+	13, // 15: bloomery.v1.AdminService.AuditVerify:output_type -> bloomery.v1.AuditVerifyResponse
+	6,  // 16: bloomery.v1.AdminService.CreateJoinToken:output_type -> bloomery.v1.CreateJoinTokenResponse
+	9,  // 17: bloomery.v1.AdminService.ListRunners:output_type -> bloomery.v1.ListRunnersResponse
+	11, // 18: bloomery.v1.AdminService.RevokeRunner:output_type -> bloomery.v1.RevokeRunnerResponse
+	2,  // 19: bloomery.v1.AdminService.ListDeliveries:output_type -> bloomery.v1.ListDeliveriesResponse
+	4,  // 20: bloomery.v1.AdminService.Redeliver:output_type -> bloomery.v1.RedeliverResponse
+	15, // [15:21] is the sub-list for method output_type
+	9,  // [9:15] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_bloomery_v1_admin_proto_init() }
@@ -642,7 +1015,7 @@ func file_bloomery_v1_admin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bloomery_v1_admin_proto_rawDesc), len(file_bloomery_v1_admin_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

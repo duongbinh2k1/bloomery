@@ -11,6 +11,117 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const claimDeliveries = `-- name: ClaimDeliveries :many
+WITH due AS (
+    SELECT w.id FROM webhook_deliveries w
+    WHERE w.status = 'pending' AND w.next_attempt_at <= $2
+    ORDER BY w.next_attempt_at, w.id LIMIT $3 FOR UPDATE SKIP LOCKED
+)
+UPDATE webhook_deliveries d SET next_attempt_at = $1
+FROM due, outbox o
+WHERE d.id = due.id AND o.id = d.outbox_id
+RETURNING d.id, d.sink, d.attempts, d.created_at, o.id AS outbox_id, o.event_type, o.subject, o.payload,
+    o.created_at AS event_time
+`
+
+type ClaimDeliveriesParams struct {
+	LeaseUntil pgtype.Timestamptz
+	Now        pgtype.Timestamptz
+	Max        int32
+}
+
+type ClaimDeliveriesRow struct {
+	ID        int64
+	Sink      string
+	Attempts  int32
+	CreatedAt pgtype.Timestamptz
+	OutboxID  int64
+	EventType string
+	Subject   string
+	Payload   []byte
+	EventTime pgtype.Timestamptz
+}
+
+// Due deliveries; next_attempt_at moves to lease_until so a dispatcher that
+// dies mid-attempt leaves them to be retried.
+func (q *Queries) ClaimDeliveries(ctx context.Context, arg ClaimDeliveriesParams) ([]ClaimDeliveriesRow, error) {
+	rows, err := q.db.Query(ctx, claimDeliveries, arg.LeaseUntil, arg.Now, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ClaimDeliveriesRow{}
+	for rows.Next() {
+		var i ClaimDeliveriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Sink,
+			&i.Attempts,
+			&i.CreatedAt,
+			&i.OutboxID,
+			&i.EventType,
+			&i.Subject,
+			&i.Payload,
+			&i.EventTime,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const claimOutbox = `-- name: ClaimOutbox :many
+SELECT id, event_type, subject, payload, created_at, dispatched_at FROM outbox WHERE dispatched_at IS NULL ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED
+`
+
+func (q *Queries) ClaimOutbox(ctx context.Context, max int32) ([]Outbox, error) {
+	rows, err := q.db.Query(ctx, claimOutbox, max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Outbox{}
+	for rows.Next() {
+		var i Outbox
+		if err := rows.Scan(
+			&i.ID,
+			&i.EventType,
+			&i.Subject,
+			&i.Payload,
+			&i.CreatedAt,
+			&i.DispatchedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const insertDelivery = `-- name: InsertDelivery :exec
+INSERT INTO webhook_deliveries (outbox_id, sink, status, next_attempt_at, created_at)
+VALUES ($1, $2, 'pending', $3, $3)
+ON CONFLICT (outbox_id, sink) DO NOTHING
+`
+
+type InsertDeliveryParams struct {
+	OutboxID int64
+	Sink     string
+	Now      pgtype.Timestamptz
+}
+
+func (q *Queries) InsertDelivery(ctx context.Context, arg InsertDeliveryParams) error {
+	_, err := q.db.Exec(ctx, insertDelivery, arg.OutboxID, arg.Sink, arg.Now)
+	return err
+}
+
 const insertOutbox = `-- name: InsertOutbox :exec
 INSERT INTO outbox (event_type, subject, payload, created_at) VALUES ($1, $2, $3, $4)
 `
@@ -30,4 +141,157 @@ func (q *Queries) InsertOutbox(ctx context.Context, arg InsertOutboxParams) erro
 		arg.CreatedAt,
 	)
 	return err
+}
+
+const listDeliveries = `-- name: ListDeliveries :many
+SELECT d.id, d.outbox_id, d.sink, d.status, d.attempts, d.next_attempt_at, d.last_attempt_at, d.last_error, d.created_at, d.finished_at, o.event_type, o.subject FROM webhook_deliveries d JOIN outbox o ON o.id = d.outbox_id
+WHERE ($1::text = '' OR d.status = $1)
+  AND ($2::text = '' OR d.sink = $2)
+  AND ($3::bigint = 0 OR d.id < $3)
+ORDER BY d.id DESC LIMIT $4
+`
+
+type ListDeliveriesParams struct {
+	Status string
+	Sink   string
+	Before int64
+	Max    int32
+}
+
+type ListDeliveriesRow struct {
+	ID            int64
+	OutboxID      int64
+	Sink          string
+	Status        string
+	Attempts      int32
+	NextAttemptAt pgtype.Timestamptz
+	LastAttemptAt pgtype.Timestamptz
+	LastError     pgtype.Text
+	CreatedAt     pgtype.Timestamptz
+	FinishedAt    pgtype.Timestamptz
+	EventType     string
+	Subject       string
+}
+
+func (q *Queries) ListDeliveries(ctx context.Context, arg ListDeliveriesParams) ([]ListDeliveriesRow, error) {
+	rows, err := q.db.Query(ctx, listDeliveries,
+		arg.Status,
+		arg.Sink,
+		arg.Before,
+		arg.Max,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDeliveriesRow{}
+	for rows.Next() {
+		var i ListDeliveriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OutboxID,
+			&i.Sink,
+			&i.Status,
+			&i.Attempts,
+			&i.NextAttemptAt,
+			&i.LastAttemptAt,
+			&i.LastError,
+			&i.CreatedAt,
+			&i.FinishedAt,
+			&i.EventType,
+			&i.Subject,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const markOutboxDispatched = `-- name: MarkOutboxDispatched :exec
+UPDATE outbox SET dispatched_at = $1 WHERE id = ANY($2::bigint[])
+`
+
+type MarkOutboxDispatchedParams struct {
+	Now pgtype.Timestamptz
+	Ids []int64
+}
+
+func (q *Queries) MarkOutboxDispatched(ctx context.Context, arg MarkOutboxDispatchedParams) error {
+	_, err := q.db.Exec(ctx, markOutboxDispatched, arg.Now, arg.Ids)
+	return err
+}
+
+const recordDeliveryFailure = `-- name: RecordDeliveryFailure :exec
+UPDATE webhook_deliveries SET attempts = attempts + 1, last_attempt_at = $1::timestamptz, last_error = $2,
+    status = CASE WHEN $3::timestamptz IS NULL THEN 'failed' ELSE 'pending' END,
+    next_attempt_at = COALESCE($3::timestamptz, next_attempt_at),
+    finished_at = CASE WHEN $3::timestamptz IS NULL THEN $1::timestamptz END
+WHERE id = $4
+`
+
+type RecordDeliveryFailureParams struct {
+	Now           pgtype.Timestamptz
+	Error         pgtype.Text
+	NextAttemptAt pgtype.Timestamptz
+	ID            int64
+}
+
+// A NULL next_attempt_at gives up: the delivery is failed.
+func (q *Queries) RecordDeliveryFailure(ctx context.Context, arg RecordDeliveryFailureParams) error {
+	_, err := q.db.Exec(ctx, recordDeliveryFailure,
+		arg.Now,
+		arg.Error,
+		arg.NextAttemptAt,
+		arg.ID,
+	)
+	return err
+}
+
+const recordDeliverySuccess = `-- name: RecordDeliverySuccess :exec
+UPDATE webhook_deliveries SET status = 'succeeded', attempts = attempts + 1, last_attempt_at = $1,
+    last_error = NULL, finished_at = $1
+WHERE id = $2
+`
+
+type RecordDeliverySuccessParams struct {
+	Now pgtype.Timestamptz
+	ID  int64
+}
+
+func (q *Queries) RecordDeliverySuccess(ctx context.Context, arg RecordDeliverySuccessParams) error {
+	_, err := q.db.Exec(ctx, recordDeliverySuccess, arg.Now, arg.ID)
+	return err
+}
+
+const redeliver = `-- name: Redeliver :one
+UPDATE webhook_deliveries SET status = 'pending', next_attempt_at = $1, finished_at = NULL
+WHERE id = $2 RETURNING id, outbox_id, sink, status, attempts, next_attempt_at, last_attempt_at, last_error, created_at, finished_at
+`
+
+type RedeliverParams struct {
+	Now pgtype.Timestamptz
+	ID  int64
+}
+
+// Queues a delivery again now; its attempt count is kept.
+func (q *Queries) Redeliver(ctx context.Context, arg RedeliverParams) (WebhookDelivery, error) {
+	row := q.db.QueryRow(ctx, redeliver, arg.Now, arg.ID)
+	var i WebhookDelivery
+	err := row.Scan(
+		&i.ID,
+		&i.OutboxID,
+		&i.Sink,
+		&i.Status,
+		&i.Attempts,
+		&i.NextAttemptAt,
+		&i.LastAttemptAt,
+		&i.LastError,
+		&i.CreatedAt,
+		&i.FinishedAt,
+	)
+	return i, err
 }

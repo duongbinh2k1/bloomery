@@ -4,6 +4,8 @@ import (
 	"context"
 	"github.com/duongbinh2k1/bloomery/internal/attest"
 	"github.com/duongbinh2k1/bloomery/internal/audit"
+	"github.com/duongbinh2k1/bloomery/internal/outbox"
+	"github.com/duongbinh2k1/bloomery/internal/outbox/deliveries"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
 	_ "github.com/duongbinh2k1/bloomery/plugins/builtin" // register builtin plugins
 	"log/slog"
@@ -45,6 +47,9 @@ type serveConfig struct {
 	// CheckpointInterval is how often audit checkpoints are signed; zero
 	// means audit.DefaultCheckpointInterval.
 	CheckpointInterval time.Duration
+	// EventSinks and Events configure event delivery (DESIGN §21).
+	EventSinks []server.EventSinkConfig
+	Events     server.EventsConfig
 	// RunnerLease overrides the lease duration (tests and demos).
 	RunnerLease time.Duration
 }
@@ -87,6 +92,19 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	cpDone := make(chan struct{})
 	go func() { audit.RunCheckpoints(cpCtx, st, sg, cfg.CheckpointInterval, log); close(cpDone) }()
 	defer func() { stopCheckpoints(); <-cpDone }()
+	sinks, err := server.NewEventSinks(cfg.EventSinks)
+	if err != nil {
+		return err
+	}
+	disp, err := outbox.NewDispatcher(st, sinks, outbox.Options{Source: cfg.Events.Source, PollInterval: cfg.Events.PollInterval,
+		Retry: outbox.Retry{Base: cfg.Events.RetryBase, Max: cfg.Events.RetryMax, For: cfg.Events.RetryFor}, Log: log})
+	if err != nil {
+		return err
+	}
+	evCtx, stopEvents := context.WithCancel(ctx)
+	evDone := make(chan struct{})
+	go func() { disp.Run(evCtx); close(evDone) }()
+	defer func() { stopEvents(); <-evDone }()
 	if cfg.SCM == nil {
 		cfg.SCM = map[string]map[string]any{"local": {}}
 	}
@@ -107,7 +125,8 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	}
 	runners := runnerapi.New(st, az, arts, runnerapi.SCMResolver(scmFor), runnerapi.Options{Lease: cfg.RunnerLease, Gateway: gw}, log)
 	srv, err := server.Listen(ctx, cfg.Listen, server.Deps{DB: st, Version: version, Log: log, Resources: svc, Users: cfg.Users,
-		Runs: runs.New(st, svc, az, nil, runs.WithSCM(runs.SCMResolver(scmFor)), runs.WithArtifacts(arts)), Runners: runners})
+		Runs: runs.New(st, svc, az, nil, runs.WithSCM(runs.SCMResolver(scmFor)), runs.WithArtifacts(arts)), Runners: runners,
+		Deliveries: deliveries.New(st, az)})
 	if err != nil {
 		return err
 	}

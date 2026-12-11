@@ -20,7 +20,50 @@ service AdminService {
   }
   // RevokeRunner invalidates a runner's credential. Org-admin only.
   rpc RevokeRunner(RevokeRunnerRequest) returns (RevokeRunnerResponse);
+  // ListDeliveries shows event deliveries to sinks, newest first (DESIGN §21). Org-admin only.
+  rpc ListDeliveries(ListDeliveriesRequest) returns (ListDeliveriesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // Redeliver queues a delivery for an attempt now. Org-admin only.
+  rpc Redeliver(RedeliverRequest) returns (RedeliverResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
 }
+
+message ListDeliveriesRequest {
+  // pending, succeeded or failed; empty means all.
+  string status = 1;
+  string sink = 2;
+  // Page backwards: only ids below before. Zero starts at the newest.
+  int64 before = 3;
+  // At most 500; zero means 500.
+  int32 page_size = 4;
+}
+
+message Delivery {
+  int64 id = 1;
+  string sink = 2;
+  string status = 3;
+  int32 attempts = 4;
+  string event_type = 5;
+  string subject = 6;
+  int64 event_id = 7;
+  string last_error = 8;
+  google.protobuf.Timestamp created_at = 9;
+  google.protobuf.Timestamp next_attempt_at = 10;
+  google.protobuf.Timestamp last_attempt_at = 11;
+  google.protobuf.Timestamp finished_at = 12;
+}
+
+message ListDeliveriesResponse {
+  repeated Delivery deliveries = 1;
+}
+
+message RedeliverRequest {
+  int64 id = 1;
+}
+
+message RedeliverResponse {}
 
 message CreateJoinTokenRequest {
   // Empty means "default".

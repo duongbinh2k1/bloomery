@@ -13,6 +13,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
 	"github.com/duongbinh2k1/bloomery/internal/api"
 	"github.com/duongbinh2k1/bloomery/internal/authn"
+	"github.com/duongbinh2k1/bloomery/internal/outbox/deliveries"
 	"github.com/duongbinh2k1/bloomery/internal/resource"
 	"github.com/duongbinh2k1/bloomery/internal/runnerapi"
 	"github.com/duongbinh2k1/bloomery/internal/runs"
@@ -37,6 +38,8 @@ type Deps struct {
 	// Runners serves RunnerService and the runner part of AdminService;
 	// nil leaves RunnerService unmounted.
 	Runners *runnerapi.Service
+	// Deliveries serves the event-delivery part of AdminService.
+	Deliveries *deliveries.Service
 }
 
 // Server serves the Connect API over HTTP/1.1 and cleartext HTTP/2 (for gRPC clients).
@@ -58,7 +61,7 @@ func Listen(ctx context.Context, listen string, deps Deps) (*Server, error) {
 	if deps.Resources != nil {
 		rh := api.NewResourceHandler(deps.Resources, deps.Log)
 		mux.Handle(bloomeryv1connect.NewResourceServiceHandler(rh))
-		mux.Handle(bloomeryv1connect.NewAdminServiceHandler(api.NewAdminHandler(rh, deps.Runners)))
+		mux.Handle(bloomeryv1connect.NewAdminServiceHandler(api.NewAdminHandler(rh, deps.Runners, deps.Deliveries)))
 	}
 	if deps.Runs != nil {
 		h := api.NewRunHandler(deps.Runs, deps.Log)

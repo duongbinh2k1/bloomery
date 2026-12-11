@@ -776,7 +776,6 @@ The agent is instructed (via a system prompt added by Bloomery) to write `.bloom
 // pkg/plugin/gateway
 type Gateway interface {
     Info() Info                                                 // name, authoritativeUsage
-    Info() Info                                                 // name, authoritativeUsage
     IssueKey(ctx context.Context, req KeyRequest) (Key, error)  // per task: maxBudgetUsd, allowedModels, ttl
     Usage(ctx context.Context, keyID string) (Usage, error)
     RevokeKey(ctx context.Context, keyID string) error
@@ -785,7 +784,6 @@ type Gateway interface {
 
 - `passthrough` (v0.1): no real gateway. The runner uses a preconfigured provider key. Cost comes from the harness. Dev only.
 - `litellm` (v0.1): uses LiteLLM's admin API to create virtual keys with a budget ceiling and model list. Usage from the gateway is the **authoritative cost source**.
-- As built (M6): the server issues the key when a runner leases an agent task, never in the JobSpec: it travels in the lease's `Credentials` (`gatewayUrl`, `gatewayKey`), outside the signed digest. The cap is the JobSpec's `budget.maxUsd` and the model list the agent's model. The task stores only the key's id (`tasks.gateway_key_id`, LiteLLM's hashed token); a new lease revokes the previous lease's key. At `CompleteTask`, when `Info().AuthoritativeUsage` is true, the key's spend replaces the harness's cost (both are kept in the task result) and the key is revoked afterwards. The runner gives the URL and key to the harness and resolves the egress name `gateway` to the URL's host when `egressNames` does not name it. The LiteLLM master key comes from an environment variable (`masterKeyEnv`, default `LITELLM_MASTER_KEY`).
 - As built (M6): the server issues the key when a runner leases an agent task, never in the JobSpec: it travels in the lease's `Credentials` (`gatewayUrl`, `gatewayKey`), outside the signed digest. The cap is the JobSpec's `budget.maxUsd` and the model list the agent's model. The task stores only the key's id (`tasks.gateway_key_id`, LiteLLM's hashed token); a new lease revokes the previous lease's key. At `CompleteTask`, when `Info().AuthoritativeUsage` is true, the key's spend replaces the harness's cost (both are kept in the task result) and the key is revoked afterwards. The runner gives the URL and key to the harness and resolves the egress name `gateway` to the URL's host when `egressNames` does not name it. The LiteLLM master key comes from an environment variable (`masterKeyEnv`, default `LITELLM_MASTER_KEY`).
 
 ### 16.2 Budget
@@ -935,6 +933,7 @@ type Signer interface {
 - **Outbound webhooks:** header `Bloomery-Signature: t=<unix>,v1=<hex(HMAC-SHA256(secret, t + "." + body))>` against forgery and replay (receivers check `t` within ±5 minutes). Retries with exponential backoff plus jitter, up to 24 hours. A `webhook_deliveries` table allows inspection and redelivery.
 - **Inbound hooks:** `POST /hooks/<provider>/<webhookId>` → `SCMProvider.VerifyInboundWebhook` → create a `signal` → wake up runs with a matching `wait` node.
 - `EventSink` plugins: Kafka, NATS, Slack (community).
+- As built (M6): `events.Sink` is `Info()` plus `Deliver(ctx, deliveryID, Event) error`, one attempt per call; wrapping `events.ErrPermanent` stops retries (the webhook sink does so for 4xx other than 408/429). The dispatcher (in every server process) claims outbox rows with `SKIP LOCKED`, inserts one `webhook_deliveries` row per matching sink (`types` are `path.Match` patterns) and marks the row dispatched in the same transaction; due deliveries are claimed with a 2-minute attempt lease, so a crash mid-attempt retries. The n-th failure waits `min(retryBase·2^(n−1), retryMax)` ±20% jitter (defaults 30s, 1h) and the delivery fails once an attempt would start more than `retryFor` (24h) after the event. CloudEvents `id` is the outbox id (stable across retries, for dedupe), `source` defaults to `/bloomery`; headers `Bloomery-Delivery` and `Bloomery-Event` accompany the signature. The webhook secret comes from an environment variable (`secretEnv`). `bloomery events deliveries` and `bloomery events redeliver ID` (AdminService, org-admin) inspect and requeue deliveries; a redelivery is audited.
 
 ---
 
@@ -1147,7 +1146,9 @@ auth:
   oidc: {issuer: "...", clientId: "...", clientSecretEnv: OIDC_SECRET}   # planned
 signer: {plugin: file, config: {path: /var/lib/bloomery/server.key}}   # default: {plugin: file, config: {path: .bloomery/server-key.pem, create: true}}
 audit: {checkpointInterval: 1h}          # default 1h (DESIGN §20)
-gateway: {plugin: litellm, config: {url: http://litellm.internal:4000, masterKeyEnv: LITELLM_MASTER_KEY}}   # default: passthrough (DESIGN §16)
+eventSinks:                              # default: none (DESIGN §21)
+  - {name: ops, plugin: webhook, config: {url: "https://hooks.example.com/bloomery", secretEnv: BLOOMERY_WEBHOOK_SECRET}, types: ["dev.bloomery.budget.*", "dev.bloomery.run.*"]}
+events: {retryBase: 30s, retryMax: 1h, retryFor: 24h}   # defaults
 gateway: {plugin: litellm, config: {url: http://litellm.internal:4000, masterKeyEnv: LITELLM_MASTER_KEY}}   # default: passthrough (DESIGN §16)
 engine: {workers: 8, pollInterval: 1s}
 telemetry: {otlpEndpoint: "otel-collector:4317"}

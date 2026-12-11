@@ -45,6 +45,11 @@ const (
 	// AdminServiceRevokeRunnerProcedure is the fully-qualified name of the AdminService's RevokeRunner
 	// RPC.
 	AdminServiceRevokeRunnerProcedure = "/bloomery.v1.AdminService/RevokeRunner"
+	// AdminServiceListDeliveriesProcedure is the fully-qualified name of the AdminService's
+	// ListDeliveries RPC.
+	AdminServiceListDeliveriesProcedure = "/bloomery.v1.AdminService/ListDeliveries"
+	// AdminServiceRedeliverProcedure is the fully-qualified name of the AdminService's Redeliver RPC.
+	AdminServiceRedeliverProcedure = "/bloomery.v1.AdminService/Redeliver"
 )
 
 // AdminServiceClient is a client for the bloomery.v1.AdminService service.
@@ -59,6 +64,10 @@ type AdminServiceClient interface {
 	ListRunners(context.Context, *connect.Request[v1.ListRunnersRequest]) (*connect.Response[v1.ListRunnersResponse], error)
 	// RevokeRunner invalidates a runner's credential. Org-admin only.
 	RevokeRunner(context.Context, *connect.Request[v1.RevokeRunnerRequest]) (*connect.Response[v1.RevokeRunnerResponse], error)
+	// ListDeliveries shows event deliveries to sinks, newest first (DESIGN §21). Org-admin only.
+	ListDeliveries(context.Context, *connect.Request[v1.ListDeliveriesRequest]) (*connect.Response[v1.ListDeliveriesResponse], error)
+	// Redeliver queues a delivery for an attempt now. Org-admin only.
+	Redeliver(context.Context, *connect.Request[v1.RedeliverRequest]) (*connect.Response[v1.RedeliverResponse], error)
 }
 
 // NewAdminServiceClient constructs a client for the bloomery.v1.AdminService service. By default,
@@ -98,6 +107,20 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("RevokeRunner")),
 			connect.WithClientOptions(opts...),
 		),
+		listDeliveries: connect.NewClient[v1.ListDeliveriesRequest, v1.ListDeliveriesResponse](
+			httpClient,
+			baseURL+AdminServiceListDeliveriesProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("ListDeliveries")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		redeliver: connect.NewClient[v1.RedeliverRequest, v1.RedeliverResponse](
+			httpClient,
+			baseURL+AdminServiceRedeliverProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("Redeliver")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -107,6 +130,8 @@ type adminServiceClient struct {
 	createJoinToken *connect.Client[v1.CreateJoinTokenRequest, v1.CreateJoinTokenResponse]
 	listRunners     *connect.Client[v1.ListRunnersRequest, v1.ListRunnersResponse]
 	revokeRunner    *connect.Client[v1.RevokeRunnerRequest, v1.RevokeRunnerResponse]
+	listDeliveries  *connect.Client[v1.ListDeliveriesRequest, v1.ListDeliveriesResponse]
+	redeliver       *connect.Client[v1.RedeliverRequest, v1.RedeliverResponse]
 }
 
 // AuditVerify calls bloomery.v1.AdminService.AuditVerify.
@@ -129,6 +154,16 @@ func (c *adminServiceClient) RevokeRunner(ctx context.Context, req *connect.Requ
 	return c.revokeRunner.CallUnary(ctx, req)
 }
 
+// ListDeliveries calls bloomery.v1.AdminService.ListDeliveries.
+func (c *adminServiceClient) ListDeliveries(ctx context.Context, req *connect.Request[v1.ListDeliveriesRequest]) (*connect.Response[v1.ListDeliveriesResponse], error) {
+	return c.listDeliveries.CallUnary(ctx, req)
+}
+
+// Redeliver calls bloomery.v1.AdminService.Redeliver.
+func (c *adminServiceClient) Redeliver(ctx context.Context, req *connect.Request[v1.RedeliverRequest]) (*connect.Response[v1.RedeliverResponse], error) {
+	return c.redeliver.CallUnary(ctx, req)
+}
+
 // AdminServiceHandler is an implementation of the bloomery.v1.AdminService service.
 type AdminServiceHandler interface {
 	// AuditVerify recomputes the organization's audit hash chain (DESIGN §20).
@@ -141,6 +176,10 @@ type AdminServiceHandler interface {
 	ListRunners(context.Context, *connect.Request[v1.ListRunnersRequest]) (*connect.Response[v1.ListRunnersResponse], error)
 	// RevokeRunner invalidates a runner's credential. Org-admin only.
 	RevokeRunner(context.Context, *connect.Request[v1.RevokeRunnerRequest]) (*connect.Response[v1.RevokeRunnerResponse], error)
+	// ListDeliveries shows event deliveries to sinks, newest first (DESIGN §21). Org-admin only.
+	ListDeliveries(context.Context, *connect.Request[v1.ListDeliveriesRequest]) (*connect.Response[v1.ListDeliveriesResponse], error)
+	// Redeliver queues a delivery for an attempt now. Org-admin only.
+	Redeliver(context.Context, *connect.Request[v1.RedeliverRequest]) (*connect.Response[v1.RedeliverResponse], error)
 }
 
 // NewAdminServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -176,6 +215,20 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("RevokeRunner")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceListDeliveriesHandler := connect.NewUnaryHandler(
+		AdminServiceListDeliveriesProcedure,
+		svc.ListDeliveries,
+		connect.WithSchema(adminServiceMethods.ByName("ListDeliveries")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceRedeliverHandler := connect.NewUnaryHandler(
+		AdminServiceRedeliverProcedure,
+		svc.Redeliver,
+		connect.WithSchema(adminServiceMethods.ByName("Redeliver")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/bloomery.v1.AdminService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AdminServiceAuditVerifyProcedure:
@@ -186,6 +239,10 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceListRunnersHandler.ServeHTTP(w, r)
 		case AdminServiceRevokeRunnerProcedure:
 			adminServiceRevokeRunnerHandler.ServeHTTP(w, r)
+		case AdminServiceListDeliveriesProcedure:
+			adminServiceListDeliveriesHandler.ServeHTTP(w, r)
+		case AdminServiceRedeliverProcedure:
+			adminServiceRedeliverHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -209,4 +266,12 @@ func (UnimplementedAdminServiceHandler) ListRunners(context.Context, *connect.Re
 
 func (UnimplementedAdminServiceHandler) RevokeRunner(context.Context, *connect.Request[v1.RevokeRunnerRequest]) (*connect.Response[v1.RevokeRunnerResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.AdminService.RevokeRunner is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) ListDeliveries(context.Context, *connect.Request[v1.ListDeliveriesRequest]) (*connect.Response[v1.ListDeliveriesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.AdminService.ListDeliveries is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) Redeliver(context.Context, *connect.Request[v1.RedeliverRequest]) (*connect.Response[v1.RedeliverResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.AdminService.Redeliver is not implemented"))
 }

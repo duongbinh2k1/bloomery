@@ -5,8 +5,10 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/duongbinh2k1/bloomery/internal/outbox"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/artifact"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/events"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/gateway"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/signer"
@@ -49,6 +51,19 @@ func NewSigner(c PluginConfig) (signer.Signer, error) {
 		return nil, fmt.Errorf("signer: %w", err)
 	}
 	return s, nil
+}
+
+// NewEventSinks builds the configured event sinks.
+func NewEventSinks(cfgs []EventSinkConfig) ([]outbox.Sink, error) {
+	out := make([]outbox.Sink, 0, len(cfgs))
+	for _, c := range cfgs {
+		s, err := events.Builtins.New(c.Plugin, plugin.Config(c.Config))
+		if err != nil {
+			return nil, fmt.Errorf("event sink %s: %w", c.Name, err)
+		}
+		out = append(out, outbox.Sink{Name: c.Name, Types: c.Types, Sink: s})
+	}
+	return out, nil
 }
 
 // NewGateway builds the configured model gateway; unset means passthrough.

@@ -36,6 +36,9 @@ type Config struct {
 	// Gateway issues per-task model keys (DESIGN §16). Unset means passthrough.
 	Gateway PluginConfig `yaml:"gateway"`
 	Audit   AuditConfig  `yaml:"audit"`
+	// EventSinks receive outbox events (DESIGN §21); none by default.
+	EventSinks []EventSinkConfig `yaml:"eventSinks"`
+	Events     EventsConfig      `yaml:"events"`
 }
 
 // AuditConfig configures the audit log (DESIGN §20).
@@ -43,6 +46,25 @@ type AuditConfig struct {
 	// CheckpointInterval is how often the server signs a checkpoint of each
 	// org's chain head. Zero means one hour.
 	CheckpointInterval time.Duration `yaml:"checkpointInterval"`
+}
+
+// EventSinkConfig is one event sink: a named plugin and the event types
+// (path.Match patterns, e.g. dev.bloomery.budget.*) it receives.
+type EventSinkConfig struct {
+	Name   string         `yaml:"name"`
+	Plugin string         `yaml:"plugin"`
+	Config map[string]any `yaml:"config"`
+	Types  []string       `yaml:"types"`
+}
+
+// EventsConfig tunes the event dispatcher. Zero values take the defaults:
+// retries start at 30s, double up to 1h, and stop after 24h.
+type EventsConfig struct {
+	Source       string        `yaml:"source"`
+	PollInterval time.Duration `yaml:"pollInterval"`
+	RetryBase    time.Duration `yaml:"retryBase"`
+	RetryMax     time.Duration `yaml:"retryMax"`
+	RetryFor     time.Duration `yaml:"retryFor"`
 }
 
 // PluginConfig selects a builtin plugin and its configuration (DESIGN §27.1).
