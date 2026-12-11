@@ -795,6 +795,7 @@ type Gateway interface {
 - The task's virtual key is created with `maxBudgetUsd = remaining`, so the **gateway enforces a hard stop** even if the agent overruns.
 - After each task: add the cost (gateway figures preferred) to the node, then roll up to the run and parent run.
 - Unblocking: a project owner raises the node or run budget, still ≤ the `mandatory` ceiling. This is recorded in audit and the inbox. The node returns to `ready`.
+- As built (M6): `nodeCost` sums every visit of the node key, so a node sent back by a gate or a rejection keeps its spending; `runCost` includes child runs. Only agent tasks are budgeted; the remaining amount goes into the JobSpec as `budget.maxUsd` and caps the gateway key. A blocked node has status `blocked` with error code `budget_exceeded`, keeps the run `running`, and appears in the project owners' inbox (`kind: budget`). `InboxService.RaiseBudget` (`bloomery inbox raise-budget RUN --usd N [--node KEY]`) sets `node_instances.budget_usd` or `runs.budget_usd`, which replaces the policy value for later visits too. A value above the `mandatory` ceiling (run layers plus the node's own layer) is **refused, not clamped** (§10), as is one that leaves nothing to spend; repeating the same value is a no-op. The raise is audited (`run.budget.raise`), emits `dev.bloomery.budget.raised`, and returns blocked nodes to `ready`; the reconciler blocks them again if another ceiling is still exhausted.
 
 ---
 

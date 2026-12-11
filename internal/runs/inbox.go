@@ -168,11 +168,19 @@ func (s *Service) projectSpec(ctx context.Context, project string) (api.ProjectS
 
 // InboxItem is one decision waiting for the caller.
 type InboxItem struct {
+	// Kind is InboxApproval or InboxBudget.
+	Kind                     string
 	RunID, Project, Workflow string
 	Node                     engine.Node
 	Role                     string
 	Required, Approvals      int
 }
+
+// Inbox item kinds.
+const (
+	InboxApproval = "approval"
+	InboxBudget   = "budget"
+)
 
 // ListInbox returns the approvals actor may decide now.
 func (s *Service) ListInbox(ctx context.Context, actor, project string) ([]InboxItem, error) {
@@ -192,14 +200,23 @@ func (s *Service) ListInbox(ctx context.Context, actor, project string) ([]Inbox
 			views[runID] = v
 		}
 		node, ok := findNode(v.State, audit.UUIDString(r.ID))
-		if !ok || s.authorize(ctx, actor, authz.ActionRunDecide, r.Project, r.RunTriggeredBy) != nil {
+		if !ok {
+			continue
+		}
+		if node.Status == engine.NodeBlocked { // blocked(budget): project owners raise the ceiling
+			if s.authorize(ctx, actor, authz.ActionRunBudget, r.Project, r.RunTriggeredBy) == nil {
+				out = append(out, InboxItem{Kind: InboxBudget, RunID: runID, Project: r.Project, Workflow: r.Workflow, Node: node})
+			}
+			continue
+		}
+		if s.authorize(ctx, actor, authz.ActionRunDecide, r.Project, r.RunTriggeredBy) != nil {
 			continue
 		}
 		if s.mayDecide(ctx, actor, v.Row, v.Snap, v.State, node) != nil || decided(v.State, node.ID, actor) {
 			continue
 		}
 		spec := v.Snap.Spec.Nodes[node.Key]
-		item := InboxItem{RunID: runID, Project: r.Project, Workflow: r.Workflow, Node: node,
+		item := InboxItem{Kind: InboxApproval, RunID: runID, Project: r.Project, Workflow: r.Workflow, Node: node,
 			Required: requiredApprovals(v.Snap, spec), Approvals: approvals(v.State, node.ID)}
 		if spec.Approvers != nil {
 			item.Role = spec.Approvers.Role

@@ -93,3 +93,10 @@ SELECT * FROM artifacts WHERE task_id = $1 ORDER BY created_at, id;
 -- name: SetTaskGatewayKey :exec
 UPDATE tasks SET gateway_key_id = sqlc.narg(key_id)
 WHERE id = sqlc.arg(id) AND lease_id = sqlc.arg(lease_id);
+
+-- name: AddNodeCost :exec
+UPDATE node_instances SET cost_usd = cost_usd + sqlc.arg(cost_usd)::numeric WHERE id = sqlc.arg(id);
+
+-- name: AddRunCost :one
+UPDATE runs SET cost_usd = cost_usd + sqlc.arg(cost_usd)::numeric WHERE id = sqlc.arg(id)
+RETURNING parent_run_id;

@@ -51,6 +51,11 @@ service InboxService {
   rpc Reject(RejectRequest) returns (RejectResponse) {
     option idempotency_level = IDEMPOTENT;
   }
+  // RaiseBudget sets a node's or the run's ceiling, up to the mandatory one,
+  // and unblocks nodes blocked(budget). Project owners only (DESIGN §16.2).
+  rpc RaiseBudget(RaiseBudgetRequest) returns (RaiseBudgetResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
 }
 
 message Run {
@@ -69,6 +74,10 @@ message Run {
   google.protobuf.Timestamp finished_at = 12;
   repeated NodeInstance nodes = 13;
   bool cancel_requested = 14;
+  // What the run's tasks were charged, including child runs (DESIGN §16.2).
+  double cost_usd = 15;
+  // A raised run ceiling; unset means budget.runUsdMax of the policy.
+  optional double budget_usd = 16;
 }
 
 message RunError {
@@ -89,6 +98,9 @@ message NodeInstance {
   google.protobuf.Timestamp ready_at = 9;
   google.protobuf.Timestamp started_at = 10;
   google.protobuf.Timestamp finished_at = 11;
+  double cost_usd = 12;
+  // A raised node ceiling; unset means budget.nodeUsdMax of the policy.
+  optional double budget_usd = 13;
 }
 
 message StartRunRequest {
@@ -162,6 +174,11 @@ message InboxItem {
   int32 approvals = 9;
   string feedback = 10;
   google.protobuf.Timestamp waiting_since = 11;
+  // approval (decide with Approve/Reject) or budget (RaiseBudget).
+  string kind = 12;
+  // For budget items: why the node is blocked, and what it spent.
+  string reason = 13;
+  double cost_usd = 14;
 }
 
 message ListInboxRequest {
@@ -170,6 +187,18 @@ message ListInboxRequest {
 
 message ListInboxResponse {
   repeated InboxItem items = 1;
+}
+
+message RaiseBudgetRequest {
+  string run_id = 1;
+  // The node whose ceiling is raised; empty raises the run's ceiling.
+  string node_key = 2;
+  double budget_usd = 3;
+  string comment = 4;
+}
+
+message RaiseBudgetResponse {
+  Run run = 1;
 }
 
 message ApproveRequest {

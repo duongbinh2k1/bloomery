@@ -11,6 +11,37 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addNodeCost = `-- name: AddNodeCost :exec
+UPDATE node_instances SET cost_usd = cost_usd + $1::numeric WHERE id = $2
+`
+
+type AddNodeCostParams struct {
+	CostUsd pgtype.Numeric
+	ID      pgtype.UUID
+}
+
+func (q *Queries) AddNodeCost(ctx context.Context, arg AddNodeCostParams) error {
+	_, err := q.db.Exec(ctx, addNodeCost, arg.CostUsd, arg.ID)
+	return err
+}
+
+const addRunCost = `-- name: AddRunCost :one
+UPDATE runs SET cost_usd = cost_usd + $1::numeric WHERE id = $2
+RETURNING parent_run_id
+`
+
+type AddRunCostParams struct {
+	CostUsd pgtype.Numeric
+	ID      pgtype.UUID
+}
+
+func (q *Queries) AddRunCost(ctx context.Context, arg AddRunCostParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, addRunCost, arg.CostUsd, arg.ID)
+	var parent_run_id pgtype.UUID
+	err := row.Scan(&parent_run_id)
+	return parent_run_id, err
+}
+
 const claimJoinToken = `-- name: ClaimJoinToken :one
 UPDATE join_tokens SET used_at = $1, runner_id = $2
 WHERE token_hash = $3 AND used_at IS NULL AND expires_at > $1

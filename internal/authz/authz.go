@@ -32,6 +32,7 @@ const (
 	ActionRunCancel      Action = "run.cancel"
 	ActionRunSignal      Action = "run.signal"
 	ActionRunDecide      Action = "run.decide"   // approve/reject; the job role is checked by the run service
+	ActionRunBudget      Action = "run.budget"   // raise a node's or run's budget ceiling (DESIGN §16.2)
 	ActionRunnerAdmin    Action = "runner.admin" // join tokens, list and revoke runners (DESIGN §12.1)
 )
 
@@ -175,6 +176,10 @@ func Evaluate(dir Directory, sub Subject, action Action, t Target) Decision {
 		// Admins may not run or approve without being in the project (DESIGN §11.2).
 		if member {
 			return allow("project member")
+		}
+	case ActionRunBudget:
+		if slices.Contains(project.Owners, sub.ID) {
+			return allow("project owner")
 		}
 	case ActionRunCancel:
 		if admin != "" || slices.Contains(project.Owners, sub.ID) || (t.Owner != "" && t.Owner == sub.ID) {

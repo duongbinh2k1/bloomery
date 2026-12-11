@@ -155,10 +155,11 @@ DELETE FROM run_wakeups WHERE run_id = $1;
 UPDATE run_wakeups SET due_at = $2 WHERE run_id = $1;
 
 -- name: ListInboxNodes :many
--- Human nodes waiting for approval, in active runs.
+-- Human nodes waiting for approval and nodes blocked(budget), in active runs.
 SELECT n.*, r.project, r.workflow, r.triggered_by AS run_triggered_by
 FROM node_instances n JOIN runs r ON r.id = n.run_id
-WHERE n.status = 'waiting_approval' AND r.status = 'running'
+WHERE (n.status = 'waiting_approval' OR (n.status = 'blocked' AND n.error->>'code' = 'budget_exceeded'))
+  AND r.status = 'running'
   AND (sqlc.arg(project)::text = '' OR r.project = sqlc.arg(project))
 ORDER BY n.ready_at, n.id
 LIMIT 500;
@@ -210,3 +211,19 @@ ON CONFLICT (key_id) DO NOTHING;
 
 -- name: ListServerKeys :many
 SELECT * FROM server_keys ORDER BY created_at;
+
+-- name: SetNodeBudget :exec
+-- Raises a node's ceiling; a node blocked(budget) becomes ready again.
+UPDATE node_instances SET budget_usd = sqlc.arg(budget_usd)::numeric,
+    status = CASE WHEN status = 'blocked' AND error->>'code' = 'budget_exceeded' THEN 'ready' ELSE status END,
+    error = CASE WHEN status = 'blocked' AND error->>'code' = 'budget_exceeded' THEN NULL ELSE error END,
+    version = version + 1
+WHERE id = sqlc.arg(id);
+
+-- name: SetRunBudget :exec
+UPDATE runs SET budget_usd = sqlc.arg(budget_usd)::numeric, version = version + 1 WHERE id = sqlc.arg(id);
+
+-- name: UnblockBudgetNodes :exec
+-- After the run ceiling is raised: blocked(budget) nodes are reconsidered.
+UPDATE node_instances SET status = 'ready', error = NULL, version = version + 1
+WHERE run_id = sqlc.arg(run_id) AND status = 'blocked' AND error->>'code' = 'budget_exceeded';

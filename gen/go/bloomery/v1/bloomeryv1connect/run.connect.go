@@ -58,6 +58,9 @@ const (
 	InboxServiceApproveProcedure = "/bloomery.v1.InboxService/Approve"
 	// InboxServiceRejectProcedure is the fully-qualified name of the InboxService's Reject RPC.
 	InboxServiceRejectProcedure = "/bloomery.v1.InboxService/Reject"
+	// InboxServiceRaiseBudgetProcedure is the fully-qualified name of the InboxService's RaiseBudget
+	// RPC.
+	InboxServiceRaiseBudgetProcedure = "/bloomery.v1.InboxService/RaiseBudget"
 )
 
 // RunServiceClient is a client for the bloomery.v1.RunService service.
@@ -348,6 +351,9 @@ type InboxServiceClient interface {
 	Approve(context.Context, *connect.Request[v1.ApproveRequest]) (*connect.Response[v1.ApproveResponse], error)
 	// Reject records the caller's rejection with a comment.
 	Reject(context.Context, *connect.Request[v1.RejectRequest]) (*connect.Response[v1.RejectResponse], error)
+	// RaiseBudget sets a node's or the run's ceiling, up to the mandatory one,
+	// and unblocks nodes blocked(budget). Project owners only (DESIGN §16.2).
+	RaiseBudget(context.Context, *connect.Request[v1.RaiseBudgetRequest]) (*connect.Response[v1.RaiseBudgetResponse], error)
 }
 
 // NewInboxServiceClient constructs a client for the bloomery.v1.InboxService service. By default,
@@ -382,14 +388,22 @@ func NewInboxServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithIdempotency(connect.IdempotencyIdempotent),
 			connect.WithClientOptions(opts...),
 		),
+		raiseBudget: connect.NewClient[v1.RaiseBudgetRequest, v1.RaiseBudgetResponse](
+			httpClient,
+			baseURL+InboxServiceRaiseBudgetProcedure,
+			connect.WithSchema(inboxServiceMethods.ByName("RaiseBudget")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // inboxServiceClient implements InboxServiceClient.
 type inboxServiceClient struct {
-	listInbox *connect.Client[v1.ListInboxRequest, v1.ListInboxResponse]
-	approve   *connect.Client[v1.ApproveRequest, v1.ApproveResponse]
-	reject    *connect.Client[v1.RejectRequest, v1.RejectResponse]
+	listInbox   *connect.Client[v1.ListInboxRequest, v1.ListInboxResponse]
+	approve     *connect.Client[v1.ApproveRequest, v1.ApproveResponse]
+	reject      *connect.Client[v1.RejectRequest, v1.RejectResponse]
+	raiseBudget *connect.Client[v1.RaiseBudgetRequest, v1.RaiseBudgetResponse]
 }
 
 // ListInbox calls bloomery.v1.InboxService.ListInbox.
@@ -407,6 +421,11 @@ func (c *inboxServiceClient) Reject(ctx context.Context, req *connect.Request[v1
 	return c.reject.CallUnary(ctx, req)
 }
 
+// RaiseBudget calls bloomery.v1.InboxService.RaiseBudget.
+func (c *inboxServiceClient) RaiseBudget(ctx context.Context, req *connect.Request[v1.RaiseBudgetRequest]) (*connect.Response[v1.RaiseBudgetResponse], error) {
+	return c.raiseBudget.CallUnary(ctx, req)
+}
+
 // InboxServiceHandler is an implementation of the bloomery.v1.InboxService service.
 type InboxServiceHandler interface {
 	// ListInbox returns approvals the caller may decide.
@@ -415,6 +434,9 @@ type InboxServiceHandler interface {
 	Approve(context.Context, *connect.Request[v1.ApproveRequest]) (*connect.Response[v1.ApproveResponse], error)
 	// Reject records the caller's rejection with a comment.
 	Reject(context.Context, *connect.Request[v1.RejectRequest]) (*connect.Response[v1.RejectResponse], error)
+	// RaiseBudget sets a node's or the run's ceiling, up to the mandatory one,
+	// and unblocks nodes blocked(budget). Project owners only (DESIGN §16.2).
+	RaiseBudget(context.Context, *connect.Request[v1.RaiseBudgetRequest]) (*connect.Response[v1.RaiseBudgetResponse], error)
 }
 
 // NewInboxServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -445,6 +467,13 @@ func NewInboxServiceHandler(svc InboxServiceHandler, opts ...connect.HandlerOpti
 		connect.WithIdempotency(connect.IdempotencyIdempotent),
 		connect.WithHandlerOptions(opts...),
 	)
+	inboxServiceRaiseBudgetHandler := connect.NewUnaryHandler(
+		InboxServiceRaiseBudgetProcedure,
+		svc.RaiseBudget,
+		connect.WithSchema(inboxServiceMethods.ByName("RaiseBudget")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/bloomery.v1.InboxService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case InboxServiceListInboxProcedure:
@@ -453,6 +482,8 @@ func NewInboxServiceHandler(svc InboxServiceHandler, opts ...connect.HandlerOpti
 			inboxServiceApproveHandler.ServeHTTP(w, r)
 		case InboxServiceRejectProcedure:
 			inboxServiceRejectHandler.ServeHTTP(w, r)
+		case InboxServiceRaiseBudgetProcedure:
+			inboxServiceRaiseBudgetHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -472,4 +503,8 @@ func (UnimplementedInboxServiceHandler) Approve(context.Context, *connect.Reques
 
 func (UnimplementedInboxServiceHandler) Reject(context.Context, *connect.Request[v1.RejectRequest]) (*connect.Response[v1.RejectResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.InboxService.Reject is not implemented"))
+}
+
+func (UnimplementedInboxServiceHandler) RaiseBudget(context.Context, *connect.Request[v1.RaiseBudgetRequest]) (*connect.Response[v1.RaiseBudgetResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.InboxService.RaiseBudget is not implemented"))
 }

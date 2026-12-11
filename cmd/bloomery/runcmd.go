@@ -239,7 +239,7 @@ func printRun(w io.Writer, r *bloomeryv1.Run, output string) error {
 		return fmt.Errorf("unknown output format %q", output)
 	}
 	_, _ = fmt.Fprintf(w, "Run %s  %s/%s (gen %d)  %s\n", r.GetId(), r.GetProject(), r.GetWorkflow(), r.GetWorkflowGeneration(), strings.ToUpper(r.GetStatus()))
-	_, _ = fmt.Fprintf(w, "Triggered by %s  branch %s\n", r.GetTriggeredBy(), r.GetBranch())
+	_, _ = fmt.Fprintf(w, "Triggered by %s  branch %s  cost $%.2f\n", r.GetTriggeredBy(), r.GetBranch(), r.GetCostUsd())
 	if e := r.GetError(); e != nil {
 		_, _ = fmt.Fprintf(w, "Error: [%s] %s (node %s)\n", e.GetCode(), e.GetMessage(), e.GetNode())
 	}
@@ -267,11 +267,18 @@ func runJSON(r *bloomeryv1.Run) map[string]any {
 		if e := n.GetError(); e != nil {
 			node["error"] = map[string]any{"code": e.GetCode(), "message": e.GetMessage()}
 		}
+		node["costUsd"] = n.GetCostUsd()
+		if n.BudgetUsd != nil {
+			node["budgetUsd"] = n.GetBudgetUsd()
+		}
 		nodes = append(nodes, node)
 	}
 	out := map[string]any{"id": r.GetId(), "project": r.GetProject(), "workflow": r.GetWorkflow(),
 		"workflowGeneration": r.GetWorkflowGeneration(), "status": r.GetStatus(), "triggeredBy": r.GetTriggeredBy(),
-		"branch": r.GetBranch(), "inputs": r.GetInputs().AsMap(), "nodes": nodes}
+		"branch": r.GetBranch(), "inputs": r.GetInputs().AsMap(), "nodes": nodes, "costUsd": r.GetCostUsd()}
+	if r.BudgetUsd != nil {
+		out["budgetUsd"] = r.GetBudgetUsd()
+	}
 	if e := r.GetError(); e != nil {
 		out["error"] = map[string]any{"code": e.GetCode(), "message": e.GetMessage(), "node": e.GetNode()}
 	}
@@ -279,14 +286,14 @@ func runJSON(r *bloomeryv1.Run) map[string]any {
 }
 
 func newInboxCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "inbox", Short: "Approvals waiting for you"}
-	cmd.AddCommand(newInboxListCmd(), newInboxDecideCmd(true), newInboxDecideCmd(false))
+	cmd := &cobra.Command{Use: "inbox", Short: "Approvals and blocked budgets waiting for you"}
+	cmd.AddCommand(newInboxListCmd(), newInboxDecideCmd(true), newInboxDecideCmd(false), newInboxRaiseBudgetCmd())
 	return cmd
 }
 
 func newInboxListCmd() *cobra.Command {
 	var project string
-	cmd := &cobra.Command{Use: "list", Short: "List approvals you may decide", Args: cobra.NoArgs}
+	cmd := &cobra.Command{Use: "list", Short: "List approvals you may decide and budgets you may raise", Args: cobra.NoArgs}
 	newClients := serverFlag(cmd)
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		c, err := newClients()
@@ -298,19 +305,52 @@ func newInboxListCmd() *cobra.Command {
 			return rpcError("list inbox", err)
 		}
 		tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
-		_, _ = fmt.Fprintln(tw, "RUN\tPROJECT\tWORKFLOW\tNODE\tVISIT\tROLE\tAPPROVALS\tWAITING SINCE")
+		_, _ = fmt.Fprintln(tw, "KIND\tRUN\tPROJECT\tWORKFLOW\tNODE\tVISIT\tROLE\tAPPROVALS\tWAITING SINCE")
 		for _, it := range resp.Msg.GetItems() {
-			role := it.GetRole()
+			role, approvals := it.GetRole(), fmt.Sprintf("%d/%d", it.GetApprovals(), it.GetRequired())
 			if role == "" {
 				role = "-"
 			}
-			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\t%d/%d\t%s\n", it.GetRunId(), it.GetProject(), it.GetWorkflow(),
-				it.GetNodeKey(), it.GetVisit(), role, it.GetApprovals(), it.GetRequired(),
+			if it.GetKind() == "budget" {
+				role, approvals = "project-owner", fmt.Sprintf("spent $%.2f", it.GetCostUsd())
+			}
+			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\t%s\n", it.GetKind(), it.GetRunId(), it.GetProject(), it.GetWorkflow(),
+				it.GetNodeKey(), it.GetVisit(), role, approvals,
 				it.GetWaitingSince().AsTime().Local().Format(time.DateTime))
 		}
 		return tw.Flush()
 	}
 	cmd.Flags().StringVar(&project, "project", "", "only this project")
+	return cmd
+}
+
+func newInboxRaiseBudgetCmd() *cobra.Command {
+	var node, comment string
+	var usd float64
+	cmd := &cobra.Command{Use: "raise-budget <run-id> --usd N [--node KEY]",
+		Short: "Raise a node's (or the run's) budget ceiling and unblock it; project owners only", Args: cobra.ExactArgs(1)}
+	newClients := serverFlag(cmd)
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		c, err := newClients()
+		if err != nil {
+			return err
+		}
+		resp, err := c.inbox.RaiseBudget(cmd.Context(), connect.NewRequest(&bloomeryv1.RaiseBudgetRequest{
+			RunId: args[0], NodeKey: node, BudgetUsd: usd, Comment: comment}))
+		if err != nil {
+			return rpcError("raise budget", err)
+		}
+		what := "run"
+		if node != "" {
+			what = "node " + node
+		}
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "run %s: %s budget raised to $%.2f (status %s)\n", args[0], what, usd, resp.Msg.GetRun().GetStatus())
+		return err
+	}
+	cmd.Flags().Float64Var(&usd, "usd", 0, "the new ceiling in USD")
+	cmd.Flags().StringVar(&node, "node", "", "the node to raise; empty raises the run's ceiling")
+	cmd.Flags().StringVar(&comment, "comment", "", "why, recorded in the audit log")
+	_ = cmd.MarkFlagRequired("usd")
 	return cmd
 }
 

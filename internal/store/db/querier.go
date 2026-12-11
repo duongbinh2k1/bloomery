@@ -11,6 +11,8 @@ import (
 )
 
 type Querier interface {
+	AddNodeCost(ctx context.Context, arg AddNodeCostParams) error
+	AddRunCost(ctx context.Context, arg AddRunCostParams) (pgtype.UUID, error)
 	CancelTask(ctx context.Context, arg CancelTaskParams) (int64, error)
 	// Uses a join token once; returns no row if it is unknown, used or expired.
 	ClaimJoinToken(ctx context.Context, arg ClaimJoinTokenParams) (JoinToken, error)
@@ -73,7 +75,7 @@ type Querier interface {
 	ListAuditCheckpoints(ctx context.Context, orgID pgtype.UUID) ([]AuditCheckpoint, error)
 	ListAuditOrgs(ctx context.Context) ([]pgtype.UUID, error)
 	ListExpiredLeaseIDs(ctx context.Context, arg ListExpiredLeaseIDsParams) ([]ListExpiredLeaseIDsRow, error)
-	// Human nodes waiting for approval, in active runs.
+	// Human nodes waiting for approval and nodes blocked(budget), in active runs.
 	ListInboxNodes(ctx context.Context, project string) ([]ListInboxNodesRow, error)
 	ListLiveByKindScopes(ctx context.Context, arg ListLiveByKindScopesParams) ([]Resource, error)
 	ListMergeRequests(ctx context.Context, runID pgtype.UUID) ([]MergeRequest, error)
@@ -109,6 +111,9 @@ type Querier interface {
 	RequestRunCancel(ctx context.Context, arg RequestRunCancelParams) (Run, error)
 	RequeueTask(ctx context.Context, id pgtype.UUID) (int64, error)
 	RevokeRunner(ctx context.Context, arg RevokeRunnerParams) (int64, error)
+	// Raises a node's ceiling; a node blocked(budget) becomes ready again.
+	SetNodeBudget(ctx context.Context, arg SetNodeBudgetParams) error
+	SetRunBudget(ctx context.Context, arg SetRunBudgetParams) error
 	SetTaskGatewayKey(ctx context.Context, arg SetTaskGatewayKeyParams) error
 	// Replaces the due time of a wakeup the caller holds locked.
 	SetWakeup(ctx context.Context, arg SetWakeupParams) error
@@ -116,6 +121,8 @@ type Querier interface {
 	TaskLogBytes(ctx context.Context, taskID pgtype.UUID) (TaskLogBytesRow, error)
 	TouchRunner(ctx context.Context, arg TouchRunnerParams) error
 	TryLockRun(ctx context.Context, runID pgtype.UUID) (bool, error)
+	// After the run ceiling is raised: blocked(budget) nodes are reconsidered.
+	UnblockBudgetNodes(ctx context.Context, runID pgtype.UUID) error
 	// Optimistic: matches only the expected version.
 	UpdateNodeState(ctx context.Context, arg UpdateNodeStateParams) (NodeInstance, error)
 	// Also revives a soft-deleted resource.

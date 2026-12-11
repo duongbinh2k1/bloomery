@@ -293,6 +293,9 @@ func (s *Service) record(ctx context.Context, q *db.Queries, r *Runner, t db.Tas
 	if err != nil {
 		return "", fmt.Errorf("complete task: %w", err)
 	}
+	if err := rollUpCost(ctx, q, row, cost); err != nil {
+		return "", err
+	}
 	for _, a := range arts {
 		if _, err := q.InsertArtifact(ctx, db.InsertArtifactParams{RunID: row.RunID, NodeID: row.NodeID, TaskID: row.ID,
 			Name: a.Name, Path: a.Path, Sha256: a.SHA256, Size: a.Size, StoreUri: a.uri, MediaType: a.MediaType,
@@ -333,3 +336,25 @@ func (s *Service) record(ctx context.Context, q *db.Queries, r *Runner, t db.Tas
 	}
 	return status, engine.Wake(ctx, q, row.RunID, now)
 }
+
+// rollUpCost adds a task's charge to its node, its run and every parent run
+// (DESIGN §16.2), in the completion transaction.
+func rollUpCost(ctx context.Context, q *db.Queries, t db.Task, cost pgtype.Numeric) error {
+	if err := q.AddNodeCost(ctx, db.AddNodeCostParams{CostUsd: cost, ID: t.NodeID}); err != nil {
+		return fmt.Errorf("add node cost: %w", err)
+	}
+	for run, depth := t.RunID, 0; run.Valid; depth++ {
+		if depth > maxRunDepth {
+			return fmt.Errorf("add run cost: run %s nests deeper than %d", audit.UUIDString(t.RunID), maxRunDepth)
+		}
+		parent, err := q.AddRunCost(ctx, db.AddRunCostParams{CostUsd: cost, ID: run})
+		if err != nil {
+			return fmt.Errorf("add run cost: %w", err)
+		}
+		run = parent
+	}
+	return nil
+}
+
+// maxRunDepth bounds the parent chain walk; runs nest far less (DESIGN §8.3).
+const maxRunDepth = 64

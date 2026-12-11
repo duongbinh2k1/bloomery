@@ -152,7 +152,11 @@ func (h *RunHandler) ListInbox(ctx context.Context, req *connect.Request[bloomer
 			RunId: it.RunID, Project: it.Project, Workflow: it.Workflow, NodeId: it.Node.ID, NodeKey: it.Node.Key,
 			Visit: int32(it.Node.Visit), Role: it.Role, Required: int32(it.Required), Approvals: int32(it.Approvals),
 			Feedback: it.Node.Feedback, WaitingSince: timestamppb.New(runs.WaitingSince(it.Node)),
+			Kind: it.Kind, CostUsd: it.Node.CostUSD,
 		})
+		if it.Node.Error != nil && it.Kind == runs.InboxBudget {
+			resp.Items[len(resp.Items)-1].Reason = it.Node.Error.Message
+		}
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -164,6 +168,16 @@ func (h *RunHandler) Approve(ctx context.Context, req *connect.Request[bloomeryv
 		return nil, h.fail(ctx, err)
 	}
 	return connect.NewResponse(&bloomeryv1.ApproveResponse{Run: toRun(v)}), nil
+}
+
+// RaiseBudget implements InboxService.
+func (h *RunHandler) RaiseBudget(ctx context.Context, req *connect.Request[bloomeryv1.RaiseBudgetRequest]) (*connect.Response[bloomeryv1.RaiseBudgetResponse], error) {
+	m := req.Msg
+	v, err := h.svc.RaiseBudget(ctx, actor(ctx), m.GetRunId(), m.GetNodeKey(), m.GetBudgetUsd(), m.GetComment())
+	if err != nil {
+		return nil, h.fail(ctx, err)
+	}
+	return connect.NewResponse(&bloomeryv1.RaiseBudgetResponse{Run: toRun(v)}), nil
 }
 
 // Reject implements InboxService.
@@ -205,10 +219,12 @@ func toRunRow(r db.Run) *bloomeryv1.Run {
 
 func toRun(v runs.View) *bloomeryv1.Run {
 	out := toRunRow(v.Row)
+	out.CostUsd, out.BudgetUsd = v.State.Run.CostUSD, v.State.Run.BudgetUSD
 	for _, n := range v.State.Nodes {
 		pn := &bloomeryv1.NodeInstance{
 			Id: n.ID, Key: n.Key, Visit: int32(n.Visit), Type: n.Type, Status: string(n.Status),
 			Error: toRunError(n.Error), Feedback: n.Feedback, ReadyAt: timestamppb.New(n.ReadyAt),
+			CostUsd: n.CostUSD, BudgetUsd: n.BudgetUSD,
 		}
 		if n.Outputs != nil {
 			pn.Outputs, _ = structpb.NewStruct(n.Outputs)

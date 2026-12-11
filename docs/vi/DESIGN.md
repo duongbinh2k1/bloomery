@@ -793,6 +793,7 @@ type Gateway interface {
 - Virtual key của task được tạo với `maxBudgetUsd = remaining`, nên **gateway chặn cứng** ngay cả khi agent chạy vượt.
 - Sau mỗi task: cộng chi phí (ưu tiên số của gateway) vào node, rồi cộng dồn lên run và run cha.
 - Gỡ chặn: project owner tăng ngân sách node hoặc run, nhưng vẫn ≤ trần `mandatory`. Hành động này được ghi audit và inbox. Node trở về `ready`.
+- Cách hiện thực (M6): `nodeCost` cộng mọi lượt (visit) của cùng node key, nên node bị gate hoặc lần từ chối gửi quay lại vẫn giữ số đã tiêu; `runCost` gồm cả run con. Chỉ task agent bị tính ngân sách; phần còn lại đi vào JobSpec dưới dạng `budget.maxUsd` và là trần của key gateway. Node bị chặn có trạng thái `blocked` với mã lỗi `budget_exceeded`, run vẫn `running`, và node xuất hiện trong inbox của project owner (`kind: budget`). `InboxService.RaiseBudget` (`bloomery inbox raise-budget RUN --usd N [--node KEY]`) đặt `node_instances.budget_usd` hoặc `runs.budget_usd`, giá trị này thay cho giá trị policy, kể cả ở các lượt sau. Giá trị vượt trần `mandatory` (các tầng của run cộng tầng riêng của node) bị **từ chối, không kẹp** (§10), giá trị không còn gì để tiêu cũng vậy; gọi lại với cùng giá trị thì không làm gì. Việc nâng trần được ghi audit (`run.budget.raise`), phát `dev.bloomery.budget.raised`, và đưa node bị chặn về `ready`; reconciler chặn lại nếu một trần khác vẫn cạn.
 
 ---
 

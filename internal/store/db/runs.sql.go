@@ -899,7 +899,8 @@ func (q *Queries) ListExpiredLeaseIDs(ctx context.Context, arg ListExpiredLeaseI
 const listInboxNodes = `-- name: ListInboxNodes :many
 SELECT n.id, n.run_id, n.node_key, n.visit, n.item_index, n.parent_node_id, n.type, n.status, n.outputs, n.error, n.feedback, n.triggered_by, n.cost_usd, n.budget_usd, n.ready_at, n.started_at, n.finished_at, n.version, r.project, r.workflow, r.triggered_by AS run_triggered_by
 FROM node_instances n JOIN runs r ON r.id = n.run_id
-WHERE n.status = 'waiting_approval' AND r.status = 'running'
+WHERE (n.status = 'waiting_approval' OR (n.status = 'blocked' AND n.error->>'code' = 'budget_exceeded'))
+  AND r.status = 'running'
   AND ($1::text = '' OR r.project = $1)
 ORDER BY n.ready_at, n.id
 LIMIT 500
@@ -929,7 +930,7 @@ type ListInboxNodesRow struct {
 	RunTriggeredBy string
 }
 
-// Human nodes waiting for approval, in active runs.
+// Human nodes waiting for approval and nodes blocked(budget), in active runs.
 func (q *Queries) ListInboxNodes(ctx context.Context, project string) ([]ListInboxNodesRow, error) {
 	rows, err := q.db.Query(ctx, listInboxNodes, project)
 	if err != nil {
@@ -1367,6 +1368,39 @@ func (q *Queries) RequeueTask(ctx context.Context, id pgtype.UUID) (int64, error
 	return result.RowsAffected(), nil
 }
 
+const setNodeBudget = `-- name: SetNodeBudget :exec
+UPDATE node_instances SET budget_usd = $1::numeric,
+    status = CASE WHEN status = 'blocked' AND error->>'code' = 'budget_exceeded' THEN 'ready' ELSE status END,
+    error = CASE WHEN status = 'blocked' AND error->>'code' = 'budget_exceeded' THEN NULL ELSE error END,
+    version = version + 1
+WHERE id = $2
+`
+
+type SetNodeBudgetParams struct {
+	BudgetUsd pgtype.Numeric
+	ID        pgtype.UUID
+}
+
+// Raises a node's ceiling; a node blocked(budget) becomes ready again.
+func (q *Queries) SetNodeBudget(ctx context.Context, arg SetNodeBudgetParams) error {
+	_, err := q.db.Exec(ctx, setNodeBudget, arg.BudgetUsd, arg.ID)
+	return err
+}
+
+const setRunBudget = `-- name: SetRunBudget :exec
+UPDATE runs SET budget_usd = $1::numeric, version = version + 1 WHERE id = $2
+`
+
+type SetRunBudgetParams struct {
+	BudgetUsd pgtype.Numeric
+	ID        pgtype.UUID
+}
+
+func (q *Queries) SetRunBudget(ctx context.Context, arg SetRunBudgetParams) error {
+	_, err := q.db.Exec(ctx, setRunBudget, arg.BudgetUsd, arg.ID)
+	return err
+}
+
 const setWakeup = `-- name: SetWakeup :exec
 UPDATE run_wakeups SET due_at = $2 WHERE run_id = $1
 `
@@ -1391,6 +1425,17 @@ func (q *Queries) TryLockRun(ctx context.Context, runID pgtype.UUID) (bool, erro
 	var pg_try_advisory_xact_lock bool
 	err := row.Scan(&pg_try_advisory_xact_lock)
 	return pg_try_advisory_xact_lock, err
+}
+
+const unblockBudgetNodes = `-- name: UnblockBudgetNodes :exec
+UPDATE node_instances SET status = 'ready', error = NULL, version = version + 1
+WHERE run_id = $1 AND status = 'blocked' AND error->>'code' = 'budget_exceeded'
+`
+
+// After the run ceiling is raised: blocked(budget) nodes are reconsidered.
+func (q *Queries) UnblockBudgetNodes(ctx context.Context, runID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, unblockBudgetNodes, runID)
+	return err
 }
 
 const updateNodeState = `-- name: UpdateNodeState :one

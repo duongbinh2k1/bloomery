@@ -111,7 +111,7 @@ func loadState(ctx context.Context, q *db.Queries, row db.Run) (RunState, error)
 	st.Run = Run{
 		ID: idString(row.ID), Status: RunStatus(row.Status), Inputs: inputs, TriggeredBy: row.TriggeredBy,
 		Branch: row.Branch, CancelRequested: row.CancelRequestedBy.Valid, CancelReason: row.CancelReason.String,
-		Version: row.Version,
+		Version: row.Version, CostUSD: numeric(row.CostUsd), BudgetUSD: optNumeric(row.BudgetUsd),
 	}
 	nodes, err := q.ListNodes(ctx, row.ID)
 	if err != nil {
@@ -179,6 +179,7 @@ func nodeFromRow(n db.NodeInstance) (Node, error) {
 		ID: idString(n.ID), Key: n.NodeKey, Visit: int(n.Visit), Type: n.Type, Status: NodeStatus(n.Status),
 		Outputs: outputs, Error: nerr, Feedback: n.Feedback, TriggeredBy: n.TriggeredBy,
 		ReadyAt: n.ReadyAt.Time, StartedAt: optTime(n.StartedAt), FinishedAt: optTime(n.FinishedAt), Version: n.Version,
+		CostUSD: numeric(n.CostUsd), BudgetUSD: optNumeric(n.BudgetUsd),
 	}, nil
 }
 
@@ -203,3 +204,20 @@ func taskFromRow(t db.Task) (Task, error) {
 
 // isNoRows reports a missing row.
 func isNoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
+
+// numeric reads a NUMERIC column; NULL or unreadable is 0.
+func numeric(n pgtype.Numeric) float64 {
+	f, err := n.Float64Value()
+	if err != nil || !f.Valid {
+		return 0
+	}
+	return f.Float64
+}
+
+func optNumeric(n pgtype.Numeric) *float64 {
+	if !n.Valid {
+		return nil
+	}
+	f := numeric(n)
+	return &f
+}

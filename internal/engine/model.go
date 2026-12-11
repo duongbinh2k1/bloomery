@@ -92,6 +92,8 @@ const (
 	ErrCodeNodeFailed   = "node_failed"
 	ErrCodeTaskCanceled = "task_canceled"
 	ErrCodeUnsupported  = "unsupported_node"
+	// ErrCodeBudget marks a node blocked(budget) (DESIGN §16.2).
+	ErrCodeBudget = "budget_exceeded"
 )
 
 // Error explains why a node or run failed.
@@ -152,7 +154,11 @@ type Run struct {
 	Branch          string
 	CancelRequested bool
 	CancelReason    string
-	Version         int64
+	// CostUSD is what the run's tasks were charged; BudgetUSD a raised run
+	// ceiling replacing budget.runUsdMax (nil: the policy value).
+	CostUSD   float64
+	BudgetUSD *float64
+	Version   int64
 }
 
 // Node is one NodeInstance.
@@ -169,7 +175,11 @@ type Node struct {
 	ReadyAt     time.Time
 	StartedAt   *time.Time
 	FinishedAt  *time.Time
-	Version     int64
+	// CostUSD is what this visit's tasks were charged; BudgetUSD a raised
+	// node ceiling replacing budget.nodeUsdMax (nil: the policy value).
+	CostUSD   float64
+	BudgetUSD *float64
+	Version   int64
 }
 
 // Task is one attempt of runner or action work for a node.
@@ -285,9 +295,10 @@ type Event struct {
 
 // Event types emitted by the engine.
 const (
-	EventRunStarted    = "dev.bloomery.run.started"
-	EventRunCompleted  = "dev.bloomery.run.completed"
-	EventNodeCompleted = "dev.bloomery.node.completed"
+	EventRunStarted     = "dev.bloomery.run.started"
+	EventRunCompleted   = "dev.bloomery.run.completed"
+	EventNodeCompleted  = "dev.bloomery.node.completed"
+	EventBudgetExceeded = "dev.bloomery.budget.exceeded"
 )
 
 // Decision is what Reconcile wants applied, in one transaction (DESIGN §9.1).

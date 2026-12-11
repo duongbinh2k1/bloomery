@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"math"
 	"slices"
 
 	"github.com/duongbinh2k1/bloomery/internal/expr"
@@ -18,6 +19,7 @@ type job struct {
 	spec         map[string]any
 	reqHarness   string
 	reqIsolation int
+	budget       budget
 }
 
 // jobSpec builds the JobSpec for an agent, script or action node from the
@@ -65,6 +67,10 @@ func (b *builder) jobSpec(n Node, spec api.Node, attempt int) (job, *Error) {
 		}
 		j.spec["agent"] = agent
 		j.reqHarness = harness
+		j.budget = b.budgetFor(n, pv)
+		if j.budget.Capped {
+			j.spec["budget"] = map[string]any{"maxUsd": math.Round(max(j.budget.RemainingUSD, 0)*1e6) / 1e6}
+		}
 		j.spec["verify"] = b.verifySection(spec, pv)
 		if e := b.workspaceSections(j, spec, pv); e != nil {
 			return job{}, e
@@ -252,6 +258,18 @@ func (p policyView) int(key string, def int64) int64 {
 		return v
 	}
 	return def
+}
+
+func (p policyView) number(key string) (float64, bool) {
+	switch t := p[key].(type) {
+	case int:
+		return float64(t), true
+	case int64:
+		return float64(t), true
+	case float64:
+		return t, true
+	}
+	return 0, false
 }
 
 func (p policyView) bool(key string) bool {

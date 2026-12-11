@@ -297,6 +297,10 @@ func (b *builder) stepTask(n Node, spec api.Node) error {
 			b.failNode(n, jerr)
 			return nil
 		}
+		if j.budget.exceeded() {
+			b.blockBudget(n, j.budget)
+			return nil
+		}
 		b.transition(NodeTransition{NodeID: n.ID, Version: n.Version, To: NodeRunning, Start: true})
 		b.d.EnqueueTasks = append(b.d.EnqueueTasks, TaskSpec{
 			NodeID: n.ID, Kind: taskKind(spec.Type), Attempt: 1,

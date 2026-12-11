@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/require"
 
 	"github.com/duongbinh2k1/bloomery/internal/audit"
@@ -54,4 +55,18 @@ func TestGatewayKeyPerLease(t *testing.T) {
 	require.NoError(t, err)
 	require.InDelta(t, 0.42, cost.Float64, 1e-9, "the gateway's figure wins")
 	require.Empty(t, fake.Keys(), "the key is revoked once the task completes")
+
+	nodes, err := f.st.Queries().ListNodes(ctx, done.RunID)
+	require.NoError(t, err)
+	var nc pgtype.Float8
+	for _, n := range nodes {
+		if n.ID == done.NodeID {
+			nc, _ = n.CostUsd.Float64Value()
+		}
+	}
+	require.InDelta(t, 0.42, nc.Float64, 1e-9, "the charge rolls up to the node")
+	run, err := f.st.Queries().GetRun(ctx, done.RunID)
+	require.NoError(t, err)
+	rc, _ := run.CostUsd.Float64Value()
+	require.InDelta(t, 0.42, rc.Float64, 1e-9, "and to the run")
 }
