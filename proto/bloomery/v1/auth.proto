@@ -1,0 +1,69 @@
+syntax = "proto3";
+
+package bloomery.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// AuthService tells callers who they are and manages their personal API
+// tokens (DESIGN §11.1). Sign-in itself happens under /auth/ (OIDC or a
+// pasted token), not over RPC.
+service AuthService {
+  // WhoAmI returns the authenticated user.
+  rpc WhoAmI(WhoAmIRequest) returns (WhoAmIResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // CreateAPIToken issues a personal API token for the caller. The token is
+  // shown once; only its digest is stored.
+  rpc CreateAPIToken(CreateAPITokenRequest) returns (CreateAPITokenResponse);
+  // ListAPITokens lists the caller's tokens, newest first.
+  rpc ListAPITokens(ListAPITokensRequest) returns (ListAPITokensResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // RevokeAPIToken revokes one of the caller's tokens.
+  rpc RevokeAPIToken(RevokeAPITokenRequest) returns (RevokeAPITokenResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+}
+
+message WhoAmIRequest {}
+
+message WhoAmIResponse {
+  string user = 1;
+  // static, apiToken, session, or none (authentication disabled).
+  string method = 2;
+  // True for org-admins: the UI shows the runner and admin pages.
+  bool org_admin = 3;
+}
+
+message APIToken {
+  string id = 1;
+  string name = 2;
+  google.protobuf.Timestamp created_at = 3;
+  google.protobuf.Timestamp expires_at = 4;
+  google.protobuf.Timestamp revoked_at = 5;
+  google.protobuf.Timestamp last_used_at = 6;
+}
+
+message CreateAPITokenRequest {
+  string name = 1;
+  // Lifetime in days; zero means 30, at most 365.
+  int32 ttl_days = 2;
+}
+
+message CreateAPITokenResponse {
+  // The secret, shown once.
+  string token = 1;
+  APIToken info = 2;
+}
+
+message ListAPITokensRequest {}
+
+message ListAPITokensResponse {
+  repeated APIToken tokens = 1;
+}
+
+message RevokeAPITokenRequest {
+  string id = 1;
+}
+
+message RevokeAPITokenResponse {}

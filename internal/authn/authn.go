@@ -1,5 +1,6 @@
-// Package authn authenticates API callers (DESIGN §11.1). v0.1 has static
-// users with bearer tokens, read from a users file; OIDC comes later.
+// Package authn authenticates API callers (DESIGN §11.1, ADR 0011, ADR
+// 0021): static users with bearer tokens from a users file, personal API
+// tokens and browser sessions stored as digests, and OIDC sign-in.
 package authn
 
 import (
@@ -10,12 +11,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strings"
 
 	"go.yaml.in/yaml/v3"
 
@@ -126,34 +125,6 @@ func SubjectFrom(ctx context.Context) authz.Subject {
 		return sub
 	}
 	return authz.Anonymous
-}
-
-// Middleware authenticates `Authorization: Bearer <token>`. With users nil
-// (authentication disabled) every caller is Anonymous. Paths with a prefix
-// in public (health checks) skip authentication.
-func Middleware(users *Users, public []string, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if users == nil {
-			next.ServeHTTP(w, r.WithContext(WithSubject(r.Context(), authz.Anonymous)))
-			return
-		}
-		for _, p := range public {
-			if strings.HasPrefix(r.URL.Path, p) {
-				next.ServeHTTP(w, r)
-				return
-			}
-		}
-		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		user, valid := users.Authenticate(strings.TrimSpace(token))
-		if !ok || !valid {
-			w.Header().Set("WWW-Authenticate", `Bearer realm="bloomery"`)
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusUnauthorized)
-			_, _ = w.Write([]byte(`{"code":"unauthenticated","message":"missing or invalid bearer token"}`))
-			return
-		}
-		next.ServeHTTP(w, r.WithContext(WithSubject(r.Context(), authz.Subject{ID: user.ID})))
-	})
 }
 
 // DevUserIDs are the users `bloomery dev` creates: one bootstrap admin and

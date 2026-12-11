@@ -13,6 +13,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
 	"github.com/duongbinh2k1/bloomery/internal/api"
 	"github.com/duongbinh2k1/bloomery/internal/authn"
+	"github.com/duongbinh2k1/bloomery/internal/authz"
 	"github.com/duongbinh2k1/bloomery/internal/outbox/deliveries"
 	"github.com/duongbinh2k1/bloomery/internal/resource"
 	"github.com/duongbinh2k1/bloomery/internal/runnerapi"
@@ -31,8 +32,12 @@ type Deps struct {
 	Log     *slog.Logger
 	// Resources serves ResourceService and AdminService; nil leaves them unmounted.
 	Resources *resource.Service
-	// Users authenticates bearer tokens; nil disables authentication.
-	Users *authn.Users
+	// Auth authenticates requests; nil disables authentication.
+	Auth *authn.Auth
+	// AuthWeb serves sign-in under /auth/; nil leaves it unmounted.
+	AuthWeb http.Handler
+	// Authorizer answers WhoAmI's org-admin question.
+	Authorizer authz.Authorizer
 	// Runs serves RunService and InboxService; nil leaves them unmounted.
 	Runs *runs.Service
 	// Runners serves RunnerService and the runner part of AdminService;
@@ -73,7 +78,16 @@ func Listen(ctx context.Context, listen string, deps Deps) (*Server, error) {
 		mux.Handle(bloomeryv1connect.NewEvidenceServiceHandler(api.NewEvidenceHandler(deps.Runs, deps.Log)))
 	}
 
+	var creds *authn.Credentials
+	if deps.Auth != nil {
+		creds = deps.Auth.Credentials
+	}
+	mux.Handle(bloomeryv1connect.NewAuthServiceHandler(api.NewAuthHandler(creds, deps.Authorizer, deps.Log)))
 	public := []string{"/" + bloomeryv1connect.HealthServiceName + "/"}
+	if deps.AuthWeb != nil {
+		mux.Handle(authn.AuthPrefix, deps.AuthWeb)
+		public = append(public, authn.AuthPrefix)
+	}
 	if deps.Runs != nil && deps.SCM != nil {
 		// Providers authenticate inbound webhooks themselves (DESIGN §21).
 		mux.Handle(api.HooksPrefix, api.NewHooksHandler(deps.Runs, deps.SCM, deps.Log))
@@ -91,7 +105,7 @@ func Listen(ctx context.Context, listen string, deps Deps) (*Server, error) {
 	protocols.SetUnencryptedHTTP2(true)
 	return &Server{
 		http: &http.Server{
-			Handler:           authn.Middleware(deps.Users, public, mux),
+			Handler:           authn.Middleware(deps.Auth, public, mux),
 			ReadHeaderTimeout: readHeaderTimeout,
 			Protocols:         protocols,
 			ErrorLog:          slog.NewLogLogger(deps.Log.Handler(), slog.LevelWarn),

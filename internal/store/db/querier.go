@@ -31,6 +31,7 @@ type Querier interface {
 	CountLiveInScope(ctx context.Context, s string) (int64, error)
 	// The engine's single clock (ADR 0010): transaction start time.
 	DBNow(ctx context.Context) (pgtype.Timestamptz, error)
+	DeleteExpiredSessions(ctx context.Context, before pgtype.Timestamptz) error
 	DeleteWakeup(ctx context.Context, runID pgtype.UUID) error
 	// Live resources of a kind with a name, in any of the given scopes.
 	FindLiveByKindName(ctx context.Context, arg FindLiveByKindNameParams) ([]Resource, error)
@@ -39,8 +40,10 @@ type Querier interface {
 	GetArtifactContent(ctx context.Context, id pgtype.UUID) ([]byte, error)
 	GetAttestation(ctx context.Context, arg GetAttestationParams) (Attestation, error)
 	GetIdempotency(ctx context.Context, arg GetIdempotencyParams) (IdempotencyKey, error)
+	GetLiveAPIToken(ctx context.Context, arg GetLiveAPITokenParams) (ApiToken, error)
 	GetLiveOrganization(ctx context.Context) (Resource, error)
 	GetLiveProject(ctx context.Context, name string) (Resource, error)
+	GetLiveSession(ctx context.Context, arg GetLiveSessionParams) (Session, error)
 	GetNodeApproval(ctx context.Context, arg GetNodeApprovalParams) (Approval, error)
 	GetResource(ctx context.Context, arg GetResourceParams) (Resource, error)
 	// Live or soft-deleted, locked for update.
@@ -54,6 +57,7 @@ type Querier interface {
 	GetTaskForUpdate(ctx context.Context, id pgtype.UUID) (Task, error)
 	// Extends a live lease; returns no row if the lease is gone.
 	HeartbeatTask(ctx context.Context, arg HeartbeatTaskParams) (Task, error)
+	InsertAPIToken(ctx context.Context, arg InsertAPITokenParams) (ApiToken, error)
 	InsertApproval(ctx context.Context, arg InsertApprovalParams) (Approval, error)
 	InsertArtifact(ctx context.Context, arg InsertArtifactParams) (pgtype.UUID, error)
 	InsertAttestation(ctx context.Context, arg InsertAttestationParams) error
@@ -70,6 +74,7 @@ type Querier interface {
 	InsertRevision(ctx context.Context, arg InsertRevisionParams) error
 	InsertRun(ctx context.Context, arg InsertRunParams) (Run, error)
 	InsertRunner(ctx context.Context, arg InsertRunnerParams) (Runner, error)
+	InsertSession(ctx context.Context, arg InsertSessionParams) error
 	InsertSignal(ctx context.Context, arg InsertSignalParams) (Signal, error)
 	InsertTask(ctx context.Context, arg InsertTaskParams) (Task, error)
 	InsertTaskLog(ctx context.Context, arg InsertTaskLogParams) error
@@ -77,6 +82,7 @@ type Querier interface {
 	LastAuditCheckpoint(ctx context.Context, orgID pgtype.UUID) (AuditCheckpoint, error)
 	LastAuditHash(ctx context.Context, orgID pgtype.UUID) ([]byte, error)
 	LeaseTask(ctx context.Context, arg LeaseTaskParams) (Task, error)
+	ListAPITokens(ctx context.Context, userID string) ([]ApiToken, error)
 	ListApprovals(ctx context.Context, runID pgtype.UUID) ([]Approval, error)
 	ListArtifacts(ctx context.Context, runID pgtype.UUID) ([]ListArtifactsRow, error)
 	ListAudit(ctx context.Context, arg ListAuditParams) ([]AuditLog, error)
@@ -129,7 +135,9 @@ type Querier interface {
 	Redeliver(ctx context.Context, arg RedeliverParams) (WebhookDelivery, error)
 	RequestRunCancel(ctx context.Context, arg RequestRunCancelParams) (Run, error)
 	RequeueTask(ctx context.Context, id pgtype.UUID) (int64, error)
+	RevokeAPIToken(ctx context.Context, arg RevokeAPITokenParams) (ApiToken, error)
 	RevokeRunner(ctx context.Context, arg RevokeRunnerParams) (int64, error)
+	RevokeSession(ctx context.Context, arg RevokeSessionParams) (Session, error)
 	// Raises a node's ceiling; a node blocked(budget) becomes ready again.
 	SetNodeBudget(ctx context.Context, arg SetNodeBudgetParams) error
 	SetRunBudget(ctx context.Context, arg SetRunBudgetParams) error
@@ -138,6 +146,7 @@ type Querier interface {
 	SetWakeup(ctx context.Context, arg SetWakeupParams) error
 	SoftDeleteResource(ctx context.Context, arg SoftDeleteResourceParams) (Resource, error)
 	TaskLogBytes(ctx context.Context, taskID pgtype.UUID) (TaskLogBytesRow, error)
+	TouchAPIToken(ctx context.Context, arg TouchAPITokenParams) error
 	TouchRunner(ctx context.Context, arg TouchRunnerParams) error
 	TryLockRun(ctx context.Context, runID pgtype.UUID) (bool, error)
 	// After the run ceiling is raised: blocked(budget) nodes are reconsidered.

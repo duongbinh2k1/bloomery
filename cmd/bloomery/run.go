@@ -2,6 +2,13 @@ package main
 
 import (
 	"context"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
 	"github.com/duongbinh2k1/bloomery/internal/attest"
 	"github.com/duongbinh2k1/bloomery/internal/audit"
 	"github.com/duongbinh2k1/bloomery/internal/outbox"
@@ -9,11 +16,6 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
 	"github.com/duongbinh2k1/bloomery/pkg/telemetry"
 	_ "github.com/duongbinh2k1/bloomery/plugins/builtin" // register builtin plugins
-	"log/slog"
-	"os"
-	"os/signal"
-	"syscall"
-	"time"
 
 	"github.com/duongbinh2k1/bloomery/internal/authn"
 	"github.com/duongbinh2k1/bloomery/internal/authz"
@@ -54,7 +56,16 @@ type serveConfig struct {
 	Telemetry  telemetry.Config
 	// RunnerLease overrides the lease duration (tests and demos).
 	RunnerLease time.Duration
+	// OIDC enables browser sign-in with an OpenID Connect provider.
+	OIDC *authn.OIDCConfig
+	// TokenLogin lets browsers sign in by pasting a token (dev).
+	TokenLogin bool
+	// SessionTTL is the browser session lifetime; zero means 12h.
+	SessionTTL time.Duration
 }
+
+// authEnabled is false only when neither users nor OIDC are configured.
+func (c serveConfig) authEnabled() bool { return c.Users != nil || c.OIDC != nil }
 
 // runServer opens the store and serves until ctx is canceled.
 // onListening, if set, receives the bound address once the server accepts connections.
@@ -72,8 +83,10 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 
 	var az authz.Authorizer = authz.AllowAll{}
 	rbac := &authz.RBAC{}
-	if cfg.Users != nil {
-		rbac.OrgAdmins = cfg.Users.OrgAdmins()
+	if cfg.authEnabled() {
+		if cfg.Users != nil {
+			rbac.OrgAdmins = cfg.Users.OrgAdmins()
+		}
 		az = rbac
 	} else {
 		log.WarnContext(ctx, "authentication is disabled: every caller may do everything")
@@ -131,7 +144,18 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 		return err
 	}
 	runners := runnerapi.New(st, az, arts, runnerapi.SCMResolver(scmFor), runnerapi.Options{Lease: cfg.RunnerLease, Gateway: gw}, log)
-	srv, err := server.Listen(ctx, cfg.Listen, server.Deps{DB: st, Version: version, Log: log, Resources: svc, Users: cfg.Users,
+	var auth *authn.Auth
+	var authWeb http.Handler
+	if cfg.authEnabled() {
+		creds := authn.NewCredentials(st, cfg.SessionTTL)
+		auth = &authn.Auth{Users: cfg.Users, Credentials: creds}
+		if authWeb, err = authn.NewWeb(ctx, authn.WebConfig{Credentials: creds, Users: cfg.Users, OIDC: cfg.OIDC,
+			TokenLogin: cfg.TokenLogin, Log: log}); err != nil {
+			return err
+		}
+	}
+	srv, err := server.Listen(ctx, cfg.Listen, server.Deps{DB: st, Version: version, Log: log, Resources: svc,
+		Auth: auth, AuthWeb: authWeb, Authorizer: az,
 		Runs: runs.New(st, svc, az, nil, runs.WithSCM(runs.SCMResolver(scmFor)), runs.WithArtifacts(arts)), Runners: runners,
 		Deliveries: deliveries.New(st, az), SCM: runs.SCMResolver(scmFor)})
 	if err != nil {

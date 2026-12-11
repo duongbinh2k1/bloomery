@@ -42,7 +42,7 @@ func TestMiddleware(t *testing.T) {
 	u, err := Parse([]byte("users: [{id: alice, token: " + tokA + "}]"))
 	require.NoError(t, err)
 	var seen string
-	h := Middleware(u, []string{"/health/"}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := Middleware(&Auth{Users: u}, []string{"/health/"}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen = SubjectFrom(r.Context()).ID
 	}))
 	do := func(path, auth string) int {

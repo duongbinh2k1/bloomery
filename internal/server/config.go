@@ -10,6 +10,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/duongbinh2k1/bloomery/internal/authn"
 	"github.com/duongbinh2k1/bloomery/pkg/telemetry"
 )
 
@@ -89,11 +90,17 @@ func DefaultSigner(path string) PluginConfig {
 	return PluginConfig{Plugin: "file", Config: map[string]any{"path": path, "create": true}}
 }
 
-// AuthConfig configures authentication (DESIGN §11.1). One of UsersFile or
+// AuthConfig configures authentication (DESIGN §11.1). UsersFile, OIDC, or
 // Disabled is required, so a server never runs open by accident.
 type AuthConfig struct {
 	// UsersFile holds static users and their bearer tokens.
 	UsersFile string `yaml:"usersFile"`
+	// OIDC enables browser sign-in (authorization code + PKCE).
+	OIDC *authn.OIDCConfig `yaml:"oidc"`
+	// TokenLogin lets browsers sign in by pasting a token; off by default.
+	TokenLogin bool `yaml:"tokenLogin"`
+	// SessionTTL is the browser session lifetime (default 12h).
+	SessionTTL time.Duration `yaml:"sessionTTL"`
 	// Disabled turns authentication and authorization off (local testing only).
 	Disabled bool `yaml:"disabled"`
 }
@@ -160,11 +167,12 @@ func ResolveConfig(path string, getenv func(string) string, flags Overrides) (Co
 	if cfg.Database.URL == "" {
 		return Config{}, fmt.Errorf("database url is required: set database.url, %s or --database-url", EnvDatabaseURL)
 	}
-	if cfg.Auth.UsersFile == "" && !cfg.Auth.Disabled {
-		return Config{}, errors.New("authentication is not configured: set auth.usersFile (or --users-file), or auth.disabled / --insecure-no-auth for local testing")
+	configured := cfg.Auth.UsersFile != "" || cfg.Auth.OIDC != nil
+	if !configured && !cfg.Auth.Disabled {
+		return Config{}, errors.New("authentication is not configured: set auth.usersFile (or --users-file) or auth.oidc, or auth.disabled / --insecure-no-auth for local testing")
 	}
-	if cfg.Auth.UsersFile != "" && cfg.Auth.Disabled {
-		return Config{}, errors.New("auth.usersFile and auth.disabled are mutually exclusive")
+	if configured && cfg.Auth.Disabled {
+		return Config{}, errors.New("auth.disabled is mutually exclusive with auth.usersFile and auth.oidc")
 	}
 	return cfg, nil
 }

@@ -557,6 +557,7 @@ for field in effective.mandatory:
 - Người dùng đăng nhập bằng **OIDC** (bắt buộc ở production). Profile dev có user tĩnh và token.
 - Token API cá nhân và token service account đều có scope và hạn dùng.
 - **v0.1 (ADR 0011):** một users file chứa user tĩnh kèm bearer token (`Authorization: Bearer`); `bloomery dev` tự sinh file này với token ngẫu nhiên ở `.bloomery/users.yaml`. User được đánh dấu `org-admin` trong file dùng để khởi tạo một bản cài đặt trống. `bloomery server` không chạy nếu chưa có users file hoặc chưa tắt xác thực một cách tường minh.
+- **Cách hiện thực (M8, ADR 0021):** ngoài token trong users file, server nhận personal API token (`blp_…`, `AuthService.CreateAPIToken|ListAPITokens|RevokeAPIToken`, mặc định 30 ngày, tối đa 365) và session trình duyệt (cookie `bloomery_session`, lưu phía server, mặc định 12 giờ). Đăng nhập OIDC dùng authorization code flow với PKCE và nonce qua `/auth/login` và `/auth/callback`; user id lấy từ `usernameClaim` (mặc định `preferred_username`). Cookie chỉ xác thực request POST có content type Connect/JSON/proto và `Origin` khớp (chống CSRF). `auth.tokenLogin` (bật trong `bloomery dev`) cho trình duyệt đăng nhập bằng cách dán token. `AuthService.WhoAmI` trả về user, cách đăng nhập và có phải org-admin không.
 - Runner dùng **credential riêng của runner**, lấy được bằng join token dùng một lần. Credential gắn với public key Ed25519 của runner.
 
 ### 11.2 Phân quyền: hai lớp
@@ -1045,6 +1046,7 @@ Connect RPC, định nghĩa trong `proto/bloomery/v1/`. Mọi RPC đều có b�
 | `ArtifactService` | `ListArtifacts`, `Download` (URL ký có hạn) |
 | `RunnerService` (cho runner) | `Register`, `LeaseTask`, `Heartbeat`, `StreamLogs`, `UploadArtifact`, `CompleteTask` |
 | `AdminService` | `CreateJoinToken`, `RevokeRunner`, `ListRunners`, `AuditQuery`, `AuditVerify` |
+| `AuthService` | `WhoAmI`, `CreateAPIToken`, `ListAPITokens`, `RevokeAPIToken` (ADR 0021) |
 | `MetricsService` | `ProcessMetrics` |
 
 Quy ước:
@@ -1151,8 +1153,11 @@ scm:                                    # tên provider của repo → config pl
   # gitlab: {url: "https://gitlab.example.com", tokenEnv: GITLAB_TOKEN}   # M5
 auth:
   usersFile: /etc/bloomery/users.yaml   # v0.1: user tĩnh + bearer token (ADR 0011)
-  # disabled: true                      # chỉ để thử cục bộ; bắt buộc có một trong hai
-  oidc: {issuer: "...", clientId: "...", clientSecretEnv: OIDC_SECRET}   # dự kiến
+  # disabled: true                      # chỉ để thử cục bộ; bắt buộc có usersFile, oidc hoặc disabled
+  oidc: {issuer: "https://idp.example.com", clientId: bloomery, clientSecretEnv: BLOOMERY_OIDC_CLIENT_SECRET,
+         redirectUrl: "https://bloomery.example.com/auth/callback", usernameClaim: preferred_username}   # ADR 0021
+  sessionTTL: 12h                       # mặc định
+  tokenLogin: false                     # mặc định; `bloomery dev` bật lên
 signer: {plugin: file, config: {path: /var/lib/bloomery/server.key}}   # mặc định: {plugin: file, config: {path: .bloomery/server-key.pem, create: true}}
 audit: {checkpointInterval: 1h}          # mặc định 1h (DESIGN §20)
 eventSinks:                              # mặc định: không có (DESIGN §21)

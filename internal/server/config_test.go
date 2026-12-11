@@ -4,8 +4,11 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/duongbinh2k1/bloomery/internal/authn"
 )
 
 func TestResolveConfig(t *testing.T) {
@@ -73,6 +76,18 @@ func TestResolveConfig(t *testing.T) {
 			file:    "\n",
 			env:     map[string]string{EnvDatabaseURL: "postgres://env"},
 			wantErr: "authentication is not configured",
+		},
+		{
+			name: "oidc alone configures auth",
+			file: "database: {url: postgres://file}\nauth: {oidc: {issuer: 'https://idp', clientId: ui, redirectUrl: 'https://b/auth/callback'}, tokenLogin: true, sessionTTL: 2h}\n",
+			want: Config{Listen: DefaultListen, Database: DatabaseConfig{URL: "postgres://file"}, Auth: AuthConfig{
+				OIDC:       &authn.OIDCConfig{Issuer: "https://idp", ClientID: "ui", RedirectURL: "https://b/auth/callback"},
+				TokenLogin: true, SessionTTL: 2 * time.Hour}},
+		},
+		{
+			name:    "oidc and disabled conflict",
+			file:    "database: {url: postgres://file}\nauth: {oidc: {issuer: x}, disabled: true}\n",
+			wantErr: "mutually exclusive",
 		},
 		{
 			name:    "auth file and disabled conflict",

@@ -557,6 +557,7 @@ for field in effective.mandatory:
 - Users sign in with **OIDC** (required in production). The dev profile has static users and tokens.
 - Personal API tokens and service account tokens are both scoped and expiring.
 - **v0.1 (ADR 0011):** a users file holds static users with bearer tokens (`Authorization: Bearer`); `bloomery dev` generates one with random tokens in `.bloomery/users.yaml`. Users marked `org-admin` there bootstrap an empty installation. `bloomery server` refuses to start unless a users file is set or authentication is explicitly disabled.
+- **As built (M8, ADR 0021):** besides users-file tokens, the server accepts personal API tokens (`blp_…`, `AuthService.CreateAPIToken|ListAPITokens|RevokeAPIToken`, 30 days by default, at most 365) and browser sessions (`bloomery_session` cookie, server-side, 12h by default). OIDC sign-in uses the authorization code flow with PKCE and a nonce under `/auth/login` and `/auth/callback`; the user id is the `usernameClaim` (default `preferred_username`). A cookie only authenticates a POST with a Connect/JSON/proto content type and a matching `Origin` (CSRF). `auth.tokenLogin` (on in `bloomery dev`) lets a browser sign in with a pasted token. `AuthService.WhoAmI` returns the user, sign-in method and whether they are org-admin.
 - Runners use a **runner-specific credential**, obtained with a single-use join token. The credential is bound to the runner's Ed25519 public key.
 
 ### 11.2 Authorization: two layers
@@ -1045,6 +1046,7 @@ Connect RPC, defined in `proto/bloomery/v1/`. Every RPC has a JSON/HTTP equivale
 | `ArtifactService` | `ListArtifacts`, `Download` (expiring signed URL) |
 | `RunnerService` (for runners) | `Register`, `LeaseTask`, `Heartbeat`, `StreamLogs`, `UploadArtifact`, `CompleteTask` |
 | `AdminService` | `CreateJoinToken`, `RevokeRunner`, `ListRunners`, `AuditQuery`, `AuditVerify` |
+| `AuthService` | `WhoAmI`, `CreateAPIToken`, `ListAPITokens`, `RevokeAPIToken` (ADR 0021) |
 | `MetricsService` | `ProcessMetrics` |
 
 Conventions:
@@ -1151,8 +1153,11 @@ scm:                                    # repo provider name → plugin config; 
   # gitlab: {url: "https://gitlab.example.com", tokenEnv: GITLAB_TOKEN}   # M5
 auth:
   usersFile: /etc/bloomery/users.yaml   # v0.1: static users + bearer tokens (ADR 0011)
-  # disabled: true                      # local testing only; one of the two is required
-  oidc: {issuer: "...", clientId: "...", clientSecretEnv: OIDC_SECRET}   # planned
+  # disabled: true                      # local testing only; usersFile, oidc or disabled is required
+  oidc: {issuer: "https://idp.example.com", clientId: bloomery, clientSecretEnv: BLOOMERY_OIDC_CLIENT_SECRET,
+         redirectUrl: "https://bloomery.example.com/auth/callback", usernameClaim: preferred_username}   # ADR 0021
+  sessionTTL: 12h                       # default
+  tokenLogin: false                     # default; `bloomery dev` turns it on
 signer: {plugin: file, config: {path: /var/lib/bloomery/server.key}}   # default: {plugin: file, config: {path: .bloomery/server-key.pem, create: true}}
 audit: {checkpointInterval: 1h}          # default 1h (DESIGN §20)
 eventSinks:                              # default: none (DESIGN §21)

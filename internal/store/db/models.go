@@ -8,6 +8,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type ApiToken struct {
+	ID         pgtype.UUID
+	UserID     string
+	Name       string
+	Digest     []byte
+	CreatedAt  pgtype.Timestamptz
+	ExpiresAt  pgtype.Timestamptz
+	RevokedAt  pgtype.Timestamptz
+	LastUsedAt pgtype.Timestamptz
+}
+
 type Approval struct {
 	ID        pgtype.UUID
 	NodeID    pgtype.UUID
@@ -207,6 +218,15 @@ type ServerKey struct {
 	KeyID     string
 	PublicKey []byte
 	CreatedAt pgtype.Timestamptz
+}
+
+type Session struct {
+	Digest    []byte
+	UserID    string
+	Method    string
+	CreatedAt pgtype.Timestamptz
+	ExpiresAt pgtype.Timestamptz
+	RevokedAt pgtype.Timestamptz
 }
 
 type Signal struct {
