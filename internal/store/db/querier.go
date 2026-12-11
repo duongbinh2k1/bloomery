@@ -121,6 +121,8 @@ type Querier interface {
 	// Serializes changes to one run between API calls and engine workers.
 	LockRun(ctx context.Context, runID pgtype.UUID) error
 	MarkMergeRequestCommented(ctx context.Context, arg MarkMergeRequestCommentedParams) error
+	// Records that a project's merge request was merged; returns the rows changed.
+	MarkMergeRequestMerged(ctx context.Context, arg MarkMergeRequestMergedParams) ([]MarkMergeRequestMergedRow, error)
 	MarkOutboxDispatched(ctx context.Context, arg MarkOutboxDispatchedParams) error
 	// The oldest queued task this runner can take (DESIGN §12.2). Locks the row;
 	// the caller then takes the run lock without waiting and leases it.
@@ -128,6 +130,8 @@ type Querier interface {
 	NotifyWakeup(ctx context.Context, runID pgtype.UUID) error
 	// Round-trips a query through the pool; used by the health check.
 	Ping(ctx context.Context) (int32, error)
+	// Raw counts and medians for DESIGN §22.2; ratios are computed by the caller.
+	ProcessMetrics(ctx context.Context, arg ProcessMetricsParams) (ProcessMetricsRow, error)
 	// A NULL next_attempt_at gives up: the delivery is failed.
 	RecordDeliveryFailure(ctx context.Context, arg RecordDeliveryFailureParams) error
 	RecordDeliverySuccess(ctx context.Context, arg RecordDeliverySuccessParams) error

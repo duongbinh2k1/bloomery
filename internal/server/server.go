@@ -14,6 +14,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/api"
 	"github.com/duongbinh2k1/bloomery/internal/authn"
 	"github.com/duongbinh2k1/bloomery/internal/authz"
+	"github.com/duongbinh2k1/bloomery/internal/metrics"
 	"github.com/duongbinh2k1/bloomery/internal/outbox/deliveries"
 	"github.com/duongbinh2k1/bloomery/internal/resource"
 	"github.com/duongbinh2k1/bloomery/internal/runnerapi"
@@ -43,6 +44,8 @@ type Deps struct {
 	// Runners serves RunnerService and the runner part of AdminService;
 	// nil leaves RunnerService unmounted.
 	Runners *runnerapi.Service
+	// Metrics serves MetricsService; nil leaves it unmounted.
+	Metrics *metrics.Service
 	// Deliveries serves the event-delivery part of AdminService.
 	Deliveries *deliveries.Service
 	// SCM resolves providers for inbound webhooks under /hooks/; nil leaves
@@ -76,6 +79,10 @@ func Listen(ctx context.Context, listen string, deps Deps) (*Server, error) {
 		mux.Handle(bloomeryv1connect.NewRunServiceHandler(h))
 		mux.Handle(bloomeryv1connect.NewInboxServiceHandler(h))
 		mux.Handle(bloomeryv1connect.NewEvidenceServiceHandler(api.NewEvidenceHandler(deps.Runs, deps.Log)))
+	}
+
+	if deps.Metrics != nil {
+		mux.Handle(bloomeryv1connect.NewMetricsServiceHandler(api.NewMetricsHandler(deps.Metrics, deps.Log)))
 	}
 
 	var creds *authn.Credentials

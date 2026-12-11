@@ -121,6 +121,12 @@ func TestVerifyInboundWebhook(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, scm.InboundEvent{Signal: SignalPipelineSucceeded, Branch: "run/x",
 		Payload: map[string]any{"ref": "run/x", "sha": "abc", "pipelineId": int64(42), "status": "success"}}, ev)
+	ev, err = hook("s3cret", "Merge Request Hook", `{"object_attributes":{"iid":7,"source_branch":"run/x","action":"merge","merge_commit_sha":"m1"}}`)
+	require.NoError(t, err)
+	require.Equal(t, scm.InboundEvent{Signal: SignalMRMerged, Branch: "run/x", MergedMR: "7",
+		Payload: map[string]any{"mergeRequest": "7", "sha": "m1"}}, ev)
+	_, err = hook("s3cret", "Merge Request Hook", `{"object_attributes":{"iid":7,"action":"open"}}`)
+	require.ErrorIs(t, err, scm.ErrIgnoredEvent)
 	ev, err = hook("s3cret", "Pipeline Hook", body("v1", "failed", true))
 	require.NoError(t, err)
 	require.Equal(t, SignalPipelineFailed, ev.Signal)

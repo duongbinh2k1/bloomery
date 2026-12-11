@@ -34,6 +34,7 @@ const (
 	EventApprovalRecorded = "dev.bloomery.approval.recorded"
 	EventSignalReceived   = "dev.bloomery.signal.received"
 	EventRunCancelRequest = "dev.bloomery.run.cancel_requested"
+	EventMRMerged         = "dev.bloomery.mr.merged"
 )
 
 // Limits on caller input.
@@ -127,6 +128,9 @@ func (s *Service) StartRun(ctx context.Context, actor, idemKey, project, workflo
 				Repo:          engine.RepoSnapshot{Provider: in.Project.Repo.Provider, URL: in.Project.Repo.URL, DefaultBranch: defaultBranch(in.Project)},
 				AgentProfiles: in.AgentProfiles, SandboxTemplates: in.SandboxTemplates, DataPlans: in.DataPlans, ArtifactTypes: in.ArtifactTypes,
 				Verify: in.Project.Verify}
+			for _, p := range in.Project.Packs {
+				snap.Packs = append(snap.Packs, p.Name)
+			}
 			if resource.NeedsRepo(in.Workflow) {
 				if snap.BaseCommit, err = s.baseCommit(ctx, project, snap.Repo); err != nil {
 					return nil, err

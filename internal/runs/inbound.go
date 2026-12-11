@@ -42,6 +42,11 @@ func (s *Service) DeliverInbound(ctx context.Context, provider, project string, 
 	if err != nil || len(raw) > MaxPayloadBytes {
 		return nil, reject(ref, resource.ReasonInvalid, "payload", "must be a JSON object of at most %d bytes", MaxPayloadBytes)
 	}
+	if ev.MergedMR != "" {
+		if err := s.markMerged(ctx, provider, project, ev.MergedMR); err != nil {
+			return nil, err
+		}
+	}
 	ids, err := s.store.Queries().ListRunsForInbound(ctx, db.ListRunsForInboundParams{Project: project, Branch: ev.Branch})
 	if err != nil {
 		return nil, fmt.Errorf("list runs: %w", err)
@@ -72,4 +77,28 @@ func (s *Service) DeliverInbound(ctx context.Context, provider, project string, 
 		}
 	}
 	return out, nil
+}
+
+// markMerged records that the project's merge request mrID was merged,
+// for process metrics (DESIGN §22.2).
+func (s *Service) markMerged(ctx context.Context, provider, project, mrID string) error {
+	return s.store.InTx(ctx, func(q *db.Queries) error {
+		now := s.now()
+		rows, err := q.MarkMergeRequestMerged(ctx, db.MarkMergeRequestMergedParams{Project: project, Provider: provider,
+			ExternalID: mrID, MergedAt: pgtype.Timestamptz{Time: now, Valid: true}})
+		if err != nil {
+			return fmt.Errorf("mark merge request merged: %w", err)
+		}
+		for _, m := range rows {
+			run, err := q.GetRun(ctx, m.RunID)
+			if err != nil {
+				return fmt.Errorf("load run: %w", err)
+			}
+			if err := record(ctx, q, run, "hook/"+provider, "mr.merged", EventMRMerged, map[string]any{
+				"runId": audit.UUIDString(m.RunID), "mergeRequest": mrID, "url": m.Url}, now); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

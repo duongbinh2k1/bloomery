@@ -135,6 +135,8 @@ type Snapshot struct {
 	DataPlans        map[string]api.DataPlanSpec        `json:"dataPlans,omitempty"`
 	// ArtifactTypes are the packs' artifact contracts by name (DESIGN §17.3).
 	ArtifactTypes map[string]api.ArtifactType `json:"artifactTypes,omitempty"`
+	// Packs are the names of the project's packs, for metrics filters.
+	Packs []string `json:"packs,omitempty"`
 	// Verify is the project's verification configuration (DESIGN §17).
 	Verify *api.ProjectVerify `json:"verify,omitempty"`
 }

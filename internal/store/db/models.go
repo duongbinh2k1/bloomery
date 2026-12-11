@@ -112,6 +112,31 @@ type MergeRequest struct {
 	SourceSha               string
 	CreatedAt               pgtype.Timestamptz
 	VerificationCommentedAt pgtype.Timestamptz
+	MergedAt                pgtype.Timestamptz
+}
+
+type MetricNodeGroup struct {
+	RunID            pgtype.UUID
+	NodeKey          string
+	ItemIndex        pgtype.Int4
+	Type             interface{}
+	Visits           interface{}
+	FirstSucceeded   bool
+	Finished         bool
+	UntouchedSuccess bool
+	Succeeded        bool
+}
+
+type MetricRun struct {
+	ID         pgtype.UUID
+	Project    string
+	Workflow   string
+	Status     string
+	CostUsd    pgtype.Numeric
+	CreatedAt  pgtype.Timestamptz
+	FinishedAt pgtype.Timestamptz
+	Packs      []string
+	Accepted   bool
 }
 
 type NodeInstance struct {

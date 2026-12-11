@@ -50,6 +50,7 @@ const (
 const (
 	SignalPipelineSucceeded = "ci.pipeline.succeeded"
 	SignalPipelineFailed    = "ci.pipeline.failed"
+	SignalMRMerged          = "scm.mr.merged"
 )
 
 // idemMarker hides a merge request's idempotency key in its description.
@@ -325,6 +326,32 @@ func (p *Provider) CommentMergeRequest(ctx context.Context, ref scm.MRRef, body 
 	return err
 }
 
+// mergeRequestHook is the part of a GitLab "Merge Request Hook" payload used here.
+type mergeRequestHook struct {
+	ObjectAttributes struct {
+		IID          int    `json:"iid"`
+		SourceBranch string `json:"source_branch"`
+		Action       string `json:"action"`
+		MergeSHA     string `json:"merge_commit_sha"`
+	} `json:"object_attributes"`
+}
+
+// mergeRequestEvent maps a merged merge request to scm.mr.merged with
+// payload {mergeRequest, sha}; other actions are scm.ErrIgnoredEvent.
+func mergeRequestEvent(r *http.Request) (scm.InboundEvent, error) {
+	var h mergeRequestHook
+	if err := json.NewDecoder(io.LimitReader(r.Body, maxBody)).Decode(&h); err != nil {
+		return scm.InboundEvent{}, fmt.Errorf("scm gitlab: decode merge request hook: %w", err)
+	}
+	a := h.ObjectAttributes
+	if a.Action != "merge" || a.IID <= 0 {
+		return scm.InboundEvent{}, scm.ErrIgnoredEvent
+	}
+	id := strconv.Itoa(a.IID)
+	return scm.InboundEvent{Signal: SignalMRMerged, Branch: a.SourceBranch, MergedMR: id,
+		Payload: map[string]any{"mergeRequest": id, "sha": a.MergeSHA}}, nil
+}
+
 // pipelineHook is the part of a GitLab "Pipeline Hook" payload used here.
 type pipelineHook struct {
 	ObjectKind       string `json:"object_kind"`
@@ -348,7 +375,11 @@ func (p *Provider) VerifyInboundWebhook(r *http.Request) (scm.InboundEvent, erro
 	if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Gitlab-Token")), []byte(p.secret)) != 1 {
 		return scm.InboundEvent{}, errors.New("scm gitlab: X-Gitlab-Token does not match")
 	}
-	if r.Header.Get("X-Gitlab-Event") != "Pipeline Hook" {
+	switch r.Header.Get("X-Gitlab-Event") {
+	case "Pipeline Hook":
+	case "Merge Request Hook":
+		return mergeRequestEvent(r)
+	default:
 		return scm.InboundEvent{}, scm.ErrIgnoredEvent
 	}
 	var h pipelineHook

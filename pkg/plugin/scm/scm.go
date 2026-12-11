@@ -68,6 +68,10 @@ type InboundEvent struct {
 	Signal  string
 	Branch  string
 	Payload map[string]any
+	// MergedMR is set when the event reports that the merge request with
+	// this id (MR.ID) was merged; the server records it for process
+	// metrics (DESIGN §22.2).
+	MergedMR string
 }
 
 // Provider integrates one kind of SCM.

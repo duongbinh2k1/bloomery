@@ -11,6 +11,7 @@ import (
 
 	"github.com/duongbinh2k1/bloomery/internal/attest"
 	"github.com/duongbinh2k1/bloomery/internal/audit"
+	"github.com/duongbinh2k1/bloomery/internal/metrics"
 	"github.com/duongbinh2k1/bloomery/internal/outbox"
 	"github.com/duongbinh2k1/bloomery/internal/outbox/deliveries"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
@@ -155,7 +156,7 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 		}
 	}
 	srv, err := server.Listen(ctx, cfg.Listen, server.Deps{DB: st, Version: version, Log: log, Resources: svc,
-		Auth: auth, AuthWeb: authWeb, Authorizer: az,
+		Auth: auth, AuthWeb: authWeb, Authorizer: az, Metrics: metrics.New(st, az),
 		Runs: runs.New(st, svc, az, nil, runs.WithSCM(runs.SCMResolver(scmFor)), runs.WithArtifacts(arts)), Runners: runners,
 		Deliveries: deliveries.New(st, az), SCM: runs.SCMResolver(scmFor)})
 	if err != nil {

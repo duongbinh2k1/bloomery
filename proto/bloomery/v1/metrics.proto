@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+package bloomery.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// MetricsService reports process metrics (DESIGN §22.2).
+service MetricsService {
+  // ProcessMetrics computes the metrics over top-level runs matching the
+  // filter. A project filter needs read access to it; metrics across
+  // projects need org-admin.
+  rpc ProcessMetrics(ProcessMetricsRequest) returns (ProcessMetricsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+message ProcessMetricsRequest {
+  string project = 1;
+  string workflow = 2;
+  string pack = 3;
+  // Runs created in [since, until); unset means unbounded.
+  google.protobuf.Timestamp since = 4;
+  google.protobuf.Timestamp until = 5;
+}
+
+// MetricValue is unset when there were no samples.
+message MetricValue {
+  double value = 1;
+  int64 samples = 2;
+}
+
+message ProcessMetricsResponse {
+  int64 runs = 1;
+  int64 succeeded_runs = 2;
+  int64 accepted_runs = 3;
+  double total_cost_usd = 4;
+  // Share of agent nodes that succeeded at visit 1 without being revisited.
+  MetricValue first_pass_rate = 5;
+  // Extra visits per node that looped.
+  MetricValue rework_avg = 6;
+  // Median seconds from waiting_approval to a decision.
+  MetricValue approval_wait_seconds = 7;
+  // Median seconds from run creation to success.
+  MetricValue lead_time_seconds = 8;
+  // Total cost divided by runs whose merge request was merged.
+  MetricValue cost_per_accepted_usd = 9;
+  // Share of succeeded non-human nodes that needed no feedback or raised budget.
+  MetricValue auto_rate = 10;
+}

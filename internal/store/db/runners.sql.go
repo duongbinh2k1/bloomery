@@ -72,7 +72,7 @@ func (q *Queries) ClaimJoinToken(ctx context.Context, arg ClaimJoinTokenParams) 
 }
 
 const claimUncommentedMergeRequest = `-- name: ClaimUncommentedMergeRequest :one
-SELECT mr.id, mr.run_id, mr.node_id, mr.task_id, mr.provider, mr.external_id, mr.url, mr.source_branch, mr.target_branch, mr.source_sha, mr.created_at, mr.verification_commented_at FROM merge_requests mr
+SELECT mr.id, mr.run_id, mr.node_id, mr.task_id, mr.provider, mr.external_id, mr.url, mr.source_branch, mr.target_branch, mr.source_sha, mr.created_at, mr.verification_commented_at, mr.merged_at FROM merge_requests mr
 WHERE mr.verification_commented_at IS NULL
   AND EXISTS (SELECT 1 FROM attestations a WHERE a.subject_kind = 'run' AND a.subject_id = mr.run_id)
 ORDER BY mr.created_at, mr.id
@@ -98,6 +98,7 @@ func (q *Queries) ClaimUncommentedMergeRequest(ctx context.Context) (MergeReques
 		&i.SourceSha,
 		&i.CreatedAt,
 		&i.VerificationCommentedAt,
+		&i.MergedAt,
 	)
 	return i, err
 }
@@ -313,7 +314,7 @@ INSERT INTO merge_requests (run_id, node_id, task_id, provider, external_id, url
                             target_branch, source_sha, created_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 ON CONFLICT (task_id) DO UPDATE SET url = EXCLUDED.url
-RETURNING id, run_id, node_id, task_id, provider, external_id, url, source_branch, target_branch, source_sha, created_at, verification_commented_at
+RETURNING id, run_id, node_id, task_id, provider, external_id, url, source_branch, target_branch, source_sha, created_at, verification_commented_at, merged_at
 `
 
 type InsertMergeRequestParams struct {
@@ -356,6 +357,7 @@ func (q *Queries) InsertMergeRequest(ctx context.Context, arg InsertMergeRequest
 		&i.SourceSha,
 		&i.CreatedAt,
 		&i.VerificationCommentedAt,
+		&i.MergedAt,
 	)
 	return i, err
 }
@@ -498,7 +500,7 @@ func (q *Queries) LeaseTask(ctx context.Context, arg LeaseTaskParams) (Task, err
 }
 
 const listMergeRequests = `-- name: ListMergeRequests :many
-SELECT id, run_id, node_id, task_id, provider, external_id, url, source_branch, target_branch, source_sha, created_at, verification_commented_at FROM merge_requests WHERE run_id = $1 ORDER BY created_at, id
+SELECT id, run_id, node_id, task_id, provider, external_id, url, source_branch, target_branch, source_sha, created_at, verification_commented_at, merged_at FROM merge_requests WHERE run_id = $1 ORDER BY created_at, id
 `
 
 func (q *Queries) ListMergeRequests(ctx context.Context, runID pgtype.UUID) ([]MergeRequest, error) {
@@ -523,6 +525,7 @@ func (q *Queries) ListMergeRequests(ctx context.Context, runID pgtype.UUID) ([]M
 			&i.SourceSha,
 			&i.CreatedAt,
 			&i.VerificationCommentedAt,
+			&i.MergedAt,
 		); err != nil {
 			return nil, err
 		}
