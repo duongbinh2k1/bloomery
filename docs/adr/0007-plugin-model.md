@@ -22,9 +22,11 @@ Three ways to load a plugin, all behind the same public interfaces in
    registry. Builtins use exactly the public interface.
 2. **Out-of-process:** a child process speaking gRPC through go-plugin.
    A crash fails only the operation that used it. Details: ADR 0023.
-3. **Container step:** a `script` node or a verify check runs a command in
-   the sandbox, whose image comes from a `SandboxTemplate`. Nothing to
-   implement, no SDK.
+3. **Container step:** a `script` node runs a command in a sandbox built
+   from a `SandboxTemplate` image, and each node may name its own template
+   (`sandbox:`). Nothing to implement, no SDK. DESIGN §23.2 describes this
+   as running "an arbitrary image"; as built, the image always comes from
+   a SandboxTemplate, so it is reviewed as a resource like any other.
 
 External plugins are distributed as OCI artifacts signed with cosign and
 pinned by digest in a `PluginInstall` (ADR 0024).
@@ -37,6 +39,9 @@ pinned by digest in a `PluginInstall` (ADR 0024).
 - gRPC adds a proto per interface and an adapter to maintain.
 
 ## Alternatives considered
+The design did not record the alternatives; these are the reasons as
+understood when this record was written.
+
 - **Go `plugin` package (.so):** needs the exact same toolchain and
   dependency versions as the host, does not work on all platforms, and a
   crash takes down the server.

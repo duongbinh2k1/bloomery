@@ -23,15 +23,18 @@ Use the open formats as they are (DESIGN G4):
   MCP gateway fronts remote ones with credentials and tool pins
   (ADR 0025, step C).
 - **AGENTS.md** in the repository for project guidance. It travels with the
-  code; the harness reads it from the workspace, and Bloomery does not copy
-  or rewrite it.
+  code and is in the agent's workspace; Bloomery does not copy or rewrite
+  it. Whether the agent reads it depends on the agent: Bloomery does not
+  yet pass it to agents that look for another file (Claude Code reads
+  `CLAUDE.md`). That is open work in `docs/BACKLOG.md`.
 
 Bloomery adds governance around these formats (review, risk tiers,
 policy, evidence), never a new format.
 
 ## Consequences
-- Skills and MCP servers written for any compatible agent work in
-  Bloomery, and the other way round.
+- Skills and MCP servers written for other agents can be used as they
+  are, as long as the harness supports them. Today only the Claude Code
+  harness installs skills and MCP configuration.
 - A harness plugin maps the formats to its agent (for Claude Code: skills
   in its config directory, `--mcp-config`). A harness without skill or MCP
   support says so in `harness.Info`.
@@ -39,6 +42,9 @@ policy, evidence), never a new format.
   versioning its own.
 
 ## Alternatives considered
+The design did not record the alternatives; these are the reasons as
+understood when this record was written.
+
 - **A Bloomery prompt and tool format:** full control, but every user would
   have to rewrite what they already have, and every harness would need a
   translator.
