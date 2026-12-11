@@ -1,0 +1,86 @@
+syntax = "proto3";
+
+package bloomery.plugin.v1alpha1;
+
+import "bloomery/plugin/v1alpha1/plugin.proto";
+import "bloomery/plugin/v1alpha1/sandbox.proto";
+
+// Harness mirrors pkg/plugin/harness.Harness. The sandbox it runs in is
+// served by the host on a go-plugin broker connection: sandbox_broker_id
+// names it, and the plugin calls SandboxProvider on that connection with
+// sandbox_id.
+service Harness {
+  rpc Init(InitRequest) returns (InitResponse);
+  rpc Info(Empty) returns (HarnessInfo);
+  rpc Prepare(PrepareRequest) returns (Empty);
+  // Run and Resume stream the agent's output and end with the result.
+  rpc Run(HarnessRunRequest) returns (stream HarnessOutput);
+  rpc Resume(HarnessRunRequest) returns (stream HarnessOutput);
+}
+
+message HarnessInfo {
+  string name = 1;
+  string version = 2;
+  bool supports_resume = 3;
+  bool supports_mcp = 4;
+  bool supports_skills = 5;
+}
+
+message HarnessSandbox {
+  uint32 broker_id = 1;
+  string sandbox_id = 2;
+}
+
+message Skill {
+  string name = 1;
+  string digest = 2;
+  repeated File files = 3;
+}
+
+message MCPServer {
+  string name = 1;
+  repeated string command = 2;
+  string url = 3;
+  map<string, string> env = 4;
+}
+
+message PrepareRequest {
+  HarnessSandbox sandbox = 1;
+  string model = 2;
+  int32 max_turns = 3;
+  repeated string allowed_tools = 4;
+  repeated Skill skills = 5;
+  repeated MCPServer mcp_servers = 6;
+  string gateway_url = 7;
+  string virtual_key = 8;
+}
+
+message HarnessRunRequest {
+  HarnessSandbox sandbox = 1;
+  // session_id is set for Resume.
+  string session_id = 2;
+  string prompt = 3;
+  string system_prompt = 4;
+  string task_id = 5;
+  string node_key = 6;
+  map<string, string> env = 7;
+}
+
+message HarnessResult {
+  int32 exit_code = 1;
+  string session_id = 2;
+  int64 input_tokens = 3;
+  int64 output_tokens = 4;
+  double cost_usd = 5;
+  // outputs_json is the agent's outputs object as JSON.
+  bytes outputs_json = 6;
+  string transcript_ref = 7;
+}
+
+message HarnessOutput {
+  oneof msg {
+    bytes stdout = 1;
+    bytes stderr = 2;
+    HarnessResult result = 3;
+  }
+}

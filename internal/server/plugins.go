@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"sync"
@@ -12,6 +13,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/gateway"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/signer"
+	"github.com/duongbinh2k1/bloomery/pkg/pluginhost"
 )
 
 // SCMResolver returns the provider configured for a repository provider name.
@@ -19,10 +21,10 @@ type SCMResolver func(provider string) (scm.Provider, error)
 
 // NewSCMResolver builds every configured SCM provider up front, so a bad
 // config fails at startup, and resolves them by name.
-func NewSCMResolver(cfgs map[string]map[string]any) (SCMResolver, error) {
+func NewSCMResolver(ctx context.Context, h *pluginhost.Host, cfgs map[string]map[string]any) (SCMResolver, error) {
 	providers := make(map[string]scm.Provider, len(cfgs))
 	for name, c := range cfgs {
-		p, err := scm.Builtins.New(name, plugin.Config(c))
+		p, err := pluginhost.Open(ctx, h, scm.Builtins, name, plugin.Config(c))
 		if err != nil {
 			return nil, fmt.Errorf("scm %s: %w", name, err)
 		}
@@ -45,8 +47,8 @@ func NewSCMResolver(cfgs map[string]map[string]any) (SCMResolver, error) {
 }
 
 // NewSigner builds the configured server signer.
-func NewSigner(c PluginConfig) (signer.Signer, error) {
-	s, err := signer.Builtins.New(c.Plugin, plugin.Config(c.Config))
+func NewSigner(ctx context.Context, h *pluginhost.Host, c PluginConfig) (signer.Signer, error) {
+	s, err := pluginhost.Open(ctx, h, signer.Builtins, c.Plugin, plugin.Config(c.Config))
 	if err != nil {
 		return nil, fmt.Errorf("signer: %w", err)
 	}
@@ -67,11 +69,11 @@ func NewEventSinks(cfgs []EventSinkConfig) ([]outbox.Sink, error) {
 }
 
 // NewGateway builds the configured model gateway; unset means passthrough.
-func NewGateway(c PluginConfig) (gateway.Gateway, error) {
+func NewGateway(ctx context.Context, h *pluginhost.Host, c PluginConfig) (gateway.Gateway, error) {
 	if c.Plugin == "" {
 		c.Plugin = "passthrough"
 	}
-	g, err := gateway.Builtins.New(c.Plugin, plugin.Config(c.Config))
+	g, err := pluginhost.Open(ctx, h, gateway.Builtins, c.Plugin, plugin.Config(c.Config))
 	if err != nil {
 		return nil, fmt.Errorf("gateway: %w", err)
 	}

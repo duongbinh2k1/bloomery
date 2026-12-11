@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/duongbinh2k1/bloomery/pkg/plugin"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/grpcadapter"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 	_ "github.com/duongbinh2k1/bloomery/plugins/builtin"
 	"github.com/duongbinh2k1/bloomery/plugins/scm-gitlab/gitlabtest"
@@ -69,6 +70,10 @@ func TestBuiltinProviders(t *testing.T) {
 			p, err := scm.Builtins.New(name, cfg)
 			require.NoError(t, err)
 			Run(t, p, f)
+			t.Run("over grpc", func(t *testing.T) {
+				f, cfg := fx(t)
+				Run(t, grpcadapter.Connect(t, func(c plugin.Config) (scm.Provider, error) { return scm.Builtins.New(name, c) }, cfg), f)
+			})
 		})
 	}
 }

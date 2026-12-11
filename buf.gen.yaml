@@ -5,6 +5,10 @@ managed:
   override:
     - file_option: go_package_prefix
       value: github.com/duongbinh2k1/bloomery/gen/go
+inputs:
+  - directory: proto
+    exclude_paths:
+      - proto/bloomery/plugin
 plugins:
   - local: protoc-gen-go
     out: gen/go

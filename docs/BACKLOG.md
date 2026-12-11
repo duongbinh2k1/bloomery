@@ -43,3 +43,5 @@ or to an issue.
 | Browser end-to-end tests for the UI | M8 | The UI was checked by hand in a browser (PROGRESS M8); unit tests cover its pure logic and Go tests cover the API it calls. Add Playwright runs against `bloomery dev --demo`. |
 | Merged-MR events from `scm-local` | ADR 0022, M8 | Only GitLab reports merges, so `costPerAccepted` stays unset with the local SCM. |
 | UI: personal API tokens page | ADR 0021, M8 | `AuthService.Create/List/RevokeAPIToken` exist; the UI has no page for them yet. |
+| `TemplateBuilder` and `Attacher` over gRPC | ADR 0023, M9 | External sandbox providers get setup run in every sandbox and no helper services. |
+| Out-of-process artifact stores, event sinks, actions, data providers | ADR 0023, M9 | Builtin-only in v0.1. |

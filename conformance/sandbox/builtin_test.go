@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/grpcadapter"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
 	_ "github.com/duongbinh2k1/bloomery/plugins/builtin"
 )
@@ -29,6 +31,9 @@ func TestBuiltinProviders(t *testing.T) {
 			p, err := sandbox.Builtins.New(name, nil)
 			require.NoError(t, err)
 			Run(t, p)
+			t.Run("over grpc", func(t *testing.T) {
+				Run(t, grpcadapter.Connect(t, func(c plugin.Config) (sandbox.Provider, error) { return sandbox.Builtins.New(name, c) }, nil))
+			})
 		})
 	}
 }

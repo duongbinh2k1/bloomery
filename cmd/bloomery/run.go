@@ -15,6 +15,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/outbox"
 	"github.com/duongbinh2k1/bloomery/internal/outbox/deliveries"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
+	"github.com/duongbinh2k1/bloomery/pkg/pluginhost"
 	"github.com/duongbinh2k1/bloomery/pkg/telemetry"
 	_ "github.com/duongbinh2k1/bloomery/plugins/builtin" // register builtin plugins
 
@@ -49,6 +50,8 @@ type serveConfig struct {
 	Signer server.PluginConfig
 	// Gateway issues per-task model keys; unset means passthrough.
 	Gateway server.PluginConfig
+	// Plugins declares out-of-process plugins (DESIGN §23.2).
+	Plugins map[string]pluginhost.External
 	// CheckpointInterval is how often audit checkpoints are signed; zero
 	// means audit.DefaultCheckpointInterval.
 	CheckpointInterval time.Duration
@@ -98,7 +101,16 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	if cfg.Signer.Plugin == "" {
 		cfg.Signer = server.DefaultSigner(server.DefaultServerKey)
 	}
-	sg, err := server.NewSigner(cfg.Signer)
+	plugins, err := pluginhost.New(cfg.Plugins)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := plugins.Close(); err != nil {
+			log.WarnContext(ctx, "stop plugins", "error", err)
+		}
+	}()
+	sg, err := server.NewSigner(ctx, plugins, cfg.Signer)
 	if err != nil {
 		return err
 	}
@@ -133,7 +145,7 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	if cfg.ArtifactStore.Plugin == "" {
 		cfg.ArtifactStore = server.PluginConfig{Plugin: "fs", Config: map[string]any{"dir": server.DefaultArtifactDir}}
 	}
-	scmFor, err := server.NewSCMResolver(cfg.SCM)
+	scmFor, err := server.NewSCMResolver(ctx, plugins, cfg.SCM)
 	if err != nil {
 		return err
 	}
@@ -141,7 +153,7 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	if err != nil {
 		return err
 	}
-	gw, err := server.NewGateway(cfg.Gateway)
+	gw, err := server.NewGateway(ctx, plugins, cfg.Gateway)
 	if err != nil {
 		return err
 	}

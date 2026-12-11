@@ -7,6 +7,7 @@ import (
 
 	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/gateway"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/grpcadapter"
 	_ "github.com/duongbinh2k1/bloomery/plugins/builtin"
 	"github.com/duongbinh2k1/bloomery/plugins/gateway-litellm/litellmtest"
 )
@@ -29,6 +30,9 @@ func TestBuiltinGateways(t *testing.T) {
 			g, err := gateway.Builtins.New(name, cfg)
 			require.NoError(t, err)
 			Run(t, g, spenders[name])
+			t.Run("over grpc", func(t *testing.T) {
+				Run(t, grpcadapter.Connect(t, func(c plugin.Config) (gateway.Gateway, error) { return gateway.Builtins.New(name, c) }, cfg), spenders[name])
+			})
 		})
 	}
 }

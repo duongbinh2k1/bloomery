@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"github.com/duongbinh2k1/bloomery/pkg/pluginhost"
 	"io"
 	"os"
 	"time"
@@ -44,6 +45,9 @@ type Config struct {
 	Events     EventsConfig      `yaml:"events"`
 	// Telemetry exports traces over OTLP/HTTP (DESIGN §22.1); off by default.
 	Telemetry telemetry.Config `yaml:"telemetry"`
+	// Plugins declares out-of-process plugins by name (DESIGN §23.2); the
+	// scm, signer and gateway settings may then use those names.
+	Plugins map[string]pluginhost.External `yaml:"plugins"`
 }
 
 // AuditConfig configures the audit log (DESIGN §20).

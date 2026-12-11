@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/duongbinh2k1/bloomery/pkg/pluginhost"
 	"log/slog"
 	"net/http"
 	"os"
@@ -49,7 +50,9 @@ type Runner struct {
 	signer    signer.Signer
 	sandbox   sandbox.Provider
 	harnesses map[string]harness.Harness
-	log       *slog.Logger
+	// plugins owns the out-of-process plugins; Run stops them on return.
+	plugins *pluginhost.Host
+	log     *slog.Logger
 	// heartbeat is the interval; tests shorten it.
 	heartbeat time.Duration
 }
@@ -73,27 +76,24 @@ func New(ctx context.Context, cfg Config, log *slog.Logger) (*Runner, error) {
 	if err != nil {
 		return nil, fmt.Errorf("runner key: %w", err)
 	}
-	sp, err := sandbox.Builtins.New(cfg.Sandbox.Plugin, plugin.Config(cfg.Sandbox.Config))
+	plugins, err := pluginhost.New(cfg.Plugins)
 	if err != nil {
-		return nil, fmt.Errorf("sandbox: %w", err)
+		return nil, fmt.Errorf("runner: %w", err)
 	}
-	hs := make(map[string]harness.Harness, len(cfg.Harnesses))
-	for _, name := range cfg.Harnesses {
-		h, err := harness.Builtins.New(name, plugin.Config(cfg.HarnessConfig[name]))
-		if err != nil {
-			return nil, fmt.Errorf("harness %s: %w", name, err)
-		}
-		hs[name] = h
+	r := &Runner{cfg: cfg, signer: sg, plugins: plugins, log: log, heartbeat: heartbeatEvery}
+	if err := r.openPlugins(ctx); err != nil {
+		_ = plugins.Close()
+		return nil, err
 	}
-	r := &Runner{cfg: cfg, signer: sg, sandbox: sp, harnesses: hs, log: log, heartbeat: heartbeatEvery}
 	cred, err := r.credential(ctx)
 	if err != nil {
+		_ = plugins.Close()
 		return nil, err
 	}
 	r.client = bloomeryv1connect.NewRunnerServiceClient(http.DefaultClient, cfg.Server,
 		connect.WithInterceptors(bearer("Bearer "+cred)))
 	log.InfoContext(ctx, "runner ready", "name", cfg.Name, "key_id", sg.KeyID(), "sandbox", cfg.Sandbox.Plugin,
-		"isolation", string(sp.Info().Isolation), "harnesses", strings.Join(cfg.Harnesses, ","), "capacity", cfg.Capacity)
+		"isolation", string(r.sandbox.Info().Isolation), "harnesses", strings.Join(cfg.Harnesses, ","), "capacity", cfg.Capacity)
 	return r, nil
 }
 
@@ -170,7 +170,32 @@ func (r *Runner) checkMounts(mounts []sandbox.Mount) error {
 
 // Run leases and executes tasks until ctx ends, with up to Capacity tasks
 // at once.
+// openPlugins builds the sandbox provider and the harnesses.
+func (r *Runner) openPlugins(ctx context.Context) error {
+	sp, err := pluginhost.Open(ctx, r.plugins, sandbox.Builtins, r.cfg.Sandbox.Plugin, plugin.Config(r.cfg.Sandbox.Config))
+	if err != nil {
+		return fmt.Errorf("sandbox: %w", err)
+	}
+	r.sandbox = sp
+	r.harnesses = make(map[string]harness.Harness, len(r.cfg.Harnesses))
+	for _, name := range r.cfg.Harnesses {
+		h, err := pluginhost.Open(ctx, r.plugins, harness.Builtins, name, plugin.Config(r.cfg.HarnessConfig[name]))
+		if err != nil {
+			return fmt.Errorf("harness %s: %w", name, err)
+		}
+		r.harnesses[name] = h
+	}
+	return nil
+}
+
+// Run leases and executes tasks until ctx ends, then stops the runner's
+// plugin processes.
 func (r *Runner) Run(ctx context.Context) error {
+	defer func() {
+		if err := r.plugins.Close(); err != nil {
+			r.log.WarnContext(ctx, "stop plugins", "error", err)
+		}
+	}()
 	var wg sync.WaitGroup
 	for i := range r.cfg.Capacity {
 		wg.Add(1)

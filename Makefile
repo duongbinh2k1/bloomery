@@ -8,10 +8,11 @@ LDFLAGS   := -s -w -X main.version=$(VERSION)
 
 # Dev tools are pinned per tool in tools/<name>/go.mod (one module each, so
 # their dependency graphs cannot conflict) and installed into bin/tools.
-TOOLS := buf protoc-gen-go protoc-gen-connect-go sqlc golangci-lint
+TOOLS := buf protoc-gen-go protoc-gen-connect-go protoc-gen-go-grpc sqlc golangci-lint
 tool_pkg_buf                   := github.com/bufbuild/buf/cmd/buf
 tool_pkg_protoc-gen-go         := google.golang.org/protobuf/cmd/protoc-gen-go
 tool_pkg_protoc-gen-connect-go := connectrpc.com/connect/cmd/protoc-gen-connect-go
+tool_pkg_protoc-gen-go-grpc    := google.golang.org/grpc/cmd/protoc-gen-go-grpc
 tool_pkg_sqlc                  := github.com/sqlc-dev/sqlc/cmd/sqlc
 tool_pkg_golangci-lint         := github.com/golangci/golangci-lint/v2/cmd/golangci-lint
 
@@ -46,8 +47,9 @@ lint: $(TOOLS_BIN)/golangci-lint $(TOOLS_BIN)/buf
 	$(TOOLS_BIN)/golangci-lint run ./...
 	$(TOOLS_BIN)/buf lint
 
-generate: $(addprefix $(TOOLS_BIN)/,buf protoc-gen-go protoc-gen-connect-go sqlc)
+generate: $(addprefix $(TOOLS_BIN)/,buf protoc-gen-go protoc-gen-connect-go protoc-gen-go-grpc sqlc)
 	PATH="$(TOOLS_BIN):$$PATH" $(TOOLS_BIN)/buf generate
+	PATH="$(TOOLS_BIN):$$PATH" $(TOOLS_BIN)/buf generate --template buf.gen.plugin.yaml
 	$(TOOLS_BIN)/sqlc generate
 
 # Fails if generated code is out of date (used in CI).

@@ -68,8 +68,8 @@ func TestResolveConfig(t *testing.T) {
 		},
 		{
 			name:    "unknown key is rejected, not ignored",
-			file:    "database: {url: postgres://file}\nplugins: {}\n",
-			wantErr: "field plugins not found",
+			file:    "database: {url: postgres://file}\nplugin: {}\n",
+			wantErr: "field plugin not found",
 		},
 		{
 			name:    "auth must be configured",

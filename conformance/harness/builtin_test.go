@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/duongbinh2k1/bloomery/pkg/plugin"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/grpcadapter"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
 	_ "github.com/duongbinh2k1/bloomery/plugins/builtin"
@@ -35,6 +36,15 @@ func TestBuiltinHarnesses(t *testing.T) {
 			require.NoError(t, err)
 			t.Cleanup(func() { _ = sb.Destroy(context.Background()) })
 			Run(t, h, sb)
+			t.Run("over grpc", func(t *testing.T) {
+				h := grpcadapter.Connect(t, func(c plugin.Config) (harness.Harness, error) { return harness.Builtins.New(name, c) }, cfgs[name])
+				sb, err := sp.Create(t.Context(), sandbox.Spec{
+					Workdir: "/workspace", Mounts: []sandbox.Mount{{Source: t.TempDir(), Target: "/workspace"}},
+				})
+				require.NoError(t, err)
+				t.Cleanup(func() { _ = sb.Destroy(context.Background()) })
+				Run(t, h, sb)
+			})
 		})
 	}
 }

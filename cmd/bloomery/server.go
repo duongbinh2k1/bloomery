@@ -40,7 +40,7 @@ func newServerCmd() *cobra.Command {
 			if pending {
 				return errors.New("database schema is out of date: run 'bloomery migrate up'")
 			}
-			sc := serveConfig{Listen: cfg.Listen, DatabaseURL: cfg.Database.URL, SCM: cfg.SCM, ArtifactStore: cfg.ArtifactStore, Signer: cfg.Signer, Gateway: cfg.Gateway, EventSinks: cfg.EventSinks, Events: cfg.Events, Telemetry: cfg.Telemetry,
+			sc := serveConfig{Listen: cfg.Listen, DatabaseURL: cfg.Database.URL, SCM: cfg.SCM, ArtifactStore: cfg.ArtifactStore, Signer: cfg.Signer, Gateway: cfg.Gateway, Plugins: cfg.Plugins, EventSinks: cfg.EventSinks, Events: cfg.Events, Telemetry: cfg.Telemetry,
 				CheckpointInterval: cfg.Audit.CheckpointInterval, OIDC: cfg.Auth.OIDC, TokenLogin: cfg.Auth.TokenLogin, SessionTTL: cfg.Auth.SessionTTL}
 			if cfg.Auth.UsersFile != "" {
 				if sc.Users, err = authn.Load(cfg.Auth.UsersFile); err != nil {

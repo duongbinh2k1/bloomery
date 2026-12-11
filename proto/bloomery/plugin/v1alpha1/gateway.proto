@@ -1,0 +1,44 @@
+syntax = "proto3";
+
+package bloomery.plugin.v1alpha1;
+
+import "bloomery/plugin/v1alpha1/plugin.proto";
+
+// Gateway mirrors pkg/plugin/gateway.Gateway.
+service Gateway {
+  rpc Init(InitRequest) returns (InitResponse);
+  rpc Info(Empty) returns (GatewayInfo);
+  rpc IssueKey(IssueKeyRequest) returns (GatewayKey);
+  rpc Usage(KeyRef) returns (GatewayUsage);
+  rpc RevokeKey(KeyRef) returns (Empty);
+}
+
+message GatewayInfo {
+  string name = 1;
+  bool authoritative_usage = 2;
+}
+
+message IssueKeyRequest {
+  string task_id = 1;
+  string run_id = 2;
+  double max_budget_usd = 3;
+  repeated string models = 4;
+  int64 ttl_ms = 5;
+}
+
+message GatewayKey {
+  string id = 1;
+  string value = 2;
+  string base_url = 3;
+  int64 expires_at_unix_ms = 4;
+}
+
+message KeyRef {
+  string id = 1;
+}
+
+message GatewayUsage {
+  double spend_usd = 1;
+  int64 input_tokens = 2;
+  int64 output_tokens = 3;
+}

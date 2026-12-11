@@ -997,6 +997,7 @@ Cách hiện thực (M8, ADR 0022): `MetricsService.ProcessMetrics` tính các c
 
 1. **Builtin:** biên dịch chung vào binary, tự đăng ký qua `<interface>.Builtins.Register(name, factory)` (một `plugin.Registry` có kiểu) trong `init()` của gói `plugins/...`. Dùng **đúng** interface công khai, không có đường tắt nội bộ.
 2. **Ngoài tiến trình (gRPC, go-plugin):** mỗi interface có một bản proto tương ứng trong `proto/bloomery/plugin/v1alpha1/`. Một gói adapter chuyển giữa Go interface và gRPC ở cả hai phía. Plugin chạy thành tiến trình con, giao tiếp qua handshake và mTLS do go-plugin cung cấp. Plugin crash thì lõi không chết, chỉ thao tác liên quan bị lỗi.
+   Cách hiện thực (M9, ADR 0023): `pkg/plugin/grpcadapter` (`Serve` trong binary plugin, `Launch` ở phía host) phủ sandbox, harness, scm, signer và gateway; harness gọi ngược tới sandbox của nó qua một kết nối broker của go-plugin do host phục vụ trong từng lời gọi; lỗi sentinel vẫn dùng được với `errors.Is`. Plugin được khai báo trong server.yaml/runner.yaml ở `plugins: {<tên>: {path, env}}` rồi dùng bằng tên đó; tiến trình con chỉ nhận môi trường tối thiểu cộng các biến được nêu trong `env`. Plugin mẫu là `examples/plugins/sandbox-echo`.
 3. **Container step:** node `script` hoặc check tùy chỉnh chạy một image bất kỳ trong sandbox. Không cần SDK.
 
 Ngoài ra, mức không cần code là Pack, Workflow, Policy, Skill.
@@ -1096,6 +1097,7 @@ bloomery/
 ├── pkg/                       # PUBLIC, ổn định: dành cho tác giả plugin
 │   ├── plugin/{sandbox,data,harness,scm,gateway,signer,artifact,events,nodetype,action,verify,admission}/
 │   ├── plugin/grpcadapter/    # chuyển đổi interface <-> gRPC
+│   ├── pluginhost/            # phân giải tên plugin: builtin hoặc ngoài tiến trình
 │   ├── resource/              # kiểu resource công khai (Go struct + schema)
 │   └── evidence/              # DSSE, in-toto, verify (dùng được độc lập)
 ├── internal/                  # PRIVATE
@@ -1110,7 +1112,7 @@ bloomery/
 │   ├── audit/
 │   ├── outbox/                # dispatcher, webhook out
 │   ├── runnerapi/             # lease, heartbeat, complete
-│   ├── pluginhost/            # registry, go-plugin, OCI install
+│   ├── pluginhost/            # (đã chuyển sang pkg/pluginhost: runner cũng dùng)
 │   ├── store/                 # pgx pool, sqlc queries, migrations (goose, embed)
 │   └── devenv/                # embedded postgres cho `bloomery dev`
 ├── runner/                    # runner daemon: client, pipeline, workspace, verify loop, egress proxy
@@ -1189,6 +1191,7 @@ harnesses: [claude-code, mock]
 harnessConfig: {claude-code: {command: [/usr/local/bin/claude]}}
 cacheDir: /var/cache/bloomery                           # bản mirror của repo
 workDir: /var/lib/bloomery-runner/work                  # workspace của task
+plugins: {echo: {path: /opt/bloomery/plugins/sandbox-echo, env: []}}  # plugin ngoài tiến trình, rồi dùng ví dụ sandbox: {plugin: echo}
 ```
 
 Runner từ chối khởi động nếu `keyFile` hoặc `credentialFile` nằm trong `workDir` hay `cacheDir`, và từ chối tạo sandbox có mount chứa một trong hai file đó (đã giải symlink). Pool là ngầm định trong v0.1 (`default`).

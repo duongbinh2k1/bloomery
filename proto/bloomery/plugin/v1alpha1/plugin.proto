@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package bloomery.plugin.v1alpha1;
+
+// Out-of-process plugin protocol (DESIGN §23.2). Plugins are started by the
+// host through hashicorp/go-plugin and serve one of the services below over
+// gRPC on a local socket. Every service starts with Init, which hands the
+// plugin its configuration (the `config:` block, as JSON). Errors use gRPC
+// codes: NOT_FOUND for missing files, branches, merge requests and keys,
+// UNIMPLEMENTED for optional operations, FAILED_PRECONDITION for ignored
+// webhook events.
+
+message InitRequest {
+  bytes config_json = 1;
+}
+
+message InitResponse {}
+
+message Empty {}

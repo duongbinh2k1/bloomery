@@ -997,6 +997,7 @@ As built (M8, ADR 0022): `MetricsService.ProcessMetrics` computes these over top
 
 1. **Builtin:** compiled into the binary, self-registered via `<interface>.Builtins.Register(name, factory)` (a typed `plugin.Registry`) in the `init()` of `plugins/...` packages. Uses **exactly** the public interface; no internal shortcuts.
 2. **Out-of-process (gRPC, go-plugin):** each interface has a matching proto in `proto/bloomery/plugin/v1alpha1/`. An adapter package converts between the Go interface and gRPC on both sides. Plugins run as child processes, communicating via the handshake and mTLS provided by go-plugin. A plugin crash does not kill the core; only the related operation fails.
+   As built (M9, ADR 0023): `pkg/plugin/grpcadapter` (`Serve` in the plugin binary, `Launch` on the host) covers sandbox, harness, scm, signer and gateway; a harness reaches its sandbox through a go-plugin broker connection the host serves per call; sentinel errors keep working with `errors.Is`. Plugins are declared in server.yaml/runner.yaml under `plugins: {<name>: {path, env}}` and used by that name; the child process gets only a minimal environment plus the variables named in `env`. `examples/plugins/sandbox-echo` is the sample.
 3. **Container step:** a `script` node or custom check runs an arbitrary image in the sandbox. No SDK needed.
 
 Beyond that, the no-code level is Packs, Workflows, Policies and Skills.
@@ -1096,6 +1097,7 @@ bloomery/
 ├── pkg/                       # PUBLIC, stable: for plugin authors
 │   ├── plugin/{sandbox,data,harness,scm,gateway,signer,artifact,events,nodetype,action,verify,admission}/
 │   ├── plugin/grpcadapter/    # interface <-> gRPC conversion
+│   ├── pluginhost/            # resolves plugin names: builtin or out-of-process
 │   ├── resource/              # public resource types (Go structs + schema)
 │   └── evidence/              # DSSE, in-toto, verify (usable standalone)
 ├── internal/                  # PRIVATE
@@ -1110,7 +1112,7 @@ bloomery/
 │   ├── audit/
 │   ├── outbox/                # dispatcher, outbound webhooks
 │   ├── runnerapi/             # lease, heartbeat, complete
-│   ├── pluginhost/            # registry, go-plugin, OCI install
+│   ├── pluginhost/            # (moved to pkg/pluginhost: the runner uses it too)
 │   ├── store/                 # pgx pool, sqlc queries, migrations (goose, embed)
 │   └── devenv/                # embedded postgres for `bloomery dev`
 ├── runner/                    # runner daemon: client, pipeline, workspace, verify loop, egress proxy
@@ -1189,6 +1191,7 @@ harnesses: [claude-code, mock]
 harnessConfig: {claude-code: {command: [/usr/local/bin/claude]}}
 cacheDir: /var/cache/bloomery                           # repository mirrors
 workDir: /var/lib/bloomery-runner/work                  # task workspaces
+plugins: {echo: {path: /opt/bloomery/plugins/sandbox-echo, env: []}}  # out-of-process plugins, then e.g. sandbox: {plugin: echo}
 ```
 
 The runner refuses to start when `keyFile` or `credentialFile` lies under `workDir` or `cacheDir`, and refuses to create a sandbox whose mounts would contain either (symlinks resolved). Pools are implicit in v0.1 (`default`).

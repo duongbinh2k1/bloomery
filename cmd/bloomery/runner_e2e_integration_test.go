@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"github.com/duongbinh2k1/bloomery/pkg/pluginhost"
 	"log/slog"
 	"net/http"
 	"os"
@@ -93,14 +94,18 @@ spec:
 }
 
 // startRunner runs a runner in-process until the returned cancel is called.
-func startRunner(t *testing.T, server, dir, token string) context.CancelFunc {
+func startRunner(t *testing.T, server, dir, token string, opts ...func(*bloomeryrunner.Config)) context.CancelFunc {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
-	r, err := bloomeryrunner.New(ctx, bloomeryrunner.Config{
+	cfg := bloomeryrunner.Config{
 		Server: server, Name: filepath.Base(dir), JoinToken: token,
 		CredentialFile: filepath.Join(dir, "secrets", "credential"), KeyFile: filepath.Join(dir, "secrets", "runner.key"),
 		CacheDir: filepath.Join(dir, "cache"), WorkDir: filepath.Join(dir, "work"),
-	}, slog.New(slog.DiscardHandler))
+	}
+	for _, o := range opts {
+		o(&cfg)
+	}
+	r, err := bloomeryrunner.New(ctx, cfg, slog.New(slog.DiscardHandler))
 	require.NoError(t, err)
 	done := make(chan struct{})
 	go func() { _ = r.Run(ctx); close(done) }()
@@ -193,6 +198,30 @@ func TestRunnerEndToEnd(t *testing.T) {
 
 // M3 DoD 2: a runner dies mid-task; the lease expires, another runner
 // re-leases the task and completes it, with exactly one commit.
+// M9: a runner whose sandbox is an out-of-process plugin runs the same
+// workflow to the same result.
+func TestRunnerWithExternalSandboxPlugin(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "sandbox-echo")
+	out, err := exec.CommandContext(t.Context(), "go", "build", "-o", bin, "../../examples/plugins/sandbox-echo").CombinedOutput()
+	require.NoError(t, err, string(out))
+	server, users := startServerWithUsers(t)
+	r := runner{t: t, server: server, users: users}
+	bare := e2eRepo(t, greetMock)
+	r.must("admin", "apply", "-f", e2eResources(t, bare))
+	startRunner(t, server, t.TempDir(), strings.Fields(r.must("admin", "runner-token", "create"))[0], func(c *bloomeryrunner.Config) {
+		c.Plugins = map[string]pluginhost.External{"echo": {Path: bin}}
+		c.Sandbox.Plugin = "echo"
+	})
+	var v struct {
+		ID string `json:"id"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(r.must("alice", "run", "start", "--project", "code", "--workflow", "build", "-o", "json")), &v))
+	got := r.waitFor(v.ID, "success", func(rv runView) bool { return rv.Status == "succeeded" || rv.Status == "failed" })
+	require.Equal(t, "succeeded", got.Status, "%+v", got)
+	branch := "bloomery/run-" + strings.ReplaceAll(v.ID, "-", "")[:12]
+	require.Equal(t, "hello from impl", gitE(t, bare, "show", branch+":greeting.txt"))
+}
+
 func TestRunnerCrashReleasesTask(t *testing.T) {
 	server, users := startServerWith(t, func(c *serveConfig) { c.RunnerLease = 2 * time.Second })
 	r := runner{t: t, server: server, users: users}

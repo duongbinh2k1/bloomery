@@ -3,6 +3,7 @@ package runner
 import (
 	"errors"
 	"fmt"
+	"github.com/duongbinh2k1/bloomery/pkg/pluginhost"
 	"os"
 	"path/filepath"
 	"strings"
@@ -48,6 +49,9 @@ type Config struct {
 	GitAuthorEmail string `yaml:"gitAuthorEmail"`
 	// Telemetry exports traces over OTLP/HTTP (DESIGN §22.1); off by default.
 	Telemetry telemetry.Config `yaml:"telemetry"`
+	// Plugins declares out-of-process plugins by name (DESIGN §23.2); the
+	// sandbox and harness settings may then use those names.
+	Plugins map[string]pluginhost.External `yaml:"plugins"`
 }
 
 // Defaults.

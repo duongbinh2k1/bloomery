@@ -4,6 +4,17 @@ modules:
 lint:
   use:
     - STANDARD
+  # The plugin protocol mirrors the Go interfaces in pkg/plugin one RPC per
+  # method, so request/response naming rules for public APIs do not fit it.
+  ignore_only:
+    RPC_REQUEST_RESPONSE_UNIQUE:
+      - proto/bloomery/plugin
+    RPC_REQUEST_STANDARD_NAME:
+      - proto/bloomery/plugin
+    RPC_RESPONSE_STANDARD_NAME:
+      - proto/bloomery/plugin
+    SERVICE_SUFFIX:
+      - proto/bloomery/plugin
 breaking:
   use:
     - WIRE_JSON

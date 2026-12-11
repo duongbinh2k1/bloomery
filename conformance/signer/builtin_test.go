@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/duongbinh2k1/bloomery/pkg/plugin"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/grpcadapter"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/signer"
 	_ "github.com/duongbinh2k1/bloomery/plugins/builtin"
 )
@@ -27,6 +28,9 @@ func TestBuiltinSigners(t *testing.T) {
 			s, err := signer.Builtins.New(name, cfg)
 			require.NoError(t, err)
 			Run(t, s)
+			t.Run("over grpc", func(t *testing.T) {
+				Run(t, grpcadapter.Connect(t, func(c plugin.Config) (signer.Signer, error) { return signer.Builtins.New(name, c) }, cfg))
+			})
 		})
 	}
 }

@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package bloomery.plugin.v1alpha1;
+
+import "bloomery/plugin/v1alpha1/plugin.proto";
+
+// Signer mirrors pkg/plugin/signer.Signer.
+service Signer {
+  rpc Init(InitRequest) returns (InitResponse);
+  rpc PublicKey(Empty) returns (PublicKeyResponse);
+  rpc Sign(SignRequest) returns (SignResponse);
+}
+
+message PublicKeyResponse {
+  string key_id = 1;
+  // pkix_der is the public key in PKIX, ASN.1 DER form.
+  bytes pkix_der = 2;
+}
+
+message SignRequest {
+  bytes payload = 1;
+}
+
+message SignResponse {
+  bytes signature = 1;
+}

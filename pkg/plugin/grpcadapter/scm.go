@@ -1,0 +1,212 @@
+package grpcadapter
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"time"
+
+	goplugin "github.com/hashicorp/go-plugin"
+	"google.golang.org/grpc"
+
+	pb "github.com/duongbinh2k1/bloomery/gen/go/bloomery/plugin/v1alpha1"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
+)
+
+// maxWebhookBytes bounds a webhook body forwarded to a plugin.
+const maxWebhookBytes = 4 << 20
+
+type scmPlugin struct {
+	grpcOnly
+	factory plugin.Factory[scm.Provider]
+}
+
+func (p *scmPlugin) GRPCServer(_ *goplugin.GRPCBroker, s *grpc.Server) error {
+	pb.RegisterSCMProviderServer(s, &scmServer{gate: &initGate[scm.Provider]{factory: p.factory}})
+	return nil
+}
+
+func (p *scmPlugin) GRPCClient(_ context.Context, _ *goplugin.GRPCBroker, c *grpc.ClientConn) (any, error) {
+	return &scmClient{c: pb.NewSCMProviderClient(c)}, nil
+}
+
+type scmServer struct {
+	pb.UnimplementedSCMProviderServer
+	gate *initGate[scm.Provider]
+}
+
+func repoFrom(r *pb.RepoRef) scm.RepoRef {
+	return scm.RepoRef{Provider: r.GetProvider(), URL: r.GetUrl()}
+}
+func repoTo(r scm.RepoRef) *pb.RepoRef { return &pb.RepoRef{Provider: r.Provider, Url: r.URL} }
+
+func (s *scmServer) Init(_ context.Context, req *pb.InitRequest) (*pb.InitResponse, error) {
+	return s.gate.init(req)
+}
+
+func (s *scmServer) Info(context.Context, *pb.Empty) (*pb.SCMInfo, error) {
+	p, err := s.gate.get()
+	if err != nil {
+		return nil, err
+	}
+	i := p.Info()
+	return &pb.SCMInfo{Name: i.Name, BranchScopedTokens: i.BranchScopedTokens}, nil
+}
+
+func (s *scmServer) IssueToken(ctx context.Context, req *pb.IssueTokenRequest) (*pb.SCMToken, error) {
+	p, err := s.gate.get()
+	if err != nil {
+		return nil, err
+	}
+	t, err := p.IssueToken(ctx, repoFrom(req.GetRepo()), scm.TokenScope{PushPrefix: req.GetPushPrefix(),
+		TTL: time.Duration(req.GetTtlMs()) * time.Millisecond})
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return &pb.SCMToken{Value: t.Value, ExpiresAtUnixMs: unixMs(t.ExpiresAt)}, nil
+}
+
+func (s *scmServer) OpenMergeRequest(ctx context.Context, req *pb.OpenMergeRequestRequest) (*pb.MergeRequest, error) {
+	p, err := s.gate.get()
+	if err != nil {
+		return nil, err
+	}
+	mr, err := p.OpenMergeRequest(ctx, scm.MRRequest{Repo: repoFrom(req.GetRepo()), SourceBranch: req.GetSourceBranch(),
+		TargetBranch: req.GetTargetBranch(), Title: req.GetTitle(), Description: req.GetDescription(),
+		IdempotencyKey: req.GetIdempotencyKey()})
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return &pb.MergeRequest{Id: mr.ID, Url: mr.URL, SourceSha: mr.SourceSHA}, nil
+}
+
+func (s *scmServer) CommentMergeRequest(ctx context.Context, req *pb.CommentMergeRequestRequest) (*pb.Empty, error) {
+	p, err := s.gate.get()
+	if err != nil {
+		return nil, err
+	}
+	return &pb.Empty{}, toStatus(p.CommentMergeRequest(ctx, scm.MRRef{Repo: repoFrom(req.GetRepo()), ID: req.GetId()}, req.GetBody()))
+}
+
+func (s *scmServer) GetBranchHead(ctx context.Context, req *pb.GetBranchHeadRequest) (*pb.GetBranchHeadResponse, error) {
+	p, err := s.gate.get()
+	if err != nil {
+		return nil, err
+	}
+	sha, err := p.GetBranchHead(ctx, repoFrom(req.GetRepo()), req.GetBranch())
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return &pb.GetBranchHeadResponse{Sha: sha}, nil
+}
+
+func (s *scmServer) VerifyInboundWebhook(ctx context.Context, req *pb.InboundWebhook) (*pb.InboundEvent, error) {
+	p, err := s.gate.get()
+	if err != nil {
+		return nil, err
+	}
+	r, err := http.NewRequestWithContext(ctx, req.GetMethod(), req.GetUrl(), bytes.NewReader(req.GetBody()))
+	if err != nil {
+		return nil, toStatus(fmt.Errorf("rebuild webhook request: %w", err))
+	}
+	for _, h := range req.GetHeaders() {
+		r.Header[h.GetName()] = h.GetValues()
+	}
+	ev, err := p.VerifyInboundWebhook(r)
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	payload, err := json.Marshal(ev.Payload)
+	if err != nil {
+		return nil, toStatus(fmt.Errorf("encode payload: %w", err))
+	}
+	return &pb.InboundEvent{Signal: ev.Signal, Branch: ev.Branch, PayloadJson: payload, MergedMr: ev.MergedMR}, nil
+}
+
+// scmClient is scm.Provider over gRPC.
+type scmClient struct {
+	c    pb.SCMProviderClient
+	info scm.Info
+}
+
+var _ scm.Provider = (*scmClient)(nil)
+
+func (c *scmClient) init(ctx context.Context, cfg []byte) error {
+	if _, err := c.c.Init(ctx, &pb.InitRequest{ConfigJson: cfg}); err != nil {
+		return fromStatus(err)
+	}
+	i, err := c.c.Info(ctx, &pb.Empty{})
+	if err != nil {
+		return fromStatus(err)
+	}
+	c.info = scm.Info{Name: i.GetName(), BranchScopedTokens: i.GetBranchScopedTokens()}
+	return nil
+}
+
+func (c *scmClient) Info() scm.Info { return c.info }
+
+func (c *scmClient) IssueToken(ctx context.Context, repo scm.RepoRef, scope scm.TokenScope) (scm.Token, error) {
+	t, err := c.c.IssueToken(ctx, &pb.IssueTokenRequest{Repo: repoTo(repo), PushPrefix: scope.PushPrefix, TtlMs: scope.TTL.Milliseconds()})
+	if err != nil {
+		return scm.Token{}, fromStatus(err)
+	}
+	return scm.Token{Value: t.GetValue(), ExpiresAt: fromUnixMs(t.GetExpiresAtUnixMs())}, nil
+}
+
+func (c *scmClient) OpenMergeRequest(ctx context.Context, req scm.MRRequest) (scm.MR, error) {
+	mr, err := c.c.OpenMergeRequest(ctx, &pb.OpenMergeRequestRequest{Repo: repoTo(req.Repo), SourceBranch: req.SourceBranch,
+		TargetBranch: req.TargetBranch, Title: req.Title, Description: req.Description, IdempotencyKey: req.IdempotencyKey})
+	if err != nil {
+		return scm.MR{}, fromStatus(err)
+	}
+	return scm.MR{ID: mr.GetId(), URL: mr.GetUrl(), SourceSHA: mr.GetSourceSha()}, nil
+}
+
+func (c *scmClient) CommentMergeRequest(ctx context.Context, mr scm.MRRef, body string) error {
+	_, err := c.c.CommentMergeRequest(ctx, &pb.CommentMergeRequestRequest{Repo: repoTo(mr.Repo), Id: mr.ID, Body: body})
+	return fromStatus(err)
+}
+
+func (c *scmClient) GetBranchHead(ctx context.Context, repo scm.RepoRef, branch string) (string, error) {
+	res, err := c.c.GetBranchHead(ctx, &pb.GetBranchHeadRequest{Repo: repoTo(repo), Branch: branch})
+	if err != nil {
+		return "", fromStatus(err)
+	}
+	return res.GetSha(), nil
+}
+
+// VerifyInboundWebhook forwards the request; its body is read (at most
+// 4 MiB) and replaced so the caller can read it again.
+func (c *scmClient) VerifyInboundWebhook(r *http.Request) (scm.InboundEvent, error) {
+	var body []byte
+	if r.Body != nil {
+		b, err := io.ReadAll(io.LimitReader(r.Body, maxWebhookBytes+1))
+		if err != nil {
+			return scm.InboundEvent{}, fmt.Errorf("read webhook: %w", err)
+		}
+		if len(b) > maxWebhookBytes {
+			return scm.InboundEvent{}, fmt.Errorf("webhook body over %d bytes", maxWebhookBytes)
+		}
+		body = b
+		r.Body = io.NopCloser(bytes.NewReader(b))
+	}
+	req := &pb.InboundWebhook{Method: r.Method, Url: r.URL.String(), Body: body}
+	for name, values := range r.Header {
+		req.Headers = append(req.Headers, &pb.Header{Name: name, Values: values})
+	}
+	ev, err := c.c.VerifyInboundWebhook(r.Context(), req)
+	if err != nil {
+		return scm.InboundEvent{}, fromStatus(err)
+	}
+	out := scm.InboundEvent{Signal: ev.GetSignal(), Branch: ev.GetBranch(), MergedMR: ev.GetMergedMr()}
+	if len(ev.GetPayloadJson()) > 0 {
+		if err := json.Unmarshal(ev.GetPayloadJson(), &out.Payload); err != nil {
+			return scm.InboundEvent{}, fmt.Errorf("plugin payload: %w", err)
+		}
+	}
+	return out, nil
+}
