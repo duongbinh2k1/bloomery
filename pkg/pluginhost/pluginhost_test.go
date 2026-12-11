@@ -37,5 +37,5 @@ func TestOpenBuiltinAndExternal(t *testing.T) {
 	require.ErrorContains(t, err, "unknown sandbox plugin")
 
 	_, err = pluginhost.New(map[string]pluginhost.External{"x": {}})
-	require.ErrorContains(t, err, "needs a path")
+	require.ErrorContains(t, err, "needs a path or an oci ref")
 }

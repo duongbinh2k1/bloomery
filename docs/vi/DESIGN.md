@@ -193,7 +193,7 @@ spec: { ... }
 | `Skill` | org/unit/project | Tham chiếu tới một thư mục Agent Skills (SKILL.md) đóng gói OCI hoặc trong git |
 | `McpServer` | org/unit/project | Khai báo MCP server được phép dùng |
 | `Webhook` | org/unit/project | Đăng ký nhận event |
-| `PluginInstall` | org | Cài một plugin ngoài (OCI ref + digest + cấu hình) |
+| `PluginInstall` | org | Cài một plugin ngoài (OCI ref + digest + cấu hình + tên biến môi trường được phép đọc); server nạp lúc khởi động nếu được ký bằng một khóa trong `pluginTrust` (ADR 0024) |
 
 ### 6.2 Lưu trữ và phiên bản
 
@@ -1007,10 +1007,11 @@ Ngoài ra, mức không cần code là Pack, Workflow, Policy, Skill.
 - Plugin ngoài được đóng gói thành **OCI artifact** (binary đa nền tảng cùng `plugin.yaml` mô tả interface, phiên bản và cấu hình schema), có chữ ký cosign.
 - `PluginInstall` resource ghim theo digest. Server tải về, kiểm chữ ký theo trust policy, rồi khởi chạy.
 - Runner cũng nạp plugin (sandbox, harness, data) theo cùng cơ chế.
+- Cách hiện thực (M9, ADR 0024): mỗi plugin là một OCI manifest, `plugin.yaml` là config blob và mỗi platform một layer binary (`bloomery plugin push`); chữ ký theo dạng tag cổ điển `sha256-<hex>.sig` của cosign, được kiểm bằng khóa công khai đã cấu hình trước khi ghi bất cứ gì xuống đĩa; binary được cache theo digest. Server chỉ nạp resource `PluginInstall` lúc khởi động khi có `pluginTrust.publicKeys`; runner khai báo plugin OCI trong runner.yaml (`plugins: {tên: {oci, digest, publicKeys}}`). `bloomery plugin verify` chạy cùng phép kiểm bằng tay.
 
 ### 23.4 Conformance
 
-- `conformance/<interface>/` là bộ test chạy được với mọi hiện thực: `go test ./conformance/sandbox -args -provider=docker` hoặc `-plugin=oci://…`.
+- `conformance/<interface>/` là bộ test chạy được với mọi hiện thực: `go test ./conformance/sandbox -args -provider=docker` hoặc `-plugin=/đường/dẫn/binary` (cách hiện thực: plugin OCI thì tải trước bằng `bloomery plugin verify`). Mọi builtin của các interface ngoài tiến trình cũng chạy bộ test qua adapter gRPC.
 - Plugin builtin bắt buộc phải qua conformance trong CI.
 - Định nghĩa Go trong `pkg/plugin/<interface>/` là bản chuẩn; các phác thảo ở §13.1, §15.1, §18.2 và §19.3 chỉ tóm tắt. `harness.StateDir` (`.bloomery/harness`) là thư mục trong workspace mà harness được dùng cho file riêng của nó; runner không bao giờ commit thư mục này. `sandbox.TemplateBuilder` là interface tùy chọn cho provider đóng template vào image (§13.4); conformance kiểm tra nó khi provider có hiện thực. `sandbox.Attacher` là interface tùy chọn cho sandbox chạy service phụ trên mạng riêng của nó (§14). Hai interface chưa có phác thảo ở chỗ khác:
 
@@ -1171,7 +1172,10 @@ telemetry: {otlpEndpoint: "http://otel-collector:4318"}   # mặc định: tắt
 gateway: {plugin: litellm, config: {url: http://litellm.internal:4000, masterKeyEnv: LITELLM_MASTER_KEY}}   # mặc định: passthrough (DESIGN §16)
 engine: {workers: 8, pollInterval: 1s}
 telemetry: {otlpEndpoint: "otel-collector:4317"}
-plugins: {dir: /var/lib/bloomery/plugins, trustPolicy: ./trust.yaml}
+plugins:                                 # plugin ngoài tiến trình theo tên (ADR 0023, 0024)
+  my-scm: {path: /opt/bloomery/plugins/my-scm, env: [MY_SCM_TOKEN]}
+  my-gw: {oci: oci://registry.example.com/plugins/my-gw, digest: "sha256:…", publicKeys: [/etc/bloomery/cosign.pub]}
+pluginTrust: {publicKeys: [/etc/bloomery/cosign.pub], cacheDir: /var/lib/bloomery/plugins}   # cho resource PluginInstall; không có khóa thì không nạp
 ```
 
 ### 27.2 Runner

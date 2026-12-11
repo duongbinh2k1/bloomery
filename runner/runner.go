@@ -76,7 +76,7 @@ func New(ctx context.Context, cfg Config, log *slog.Logger) (*Runner, error) {
 	if err != nil {
 		return nil, fmt.Errorf("runner key: %w", err)
 	}
-	plugins, err := pluginhost.New(cfg.Plugins)
+	plugins, err := pluginhost.New(cfg.Plugins, pluginhost.Options{CacheDir: filepath.Join(cfg.CacheDir, "plugins")})
 	if err != nil {
 		return nil, fmt.Errorf("runner: %w", err)
 	}

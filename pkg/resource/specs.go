@@ -259,7 +259,9 @@ type WebhookSpec struct {
 
 // PluginInstallSpec installs an external plugin (DESIGN §23.3).
 type PluginInstallSpec struct {
-	Ref    string         `json:"ref" jsonschema:"required,pattern=^oci://"`
+	Ref    string         `json:"ref" jsonschema:"required,pattern=^oci://[^@]+$"`
 	Digest string         `json:"digest" jsonschema:"required,pattern=^sha256:[a-f0-9]{64}$"`
 	Config map[string]any `json:"config,omitempty"`
+	// Env names server environment variables the plugin may read.
+	Env []string `json:"env,omitempty"`
 }

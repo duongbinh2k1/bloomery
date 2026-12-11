@@ -48,7 +48,22 @@ type Config struct {
 	// Plugins declares out-of-process plugins by name (DESIGN §23.2); the
 	// scm, signer and gateway settings may then use those names.
 	Plugins map[string]pluginhost.External `yaml:"plugins"`
+	// PluginTrust holds the keys PluginInstall artifacts must be signed
+	// with, and where verified binaries are cached.
+	PluginTrust PluginTrustConfig `yaml:"pluginTrust"`
 }
+
+// PluginTrustConfig configures OCI plugin installs (DESIGN §23.3).
+type PluginTrustConfig struct {
+	// PublicKeys are PEM files of the cosign keys trusted for
+	// PluginInstall resources. Empty means PluginInstalls are ignored.
+	PublicKeys []string `yaml:"publicKeys"`
+	// CacheDir holds verified plugin binaries; default .bloomery/plugins.
+	CacheDir string `yaml:"cacheDir"`
+}
+
+// DefaultPluginCacheDir is relative to the working directory.
+const DefaultPluginCacheDir = ".bloomery/plugins"
 
 // AuditConfig configures the audit log (DESIGN §20).
 type AuditConfig struct {

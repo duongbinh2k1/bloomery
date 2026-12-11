@@ -45,3 +45,6 @@ or to an issue.
 | UI: personal API tokens page | ADR 0021, M8 | `AuthService.Create/List/RevokeAPIToken` exist; the UI has no page for them yet. |
 | `TemplateBuilder` and `Attacher` over gRPC | ADR 0023, M9 | External sandbox providers get setup run in every sandbox and no helper services. |
 | Out-of-process artifact stores, event sinks, actions, data providers | ADR 0023, M9 | Builtin-only in v0.1. |
+| Keyless cosign (Fulcio + Rekor) and the bundle/referrers signature format | ADR 0024, M9 | Only the classic `sha256-<hex>.sig` tag with a public key is verified. |
+| Runners install plugins from `PluginInstall` resources | ADR 0024, M9 | Runners declare OCI plugins in runner.yaml today. |
+| Reload `PluginInstall` without a server restart | ADR 0024, M9 | Installs are read at start. |

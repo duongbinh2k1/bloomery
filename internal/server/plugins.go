@@ -2,11 +2,14 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"log/slog"
 	"slices"
 	"sync"
 
 	"github.com/duongbinh2k1/bloomery/internal/outbox"
+	"github.com/duongbinh2k1/bloomery/internal/resource"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/artifact"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/events"
@@ -14,6 +17,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/signer"
 	"github.com/duongbinh2k1/bloomery/pkg/pluginhost"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
 // SCMResolver returns the provider configured for a repository provider name.
@@ -87,4 +91,36 @@ func NewArtifactStore(c PluginConfig) (artifact.Store, error) {
 		return nil, fmt.Errorf("artifact store %s: %w", c.Plugin, err)
 	}
 	return s, nil
+}
+
+// PluginInstalls turns the PluginInstall resources into external plugins
+// named after them (DESIGN §23.3, ADR 0024), trusted by the server's
+// plugin signing keys. Without keys none are loaded: the server never runs
+// an artifact it cannot verify.
+func PluginInstalls(ctx context.Context, svc *resource.Service, keys []string, log *slog.Logger) (map[string]pluginhost.External, error) {
+	out := map[string]pluginhost.External{}
+	var after [3]string
+	for {
+		items, more, err := svc.List(ctx, resource.ListQuery{Kind: api.KindPluginInstall, After: after})
+		if err != nil {
+			return nil, err
+		}
+		for _, it := range items {
+			var spec api.PluginInstallSpec
+			if err := json.Unmarshal(it.Object.Spec, &spec); err != nil {
+				return nil, fmt.Errorf("PluginInstall %s: %w", it.Object.Metadata.Name, err)
+			}
+			if len(keys) == 0 {
+				log.WarnContext(ctx, "PluginInstall ignored: no pluginTrust.publicKeys configured", "plugin", it.Object.Metadata.Name)
+				continue
+			}
+			out[it.Object.Metadata.Name] = pluginhost.External{OCI: spec.Ref, Digest: spec.Digest, PublicKeys: keys,
+				Env: spec.Env, Config: spec.Config}
+		}
+		if !more || len(items) == 0 {
+			return out, nil
+		}
+		m := items[len(items)-1].Object
+		after = [3]string{m.Kind, m.Metadata.Scope, m.Metadata.Name}
+	}
 }

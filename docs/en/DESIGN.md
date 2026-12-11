@@ -193,7 +193,7 @@ spec: { ... }
 | `Skill` | org/unit/project | Reference to an Agent Skills directory (SKILL.md) packaged as OCI or in git |
 | `McpServer` | org/unit/project | Declares an allowed MCP server |
 | `Webhook` | org/unit/project | Event subscription |
-| `PluginInstall` | org | Installs an external plugin (OCI ref + digest + configuration) |
+| `PluginInstall` | org | Installs an external plugin (OCI ref + digest + configuration + allowed env names); loaded by the server at start when signed by a key in `pluginTrust` (ADR 0024) |
 
 ### 6.2 Storage and versioning
 
@@ -1007,10 +1007,11 @@ Beyond that, the no-code level is Packs, Workflows, Policies and Skills.
 - External plugins are packaged as **OCI artifacts** (multi-platform binary plus a `plugin.yaml` describing the interface, version and config schema), signed with cosign.
 - The `PluginInstall` resource pins by digest. The server downloads it, checks the signature against the trust policy, then starts it.
 - Runners load plugins (sandbox, harness, data) through the same mechanism.
+- As built (M9, ADR 0024): one OCI manifest per plugin, `plugin.yaml` as the config blob and one binary layer per platform (`bloomery plugin push`); signatures in cosign's classic `sha256-<hex>.sig` tag, verified with configured public keys before anything is written; binaries cached by digest. The server loads `PluginInstall` resources at start only when `pluginTrust.publicKeys` is set; runners declare OCI plugins in runner.yaml (`plugins: {name: {oci, digest, publicKeys}}`). `bloomery plugin verify` runs the same check by hand.
 
 ### 23.4 Conformance
 
-- `conformance/<interface>/` is a test suite that runs against any implementation: `go test ./conformance/sandbox -args -provider=docker` or `-plugin=oci://…`.
+- `conformance/<interface>/` is a test suite that runs against any implementation: `go test ./conformance/sandbox -args -provider=docker` or `-plugin=/path/to/binary` (as built: fetch an OCI plugin first with `bloomery plugin verify`). Every builtin of the out-of-process interfaces also runs its suite through the gRPC adapter.
 - Builtin plugins must pass conformance in CI.
 - The Go definitions in `pkg/plugin/<interface>/` are authoritative; the sketches in §13.1, §15.1, §18.2 and §19.3 summarize them. `harness.StateDir` (`.bloomery/harness`) is the workspace directory a harness may use for its own files; the runner never commits it. `sandbox.TemplateBuilder` is an optional interface for providers that bake templates into images (§13.4); conformance tests it when implemented. `sandbox.Attacher` is an optional interface for sandboxes that run helper services on their private network (§14). Two interfaces have no sketch elsewhere:
 
@@ -1171,7 +1172,10 @@ telemetry: {otlpEndpoint: "http://otel-collector:4318"}   # default: off (DESIGN
 gateway: {plugin: litellm, config: {url: http://litellm.internal:4000, masterKeyEnv: LITELLM_MASTER_KEY}}   # default: passthrough (DESIGN §16)
 engine: {workers: 8, pollInterval: 1s}
 telemetry: {otlpEndpoint: "otel-collector:4317"}
-plugins: {dir: /var/lib/bloomery/plugins, trustPolicy: ./trust.yaml}
+plugins:                                 # out-of-process plugins by name (ADR 0023, 0024)
+  my-scm: {path: /opt/bloomery/plugins/my-scm, env: [MY_SCM_TOKEN]}
+  my-gw: {oci: oci://registry.example.com/plugins/my-gw, digest: "sha256:…", publicKeys: [/etc/bloomery/cosign.pub]}
+pluginTrust: {publicKeys: [/etc/bloomery/cosign.pub], cacheDir: /var/lib/bloomery/plugins}   # PluginInstall resources; none loaded without keys
 ```
 
 ### 27.2 Runner

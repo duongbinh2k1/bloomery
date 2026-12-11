@@ -54,6 +54,9 @@ const (
 	KindGateway = "gateway"
 )
 
+// KindOf returns the kind name for T, or "" when T is not supported.
+func KindOf[T any]() string { return kindOf[T]() }
+
 // kindOf returns the kind for T, or "" when T is not supported.
 func kindOf[T any]() string {
 	switch any((*T)(nil)).(type) {

@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"os/signal"
@@ -50,8 +52,10 @@ type serveConfig struct {
 	Signer server.PluginConfig
 	// Gateway issues per-task model keys; unset means passthrough.
 	Gateway server.PluginConfig
-	// Plugins declares out-of-process plugins (DESIGN §23.2).
-	Plugins map[string]pluginhost.External
+	// Plugins declares out-of-process plugins (DESIGN §23.2); PluginTrust
+	// lets PluginInstall resources add more (§23.3).
+	Plugins     map[string]pluginhost.External
+	PluginTrust server.PluginTrustConfig
 	// CheckpointInterval is how often audit checkpoints are signed; zero
 	// means audit.DefaultCheckpointInterval.
 	CheckpointInterval time.Duration
@@ -101,7 +105,7 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	if cfg.Signer.Plugin == "" {
 		cfg.Signer = server.DefaultSigner(server.DefaultServerKey)
 	}
-	plugins, err := pluginhost.New(cfg.Plugins)
+	plugins, err := openPlugins(ctx, svc, cfg, log)
 	if err != nil {
 		return err
 	}
@@ -197,4 +201,26 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 		onListening(srv.Addr().String())
 	}
 	return srv.Serve(ctx)
+}
+
+// openPlugins merges the plugins declared in server.yaml with the
+// PluginInstall resources; a name may come from only one of them.
+func openPlugins(ctx context.Context, svc *resource.Service, cfg serveConfig, log *slog.Logger) (*pluginhost.Host, error) {
+	installed, err := server.PluginInstalls(ctx, svc, cfg.PluginTrust.PublicKeys, log)
+	if err != nil {
+		return nil, err
+	}
+	all := make(map[string]pluginhost.External, len(cfg.Plugins)+len(installed))
+	maps.Copy(all, cfg.Plugins)
+	for name, e := range installed {
+		if _, dup := all[name]; dup {
+			return nil, fmt.Errorf("plugin %q is declared in server.yaml and as a PluginInstall", name)
+		}
+		all[name] = e
+	}
+	dir := cfg.PluginTrust.CacheDir
+	if dir == "" {
+		dir = server.DefaultPluginCacheDir
+	}
+	return pluginhost.New(all, pluginhost.Options{CacheDir: dir})
 }

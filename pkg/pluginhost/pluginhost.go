@@ -5,6 +5,7 @@ package pluginhost
 
 import (
 	"context"
+	"crypto"
 	"errors"
 	"fmt"
 	"io"
@@ -17,39 +18,83 @@ import (
 )
 
 // External is an out-of-process plugin, declared under `plugins:` and
-// then used by name wherever a builtin name is accepted.
+// then used by name wherever a builtin name is accepted. It is either a
+// local binary (Path) or a signed OCI artifact pinned by digest (OCI,
+// Digest, PublicKeys).
 type External struct {
-	// Path is the plugin binary.
+	// Path is a local plugin binary.
 	Path string `yaml:"path"`
+	// OCI is oci://registry/repository; Digest pins the artifact and
+	// PublicKeys are the PEM files of the keys trusted to have signed it
+	// with cosign (DESIGN §23.3, ADR 0024).
+	OCI        string   `yaml:"oci"`
+	Digest     string   `yaml:"digest"`
+	PublicKeys []string `yaml:"publicKeys"`
 	// Env names host environment variables the plugin may read (for
 	// example a token). Nothing else from the host environment reaches it.
 	Env []string `yaml:"env"`
+	// Config is the plugin's configuration when the setting that uses it
+	// gives none.
+	Config map[string]any `yaml:"config"`
+
+	keys []crypto.PublicKey
+}
+
+// Options configures a Host.
+type Options struct {
+	// CacheDir holds verified OCI plugin binaries by digest. Required when
+	// any plugin comes from OCI.
+	CacheDir string
 }
 
 // Host starts external plugins on demand. A nil *Host knows only builtins.
 type Host struct {
-	ext map[string]External
+	ext  map[string]External
+	opts Options
 
 	mu      sync.Mutex
 	closers []io.Closer
 }
 
 // New checks the declared plugins and returns a host for them.
-func New(ext map[string]External) (*Host, error) {
+func New(ext map[string]External, opts ...Options) (*Host, error) {
+	var o Options
+	if len(opts) > 0 {
+		o = opts[0]
+	}
+	out := make(map[string]External, len(ext))
 	for name, e := range ext {
-		if name == "" || e.Path == "" {
-			return nil, fmt.Errorf("plugins: %q needs a path", name)
-		}
-		if !filepath.IsAbs(e.Path) {
+		switch {
+		case name == "":
+			return nil, errors.New("plugins: empty name")
+		case e.Path != "" && e.OCI != "":
+			return nil, fmt.Errorf("plugins: %s: set path or oci, not both", name)
+		case e.Path != "":
 			abs, err := filepath.Abs(e.Path)
 			if err != nil {
 				return nil, fmt.Errorf("plugins: %s: %w", name, err)
 			}
 			e.Path = abs
-			ext[name] = e
+		case e.OCI != "":
+			if e.Digest == "" || len(e.PublicKeys) == 0 {
+				return nil, fmt.Errorf("plugins: %s: an oci plugin needs digest and publicKeys", name)
+			}
+			if o.CacheDir == "" {
+				return nil, fmt.Errorf("plugins: %s: no plugin cache directory", name)
+			}
+			for _, k := range e.PublicKeys {
+				pub, err := LoadPublicKey(k)
+				if err != nil {
+					return nil, fmt.Errorf("plugins: %s: %w", name, err)
+				}
+				e.keys = append(e.keys, pub)
+			}
+		default:
+			return nil, fmt.Errorf("plugins: %q needs a path or an oci ref", name)
 		}
+		out[name] = e
 	}
-	return &Host{ext: ext}, nil
+	return &Host{ext: out, opts: o}, nil
 }
 
 // Open builds the plugin called name: the external plugin of that name
@@ -66,7 +111,18 @@ func Open[T any](ctx context.Context, h *Host, reg *plugin.Registry[T], name str
 	if slices.Contains(reg.Names(), name) {
 		return zero, fmt.Errorf("external plugin %q has the name of a builtin; rename it", name)
 	}
-	p, closer, err := grpcadapter.Launch[T](ctx, e.Path, cfg, grpcadapter.WithEnv(e.Env...))
+	if len(cfg) == 0 && len(e.Config) > 0 {
+		cfg = plugin.Config(e.Config)
+	}
+	path := e.Path
+	if e.OCI != "" {
+		f, err := Fetch(ctx, Source{Ref: e.OCI, Digest: e.Digest, Keys: e.keys}, grpcadapter.KindOf[T](), h.opts.CacheDir)
+		if err != nil {
+			return zero, fmt.Errorf("external plugin %q: %w", name, err)
+		}
+		path = f.Path
+	}
+	p, closer, err := grpcadapter.Launch[T](ctx, path, cfg, grpcadapter.WithEnv(e.Env...))
 	if err != nil {
 		return zero, fmt.Errorf("external plugin %q: %w", name, err)
 	}
