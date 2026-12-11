@@ -20,3 +20,6 @@
 
 # compose secrets
 /deploy/compose/.env
+
+# release archives (make release)
+/dist/

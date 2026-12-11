@@ -64,6 +64,17 @@ jobs:
       - run: cd web && pnpm install --frozen-lockfile && pnpm typecheck
       - run: make web
 
+  # The docker sandbox's conformance and egress tests (build tag docker).
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: ${{ env.GO_CACHE_DEPS }}
+      - run: go test -race -tags docker ./conformance/sandbox ./plugins/sandbox-docker
+
   image:
     runs-on: ubuntu-latest
     steps:

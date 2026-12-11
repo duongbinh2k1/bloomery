@@ -1,0 +1,65 @@
+name: release
+
+# Push a tag v*.*.* to publish binaries, a multi-arch image and signatures.
+# Signing is keyless (Sigstore, GitHub OIDC): verify with
+#   cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
+#     --certificate-identity-regexp 'https://github.com/duongbinh2k1/bloomery/' \
+#     --certificate-oidc-issuer https://token.actions.githubusercontent.com
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write    # create the release
+  packages: write    # push the image to ghcr.io
+  id-token: write    # keyless signing
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - uses: actions/setup-go@v6
+        with: {go-version-file: go.mod}
+      - uses: pnpm/action-setup@v4
+        with: {version: 12}
+      - uses: actions/setup-node@v5
+        with: {node-version: 24, cache: pnpm, cache-dependency-path: web/pnpm-lock.yaml}
+      - uses: sigstore/cosign-installer@v3
+
+      - run: make web
+      - run: make test
+      - run: make release VERSION=${GITHUB_REF_NAME}
+
+      - name: Sign checksums
+        working-directory: dist
+        run: cosign sign-blob --yes SHA256SUMS --bundle SHA256SUMS.sigstore.json
+
+      - name: Release notes from CHANGELOG
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          awk -v v="$v" '$0 ~ "^## \\[" v "\\]" {p=1; next} /^## \[/ {p=0} p' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "CHANGELOG.md has no section for $v"; exit 1; }
+
+      - name: Publish release
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: gh release create "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag dist/*.tar.gz dist/SHA256SUMS dist/SHA256SUMS.sigstore.json
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with: {registry: ghcr.io, username: "${{ github.actor }}", password: "${{ github.token }}"}
+      - name: Build and push image
+        id: image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: VERSION=${{ github.ref_name }}
+          tags: |
+            ghcr.io/${{ github.repository }}:${{ github.ref_name }}
+            ghcr.io/${{ github.repository }}:latest
+      - name: Sign image
+        run: cosign sign --yes "ghcr.io/${{ github.repository }}@${{ steps.image.outputs.digest }}"

@@ -33,6 +33,8 @@ make test              # unit test (-race), không cần mạng
 make test-integration  # thêm build tag `integration`: Postgres nhúng
 make test-stress       # crash + concurrency của engine với -count=50 (CI nightly), ~10 phút
 make test-chaos        # SIGKILL server ngẫu nhiên trong e2e, kết quả phải giống lần chạy không kill (BLOOMERY_CHAOS_SEED để tái hiện)
+make perf              # 200 run đồng thời trên một Postgres, in bảng độ trễ (docs/perf.md); PERF_RUNS=N để đổi tải
+make release           # tar.gz cho linux/darwin × amd64/arm64 + SHA256SUMS vào ./dist (tag v*.*.* thì CI ký bằng cosign và đẩy image)
 make lint              # golangci-lint + buf lint
 make generate-check    # fail nếu code sinh ra bị cũ (CI dùng)
 ./bin/bloomery dev     # chạy cục bộ: Postgres nhúng ở ./.bloomery/pg, server ở 127.0.0.1:8080, kèm một runner (đăng ký khi đã có Organization)

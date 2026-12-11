@@ -16,7 +16,7 @@ tool_pkg_protoc-gen-go-grpc    := google.golang.org/grpc/cmd/protoc-gen-go-grpc
 tool_pkg_sqlc                  := github.com/sqlc-dev/sqlc/cmd/sqlc
 tool_pkg_golangci-lint         := github.com/golangci/golangci-lint/v2/cmd/golangci-lint
 
-.PHONY: perf test-chaos all build test test-integration test-stress lint generate generate-check web e2e tools clean
+.PHONY: perf release test-chaos all build test test-integration test-stress lint generate generate-check web e2e tools clean
 
 all: lint test build
 
@@ -72,8 +72,26 @@ web:
 	cd web && pnpm install --frozen-lockfile && pnpm test && pnpm build
 	@touch internal/webui/dist/.gitkeep
 
-e2e:
-	@echo "e2e: 'bloomery demo' arrives in M3"
+e2e: build
+	$(BIN)/bloomery demo
+
+# Release archives for every supported platform, with SHA256SUMS, in
+# ./dist. Embeds the UI when internal/webui/dist was built (`make web`).
+# Windows is not supported: the process sandbox needs Unix process groups.
+RELEASE_PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
+release:
+	@test -f internal/webui/dist/index.html || echo "warning: UI not built (make web); the binaries will say so"
+	rm -rf $(CURDIR)/dist
+	mkdir -p $(CURDIR)/dist
+	@set -e; for p in $(RELEASE_PLATFORMS); do \
+		os=$${p%/*}; arch=$${p#*/}; name=bloomery_$(VERSION)_$${os}_$${arch}; \
+		mkdir -p dist/$$name; \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o dist/$$name/bloomery ./cmd/bloomery; \
+		cp README.md CHANGELOG.md dist/$$name/; \
+		tar -C dist -czf dist/$$name.tar.gz $$name; \
+		echo "built $$name.tar.gz"; \
+	done
+	cd dist && shasum -a 256 *.tar.gz > SHA256SUMS
 
 tools: $(addprefix $(TOOLS_BIN)/,$(TOOLS))
 
