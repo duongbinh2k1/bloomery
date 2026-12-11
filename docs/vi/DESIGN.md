@@ -1299,7 +1299,20 @@ Ghi trong `docs/adr/NNNN-<tên>.md` theo mẫu: Context, Decision, Consequences,
 | 0010 | Claim wakeup, khóa run và lập lịch lại cho engine |
 | 0011 | File người dùng tĩnh và RBAC theo phạm vi trong v0.1 |
 | 0012 | Giao thức runner và workspace của run: JobSpec từ snapshot, lease id, không commit trùng |
-| dự kiến | Egress chặn mặc định, model gateway là lối ra LLM duy nhất ở production (đánh số khi viết) |
+| 0013 | Vòng tự kiểm: chạy check sau agent, vòng sửa, đường dẫn được bảo vệ |
+| 0014 | Harness Claude Code |
+| 0015 | Sandbox Docker |
+| 0016 | Sidecar proxy egress: egress chặn mặc định, allowlist lấy từ JobSpec |
+| 0017 | Build sandbox template |
+| 0018 | Provider dữ liệu seed |
+| 0019 | Ngân sách, model gateway và event |
+| 0020 | Foreach và tích hợp tuần tự |
+| 0021 | OIDC, session và API token |
+| 0022 | Chỉ số quy trình |
+| 0023 | Plugin chạy ngoài process |
+| 0024 | Phân phối plugin: OCI artifact ký bằng cosign |
+| 0025 | Registry skill và MCP: duyệt, mức rủi ro, ghim digest, MCP gateway |
+| 0026 | Nguồn tri thức |
 
 ---
 

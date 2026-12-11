@@ -1299,7 +1299,20 @@ Recorded in `docs/adr/NNNN-<name>.md` using the template: Context, Decision, Con
 | 0010 | Wakeup claim, run locks and rescheduling for the engine |
 | 0011 | Static users file and scoped RBAC in v0.1 |
 | 0012 | Runner protocol and run workspace: JobSpec from the snapshot, lease ids, no duplicate commits |
-| planned | Egress blocked by default; the model gateway is the only LLM exit in production (number assigned when written) |
+| 0013 | Verification loop: checks after the agent, fix rounds, protected paths |
+| 0014 | Claude Code harness |
+| 0015 | Docker sandbox |
+| 0016 | Egress proxy sidecar: egress blocked by default, allowlist from the JobSpec |
+| 0017 | Sandbox template builds |
+| 0018 | Seed data provider |
+| 0019 | Budgets, the model gateway and events |
+| 0020 | Foreach and sequential integration |
+| 0021 | OIDC, sessions and API tokens |
+| 0022 | Process metrics |
+| 0023 | Out-of-process plugins |
+| 0024 | Plugin distribution: OCI artifacts signed with cosign |
+| 0025 | Skill and MCP registry: review, risk tiers, pinning, MCP gateway |
+| 0026 | Knowledge sources |
 
 ---
 

@@ -169,6 +169,15 @@ and inspect evidence, runners and resources. It has light and dark themes.
     <td align="center"><sub>Start a run: the plan, the inputs and the equivalent CLI</sub></td>
     <td align="center"><sub>Inbox: approvals, forms, budget raises and skill reviews waiting on you</sub></td>
   </tr>
+  <tr>
+    <td colspan="2"><picture>
+      <source media="(prefers-color-scheme: light)" srcset="docs/assets/screenshots/skills-light.png">
+      <img alt="Skills: every skill with its risk tier, review state, pinned bundle and owners" src="docs/assets/screenshots/skills-dark.png">
+    </picture></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><sub>Skills: risk tier worked out by the server, review by another owner, bundles pinned by digest</sub></td>
+  </tr>
 </table>
 
 ## Deploy
