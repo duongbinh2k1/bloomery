@@ -88,6 +88,23 @@ run many agents in parallel for one person; Bloomery's niche is a governed
 process for an organization. Adoption therefore hinges on running the
 agents people already use, on GitHub, and on ready-made processes.
 
+Order of work (2026-12-12), from what comparable tools offer and what
+developer surveys name as deal-breakers. OpenHands, OneUptime and GitHub's
+Copilot agent all start work from a GitHub issue label, comment or
+assignment; setup friction is the most cited reason developers drop a
+tool, with "one command, under five minutes" as the bar.
+
+1. **First five minutes.** Publish a release (the pipeline exists; no tag
+   has been pushed), a checksum-verifying install script, a quickstart that
+   starts from the binary, and the community files GitHub surfaces
+   (contributing, security, code of conduct, issue and PR templates).
+2. **GitHub SCM and GitHub App**, including a label or comment trigger.
+3. **Declarative `cli` harness**, then Codex and OpenCode, so the first
+   real run uses the agent people already have.
+4. **Starter packs** for issue → PR and dependency upgrades, run against a
+   real repository in the quickstart.
+5. **Docs site** with a recorded demo and a comparison page.
+
 | Item | Priority | Notes |
 |---|---|---|
 | Declarative `cli` harness | P1 | Every major agent has a headless mode (`codex exec`, `opencode run`, `gemini -p`, `copilot -p`, `goose run`, `aider --message`, `cursor agent -p`). One harness configured by YAML (command template, env from the JobSpec, where skills and MCP config go, how to read cost and outputs) covers the long tail without a plugin per agent. |

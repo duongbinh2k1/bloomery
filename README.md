@@ -64,13 +64,16 @@ under rules your organization sets.
 ## Quickstart
 
 ```bash
-git clone https://github.com/duongbinh2k1/bloomery.git && cd bloomery
-make build
-./bin/bloomery demo          # the whole reference flow in a temp dir, in seconds
-./bin/bloomery dev --demo    # server, runner and a demo project at http://127.0.0.1:8080
+curl -fsSL https://raw.githubusercontent.com/duongbinh2k1/bloomery/main/install.sh | sh
+bloomery demo          # the whole reference flow in a temp dir, in seconds
+bloomery dev --demo    # server, runner and a demo project at http://127.0.0.1:8080
 ```
 
-You need Go 1.26+, git and Python 3 (for the demo project's tests). You do
+The script installs a release binary for Linux or macOS after checking its
+checksum. To build from source instead (Go 1.26+):
+`git clone https://github.com/duongbinh2k1/bloomery.git && cd bloomery && make build`.
+
+You need git and Python 3 (for the demo project's tests). You do
 not need a container runtime or a model API key: the demo uses the
 deterministic `mock` harness and a local Git repository. Sign in to the UI
 with a token from `.bloomery/users.yaml`, then continue with the
@@ -219,31 +222,16 @@ listed in [docs/BACKLOG.md](docs/BACKLOG.md).
 
 ## Contributing
 
-Issues and pull requests are welcome. Before opening a pull request:
-
-```bash
-make test               # unit tests with -race, no network
-make test-integration   # adds an embedded PostgreSQL
-make lint
-make generate           # after editing proto or SQL
-make web                # after editing the UI in web/
-```
-
-- Commits follow [Conventional Commits](https://www.conventionalcommits.org/),
-  for example `feat(engine): …` or `fix(policy): …`.
-- Behavior changes come with tests.
-- A design change comes with a short ADR in [docs/adr](docs/adr/).
-- DESIGN and IMPLEMENTATION_PLAN are bilingual. When you change one, update
-  the English and Vietnamese versions in the same commit.
-
+Issues, questions and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md)
+covers setup, the checks to run and how design changes are recorded;
 [CLAUDE.md](CLAUDE.md) describes the layout, the dependency boundaries and
-every make target.
+every make target. Everyone follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Security
 
 Please report vulnerabilities privately through
 [GitHub security advisories](https://github.com/duongbinh2k1/bloomery/security/advisories/new),
-not in a public issue. The threat model and its checks are in the
+not in a public issue; see [SECURITY.md](SECURITY.md). The threat model and its checks are in the
 [security review](docs/security-review.md).
 
 ## License

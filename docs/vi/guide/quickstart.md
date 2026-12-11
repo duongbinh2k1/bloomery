@@ -4,9 +4,23 @@ Chạy trọn workflow mẫu trên máy của bạn trong khoảng mười phút
 container runtime, tài khoản cloud hay model key: bản demo dùng PostgreSQL
 nhúng, process sandbox và agent `mock` chạy theo kịch bản.
 
-## 1. Build (3–5 phút)
+## 1. Cài (dưới một phút) hoặc build (3–5 phút)
 
-Cần Go 1.26+ và git. Python 3 dùng để chạy test của project demo.
+Cần git, và Python 3 để chạy test của project demo.
+
+**Từ bản release** (Linux hoặc macOS, amd64 hoặc arm64; có sẵn web UI).
+Script kiểm file nén theo `SHA256SUMS` của bản release rồi cài vào
+`~/.local/bin`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/duongbinh2k1/bloomery/main/install.sh | sh
+```
+
+Đặt `BLOOMERY_VERSION=v0.1.0` để chọn một bản cụ thể, hoặc
+`BLOOMERY_INSTALL=THƯ_MỤC` để cài vào chỗ khác. Muốn kiểm cả chữ ký của
+bản release, xem [Kiểm một bản release](operations.md#kiểm-một-bản-release).
+
+**Từ mã nguồn**, cần Go 1.26+:
 
 ```bash
 git clone https://github.com/duongbinh2k1/bloomery.git
@@ -16,6 +30,9 @@ make build            # → ./bin/bloomery
 
 Bước 2–3 không cần web UI. Muốn nhúng UI thì cài Node 22+ và pnpm trước,
 rồi chạy `make web build`.
+
+Các lệnh bên dưới dùng `./bin/bloomery`; nếu cài từ bản release thì gõ
+`bloomery`.
 
 Lệnh đầu tiên khởi động PostgreSQL sẽ tải binary của nó một lần (khoảng
 10 MB) vào `~/.embedded-postgres-go/`.

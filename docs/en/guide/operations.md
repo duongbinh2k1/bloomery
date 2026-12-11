@@ -40,6 +40,22 @@ container isolation give it the Docker socket and `sandbox: {plugin: docker}`.
   sandbox; policy `sandbox.minIsolation: container` at the organization.
 - OTLP endpoint in `telemetry` for traces.
 
+## Verify a release
+
+Release archives and the container image are signed keylessly in GitHub
+Actions (Sigstore). `install.sh` checks the archive against `SHA256SUMS`;
+to check that `SHA256SUMS` itself came from this repository's release
+workflow:
+
+```bash
+cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity-regexp 'https://github.com/duongbinh2k1/bloomery/' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+cosign verify ghcr.io/duongbinh2k1/bloomery:v0.1.0 \
+  --certificate-identity-regexp 'https://github.com/duongbinh2k1/bloomery/' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
 ## Backups
 
 All state is in PostgreSQL; artifacts are in the artifact store.

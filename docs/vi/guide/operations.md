@@ -39,6 +39,21 @@ cấp cho nó Docker socket và đặt `sandbox: {plugin: docker}`.
   hơn; đặt `sandbox.minIsolation: container` ở chính sách organization.
 - Đặt OTLP endpoint trong `telemetry` để có trace.
 
+## Kiểm một bản release
+
+File nén của bản release và container image được ký keyless trong GitHub
+Actions (Sigstore). `install.sh` kiểm file nén theo `SHA256SUMS`; để kiểm
+chính `SHA256SUMS` đến từ workflow release của repository này:
+
+```bash
+cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity-regexp 'https://github.com/duongbinh2k1/bloomery/' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+cosign verify ghcr.io/duongbinh2k1/bloomery:v0.1.0 \
+  --certificate-identity-regexp 'https://github.com/duongbinh2k1/bloomery/' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
 ## Sao lưu
 
 Toàn bộ trạng thái nằm trong PostgreSQL; artifact nằm trong artifact store.

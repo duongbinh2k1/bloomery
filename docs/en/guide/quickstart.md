@@ -5,9 +5,23 @@ No container runtime, no cloud account and no model key are needed: the
 demo uses an embedded PostgreSQL, a process sandbox and the scripted `mock`
 agent.
 
-## 1. Build (3–5 min)
+## 1. Install (under a minute) or build (3–5 min)
 
-You need Go 1.26+ and git. Python 3 runs the demo project's tests.
+You need git, and Python 3 for the demo project's tests.
+
+**From a release** (Linux or macOS, amd64 or arm64; the web UI is
+included). The script checks the archive against the release's
+`SHA256SUMS` and installs into `~/.local/bin`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/duongbinh2k1/bloomery/main/install.sh | sh
+```
+
+Set `BLOOMERY_VERSION=v0.1.0` for a given release or `BLOOMERY_INSTALL=DIR`
+for another directory. To check the release signature as well, see
+[Verify a release](operations.md#verify-a-release).
+
+**From source**, with Go 1.26+:
 
 ```bash
 git clone https://github.com/duongbinh2k1/bloomery.git
@@ -17,6 +31,9 @@ make build            # → ./bin/bloomery
 
 The web UI is optional for steps 2–3. To embed it, install Node 22+ and
 pnpm first and run `make web build`.
+
+The commands below use `./bin/bloomery`; with the release install, type
+`bloomery`.
 
 The first command that starts PostgreSQL downloads its binary once (about
 10 MB) into `~/.embedded-postgres-go/`.

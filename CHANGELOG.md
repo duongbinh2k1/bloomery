@@ -8,6 +8,9 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- `install.sh`: install a release binary after checking it against
+  `SHA256SUMS`; the quickstart starts from it. CONTRIBUTING, SECURITY, code
+  of conduct, issue and pull request templates.
 - Skill registry (ADR 0025): `bloomery skill push` stores Agent Skills
   bundles by digest; the server refuses bundles that look like they hold
   secrets and ranks each by risk (0 instructions, 1 scripts, 2 network or

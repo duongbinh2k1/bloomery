@@ -1,0 +1,35 @@
+name: Bug report
+description: Something does not work as documented.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations: {required: true}
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+      description: The smallest set of commands or resources that shows it. Remove tokens and secrets.
+      render: shell
+    validations: {required: true}
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `bloomery version`.
+    validations: {required: true}
+  - type: dropdown
+    id: profile
+    attributes:
+      label: Installation
+      options: [bloomery dev, deploy/compose, own deployment]
+    validations: {required: true}
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Server or runner log lines around the problem, if any.
+      render: text

@@ -27,6 +27,7 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: ${{ env.GO_CACHE_DEPS }}
       - run: set -o pipefail; make lint 2>&1 | tee -a /tmp/ci.log
+      - run: shellcheck install.sh .github/scripts/test-install.sh
       - name: annotate failures
         if: failure()
         run: .github/scripts/annotate-failures.sh /tmp/ci.log
@@ -54,6 +55,7 @@ jobs:
           cache-dependency-path: ${{ env.GO_CACHE_DEPS }}
       - run: set -o pipefail; make test 2>&1 | tee -a /tmp/ci.log
       - run: make build
+      - run: .github/scripts/test-install.sh
       - name: annotate failures
         if: failure()
         run: .github/scripts/annotate-failures.sh /tmp/ci.log
