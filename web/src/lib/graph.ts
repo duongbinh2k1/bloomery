@@ -29,11 +29,11 @@ export interface Layout {
   height: number;
 }
 
-export const NODE_W = 150;
-export const NODE_H = 48;
-const GAP_X = 70;
-const GAP_Y = 26;
-const PAD = 16;
+export const NODE_W = 172;
+export const NODE_H = 58;
+const GAP_X = 64;
+const GAP_Y = 28;
+const PAD = 24;
 
 /**
  * layout places each node in the layer of its longest forward path from

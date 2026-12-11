@@ -6,7 +6,7 @@ import { api, idem } from "../api";
 import { Graph } from "../components/Graph";
 import { Chip, ErrorNote, PageHead, Tabs } from "../components/ui";
 import { shortId, span, usd, when } from "../lib/format";
-import { terminal } from "../lib/status";
+import { terminal, tone } from "../lib/status";
 import { ArtifactsTab, EvidenceTab, SignalTab, TasksTab } from "./RunTabs";
 
 type Tab = "nodes" | "tasks" | "artifacts" | "evidence" | "signal";
@@ -39,19 +39,42 @@ export function RunPage() {
     );
   }
   const waiting = r.nodes.filter((n) => n.status === "waiting_approval" || n.status === "blocked");
+  const top = r.nodes.filter((n) => !n.parentId);
+  const focus = selected ?? (top.find((n) => tone(n.status) === "live") ?? top.find((n) => ["wait", "block", "bad"].includes(tone(n.status))) ?? top[top.length - 1])?.key;
   return (
     <>
-      <div className="run-head">
-        <PageHead eyebrow={`${r.project} · run ${shortId(r.id)}`} title={r.workflow} />
-        <div className="row">
-          <Chip status={r.status} />
-          {!terminal(r.status) && (
-            <button className="btn danger small" onClick={() => cancel.mutate()} disabled={cancel.isPending || r.cancelRequested}>
-              {r.cancelRequested ? "Canceling…" : "Cancel run"}
-            </button>
-          )}
+      <header className="run-head">
+        <div className="run-title">
+          <span className="eyebrow">
+            <Link to={`/runs?project=${encodeURIComponent(r.project)}`}>{r.project} / runs</Link> / <span className="mono">{shortId(r.id)}</span>
+          </span>
+          <div className="row" style={{ alignItems: "center" }}>
+            <h1>{r.workflow}</h1>
+            <Chip status={r.cancelRequested && r.status === "running" ? "running" : r.status} text={r.cancelRequested && r.status === "running" ? "canceling" : undefined} />
+          </div>
+          <dl className="meta">
+            <Fact k="by" v={r.triggeredBy} />
+            <Fact k={terminal(r.status) ? "took" : "elapsed"} v={<span className="mono">{span(r.startedAt ?? r.createdAt, r.finishedAt)}</span>} />
+            <Fact k="branch" v={<span className="mono">{r.branch || "—"}</span>} />
+            <Fact k="created" v={when(r.createdAt)} />
+          </dl>
         </div>
-      </div>
+        <div className="run-actions">
+          <Budget cost={r.costUsd} budget={r.budgetUsd} />
+          <div className="row">
+            {!terminal(r.status) && (
+              <>
+                <button className="btn" onClick={() => setTab("signal")}>
+                  Send signal
+                </button>
+                <button className="btn danger" onClick={() => cancel.mutate()} disabled={cancel.isPending || r.cancelRequested}>
+                  {r.cancelRequested ? "Canceling…" : "Cancel run"}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </header>
       <ErrorNote error={cancel.error} />
       {r.error && (
         <div className="error">
@@ -59,45 +82,117 @@ export function RunPage() {
         </div>
       )}
       {waiting.length > 0 && (
-        <p className="note">
-          {waiting.map((n) => n.key).join(", ")} {waiting.length === 1 ? "is" : "are"} waiting for a person — <Link to={`/inbox`}>open the inbox</Link>.
+        <p className="callout">
+          {waiting.map((n) => n.key).join(", ")} {waiting.length === 1 ? "is" : "are"} waiting for a person. <Link to="/inbox">Open the inbox</Link>
         </p>
       )}
-      <dl className="facts">
-        <Fact k="Triggered by" v={<span className="mono">{r.triggeredBy}</span>} />
-        <Fact k="Branch" v={<span className="mono">{r.branch}</span>} />
-        <Fact k="Created" v={when(r.createdAt)} />
-        <Fact k="Took" v={span(r.startedAt ?? r.createdAt, r.finishedAt)} />
-        <Fact k="Cost" v={usd(r.costUsd)} />
-        <Fact k="Budget" v={r.budgetUsd !== undefined ? usd(r.budgetUsd) : "policy"} />
-      </dl>
 
-      <section className="section">
-        <h3>
-          Graph <small>click a node to see its activations</small>
-        </h3>
-        {r.graph && <Graph graph={r.graph} nodes={r.nodes} selected={selected} onSelect={(k) => setSelected((s) => (s === k ? undefined : k))} />}
-      </section>
-
-      <section className="section">
-        <Tabs<Tab>
-          value={tab}
-          onChange={setTab}
-          tabs={[
-            ["nodes", "Nodes"],
-            ["tasks", "Tasks & logs"],
-            ["artifacts", "Artifacts"],
-            ["evidence", "Evidence"],
-            ["signal", "Signal"],
-          ]}
-        />
-        {tab === "nodes" && <NodesTab nodes={r.nodes} selected={selected} />}
-        {tab === "tasks" && <TasksTab runId={r.id} nodes={r.nodes} live={!terminal(r.status)} />}
-        {tab === "artifacts" && <ArtifactsTab runId={r.id} />}
-        {tab === "evidence" && <EvidenceTab runId={r.id} done={terminal(r.status)} />}
-        {tab === "signal" && <SignalTab runId={r.id} nodes={r.nodes} done={terminal(r.status)} />}
-      </section>
+      <Tabs<Tab>
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          ["nodes", "Graph"],
+          ["tasks", "Tasks & logs"],
+          ["artifacts", "Artifacts"],
+          ["evidence", "Evidence"],
+          ["signal", "Signal"],
+        ]}
+      />
+      {tab === "nodes" && (
+        <div className="stack">
+          {r.graph && <Graph graph={r.graph} nodes={r.nodes} selected={focus} onSelect={(k) => setSelected(k)} />}
+          {focus && (
+            <div className="node-split">
+              <NodePanel nodes={r.nodes} nodeKey={focus} />
+              <div className="table-wrap">
+                <NodesTab nodes={r.nodes} selected={focus} />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+      {tab === "tasks" && <TasksTab runId={r.id} nodes={r.nodes} live={!terminal(r.status)} />}
+      {tab === "artifacts" && <ArtifactsTab runId={r.id} />}
+      {tab === "evidence" && <EvidenceTab runId={r.id} done={terminal(r.status)} />}
+      {tab === "signal" && <SignalTab runId={r.id} nodes={r.nodes} done={terminal(r.status)} />}
     </>
+  );
+}
+
+function Budget({ cost, budget }: { cost: number; budget?: number }) {
+  const share = budget ? Math.min(1, cost / budget) : 0;
+  return (
+    <div className="budget">
+      <span className="budget-label">
+        Budget
+        <span className="mono">
+          {usd(cost)} / {budget !== undefined ? usd(budget) : "policy"}
+        </span>
+      </span>
+      {budget !== undefined && (
+        <span className={`meter${share >= 0.9 ? " hot" : ""}`} role="meter" aria-valuemin={0} aria-valuemax={budget} aria-valuenow={cost} aria-label="Budget used">
+          <span style={{ transform: `scaleX(${share})` }} />
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** NodePanel sums up the latest activation of one node and, for foreach, its items. */
+function NodePanel({ nodes, nodeKey }: { nodes: NodeInstance[]; nodeKey: string }) {
+  const acts = nodes.filter((n) => n.key === nodeKey && !n.parentId);
+  const n = acts.reduce<NodeInstance | undefined>((best, x) => (!best || x.visit > best.visit ? x : best), undefined);
+  if (!n) {
+    return (
+      <section className="panel node-panel" aria-label={`Node ${nodeKey}`}>
+        <h2>{nodeKey}</h2>
+        <p className="note">Not reached yet.</p>
+      </section>
+    );
+  }
+  const items = nodes.filter((c) => c.parentId === n.id).sort((a, b) => (a.itemIndex ?? 0) - (b.itemIndex ?? 0));
+  return (
+    <section className="panel node-panel" aria-label={`Node ${nodeKey}`}>
+      <div className="panel-head">
+        <h2 className="mono">{n.key}</h2>
+        <span className="note">{n.type}</span>
+        <span className="aside">
+          <Chip status={n.status} />
+        </span>
+      </div>
+      <dl className="facts">
+        <Fact k="Visit" v={<span className="mono">{n.visit}</span>} />
+        <Fact k="Took" v={<span className="mono">{span(n.startedAt ?? n.readyAt, n.finishedAt)}</span>} />
+        <Fact k="Cost" v={<span className="mono">{n.costUsd ? usd(n.costUsd) : "—"}</span>} />
+      </dl>
+      {n.feedback && <p className="feedback">{n.feedback}</p>}
+      {n.error && (
+        <div className="error">
+          <strong>{n.error.code}</strong> {n.error.message}
+        </div>
+      )}
+      {items.length > 0 && (
+        <div className="stack" style={{ gap: "var(--space-2)" }}>
+          <span className="hint">How the work was split · one task per item</span>
+          <ol className="items">
+            {items.map((c) => (
+              <li key={c.id}>
+                <span className="mono">item {c.itemIndex ?? "?"}</span>
+                <Chip status={c.status} />
+                <span className="mono note">{c.costUsd ? usd(c.costUsd) : ""}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {n.outputs && Object.keys(n.outputs).length > 0 && (
+        <details className="outputs">
+          <summary>Outputs · {Object.keys(n.outputs).join(", ")}</summary>
+          <OutputLinks outputs={n.outputs} />
+          <pre className="doc">{JSON.stringify(n.outputs, null, 2)}</pre>
+        </details>
+      )}
+    </section>
   );
 }
 
