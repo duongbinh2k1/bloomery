@@ -24,7 +24,7 @@ export function latestByKey(nodes: NodeInstance[]): Map<string, { node: NodeInst
 
 const STEP = 1.2;
 /** Arrow heads per edge class; SVG markers cannot take the path's color everywhere. */
-const ARROWS: Record<string, string> = { plain: "#5a6576", live: "#ff7a1a", done: "#2c6b4d", alt: "#ff7b7b" };
+const ARROWS: Record<string, string> = { plain: "var(--border-hover-2)", live: "var(--ember)", done: "var(--ok-line)", alt: "var(--bad-text)" };
 const MINI_W = 180;
 const MINI_H = 64;
 
@@ -135,7 +135,7 @@ export function Graph({ graph, nodes, selected, onSelect }: Props) {
         <defs>
           {Object.entries(ARROWS).map(([id, color]) => (
             <marker key={id} id={`arrow-${id}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M0,0 L10,5 L0,10 z" fill={color} />
+              <path d="M0,0 L10,5 L0,10 z" style={{ fill: color }} />
             </marker>
           ))}
         </defs>

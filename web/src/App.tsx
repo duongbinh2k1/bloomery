@@ -4,6 +4,7 @@ import { api, logout } from "./api";
 import { AuthGate, useMe } from "./auth";
 import { lazy, Suspense } from "react";
 import { CommandPalette, type Command } from "./components/CommandPalette";
+import { ThemeSwitch } from "./components/ThemeSwitch";
 import { BrandMark, InboxIcon, MetricsIcon, ResourcesIcon, RunnersIcon, RunsIcon } from "./components/icons";
 import { InboxPage } from "./pages/Inbox";
 import { RunPage } from "./pages/Run";
@@ -71,6 +72,7 @@ function Shell() {
             <ResourcesIcon /> Resources
           </NavLink>
         </nav>
+        <ThemeSwitch />
         <div className="rail-foot">
           <span className="avatar" aria-hidden="true">
             {me.user.slice(0, 2)}

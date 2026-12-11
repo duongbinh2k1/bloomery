@@ -5,6 +5,9 @@ import { BrowserRouter } from "react-router-dom";
 import { App } from "./App";
 import { isUnauthenticated } from "./api";
 import "./styles.css";
+import { initTheme } from "./lib/theme";
+
+initTheme();
 
 const queries = new QueryClient({
   defaultOptions: {
