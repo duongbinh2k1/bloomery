@@ -87,7 +87,7 @@ Open questions (not blocking v0.1):
 
 - Q1: Which specific compliance certifications (ISO 27001, SOC 2, industry regulations) should drive audit feature priority?
 - Q2: Is a fully air-gapped mode needed as early as v0.2?
-- Q3: License: proposed **Apache-2.0**.
+- Q3: License: **Apache-2.0** (decided at M9; `LICENSE` in the repository root).
 
 ---
 

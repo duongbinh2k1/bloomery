@@ -87,7 +87,7 @@ Câu hỏi còn mở (không chặn v0.1):
 
 - Q1: Cần chứng nhận tuân thủ cụ thể nào (ISO 27001, SOC 2, quy định ngành) để ưu tiên tính năng audit?
 - Q2: Có cần chế độ air-gapped hoàn toàn ngay từ v0.2 không?
-- Q3: Giấy phép: đề xuất **Apache-2.0**.
+- Q3: Giấy phép: **Apache-2.0** (chốt ở M9; file `LICENSE` ở gốc repo).
 
 ---
 

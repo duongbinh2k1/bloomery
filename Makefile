@@ -87,7 +87,7 @@ release:
 		os=$${p%/*}; arch=$${p#*/}; name=bloomery_$(VERSION)_$${os}_$${arch}; \
 		mkdir -p dist/$$name; \
 		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o dist/$$name/bloomery ./cmd/bloomery; \
-		cp README.md CHANGELOG.md dist/$$name/; \
+		cp README.md CHANGELOG.md LICENSE dist/$$name/; \
 		tar -C dist -czf dist/$$name.tar.gz $$name; \
 		echo "built $$name.tar.gz"; \
 	done

@@ -63,3 +63,7 @@ make generate           # after editing proto or SQL
 ```
 
 See [CLAUDE.md](CLAUDE.md) for layout, conventions and every make target.
+
+## License
+
+Apache License 2.0 — see [LICENSE](LICENSE).

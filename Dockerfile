@@ -20,11 +20,14 @@ COPY --from=web /src/internal/webui/dist/ internal/webui/dist/
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/bloomery ./cmd/bloomery
 
 FROM docker.io/library/alpine:3.22
+LABEL org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.source="https://github.com/duongbinh2k1/bloomery"
 # git: workspaces and merges; python3: the demo's tests in a process
 # sandbox; docker-cli: only when the runner uses the docker sandbox.
 RUN apk add --no-cache ca-certificates git python3 docker-cli \
  && adduser -D -u 10001 bloomery
 COPY --from=build /out/bloomery /usr/local/bin/bloomery
+COPY LICENSE /usr/share/licenses/bloomery/LICENSE
 USER bloomery
 WORKDIR /home/bloomery
 ENTRYPOINT ["bloomery"]
