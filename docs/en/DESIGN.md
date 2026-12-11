@@ -395,6 +395,8 @@ spec:
 
 New node types are registered through the `NodeType` plugin interface (section 23).
 
+As built (M7), `foreach`: `items` is evaluated once when the node starts and must be a list (at most 100 items); it is kept in the node's `outputs.items`. Each item gets a child NodeInstance with the foreach's key and visit, its `item_index` and `parent_node_id`, running the `template` (agent or script) with `item` and `index` in scope; children beyond `maxParallel` wait as `pending`. A failed child fails the run. Once every child succeeded the foreach enqueues one `integrate` task; when it succeeds the foreach succeeds with `outputs.results` (the children's outputs in item order) and `outputs.merged`. An empty list succeeds at once. Children are not visible in `nodes[...]` (the foreach is); their node attestations are named `<key>#<visit>[<index>]`. Children share the foreach's key, so `budget.nodeUsdMax` caps the foreach as a whole. The mock harness sees a child as `<key>[<index>]` and looks that step up before `<key>`.
+
 ### 8.3 Expressions
 
 - Every expression is **CEL**. Template strings use `${{ <cel> }}`.
@@ -835,9 +837,10 @@ Runner results serve **fast fixing**. The source of truth is **independent CI** 
 
 - Each run has an integration branch `bloomery/run-<shortid>`, created from `project.defaultBranch` at the commit current at run creation (recorded in the snapshot as `baseCommit`). `baseCommit` is read only when the workflow has `agent`, `script`, `foreach` or `action` nodes; the first runner push creates the run branch from it (ADR 0012).
 - Sequential agent or script nodes work directly on the run branch (`baseRef = pushRef = run branch`).
-- Foreach children: each child gets a branch `bloomery/run-<id>/<node>-<index>` created from the run branch.
+- Foreach children: each child gets a branch `bloomery/run-<id>-<node>-<visit>-<index>` created from the run branch (a sibling of the run branch: git cannot hold both `x` and `x/y`; ADR 0020).
 - Once every foreach child succeeds, the engine enqueues a **system task `integrate`**. The runner merges the child branches into the run branch sequentially (`git merge --no-ff`, in index order).
   - On conflict, per `integrate.onConflict`: `fail` (node failed, report conflicting files) or `agentFix` (v0.2: run an agent to fix conflicts with a standard prompt).
+  - As built (M7): the integrate task runs on a runner without a sandbox (git only). Each merge commit carries the task trailers, so a re-leased task that already pushed reuses its result. A conflict aborts the merge, nothing is pushed, and the task fails with code `merge_conflict` and the message `merging <branch> into <run branch> conflicts in: <files>`, which becomes the foreach's and the run's error.
 - **Base drift detection:** before integrating and before opening an MR, compare the current `defaultBranch` with `baseCommit`. If they differ, emit a `branch.moved` event and apply `spec.onBaseMoved: ignore | rebase | fail` (default `ignore`; the MR will report conflicts itself).
 
 ### 18.2 SCMProvider

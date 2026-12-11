@@ -70,6 +70,15 @@ func ParseStatement(e Envelope) (Statement, error) {
 // "<nodeKey>#<visit>" (a node key can run more than once in a run).
 func NodeID(nodeKey string, visit int) string { return fmt.Sprintf("%s#%d", nodeKey, visit) }
 
+// NodeIDOf is NodeID with "[index]" for a foreach child, which shares its
+// foreach's key and visit.
+func NodeIDOf(nodeKey string, visit int, itemIndex *int) string {
+	if itemIndex == nil {
+		return NodeID(nodeKey, visit)
+	}
+	return fmt.Sprintf("%s#%d[%d]", nodeKey, visit, *itemIndex)
+}
+
 // TaskPredicate is signed by the runner that ran the task.
 type TaskPredicate struct {
 	RunID         string         `json:"runId"`
@@ -108,9 +117,11 @@ type Usage struct {
 
 // NodePredicate is signed by the server when a node finishes.
 type NodePredicate struct {
-	RunID                 string     `json:"runId"`
-	NodeKey               string     `json:"nodeKey"`
-	Visit                 int        `json:"visit"`
+	RunID   string `json:"runId"`
+	NodeKey string `json:"nodeKey"`
+	Visit   int    `json:"visit"`
+	// ItemIndex is set on a foreach child.
+	ItemIndex             *int       `json:"itemIndex,omitempty"`
 	Status                string     `json:"status"`
 	Approvals             []Approval `json:"approvals"`
 	EffectivePolicyDigest string     `json:"effectivePolicyDigest"`

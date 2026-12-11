@@ -55,6 +55,15 @@ func (b *builder) jobSpec(n Node, spec api.Node, attempt int) (job, *Error) {
 		"evidence": map[string]any{"required": pv.bool("evidence.required")},
 	}}
 	vars := b.vars(n)
+	env := b.r.nodeEnv
+	if n.Child() {
+		// A foreach child starts from the run branch and pushes its own (DESIGN §18.1).
+		j.spec["repo"].(map[string]any)["pushRef"] = ChildBranch(b.st.Run.Branch, n.Key, n.Visit, *n.ItemIndex)
+		j.spec["itemIndex"] = int64(*n.ItemIndex)
+		env = b.r.foreachEnv
+	}
+	b.tmplEnv = env
+	defer func() { b.tmplEnv = nil }()
 	switch spec.Type {
 	case api.NodeAgent:
 		prompt, e := b.render(spec.Prompt, vars)
@@ -300,7 +309,11 @@ func intersect(a, b []string) []string {
 }
 
 func (b *builder) render(tmpl string, vars expr.Vars) (string, *Error) {
-	t, err := b.r.nodeEnv.ParseTemplate(tmpl)
+	env := b.tmplEnv
+	if env == nil {
+		env = b.r.nodeEnv
+	}
+	t, err := env.ParseTemplate(tmpl)
 	if err != nil {
 		return "", &Error{Code: ErrCodeExpression, Message: err.Error()}
 	}

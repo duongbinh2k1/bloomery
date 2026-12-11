@@ -7,6 +7,7 @@ package expr
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"time"
 
 	"cel.dev/cel-go/cel"
@@ -14,6 +15,7 @@ import (
 	"cel.dev/cel-go/common/ast"
 	"cel.dev/cel-go/common/types/ref"
 	"cel.dev/cel-go/parser"
+	"google.golang.org/protobuf/types/known/structpb"
 )
 
 const (
@@ -177,4 +179,22 @@ func orEmpty(m map[string]any) map[string]any {
 		return map[string]any{}
 	}
 	return m
+}
+
+// EvalList evaluates a program to a list of JSON values (a foreach node's
+// items): numbers become float64, maps map[string]any.
+func (p *Program) EvalList(vars Vars) ([]any, error) {
+	out, err := p.Eval(vars)
+	if err != nil {
+		return nil, err
+	}
+	native, err := out.ConvertToNative(reflect.TypeFor[*structpb.Value]())
+	if err != nil {
+		return nil, fmt.Errorf("evaluate %q: got %s, want a list", p.src, out.Type())
+	}
+	list, ok := native.(*structpb.Value).AsInterface().([]any)
+	if !ok {
+		return nil, fmt.Errorf("evaluate %q: got %s, want a list", p.src, out.Type())
+	}
+	return list, nil
 }

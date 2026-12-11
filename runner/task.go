@@ -32,6 +32,8 @@ const WorkspaceMount = "/workspace"
 const (
 	kindAgent  = "agent"
 	kindScript = "script"
+	// kindIntegrate merges foreach children's branches, without a sandbox.
+	kindIntegrate = "integrate"
 )
 
 // jobSpec is the part of the JobSpec the runner reads (DESIGN §12.3).
@@ -63,12 +65,24 @@ type jobSpec struct {
 	Script  *struct {
 		Run string `json:"run"`
 	} `json:"script"`
-	Produces []produced `json:"produces"`
-	DataPlan *data.Plan `json:"dataPlan"`
+	Produces  []produced     `json:"produces"`
+	Integrate *integrateSpec `json:"integrate"`
+	// ItemIndex is set on a foreach child's task.
+	ItemIndex *int       `json:"itemIndex"`
+	DataPlan  *data.Plan `json:"dataPlan"`
 	// Trace parents the runner's spans to the server's task span.
 	Trace struct {
 		Traceparent string `json:"traceparent"`
 	} `json:"trace"`
+}
+
+// workKey names the work for the harness: the node key, with [index] for
+// a foreach child, so per-item behaviour can be scripted.
+func (s jobSpec) workKey() string {
+	if s.ItemIndex != nil {
+		return fmt.Sprintf("%s[%d]", s.NodeKey, *s.ItemIndex)
+	}
+	return s.NodeKey
 }
 
 // systemPrompt is what Bloomery adds to every agent's system prompt
@@ -153,6 +167,9 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 	} else if ok {
 		x.system(ctx, "this task's commit %s is already on %s; reusing it", sha, ws.PushRef)
 		return outcome{commit: sha, reused: true, outputs: outputs}, nil
+	}
+	if x.spec.Kind == kindIntegrate {
+		return x.integrate(ctx, ws)
 	}
 
 	x.changed = ws.changed
@@ -281,7 +298,7 @@ func (x *execution) work(ctx context.Context, sb sandbox.Sandbox) (outcome, erro
 			return out, fail("harness_failed", "prepare: %v", err)
 		}
 		res, err := x.agentLoop(ctx, sb, h, harness.RunRequest{Prompt: a.Prompt, SystemPrompt: systemPrompt,
-			TaskID: x.spec.TaskID, NodeKey: x.spec.NodeKey, Env: x.dataEnv, Stdout: stdout, Stderr: stderr})
+			TaskID: x.spec.TaskID, NodeKey: x.spec.workKey(), Env: x.dataEnv, Stdout: stdout, Stderr: stderr})
 		out.usage = res.Usage
 		if err != nil {
 			return out, err

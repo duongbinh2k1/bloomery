@@ -16,6 +16,7 @@
 //	    costUsd: 0.12
 //	    sleep: 2s
 //	    exitCode: 0
+//	  build[1]: {...}  # a foreach child (item 1) before build itself
 //	default: {...}   # used for nodes not listed
 //
 // Without a matching step it writes `bloomery-mock/<node>.md` holding the
@@ -134,6 +135,12 @@ func pick(s *Script, node string) (Step, bool) {
 	}
 	if st, ok := s.Nodes[node]; ok {
 		return st, true
+	}
+	// A foreach child runs as "<key>[<index>]": fall back to "<key>".
+	if base, _, ok := strings.Cut(node, "["); ok {
+		if st, ok := s.Nodes[base]; ok {
+			return st, true
+		}
 	}
 	if s.Default != nil {
 		return *s.Default, true

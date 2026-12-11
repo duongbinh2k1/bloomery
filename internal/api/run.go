@@ -224,7 +224,11 @@ func toRun(v runs.View) *bloomeryv1.Run {
 		pn := &bloomeryv1.NodeInstance{
 			Id: n.ID, Key: n.Key, Visit: int32(n.Visit), Type: n.Type, Status: string(n.Status),
 			Error: toRunError(n.Error), Feedback: n.Feedback, ReadyAt: timestamppb.New(n.ReadyAt),
-			CostUsd: n.CostUSD, BudgetUsd: n.BudgetUSD,
+			CostUsd: n.CostUSD, BudgetUsd: n.BudgetUSD, ParentId: n.ParentID,
+		}
+		if n.ItemIndex != nil {
+			i := int32(*n.ItemIndex) //nolint:gosec // bounded by engine.MaxForeachItems
+			pn.ItemIndex = &i
 		}
 		if n.Outputs != nil {
 			pn.Outputs, _ = structpb.NewStruct(n.Outputs)

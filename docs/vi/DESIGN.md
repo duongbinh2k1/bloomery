@@ -395,6 +395,8 @@ spec:
 
 Node type mới được đăng ký qua plugin interface `NodeType` (mục 23).
 
+Cách hiện thực (M7), `foreach`: `items` được tính một lần khi node bắt đầu và phải là danh sách (tối đa 100 phần tử); lưu trong `outputs.items` của node. Mỗi phần tử có một NodeInstance con cùng key và visit với foreach, có `item_index` và `parent_node_id`, chạy `template` (agent hoặc script) với `item` và `index` trong phạm vi biểu thức; các con vượt quá `maxParallel` chờ ở trạng thái `pending`. Một con thất bại làm run thất bại. Khi mọi con thành công, foreach xếp một task `integrate`; task này thành công thì foreach thành công với `outputs.results` (outputs của các con theo thứ tự phần tử) và `outputs.merged`. Danh sách rỗng thì thành công ngay. Các con không hiện trong `nodes[...]` (chỉ foreach hiện); attestation của chúng mang tên `<key>#<visit>[<index>]`. Các con dùng chung key với foreach nên `budget.nodeUsdMax` giới hạn cả foreach. Harness mock thấy node con dưới tên `<key>[<index>]` và tra bước đó trước `<key>`.
+
 ### 8.3 Biểu thức
 
 - Mọi biểu thức là **CEL**. Chuỗi template dùng `${{ <cel> }}`.
@@ -835,9 +837,10 @@ Kết quả của runner phục vụ **sửa nhanh**. Nguồn sự thật là **
 
 - Mỗi run có nhánh tích hợp `bloomery/run-<shortid>`, tạo từ `project.defaultBranch` ở commit lúc tạo run (ghi vào snapshot là `baseCommit`). Chỉ đọc `baseCommit` khi workflow có node `agent`, `script`, `foreach` hoặc `action`; lần push đầu tiên của runner tạo nhánh run từ commit đó (ADR 0012).
 - Node agent hoặc script tuần tự: làm việc trực tiếp trên nhánh run (`baseRef = pushRef = nhánh run`).
-- Node con của foreach: mỗi con một nhánh `bloomery/run-<id>/<node>-<index>` tạo từ nhánh run.
+- Node con của foreach: mỗi con một nhánh `bloomery/run-<id>-<node>-<visit>-<index>` tạo từ nhánh run (nhánh anh em với nhánh run: git không thể có cùng lúc `x` và `x/y`; ADR 0020).
 - Sau khi mọi con của foreach thành công, engine enqueue một **task hệ thống `integrate`**. Runner merge tuần tự các nhánh con vào nhánh run (`git merge --no-ff`, theo thứ tự index).
   - Có xung đột: theo `integrate.onConflict`: `fail` (node failed, report các file xung đột) hoặc `agentFix` (v0.2: chạy agent sửa xung đột với prompt chuẩn).
+  - Cách hiện thực (M7): task integrate chạy trên runner, không cần sandbox (chỉ git). Mỗi merge commit mang trailer của task, nên task bị lease lại sau khi đã push sẽ dùng lại kết quả. Khi conflict, merge bị hủy, không push gì, và task thất bại với mã `merge_conflict` và thông điệp `merging <branch> into <run branch> conflicts in: <files>`, thông điệp này thành lỗi của foreach và của run.
 - **Phát hiện trôi nhánh:** trước khi integrate và trước khi mở MR, so sánh `defaultBranch` hiện tại với `baseCommit`. Khác nhau thì phát event `branch.moved` và áp `spec.onBaseMoved: ignore | rebase | fail` (mặc định `ignore`, MR sẽ tự báo xung đột).
 
 ### 18.2 SCMProvider

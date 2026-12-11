@@ -180,6 +180,7 @@ func nodeFromRow(n db.NodeInstance) (Node, error) {
 		Outputs: outputs, Error: nerr, Feedback: n.Feedback, TriggeredBy: n.TriggeredBy,
 		ReadyAt: n.ReadyAt.Time, StartedAt: optTime(n.StartedAt), FinishedAt: optTime(n.FinishedAt), Version: n.Version,
 		CostUSD: numeric(n.CostUsd), BudgetUSD: optNumeric(n.BudgetUsd),
+		ItemIndex: optInt(n.ItemIndex), ParentID: optID(n.ParentNodeID),
 	}, nil
 }
 
@@ -212,6 +213,21 @@ func numeric(n pgtype.Numeric) float64 {
 		return 0
 	}
 	return f.Float64
+}
+
+func optInt(n pgtype.Int4) *int {
+	if !n.Valid {
+		return nil
+	}
+	v := int(n.Int32)
+	return &v
+}
+
+func optID(u pgtype.UUID) string {
+	if !u.Valid {
+		return ""
+	}
+	return idString(u)
 }
 
 func optNumeric(n pgtype.Numeric) *float64 {

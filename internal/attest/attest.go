@@ -108,6 +108,14 @@ func (a *Attester) sign(ctx context.Context, q *db.Queries, run db.Run, kind str
 	return nil
 }
 
+func itemIndex(n db.NodeInstance) *int {
+	if !n.ItemIndex.Valid {
+		return nil
+	}
+	i := int(n.ItemIndex.Int32)
+	return &i
+}
+
 // node signs a node attestation: its tasks' attestations as subjects,
 // approvals, the effective policy digest and cost.
 func (a *Attester) node(ctx context.Context, q *db.Queries, run db.Run, n db.NodeInstance, now time.Time) error {
@@ -136,7 +144,7 @@ func (a *Attester) node(ctx context.Context, q *db.Queries, run db.Run, n db.Nod
 	if err != nil {
 		return fmt.Errorf("attest node: %w", err)
 	}
-	p := evidence.NodePredicate{RunID: audit.UUIDString(run.ID), NodeKey: n.NodeKey, Visit: int(n.Visit), Status: n.Status,
+	p := evidence.NodePredicate{RunID: audit.UUIDString(run.ID), NodeKey: n.NodeKey, Visit: int(n.Visit), ItemIndex: itemIndex(n), Status: n.Status,
 		Approvals: []evidence.Approval{}, CostUSD: float(n.CostUsd), FinishedAt: now.UTC()}
 	for _, ap := range approvals {
 		if ap.NodeID == n.ID {
@@ -163,7 +171,7 @@ func (a *Attester) run(ctx context.Context, q *db.Queries, run db.Run, nodes []d
 	var subjects []evidence.Subject
 	for _, at := range atts {
 		if n, ok := byID[at.SubjectID]; ok && at.SubjectKind == SubjectKindNode {
-			subjects = append(subjects, evidence.Subject{Name: evidence.SubjectNode + evidence.NodeID(n.NodeKey, int(n.Visit)),
+			subjects = append(subjects, evidence.Subject{Name: evidence.SubjectNode + evidence.NodeIDOf(n.NodeKey, int(n.Visit), itemIndex(n)),
 				Digest: map[string]string{"sha256": hex.EncodeToString(at.Digest)}})
 		}
 	}

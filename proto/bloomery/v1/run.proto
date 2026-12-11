@@ -101,6 +101,9 @@ message NodeInstance {
   double cost_usd = 12;
   // A raised node ceiling; unset means budget.nodeUsdMax of the policy.
   optional double budget_usd = 13;
+  // Set on a foreach node's children: the item they run and their foreach.
+  optional int32 item_index = 14;
+  string parent_id = 15;
 }
 
 message StartRunRequest {

@@ -373,12 +373,12 @@ func demoRun(ctx context.Context, as func(string) (clients, error), out io.Write
 		}
 		run = resp.Msg.GetRun()
 		for _, n := range run.GetNodes() {
-			key := fmt.Sprintf("%s#%d", n.GetKey(), n.GetVisit())
+			key := fmt.Sprintf("%s#%d", nodeName(n), n.GetVisit())
 			if seen[key] == n.GetStatus() {
 				continue
 			}
 			seen[key] = n.GetStatus()
-			_, _ = fmt.Fprintf(out, "    %-9s %s\n", n.GetKey(), n.GetStatus())
+			_, _ = fmt.Fprintf(out, "    %-9s %s\n", nodeName(n), n.GetStatus())
 			if n.GetKey() == "review" && n.GetStatus() == "waiting_approval" && !rejected {
 				if _, err := reviewer.inbox.Reject(ctx, connect.NewRequest(&bloomeryv1.RejectRequest{
 					RunId: run.GetId(), NodeKey: "review", Comment: "please rework (bloomery demo --node-budget)"})); err != nil {

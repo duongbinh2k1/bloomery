@@ -556,21 +556,22 @@ func (q *Queries) InsertIdempotency(ctx context.Context, arg InsertIdempotencyPa
 }
 
 const insertNode = `-- name: InsertNode :one
-INSERT INTO node_instances (run_id, node_key, visit, item_index, type, status, feedback, triggered_by, ready_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO node_instances (run_id, node_key, visit, item_index, parent_node_id, type, status, feedback, triggered_by, ready_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING id, run_id, node_key, visit, item_index, parent_node_id, type, status, outputs, error, feedback, triggered_by, cost_usd, budget_usd, ready_at, started_at, finished_at, version
 `
 
 type InsertNodeParams struct {
-	RunID       pgtype.UUID
-	NodeKey     string
-	Visit       int32
-	ItemIndex   pgtype.Int4
-	Type        string
-	Status      string
-	Feedback    string
-	TriggeredBy string
-	ReadyAt     pgtype.Timestamptz
+	RunID        pgtype.UUID
+	NodeKey      string
+	Visit        int32
+	ItemIndex    pgtype.Int4
+	ParentNodeID pgtype.UUID
+	Type         string
+	Status       string
+	Feedback     string
+	TriggeredBy  string
+	ReadyAt      pgtype.Timestamptz
 }
 
 func (q *Queries) InsertNode(ctx context.Context, arg InsertNodeParams) (NodeInstance, error) {
@@ -579,6 +580,7 @@ func (q *Queries) InsertNode(ctx context.Context, arg InsertNodeParams) (NodeIns
 		arg.NodeKey,
 		arg.Visit,
 		arg.ItemIndex,
+		arg.ParentNodeID,
 		arg.Type,
 		arg.Status,
 		arg.Feedback,

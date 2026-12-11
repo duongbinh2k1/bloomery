@@ -16,9 +16,10 @@ import (
 // only immutable compiled environments, so Reconcile is a pure function of
 // its arguments: no I/O, and the current time comes in as now.
 type Reconciler struct {
-	nodeEnv *expr.Env
-	waitEnv *expr.Env
-	policy  *policy.Registry
+	nodeEnv    *expr.Env
+	foreachEnv *expr.Env
+	waitEnv    *expr.Env
+	policy     *policy.Registry
 }
 
 // NewReconciler builds the expression environments.
@@ -31,7 +32,11 @@ func NewReconciler() (*Reconciler, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Reconciler{nodeEnv: nodeEnv, waitEnv: waitEnv, policy: policy.DefaultRegistry()}, nil
+	foreachEnv, err := expr.NewEnv(expr.ContextForeach)
+	if err != nil {
+		return nil, err
+	}
+	return &Reconciler{nodeEnv: nodeEnv, foreachEnv: foreachEnv, waitEnv: waitEnv, policy: policy.DefaultRegistry()}, nil
 }
 
 // Reconcile returns what should happen next. Calling it again on the same
@@ -59,6 +64,9 @@ type builder struct {
 	spawned map[string]int
 	// consumed marks signals consumed in this decision.
 	consumed map[string]bool
+	// tmplEnv renders templates while building a JobSpec (the foreach
+	// environment for children); nil means the node environment.
+	tmplEnv *expr.Env
 }
 
 func (b *builder) run() error {
@@ -91,6 +99,12 @@ func (b *builder) run() error {
 		if !ok {
 			return fmt.Errorf("run %s: node %q is not in the workflow snapshot", run.ID, n.Key)
 		}
+		if n.Child() {
+			if spec.Template == nil {
+				return fmt.Errorf("run %s: foreach %q has no template in the snapshot", run.ID, n.Key)
+			}
+			spec = *spec.Template
+		}
 		if err := b.step(n, spec); err != nil {
 			return err
 		}
@@ -108,6 +122,8 @@ func (b *builder) step(n Node, spec api.Node) error {
 		return b.stepWait(n, spec)
 	case api.NodeAgent, api.NodeScript, api.NodeAction:
 		return b.stepTask(n, spec)
+	case api.NodeForeach:
+		return b.stepForeach(n, spec)
 	default:
 		if n.Status == NodeReady {
 			b.failNode(n, &Error{Code: ErrCodeUnsupported, Message: fmt.Sprintf("node type %q is not supported yet", spec.Type)})
@@ -485,6 +501,9 @@ func (b *builder) vars(n Node) expr.Vars {
 	}
 	latest := map[string]Node{}
 	for _, x := range b.st.Nodes {
+		if x.Child() {
+			continue // children are reached through their foreach's outputs.results
+		}
 		if cur, ok := latest[x.Key]; !ok || x.Visit > cur.Visit {
 			latest[x.Key] = x
 		}
@@ -500,7 +519,14 @@ func (b *builder) vars(n Node) expr.Vars {
 			"outputs": orEmpty(x.Outputs), "artifacts": arts,
 		}
 	}
+	var item any
+	var index int64
+	if n.Child() {
+		item, index = b.item(n), int64(*n.ItemIndex)
+	}
 	return expr.Vars{
+		Item:      item,
+		Index:     index,
 		Inputs:    orEmpty(b.st.Run.Inputs),
 		Run:       map[string]any{"id": b.st.Run.ID, "branch": b.st.Run.Branch, "triggeredBy": b.st.Run.TriggeredBy},
 		Nodes:     nodes,

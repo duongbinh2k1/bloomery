@@ -137,5 +137,7 @@ func raiseDemoBudget(ctx context.Context, owner clients, hook *demoWebhook, runI
 		return rpcError("raise budget", err)
 	}
 	_, _ = fmt.Fprintf(out, "    %-9s ceiling raised to $%.2f by admin (project owner)\n", "implement", usd)
-	return nil
+	// Deliveries are asynchronous: wait for this one too, so the demo's
+	// record of received events does not depend on timing.
+	return hook.waitFor(ctx, "dev.bloomery.budget.raised")
 }

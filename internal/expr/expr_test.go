@@ -171,3 +171,17 @@ func TestEvalRuntimeError(t *testing.T) {
 	_, err = prg.EvalBool(sampleVars())
 	require.ErrorContains(t, err, "no such key")
 }
+
+func TestEvalList(t *testing.T) {
+	env, err := NewEnv(ContextNode)
+	require.NoError(t, err)
+	prg, err := env.Compile("inputs.stories")
+	require.NoError(t, err)
+	got, err := prg.EvalList(Vars{Inputs: map[string]any{"stories": []any{map[string]any{"id": "S1"}, int64(2)}}})
+	require.NoError(t, err)
+	require.Equal(t, []any{map[string]any{"id": "S1"}, float64(2)}, got)
+	prg, err = env.Compile("inputs.n")
+	require.NoError(t, err)
+	_, err = prg.EvalList(Vars{Inputs: map[string]any{"n": 3}})
+	require.ErrorContains(t, err, "want a list")
+}

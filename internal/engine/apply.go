@@ -107,16 +107,28 @@ func applyTransition(ctx context.Context, q *db.Queries, t NodeTransition, now t
 func createNodes(ctx context.Context, q *db.Queries, run db.Run, spawns []NodeSpawn, now time.Time) ([]string, error) {
 	created := make([]string, 0, len(spawns))
 	for _, s := range spawns {
-		_, err := q.InsertNode(ctx, db.InsertNodeParams{
+		p := db.InsertNodeParams{
 			RunID: run.ID, NodeKey: s.Key, Visit: int32(s.Visit), Type: s.Type, Status: string(NodeReady),
 			Feedback: s.Feedback, TriggeredBy: s.TriggeredBy, ReadyAt: ts(now),
-		})
+		}
+		if s.Pending {
+			p.Status = string(NodePending)
+		}
+		if s.ItemIndex != nil {
+			p.ItemIndex = pgtype.Int4{Int32: int32(*s.ItemIndex), Valid: true} //nolint:gosec // bounded by MaxForeachItems
+			p.ParentNodeID = mustID(s.ParentID)
+		}
+		_, err := q.InsertNode(ctx, p)
 		if err != nil {
 			var pgErr *pgconn.PgError
 			if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 				return nil, fmt.Errorf("node %s/%d exists: %w", s.Key, s.Visit, ErrConflict)
 			}
 			return nil, fmt.Errorf("create node %s/%d: %w", s.Key, s.Visit, err)
+		}
+		if s.ItemIndex != nil {
+			created = append(created, fmt.Sprintf("%s/%d[%d]", s.Key, s.Visit, *s.ItemIndex))
+			continue
 		}
 		created = append(created, fmt.Sprintf("%s/%d", s.Key, s.Visit))
 	}

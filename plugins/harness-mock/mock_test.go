@@ -137,3 +137,15 @@ func TestResumeAppliesFixesInOrder(t *testing.T) {
 	_, err = h.Resume(ctx, sb, "other-session", harness.RunRequest{})
 	require.ErrorContains(t, err, "not a mock session id")
 }
+
+func TestPickForeachChild(t *testing.T) {
+	s := &Script{Nodes: map[string]Step{"build": {Outputs: map[string]any{"n": "any"}}, "build[1]": {Outputs: map[string]any{"n": "one"}}}}
+	st, ok := pick(s, "build[1]")
+	require.True(t, ok)
+	require.Equal(t, "one", st.Outputs["n"])
+	st, ok = pick(s, "build[0]")
+	require.True(t, ok)
+	require.Equal(t, "any", st.Outputs["n"])
+	_, ok = pick(s, "other[0]")
+	require.False(t, ok)
+}

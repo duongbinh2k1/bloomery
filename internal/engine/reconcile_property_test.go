@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"pgregory.net/rapid"
+
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
 // sim is an in-memory Applier used to check Reconcile's invariants under a
@@ -69,13 +71,19 @@ func (s *sim) apply(t *rapid.T, d Decision) {
 	}
 	for _, c := range d.CreateNodes {
 		for _, n := range s.st.Nodes {
-			if n.Key == c.Key && n.Visit == c.Visit {
+			if n.Key == c.Key && n.Visit == c.Visit && reflect.DeepEqual(n.ItemIndex, c.ItemIndex) {
 				t.Fatalf("duplicate activation %s/%d", c.Key, c.Visit)
 			}
 		}
+		status := NodeReady
+		if c.Pending {
+			status = NodePending
+		}
 		s.st.Nodes = append(s.st.Nodes, Node{ID: s.id("n"), Key: c.Key, Visit: c.Visit, Type: c.Type,
-			Status: NodeReady, Feedback: c.Feedback, TriggeredBy: c.TriggeredBy, ReadyAt: s.now, Version: 1})
+			Status: status, Feedback: c.Feedback, TriggeredBy: c.TriggeredBy, ReadyAt: s.now, Version: 1,
+			ItemIndex: c.ItemIndex, ParentID: c.ParentID})
 	}
+	s.checkParallel(t)
 	for _, task := range d.EnqueueTasks {
 		for _, x := range s.st.Tasks {
 			if x.NodeID == task.NodeID && x.Attempt == task.Attempt {
@@ -108,6 +116,22 @@ func (s *sim) apply(t *rapid.T, d Decision) {
 		s.st.Run.Status, s.st.Run.Version = rt.To, s.st.Run.Version+1
 	}
 	s.wake = d.WakeAt
+}
+
+// checkParallel fails when a foreach has more children working than its
+// maxParallel (2 in the test workflow).
+func (s *sim) checkParallel(t *rapid.T) {
+	working := map[string]int{}
+	for _, n := range s.st.Nodes {
+		if n.Child() && n.Status.Active() && n.Status != NodePending {
+			working[n.ParentID]++
+		}
+	}
+	for parent, n := range working {
+		if n > 2 {
+			t.Fatalf("foreach %s has %d children working; maxParallel is 2", parent, n)
+		}
+	}
 }
 
 // act lets the environment do one random thing; force makes it pick
@@ -175,8 +199,14 @@ func TestReconcileProperties(t *testing.T) {
 	}
 	rapid.Check(t, func(t *rapid.T) {
 		snap := testSnapshot()
+		// design → fan (foreach over 0–4 stories, maxParallel 2) → review → …
+		withNode("design", api.Node{Type: api.NodeAgent, Agent: "default", Prompt: "x ${{ feedback }}", Next: "fan"})(&snap)
+		fan := snap.Spec.Nodes["fan"]
+		fan.Next = "review"
+		withNode("fan", fan)(&snap)
 		s := &sim{now: t0, st: RunState{Run: Run{ID: "r1", Status: RunPending, TriggeredBy: "alice", Branch: "run/r1", Version: 1,
-			Inputs: map[string]any{"title": "x", "size": int64(rapid.IntRange(1, 6).Draw(t, "size"))}}}}
+			Inputs: map[string]any{"title": "x", "size": int64(rapid.IntRange(1, 6).Draw(t, "size")),
+				"stories": stories(rapid.IntRange(0, 4).Draw(t, "stories"))}}}}
 		const maxSteps = 400
 		for step := 0; step < maxSteps; step++ {
 			d, err := r.Reconcile(snap, s.st, s.now)

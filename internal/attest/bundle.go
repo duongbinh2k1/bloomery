@@ -30,7 +30,7 @@ func Bundle(ctx context.Context, q *db.Queries, run db.Run) (evidence.Bundle, er
 	}
 	nodeID := map[pgtype.UUID]string{}
 	for _, n := range nodes {
-		nodeID[n.ID] = evidence.NodeID(n.NodeKey, int(n.Visit))
+		nodeID[n.ID] = evidence.NodeIDOf(n.NodeKey, int(n.Visit), itemIndex(n))
 	}
 	for k := 0; k <= 2; k++ {
 		for _, r := range rows {

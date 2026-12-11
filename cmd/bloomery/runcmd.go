@@ -253,9 +253,17 @@ func printRun(w io.Writer, r *bloomeryv1.Run, output string) error {
 		case n.GetFeedback() != "":
 			detail = "feedback: " + strings.ReplaceAll(n.GetFeedback(), "\n", " / ")
 		}
-		_, _ = fmt.Fprintf(tw, "%s\t%d\t%s\t%s\t%s\n", n.GetKey(), n.GetVisit(), n.GetType(), n.GetStatus(), detail)
+		_, _ = fmt.Fprintf(tw, "%s\t%d\t%s\t%s\t%s\n", nodeName(n), n.GetVisit(), n.GetType(), n.GetStatus(), detail)
 	}
 	return tw.Flush()
+}
+
+// nodeName is the node key, with [index] for a foreach child.
+func nodeName(n *bloomeryv1.NodeInstance) string {
+	if n.ItemIndex != nil {
+		return fmt.Sprintf("%s[%d]", n.GetKey(), n.GetItemIndex())
+	}
+	return n.GetKey()
 }
 
 // runJSON is the stable JSON shape printed by -o json.
@@ -268,6 +276,9 @@ func runJSON(r *bloomeryv1.Run) map[string]any {
 			node["error"] = map[string]any{"code": e.GetCode(), "message": e.GetMessage()}
 		}
 		node["costUsd"] = n.GetCostUsd()
+		if n.ItemIndex != nil {
+			node["itemIndex"], node["parentId"] = n.GetItemIndex(), n.GetParentId()
+		}
 		if n.BudgetUsd != nil {
 			node["budgetUsd"] = n.GetBudgetUsd()
 		}

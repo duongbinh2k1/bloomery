@@ -265,7 +265,10 @@ type NodeInstance struct {
 	FinishedAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
 	CostUsd    float64                `protobuf:"fixed64,12,opt,name=cost_usd,json=costUsd,proto3" json:"cost_usd,omitempty"`
 	// A raised node ceiling; unset means budget.nodeUsdMax of the policy.
-	BudgetUsd     *float64 `protobuf:"fixed64,13,opt,name=budget_usd,json=budgetUsd,proto3,oneof" json:"budget_usd,omitempty"`
+	BudgetUsd *float64 `protobuf:"fixed64,13,opt,name=budget_usd,json=budgetUsd,proto3,oneof" json:"budget_usd,omitempty"`
+	// Set on a foreach node's children: the item they run and their foreach.
+	ItemIndex     *int32 `protobuf:"varint,14,opt,name=item_index,json=itemIndex,proto3,oneof" json:"item_index,omitempty"`
+	ParentId      string `protobuf:"bytes,15,opt,name=parent_id,json=parentId,proto3" json:"parent_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -389,6 +392,20 @@ func (x *NodeInstance) GetBudgetUsd() float64 {
 		return *x.BudgetUsd
 	}
 	return 0
+}
+
+func (x *NodeInstance) GetItemIndex() int32 {
+	if x != nil && x.ItemIndex != nil {
+		return *x.ItemIndex
+	}
+	return 0
+}
+
+func (x *NodeInstance) GetParentId() string {
+	if x != nil {
+		return x.ParentId
+	}
+	return ""
 }
 
 type StartRunRequest struct {
@@ -1903,7 +1920,7 @@ const file_bloomery_v1_run_proto_rawDesc = "" +
 	"\bRunError\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12\x12\n" +
-	"\x04node\x18\x03 \x01(\tR\x04node\"\xeb\x03\n" +
+	"\x04node\x18\x03 \x01(\tR\x04node\"\xbb\x04\n" +
 	"\fNodeInstance\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x10\n" +
 	"\x03key\x18\x02 \x01(\tR\x03key\x12\x14\n" +
@@ -1921,8 +1938,12 @@ const file_bloomery_v1_run_proto_rawDesc = "" +
 	"finishedAt\x12\x19\n" +
 	"\bcost_usd\x18\f \x01(\x01R\acostUsd\x12\"\n" +
 	"\n" +
-	"budget_usd\x18\r \x01(\x01H\x00R\tbudgetUsd\x88\x01\x01B\r\n" +
-	"\v_budget_usd\"x\n" +
+	"budget_usd\x18\r \x01(\x01H\x00R\tbudgetUsd\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"item_index\x18\x0e \x01(\x05H\x01R\titemIndex\x88\x01\x01\x12\x1b\n" +
+	"\tparent_id\x18\x0f \x01(\tR\bparentIdB\r\n" +
+	"\v_budget_usdB\r\n" +
+	"\v_item_index\"x\n" +
 	"\x0fStartRunRequest\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x1a\n" +
 	"\bworkflow\x18\x02 \x01(\tR\bworkflow\x12/\n" +

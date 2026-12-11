@@ -73,6 +73,8 @@ const (
 	TaskKindAgent  = "agent"
 	TaskKindScript = "script"
 	TaskKindAction = "action"
+	// TaskKindIntegrate merges a foreach node's child branches (DESIGN §18.1).
+	TaskKindIntegrate = "integrate"
 )
 
 // Approval decisions.
@@ -94,6 +96,9 @@ const (
 	ErrCodeUnsupported  = "unsupported_node"
 	// ErrCodeBudget marks a node blocked(budget) (DESIGN §16.2).
 	ErrCodeBudget = "budget_exceeded"
+	// ErrCodeMergeConflict marks a foreach whose children's branches do not
+	// merge (integrate.onConflict: fail).
+	ErrCodeMergeConflict = "merge_conflict"
 )
 
 // Error explains why a node or run failed.
@@ -180,7 +185,14 @@ type Node struct {
 	CostUSD   float64
 	BudgetUSD *float64
 	Version   int64
+	// ItemIndex and ParentID are set on a foreach node's children: they
+	// share the foreach's key and visit and run its template.
+	ItemIndex *int
+	ParentID  string
 }
+
+// Child reports whether n is a foreach child.
+func (n Node) Child() bool { return n.ItemIndex != nil }
 
 // Task is one attempt of runner or action work for a node.
 type Task struct {
@@ -230,13 +242,17 @@ type RunState struct {
 	Artifacts []Artifact
 }
 
-// NodeSpawn creates a new NodeInstance in state ready.
+// NodeSpawn creates a new NodeInstance in state ready (pending when
+// Pending is set: a foreach child waiting for a slot under maxParallel).
 type NodeSpawn struct {
 	Key         string
 	Visit       int
 	Type        string
 	Feedback    string
 	TriggeredBy string
+	ItemIndex   *int
+	ParentID    string
+	Pending     bool
 }
 
 // NodeTransition moves an existing node to a new state. Version is the

@@ -41,8 +41,8 @@ SELECT pg_advisory_xact_lock(hashtextextended('bloomery.run.' || sqlc.arg(run_id
 SELECT pg_try_advisory_xact_lock(hashtextextended('bloomery.run.' || sqlc.arg(run_id)::uuid::text, 0));
 
 -- name: InsertNode :one
-INSERT INTO node_instances (run_id, node_key, visit, item_index, type, status, feedback, triggered_by, ready_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO node_instances (run_id, node_key, visit, item_index, parent_node_id, type, status, feedback, triggered_by, ready_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING *;
 
 -- name: ListNodes :many

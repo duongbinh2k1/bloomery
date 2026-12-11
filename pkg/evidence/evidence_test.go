@@ -357,3 +357,9 @@ func TestParseStatementRejects(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, st.Subject)
 }
+
+func TestNodeIDOf(t *testing.T) {
+	i := 2
+	require.Equal(t, "build#1", NodeIDOf("build", 1, nil))
+	require.Equal(t, "build#1[2]", NodeIDOf("build", 1, &i))
+}
