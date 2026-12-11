@@ -12,7 +12,7 @@ Bloomery là framework mã nguồn mở điều phối quy trình phát triển 
 
 **Tài liệu song ngữ:** `docs/en/` là bản gốc, `docs/vi/` là bản dịch tiếng Việt cùng cấu trúc. Sửa DESIGN hoặc IMPLEMENTATION_PLAN thì phải sửa **cả hai bản trong cùng một commit**; nếu hai bản lệch nhau, bản tiếng Anh thắng. ADR và `docs/PROGRESS.md` chỉ viết bằng tiếng Anh, không có bản dịch.
 
-**Trạng thái hiện tại:** xem `docs/PROGRESS.md` (M0–M6 xong; tiếp theo là M7). Việc hoãn lại ghi ở `docs/BACKLOG.md`.
+**Trạng thái hiện tại:** xem `docs/PROGRESS.md` (M0–M7 xong; tiếp theo là M8). Việc hoãn lại ghi ở `docs/BACKLOG.md`.
 
 ## Cách làm việc
 
@@ -31,10 +31,11 @@ make build             # build ./bin/bloomery
 make test              # unit test (-race), không cần mạng
 make test-integration  # thêm build tag `integration`: Postgres nhúng
 make test-stress       # crash + concurrency của engine với -count=50 (CI nightly), ~10 phút
+make test-chaos        # SIGKILL server ngẫu nhiên trong e2e, kết quả phải giống lần chạy không kill (BLOOMERY_CHAOS_SEED để tái hiện)
 make lint              # golangci-lint + buf lint
 make generate-check    # fail nếu code sinh ra bị cũ (CI dùng)
 ./bin/bloomery dev     # chạy cục bộ: Postgres nhúng ở ./.bloomery/pg, server ở 127.0.0.1:8080, kèm một runner (đăng ký khi đã có Organization)
-./bin/bloomery demo    # chạy trọn workflow mẫu (agent → gate → review → test → MR) trong thư mục tạm, ~3s
+./bin/bloomery demo    # chạy trọn workflow mẫu §29 (agent → gate → review → foreach 2 story → integrate → test → chờ signal CI → MR) trong thư mục tạm, ~4s
 ./bin/bloomery demo --node-budget 0.01   # thêm kịch bản ngân sách: blocked(budget) → webhook budget.exceeded → owner nâng trần
 ./bin/bloomery runner --config runner.yaml                             # runner riêng; lần đầu cần join token (bloomery runner-token create)
 ./bin/bloomery apply -f examples/ --as admin                           # nạp dữ liệu mẫu; --as đọc token từ .bloomery/users.yaml (bloomery dev tự sinh)

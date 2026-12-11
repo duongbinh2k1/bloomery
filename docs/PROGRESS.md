@@ -11,9 +11,77 @@ Milestone status for `docs/en/IMPLEMENTATION_PLAN.md`. English only.
 | M4 — Verification loop, Claude Code harness, Docker sandbox, egress | ✅ Done (2026-12-11) |
 | M5 — Evidence and verification | ✅ Done (2026-12-11) |
 | M6 — Budget, model gateway, events and webhooks | ✅ Done (2026-12-11) |
-| M7 — Foreach, branch integration, wait/CI, GitLab | Not started |
+| M7 — Foreach, branch integration, wait/CI, GitLab | ✅ Done (2026-12-11) |
 | M8 — UI and OIDC | Not started |
 | M9 — v0.1 finishing | Not started |
+
+---
+
+## M7 — Foreach, branch integration, wait/CI, GitLab
+
+### Work items
+
+| # | Item | Result | Commit |
+|---|---|---|---|
+| 1 | Foreach + integrate | `foreach` evaluates items once (≤100), spawns one child per item (pending beyond `maxParallel`, promoted as others finish) running its template with `item`/`index`; once all succeeded an `integrate` task merges the children's branches into the run branch in item order (`--no-ff`, on the runner, no sandbox, never forced). A conflict aborts, pushes nothing and fails the node and run with `merge_conflict` listing the files. Child branches are siblings of the run branch (ADR 0020). Children are in the API (`itemIndex`, `parentId`), named `<key>#<visit>[i]` in evidence, scripted per item by the mock harness; the property test drives runs through a foreach | `102d345` |
+| 2 | `branch.moved` | The integrate task (runner) and `scm.openMergeRequest` (server, `GetBranchHead`) compare the default branch with the base commit, report `outputs.baseMoved`, and the server emits `dev.bloomery.branch.moved`. `spec.onBaseMoved: ignore` (default) or `fail` (`base_moved`); `rebase` in BACKLOG | `4a55bc8` |
+| 3 | `scm-gitlab` | REST v4: branch heads, merge requests (idempotency key as a hidden marker in the description), notes, project access tokens per lease (`tokenMode: projectToken`) or the service token; `X-Gitlab-Token` webhooks, finished pipelines → `ci.pipeline.succeeded|failed` with `{ref, sha, pipelineId, status}`, other verified events → `ErrIgnoredEvent` (202). Secrets only from `tokenEnv`/`webhookSecretEnv`. In-memory fake `gitlabtest` (now in the scm conformance suite); `TestRealGitLab` opt-in via `GITLAB_URL`, `GITLAB_TOKEN`, `GITLAB_TEST_PROJECT`. The runner hands git its token as HTTP Basic | `d9a176e` |
+| 4 | MR verification comment | A server loop claims merge requests whose run attestation exists (`FOR UPDATE SKIP LOCKED`, migration 0009), verifies the bundle with the server's keys, comments the verdict, and records audit `mr.comment` + `dev.bloomery.mr.verification_commented` in the same transaction (at least once) | `0644f59` |
+| 5 | Full §29 demo, chaos | Demo: design → gate → review → foreach over 2 stories (story 0 fixed in verify round 1) → integrate → test → wait for `ci.pipeline.succeeded` → local MR, then offline evidence check, audit chain check and the MR comment. `TestChaosServerKills` / `make test-chaos`. The chaos test found that an artifact upload meeting a restarting server failed the task; transient server errors are now retried (`ead9ede`) | `5c92647` |
+
+Design notes (DESIGN updated in en + vi): §8.2 (foreach as built), §18.1 (child branch names, integrate, base drift), §18.2 (gitlab as built, MR comment), §21 (`branch.moved`, `mr.verification_commented`), §29 (demo and chaos as built). ADR 0020. BACKLOG: delete child branches after integration, `onConflict: agentFix`, `onBaseMoved: rebase`.
+
+Coverage (package tests, unit + integration): internal/engine 84.3%, plugins/scm-gitlab 85.4%, internal/runnerapi 75.9%, internal/runs 62.0%, runner 57.4% (runner and runs are mostly exercised by the cmd/bloomery e2e tests, which package coverage does not count).
+
+### DoD check
+
+**1. Full E2E green; a merge-conflict scenario fails the node with the list of conflicting files.** ✅
+```
+$ ./bin/bloomery demo
+…
+    stories    running
+    stories[0] running
+    stories[1] running
+    stories[1] succeeded
+    stories[0] succeeded
+    stories    succeeded
+    test       succeeded
+    ci         waiting_signal
+    ci         ci.pipeline.succeeded sent for f0869e3fba1f (as a CI pipeline would)
+    ci         succeeded
+    open-mr    succeeded
+✓ run 75c018db-619d-4122-a282-c2fa5a92101e succeeded in 3.6s
+  verify (stories[0]) passed, fixRounds = 1: build skipped, test passed, contract skipped
+  merge request !1 "Add farewell() and shout()": bloomery/run-75c018db619d → main
+    comment: ✅ Bloomery evidence verified for run `75c018db-…` (outcome: succeeded).
+  evidence valid: 15 attestations, 5 task low-assurance (process sandbox): bloomery verify …/evidence.json
+  audit chain ok: 42 entries
+```
+`TestDemo` asserts the flow, five task commits (design, story 0 attempt and fix, story 1, the integration merge), both stories' code on the branch, `fixRounds = 1`, the MR and its verification comment, 15 attestations (5 task, 9 node, 1 run) verifying offline with `bloomery verify`, single-byte tampering reported on exactly that envelope, and `audit verify` ok.
+```
+$ go test -tags integration ./cmd/bloomery -run 'TestForeach|TestOpenMRBaseMoved|TestInboundHook' -v
+--- PASS: TestForeachIntegrates (3.38s)
+--- PASS: TestForeachMergeConflict (2.89s)
+--- PASS: TestForeachBaseMoved (10.07s)
+--- PASS: TestOpenMRBaseMoved (3.68s)
+--- PASS: TestInboundHookSignalsRuns (1.35s)
+```
+`TestForeachMergeConflict`: two stories edit `shared.txt`; the run fails at node `build` with code `merge_conflict` and a message naming `shared.txt` and the branch, and the run branch is not moved.
+
+**2. Chaos: randomly killing the server during e2e gives a final result identical to an unkilled run.** ✅
+```
+$ BLOOMERY_CHAOS_KILLS=10 go test -tags integration -count=15 ./cmd/bloomery -run TestChaosServerKills
+ok  	github.com/duongbinh2k1/bloomery/cmd/bloomery	204.344s
+```
+The server runs as a subprocess and is SIGKILLed and restarted at random moments (up to 10 times, at least once per run); the outcome is compared with an unkilled run of the same workflow: run and node statuses, the run branch tree, task commits, merge requests and their comment, evidence counts and validity, audit chain. Before `ead9ede`, 2 of 12 runs failed (`upload docs/plan.md: unavailable`).
+
+Final run:
+```
+make lint              PASS (0 issues)
+make test              PASS
+make test-integration  PASS
+make build             PASS
+```
 
 ---
 
