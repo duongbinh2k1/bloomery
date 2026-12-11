@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect"
@@ -145,6 +146,7 @@ func newDemoCmd() *cobra.Command {
 
 // runDemo runs the demo in dir and reports progress to out.
 func runDemo(ctx context.Context, dir string, opts demoOptions, out io.Writer, log *slog.Logger) (demoResult, error) {
+	out = &lockedWriter{w: out} // the budget webhook prints from its own goroutine
 	start := time.Now()
 	step := func(format string, a ...any) { _, _ = fmt.Fprintf(out, "▸ "+format+"\n", a...) }
 
@@ -540,4 +542,16 @@ func waitMRComment(ctx context.Context, repo string, i int) (*scmlocal.MergeRequ
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
+}
+
+// lockedWriter serializes writes from several goroutines.
+type lockedWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
 }
