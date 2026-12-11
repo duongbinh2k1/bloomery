@@ -442,6 +442,66 @@ func (x *CommentMergeRequestRequest) GetBody() string {
 	return ""
 }
 
+type CommentIssueRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Repo          *RepoRef               `protobuf:"bytes,1,opt,name=repo,proto3" json:"repo,omitempty"`
+	Number        string                 `protobuf:"bytes,2,opt,name=number,proto3" json:"number,omitempty"`
+	Body          string                 `protobuf:"bytes,3,opt,name=body,proto3" json:"body,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CommentIssueRequest) Reset() {
+	*x = CommentIssueRequest{}
+	mi := &file_bloomery_plugin_v1alpha1_scm_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CommentIssueRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CommentIssueRequest) ProtoMessage() {}
+
+func (x *CommentIssueRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_plugin_v1alpha1_scm_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CommentIssueRequest.ProtoReflect.Descriptor instead.
+func (*CommentIssueRequest) Descriptor() ([]byte, []int) {
+	return file_bloomery_plugin_v1alpha1_scm_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *CommentIssueRequest) GetRepo() *RepoRef {
+	if x != nil {
+		return x.Repo
+	}
+	return nil
+}
+
+func (x *CommentIssueRequest) GetNumber() string {
+	if x != nil {
+		return x.Number
+	}
+	return ""
+}
+
+func (x *CommentIssueRequest) GetBody() string {
+	if x != nil {
+		return x.Body
+	}
+	return ""
+}
+
 type GetBranchHeadRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Repo          *RepoRef               `protobuf:"bytes,1,opt,name=repo,proto3" json:"repo,omitempty"`
@@ -452,7 +512,7 @@ type GetBranchHeadRequest struct {
 
 func (x *GetBranchHeadRequest) Reset() {
 	*x = GetBranchHeadRequest{}
-	mi := &file_bloomery_plugin_v1alpha1_scm_proto_msgTypes[7]
+	mi := &file_bloomery_plugin_v1alpha1_scm_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -464,7 +524,7 @@ func (x *GetBranchHeadRequest) String() string {
 func (*GetBranchHeadRequest) ProtoMessage() {}
 
 func (x *GetBranchHeadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bloomery_plugin_v1alpha1_scm_proto_msgTypes[7]
+	mi := &file_bloomery_plugin_v1alpha1_scm_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -477,7 +537,7 @@ func (x *GetBranchHeadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBranchHeadRequest.ProtoReflect.Descriptor instead.
 func (*GetBranchHeadRequest) Descriptor() ([]byte, []int) {
-	return file_bloomery_plugin_v1alpha1_scm_proto_rawDescGZIP(), []int{7}
+	return file_bloomery_plugin_v1alpha1_scm_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *GetBranchHeadRequest) GetRepo() *RepoRef {
@@ -503,7 +563,7 @@ type GetBranchHeadResponse struct {
 
 func (x *GetBranchHeadResponse) Reset() {
 	*x = GetBranchHeadResponse{}
-	mi := &file_bloomery_plugin_v1alpha1_scm_proto_msgTypes[8]
+	mi := &file_bloomery_plugin_v1alpha1_scm_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -515,7 +575,7 @@ func (x *GetBranchHeadResponse) String() string {
 func (*GetBranchHeadResponse) ProtoMessage() {}
 
 func (x *GetBranchHeadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bloomery_plugin_v1alpha1_scm_proto_msgTypes[8]
+	mi := &file_bloomery_plugin_v1alpha1_scm_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -528,7 +588,7 @@ func (x *GetBranchHeadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBranchHeadResponse.ProtoReflect.Descriptor instead.
 func (*GetBranchHeadResponse) Descriptor() ([]byte, []int) {
-	return file_bloomery_plugin_v1alpha1_scm_proto_rawDescGZIP(), []int{8}
+	return file_bloomery_plugin_v1alpha1_scm_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *GetBranchHeadResponse) GetSha() string {
@@ -548,7 +608,7 @@ type Header struct {
 
 func (x *Header) Reset() {
 	*x = Header{}
-	mi := &file_bloomery_plugin_v1alpha1_scm_proto_msgTypes[9]
+	mi := &file_bloomery_plugin_v1alpha1_scm_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -560,7 +620,7 @@ func (x *Header) String() string {
 func (*Header) ProtoMessage() {}
 
 func (x *Header) ProtoReflect() protoreflect.Message {
-	mi := &file_bloomery_plugin_v1alpha1_scm_proto_msgTypes[9]
+	mi := &file_bloomery_plugin_v1alpha1_scm_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -573,7 +633,7 @@ func (x *Header) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Header.ProtoReflect.Descriptor instead.
 func (*Header) Descriptor() ([]byte, []int) {
-	return file_bloomery_plugin_v1alpha1_scm_proto_rawDescGZIP(), []int{9}
+	return file_bloomery_plugin_v1alpha1_scm_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Header) GetName() string {
@@ -602,7 +662,7 @@ type InboundWebhook struct {
 
 func (x *InboundWebhook) Reset() {
 	*x = InboundWebhook{}
-	mi := &file_bloomery_plugin_v1alpha1_scm_proto_msgTypes[10]
+	mi := &file_bloomery_plugin_v1alpha1_scm_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -614,7 +674,7 @@ func (x *InboundWebhook) String() string {
 func (*InboundWebhook) ProtoMessage() {}
 
 func (x *InboundWebhook) ProtoReflect() protoreflect.Message {
-	mi := &file_bloomery_plugin_v1alpha1_scm_proto_msgTypes[10]
+	mi := &file_bloomery_plugin_v1alpha1_scm_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -627,7 +687,7 @@ func (x *InboundWebhook) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboundWebhook.ProtoReflect.Descriptor instead.
 func (*InboundWebhook) Descriptor() ([]byte, []int) {
-	return file_bloomery_plugin_v1alpha1_scm_proto_rawDescGZIP(), []int{10}
+	return file_bloomery_plugin_v1alpha1_scm_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *InboundWebhook) GetMethod() string {
@@ -659,19 +719,21 @@ func (x *InboundWebhook) GetBody() []byte {
 }
 
 type InboundEvent struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Signal        string                 `protobuf:"bytes,1,opt,name=signal,proto3" json:"signal,omitempty"`
-	Branch        string                 `protobuf:"bytes,2,opt,name=branch,proto3" json:"branch,omitempty"`
-	PayloadJson   []byte                 `protobuf:"bytes,3,opt,name=payload_json,json=payloadJson,proto3" json:"payload_json,omitempty"`
-	MergedMr      string                 `protobuf:"bytes,4,opt,name=merged_mr,json=mergedMr,proto3" json:"merged_mr,omitempty"`
-	DeliveryId    string                 `protobuf:"bytes,5,opt,name=delivery_id,json=deliveryId,proto3" json:"delivery_id,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Signal      string                 `protobuf:"bytes,1,opt,name=signal,proto3" json:"signal,omitempty"`
+	Branch      string                 `protobuf:"bytes,2,opt,name=branch,proto3" json:"branch,omitempty"`
+	PayloadJson []byte                 `protobuf:"bytes,3,opt,name=payload_json,json=payloadJson,proto3" json:"payload_json,omitempty"`
+	MergedMr    string                 `protobuf:"bytes,4,opt,name=merged_mr,json=mergedMr,proto3" json:"merged_mr,omitempty"`
+	DeliveryId  string                 `protobuf:"bytes,5,opt,name=delivery_id,json=deliveryId,proto3" json:"delivery_id,omitempty"`
+	// issue is set for issue and comment events (ADR 0029).
+	Issue         *IssueEvent `protobuf:"bytes,6,opt,name=issue,proto3" json:"issue,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *InboundEvent) Reset() {
 	*x = InboundEvent{}
-	mi := &file_bloomery_plugin_v1alpha1_scm_proto_msgTypes[11]
+	mi := &file_bloomery_plugin_v1alpha1_scm_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -683,7 +745,7 @@ func (x *InboundEvent) String() string {
 func (*InboundEvent) ProtoMessage() {}
 
 func (x *InboundEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_bloomery_plugin_v1alpha1_scm_proto_msgTypes[11]
+	mi := &file_bloomery_plugin_v1alpha1_scm_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -696,7 +758,7 @@ func (x *InboundEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboundEvent.ProtoReflect.Descriptor instead.
 func (*InboundEvent) Descriptor() ([]byte, []int) {
-	return file_bloomery_plugin_v1alpha1_scm_proto_rawDescGZIP(), []int{11}
+	return file_bloomery_plugin_v1alpha1_scm_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *InboundEvent) GetSignal() string {
@@ -730,6 +792,137 @@ func (x *InboundEvent) GetMergedMr() string {
 func (x *InboundEvent) GetDeliveryId() string {
 	if x != nil {
 		return x.DeliveryId
+	}
+	return ""
+}
+
+func (x *InboundEvent) GetIssue() *IssueEvent {
+	if x != nil {
+		return x.Issue
+	}
+	return nil
+}
+
+type IssueEvent struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	Sender        string                 `protobuf:"bytes,2,opt,name=sender,proto3" json:"sender,omitempty"`
+	SenderIsBot   bool                   `protobuf:"varint,3,opt,name=sender_is_bot,json=senderIsBot,proto3" json:"sender_is_bot,omitempty"`
+	Number        string                 `protobuf:"bytes,4,opt,name=number,proto3" json:"number,omitempty"`
+	Title         string                 `protobuf:"bytes,5,opt,name=title,proto3" json:"title,omitempty"`
+	Body          string                 `protobuf:"bytes,6,opt,name=body,proto3" json:"body,omitempty"`
+	Url           string                 `protobuf:"bytes,7,opt,name=url,proto3" json:"url,omitempty"`
+	Author        string                 `protobuf:"bytes,8,opt,name=author,proto3" json:"author,omitempty"`
+	Labels        []string               `protobuf:"bytes,9,rep,name=labels,proto3" json:"labels,omitempty"`
+	Label         string                 `protobuf:"bytes,10,opt,name=label,proto3" json:"label,omitempty"`
+	Comment       string                 `protobuf:"bytes,11,opt,name=comment,proto3" json:"comment,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IssueEvent) Reset() {
+	*x = IssueEvent{}
+	mi := &file_bloomery_plugin_v1alpha1_scm_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IssueEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IssueEvent) ProtoMessage() {}
+
+func (x *IssueEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_plugin_v1alpha1_scm_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IssueEvent.ProtoReflect.Descriptor instead.
+func (*IssueEvent) Descriptor() ([]byte, []int) {
+	return file_bloomery_plugin_v1alpha1_scm_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *IssueEvent) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *IssueEvent) GetSender() string {
+	if x != nil {
+		return x.Sender
+	}
+	return ""
+}
+
+func (x *IssueEvent) GetSenderIsBot() bool {
+	if x != nil {
+		return x.SenderIsBot
+	}
+	return false
+}
+
+func (x *IssueEvent) GetNumber() string {
+	if x != nil {
+		return x.Number
+	}
+	return ""
+}
+
+func (x *IssueEvent) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *IssueEvent) GetBody() string {
+	if x != nil {
+		return x.Body
+	}
+	return ""
+}
+
+func (x *IssueEvent) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *IssueEvent) GetAuthor() string {
+	if x != nil {
+		return x.Author
+	}
+	return ""
+}
+
+func (x *IssueEvent) GetLabels() []string {
+	if x != nil {
+		return x.Labels
+	}
+	return nil
+}
+
+func (x *IssueEvent) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *IssueEvent) GetComment() string {
+	if x != nil {
+		return x.Comment
 	}
 	return ""
 }
@@ -768,6 +961,10 @@ const file_bloomery_plugin_v1alpha1_scm_proto_rawDesc = "" +
 	"\x1aCommentMergeRequestRequest\x125\n" +
 	"\x04repo\x18\x01 \x01(\v2!.bloomery.plugin.v1alpha1.RepoRefR\x04repo\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x12\n" +
+	"\x04body\x18\x03 \x01(\tR\x04body\"x\n" +
+	"\x13CommentIssueRequest\x125\n" +
+	"\x04repo\x18\x01 \x01(\v2!.bloomery.plugin.v1alpha1.RepoRefR\x04repo\x12\x16\n" +
+	"\x06number\x18\x02 \x01(\tR\x06number\x12\x12\n" +
 	"\x04body\x18\x03 \x01(\tR\x04body\"e\n" +
 	"\x14GetBranchHeadRequest\x125\n" +
 	"\x04repo\x18\x01 \x01(\v2!.bloomery.plugin.v1alpha1.RepoRefR\x04repo\x12\x16\n" +
@@ -781,14 +978,29 @@ const file_bloomery_plugin_v1alpha1_scm_proto_rawDesc = "" +
 	"\x06method\x18\x01 \x01(\tR\x06method\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12:\n" +
 	"\aheaders\x18\x03 \x03(\v2 .bloomery.plugin.v1alpha1.HeaderR\aheaders\x12\x12\n" +
-	"\x04body\x18\x04 \x01(\fR\x04body\"\x9f\x01\n" +
+	"\x04body\x18\x04 \x01(\fR\x04body\"\xdb\x01\n" +
 	"\fInboundEvent\x12\x16\n" +
 	"\x06signal\x18\x01 \x01(\tR\x06signal\x12\x16\n" +
 	"\x06branch\x18\x02 \x01(\tR\x06branch\x12!\n" +
 	"\fpayload_json\x18\x03 \x01(\fR\vpayloadJson\x12\x1b\n" +
 	"\tmerged_mr\x18\x04 \x01(\tR\bmergedMr\x12\x1f\n" +
 	"\vdelivery_id\x18\x05 \x01(\tR\n" +
-	"deliveryId2\xc8\x05\n" +
+	"deliveryId\x12:\n" +
+	"\x05issue\x18\x06 \x01(\v2$.bloomery.plugin.v1alpha1.IssueEventR\x05issue\"\x90\x02\n" +
+	"\n" +
+	"IssueEvent\x12\x12\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x16\n" +
+	"\x06sender\x18\x02 \x01(\tR\x06sender\x12\"\n" +
+	"\rsender_is_bot\x18\x03 \x01(\bR\vsenderIsBot\x12\x16\n" +
+	"\x06number\x18\x04 \x01(\tR\x06number\x12\x14\n" +
+	"\x05title\x18\x05 \x01(\tR\x05title\x12\x12\n" +
+	"\x04body\x18\x06 \x01(\tR\x04body\x12\x10\n" +
+	"\x03url\x18\a \x01(\tR\x03url\x12\x16\n" +
+	"\x06author\x18\b \x01(\tR\x06author\x12\x16\n" +
+	"\x06labels\x18\t \x03(\tR\x06labels\x12\x14\n" +
+	"\x05label\x18\n" +
+	" \x01(\tR\x05label\x12\x18\n" +
+	"\acomment\x18\v \x01(\tR\acomment2\xa8\x06\n" +
 	"\vSCMProvider\x12U\n" +
 	"\x04Init\x12%.bloomery.plugin.v1alpha1.InitRequest\x1a&.bloomery.plugin.v1alpha1.InitResponse\x12J\n" +
 	"\x04Info\x12\x1f.bloomery.plugin.v1alpha1.Empty\x1a!.bloomery.plugin.v1alpha1.SCMInfo\x12]\n" +
@@ -796,7 +1008,8 @@ const file_bloomery_plugin_v1alpha1_scm_proto_rawDesc = "" +
 	"IssueToken\x12+.bloomery.plugin.v1alpha1.IssueTokenRequest\x1a\".bloomery.plugin.v1alpha1.SCMToken\x12m\n" +
 	"\x10OpenMergeRequest\x121.bloomery.plugin.v1alpha1.OpenMergeRequestRequest\x1a&.bloomery.plugin.v1alpha1.MergeRequest\x12l\n" +
 	"\x13CommentMergeRequest\x124.bloomery.plugin.v1alpha1.CommentMergeRequestRequest\x1a\x1f.bloomery.plugin.v1alpha1.Empty\x12p\n" +
-	"\rGetBranchHead\x12..bloomery.plugin.v1alpha1.GetBranchHeadRequest\x1a/.bloomery.plugin.v1alpha1.GetBranchHeadResponse\x12h\n" +
+	"\rGetBranchHead\x12..bloomery.plugin.v1alpha1.GetBranchHeadRequest\x1a/.bloomery.plugin.v1alpha1.GetBranchHeadResponse\x12^\n" +
+	"\fCommentIssue\x12-.bloomery.plugin.v1alpha1.CommentIssueRequest\x1a\x1f.bloomery.plugin.v1alpha1.Empty\x12h\n" +
 	"\x14VerifyInboundWebhook\x12(.bloomery.plugin.v1alpha1.InboundWebhook\x1a&.bloomery.plugin.v1alpha1.InboundEventB\xfb\x01\n" +
 	"\x1ccom.bloomery.plugin.v1alpha1B\bScmProtoP\x01ZOgithub.com/duongbinh2k1/bloomery/gen/go/bloomery/plugin/v1alpha1;pluginv1alpha1\xa2\x02\x03BPX\xaa\x02\x18Bloomery.Plugin.V1alpha1\xca\x02\x18Bloomery\\Plugin\\V1alpha1\xe2\x02$Bloomery\\Plugin\\V1alpha1\\GPBMetadata\xea\x02\x1aBloomery::Plugin::V1alpha1b\x06proto3"
 
@@ -812,7 +1025,7 @@ func file_bloomery_plugin_v1alpha1_scm_proto_rawDescGZIP() []byte {
 	return file_bloomery_plugin_v1alpha1_scm_proto_rawDescData
 }
 
-var file_bloomery_plugin_v1alpha1_scm_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_bloomery_plugin_v1alpha1_scm_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_bloomery_plugin_v1alpha1_scm_proto_goTypes = []any{
 	(*SCMInfo)(nil),                    // 0: bloomery.plugin.v1alpha1.SCMInfo
 	(*RepoRef)(nil),                    // 1: bloomery.plugin.v1alpha1.RepoRef
@@ -821,40 +1034,46 @@ var file_bloomery_plugin_v1alpha1_scm_proto_goTypes = []any{
 	(*OpenMergeRequestRequest)(nil),    // 4: bloomery.plugin.v1alpha1.OpenMergeRequestRequest
 	(*MergeRequest)(nil),               // 5: bloomery.plugin.v1alpha1.MergeRequest
 	(*CommentMergeRequestRequest)(nil), // 6: bloomery.plugin.v1alpha1.CommentMergeRequestRequest
-	(*GetBranchHeadRequest)(nil),       // 7: bloomery.plugin.v1alpha1.GetBranchHeadRequest
-	(*GetBranchHeadResponse)(nil),      // 8: bloomery.plugin.v1alpha1.GetBranchHeadResponse
-	(*Header)(nil),                     // 9: bloomery.plugin.v1alpha1.Header
-	(*InboundWebhook)(nil),             // 10: bloomery.plugin.v1alpha1.InboundWebhook
-	(*InboundEvent)(nil),               // 11: bloomery.plugin.v1alpha1.InboundEvent
-	(*InitRequest)(nil),                // 12: bloomery.plugin.v1alpha1.InitRequest
-	(*Empty)(nil),                      // 13: bloomery.plugin.v1alpha1.Empty
-	(*InitResponse)(nil),               // 14: bloomery.plugin.v1alpha1.InitResponse
+	(*CommentIssueRequest)(nil),        // 7: bloomery.plugin.v1alpha1.CommentIssueRequest
+	(*GetBranchHeadRequest)(nil),       // 8: bloomery.plugin.v1alpha1.GetBranchHeadRequest
+	(*GetBranchHeadResponse)(nil),      // 9: bloomery.plugin.v1alpha1.GetBranchHeadResponse
+	(*Header)(nil),                     // 10: bloomery.plugin.v1alpha1.Header
+	(*InboundWebhook)(nil),             // 11: bloomery.plugin.v1alpha1.InboundWebhook
+	(*InboundEvent)(nil),               // 12: bloomery.plugin.v1alpha1.InboundEvent
+	(*IssueEvent)(nil),                 // 13: bloomery.plugin.v1alpha1.IssueEvent
+	(*InitRequest)(nil),                // 14: bloomery.plugin.v1alpha1.InitRequest
+	(*Empty)(nil),                      // 15: bloomery.plugin.v1alpha1.Empty
+	(*InitResponse)(nil),               // 16: bloomery.plugin.v1alpha1.InitResponse
 }
 var file_bloomery_plugin_v1alpha1_scm_proto_depIdxs = []int32{
 	1,  // 0: bloomery.plugin.v1alpha1.IssueTokenRequest.repo:type_name -> bloomery.plugin.v1alpha1.RepoRef
 	1,  // 1: bloomery.plugin.v1alpha1.OpenMergeRequestRequest.repo:type_name -> bloomery.plugin.v1alpha1.RepoRef
 	1,  // 2: bloomery.plugin.v1alpha1.CommentMergeRequestRequest.repo:type_name -> bloomery.plugin.v1alpha1.RepoRef
-	1,  // 3: bloomery.plugin.v1alpha1.GetBranchHeadRequest.repo:type_name -> bloomery.plugin.v1alpha1.RepoRef
-	9,  // 4: bloomery.plugin.v1alpha1.InboundWebhook.headers:type_name -> bloomery.plugin.v1alpha1.Header
-	12, // 5: bloomery.plugin.v1alpha1.SCMProvider.Init:input_type -> bloomery.plugin.v1alpha1.InitRequest
-	13, // 6: bloomery.plugin.v1alpha1.SCMProvider.Info:input_type -> bloomery.plugin.v1alpha1.Empty
-	2,  // 7: bloomery.plugin.v1alpha1.SCMProvider.IssueToken:input_type -> bloomery.plugin.v1alpha1.IssueTokenRequest
-	4,  // 8: bloomery.plugin.v1alpha1.SCMProvider.OpenMergeRequest:input_type -> bloomery.plugin.v1alpha1.OpenMergeRequestRequest
-	6,  // 9: bloomery.plugin.v1alpha1.SCMProvider.CommentMergeRequest:input_type -> bloomery.plugin.v1alpha1.CommentMergeRequestRequest
-	7,  // 10: bloomery.plugin.v1alpha1.SCMProvider.GetBranchHead:input_type -> bloomery.plugin.v1alpha1.GetBranchHeadRequest
-	10, // 11: bloomery.plugin.v1alpha1.SCMProvider.VerifyInboundWebhook:input_type -> bloomery.plugin.v1alpha1.InboundWebhook
-	14, // 12: bloomery.plugin.v1alpha1.SCMProvider.Init:output_type -> bloomery.plugin.v1alpha1.InitResponse
-	0,  // 13: bloomery.plugin.v1alpha1.SCMProvider.Info:output_type -> bloomery.plugin.v1alpha1.SCMInfo
-	3,  // 14: bloomery.plugin.v1alpha1.SCMProvider.IssueToken:output_type -> bloomery.plugin.v1alpha1.SCMToken
-	5,  // 15: bloomery.plugin.v1alpha1.SCMProvider.OpenMergeRequest:output_type -> bloomery.plugin.v1alpha1.MergeRequest
-	13, // 16: bloomery.plugin.v1alpha1.SCMProvider.CommentMergeRequest:output_type -> bloomery.plugin.v1alpha1.Empty
-	8,  // 17: bloomery.plugin.v1alpha1.SCMProvider.GetBranchHead:output_type -> bloomery.plugin.v1alpha1.GetBranchHeadResponse
-	11, // 18: bloomery.plugin.v1alpha1.SCMProvider.VerifyInboundWebhook:output_type -> bloomery.plugin.v1alpha1.InboundEvent
-	12, // [12:19] is the sub-list for method output_type
-	5,  // [5:12] is the sub-list for method input_type
-	5,  // [5:5] is the sub-list for extension type_name
-	5,  // [5:5] is the sub-list for extension extendee
-	0,  // [0:5] is the sub-list for field type_name
+	1,  // 3: bloomery.plugin.v1alpha1.CommentIssueRequest.repo:type_name -> bloomery.plugin.v1alpha1.RepoRef
+	1,  // 4: bloomery.plugin.v1alpha1.GetBranchHeadRequest.repo:type_name -> bloomery.plugin.v1alpha1.RepoRef
+	10, // 5: bloomery.plugin.v1alpha1.InboundWebhook.headers:type_name -> bloomery.plugin.v1alpha1.Header
+	13, // 6: bloomery.plugin.v1alpha1.InboundEvent.issue:type_name -> bloomery.plugin.v1alpha1.IssueEvent
+	14, // 7: bloomery.plugin.v1alpha1.SCMProvider.Init:input_type -> bloomery.plugin.v1alpha1.InitRequest
+	15, // 8: bloomery.plugin.v1alpha1.SCMProvider.Info:input_type -> bloomery.plugin.v1alpha1.Empty
+	2,  // 9: bloomery.plugin.v1alpha1.SCMProvider.IssueToken:input_type -> bloomery.plugin.v1alpha1.IssueTokenRequest
+	4,  // 10: bloomery.plugin.v1alpha1.SCMProvider.OpenMergeRequest:input_type -> bloomery.plugin.v1alpha1.OpenMergeRequestRequest
+	6,  // 11: bloomery.plugin.v1alpha1.SCMProvider.CommentMergeRequest:input_type -> bloomery.plugin.v1alpha1.CommentMergeRequestRequest
+	8,  // 12: bloomery.plugin.v1alpha1.SCMProvider.GetBranchHead:input_type -> bloomery.plugin.v1alpha1.GetBranchHeadRequest
+	7,  // 13: bloomery.plugin.v1alpha1.SCMProvider.CommentIssue:input_type -> bloomery.plugin.v1alpha1.CommentIssueRequest
+	11, // 14: bloomery.plugin.v1alpha1.SCMProvider.VerifyInboundWebhook:input_type -> bloomery.plugin.v1alpha1.InboundWebhook
+	16, // 15: bloomery.plugin.v1alpha1.SCMProvider.Init:output_type -> bloomery.plugin.v1alpha1.InitResponse
+	0,  // 16: bloomery.plugin.v1alpha1.SCMProvider.Info:output_type -> bloomery.plugin.v1alpha1.SCMInfo
+	3,  // 17: bloomery.plugin.v1alpha1.SCMProvider.IssueToken:output_type -> bloomery.plugin.v1alpha1.SCMToken
+	5,  // 18: bloomery.plugin.v1alpha1.SCMProvider.OpenMergeRequest:output_type -> bloomery.plugin.v1alpha1.MergeRequest
+	15, // 19: bloomery.plugin.v1alpha1.SCMProvider.CommentMergeRequest:output_type -> bloomery.plugin.v1alpha1.Empty
+	9,  // 20: bloomery.plugin.v1alpha1.SCMProvider.GetBranchHead:output_type -> bloomery.plugin.v1alpha1.GetBranchHeadResponse
+	15, // 21: bloomery.plugin.v1alpha1.SCMProvider.CommentIssue:output_type -> bloomery.plugin.v1alpha1.Empty
+	12, // 22: bloomery.plugin.v1alpha1.SCMProvider.VerifyInboundWebhook:output_type -> bloomery.plugin.v1alpha1.InboundEvent
+	15, // [15:23] is the sub-list for method output_type
+	7,  // [7:15] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_bloomery_plugin_v1alpha1_scm_proto_init() }
@@ -869,7 +1088,7 @@ func file_bloomery_plugin_v1alpha1_scm_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bloomery_plugin_v1alpha1_scm_proto_rawDesc), len(file_bloomery_plugin_v1alpha1_scm_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

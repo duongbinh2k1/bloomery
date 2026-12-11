@@ -873,8 +873,9 @@ type SCMProvider interface {
     IssueToken(ctx context.Context, repo RepoRef, scope TokenScope) (Token, error) // ngắn hạn, giới hạn prefix nhánh nếu SCM hỗ trợ
     OpenMergeRequest(ctx context.Context, req MRRequest) (MR, error)
     CommentMergeRequest(ctx context.Context, mr MRRef, body string) error
+    CommentIssue(ctx context.Context, repo RepoRef, number, body string) error   // ADR 0029
     GetBranchHead(ctx context.Context, repo RepoRef, branch string) (string, error)
-    VerifyInboundWebhook(r *http.Request) (InboundEvent, error) // map thành signal
+    VerifyInboundWebhook(r *http.Request) (InboundEvent, error) // signal, hoặc sự kiện issue (ADR 0029)
 }
 ```
 

@@ -63,7 +63,38 @@ type MRRef struct {
 	ID   string
 }
 
-// InboundEvent is a verified webhook mapped to a run signal.
+// Issue event kinds (ADR 0029).
+const (
+	// IssueLabeled: a label was added to an issue or pull request.
+	IssueLabeled = "labeled"
+	// IssueCommented: a comment was posted on an issue or pull request.
+	IssueCommented = "commented"
+)
+
+// IssueEvent is something a person did on an issue or pull request
+// (ADR 0029). The core decides what it means: a command in a comment, or a
+// label a workflow listens for.
+type IssueEvent struct {
+	Kind string // IssueLabeled or IssueCommented
+	// Sender is the provider login of whoever labeled or commented. It is
+	// authentic: the webhook was verified.
+	Sender string
+	// SenderIsBot is true for apps and bots; the core ignores their events.
+	SenderIsBot bool
+	Number      string
+	Title       string
+	Body        string
+	URL         string
+	Author      string // login of the issue's author
+	Labels      []string
+	// Label is the label added (IssueLabeled).
+	Label string
+	// Comment is the comment's text (IssueCommented).
+	Comment string
+}
+
+// InboundEvent is a verified webhook mapped to a run signal or, when Issue
+// is set, to an issue event (no signal).
 type InboundEvent struct {
 	Signal  string
 	Branch  string
@@ -76,6 +107,8 @@ type InboundEvent struct {
 	// one (GitLab: X-Gitlab-Event-UUID). The server ignores a second
 	// delivery with the same id (replay protection, DESIGN §28).
 	DeliveryID string
+	// Issue is set for issue and comment events; Signal is then empty.
+	Issue *IssueEvent
 }
 
 // Signals providers map inbound webhooks to. They are the same for every
@@ -94,6 +127,10 @@ type Provider interface {
 	IssueToken(ctx context.Context, repo RepoRef, scope TokenScope) (Token, error)
 	OpenMergeRequest(ctx context.Context, req MRRequest) (MR, error)
 	CommentMergeRequest(ctx context.Context, mr MRRef, body string) error
+	// CommentIssue replies on an issue or pull request by number (ADR
+	// 0029); ErrNotFound when there is no such issue, ErrNotSupported for
+	// providers without issues.
+	CommentIssue(ctx context.Context, repo RepoRef, number, body string) error
 	// GetBranchHead returns the commit a branch points at, or
 	// ErrBranchNotFound.
 	GetBranchHead(ctx context.Context, repo RepoRef, branch string) (string, error)

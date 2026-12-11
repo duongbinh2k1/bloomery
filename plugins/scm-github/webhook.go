@@ -19,8 +19,9 @@ import (
 // be the HMAC-SHA256 of the body under the webhook secret. A completed
 // check suite of the CI app maps to ci.pipeline.succeeded or
 // ci.pipeline.failed with {ref, sha, pipelineId, status}; a merged pull
-// request maps to scm.mr.merged with {mergeRequest, sha}. Everything else
-// (ping included) is scm.ErrIgnoredEvent.
+// request maps to scm.mr.merged with {mergeRequest, sha}. A label added to
+// an issue or pull request and a new comment on one map to an issue event
+// (ADR 0029). Everything else (ping included) is scm.ErrIgnoredEvent.
 func (p *Provider) VerifyInboundWebhook(r *http.Request) (scm.InboundEvent, error) {
 	if p.secret == "" {
 		return scm.InboundEvent{}, scm.ErrNotSupported
@@ -38,6 +39,8 @@ func (p *Provider) VerifyInboundWebhook(r *http.Request) (scm.InboundEvent, erro
 		ev, err = checkSuiteEvent(body, p.ciApp)
 	case "pull_request":
 		ev, err = pullRequestEvent(body)
+	case "issues", "issue_comment":
+		ev, err = issueEvent(body)
 	default:
 		return scm.InboundEvent{}, scm.ErrIgnoredEvent
 	}
@@ -122,4 +125,59 @@ func pullRequestEvent(body []byte) (scm.InboundEvent, error) {
 	id := strconv.Itoa(pr.Number)
 	return scm.InboundEvent{Signal: scm.SignalMRMerged, Branch: pr.Head.Ref, MergedMR: id,
 		Payload: map[string]any{"mergeRequest": id, "sha": pr.MergeCommitSHA}}, nil
+}
+
+type account struct {
+	Login string `json:"login"`
+	Type  string `json:"type"` // User, Bot, Organization
+}
+
+// issueHook covers the "issues" and "issue_comment" payloads; pull
+// requests arrive here too, as issues.
+type issueHook struct {
+	Action string `json:"action"`
+	Label  struct {
+		Name string `json:"name"`
+	} `json:"label"`
+	Comment struct {
+		Body string `json:"body"`
+	} `json:"comment"`
+	Issue struct {
+		Number  int     `json:"number"`
+		Title   string  `json:"title"`
+		Body    string  `json:"body"`
+		HTMLURL string  `json:"html_url"`
+		User    account `json:"user"`
+		Labels  []struct {
+			Name string `json:"name"`
+		} `json:"labels"`
+	} `json:"issue"`
+	Sender account `json:"sender"`
+}
+
+// issueEvent maps "issues" with action labeled and "issue_comment" with
+// action created; other actions are ignored.
+func issueEvent(body []byte) (scm.InboundEvent, error) {
+	var h issueHook
+	if err := json.Unmarshal(body, &h); err != nil {
+		return scm.InboundEvent{}, fmt.Errorf("scm github: decode issue event: %w", err)
+	}
+	is := h.Issue
+	if is.Number <= 0 || h.Sender.Login == "" {
+		return scm.InboundEvent{}, scm.ErrIgnoredEvent
+	}
+	ev := &scm.IssueEvent{Sender: h.Sender.Login, SenderIsBot: h.Sender.Type == "Bot", Number: strconv.Itoa(is.Number),
+		Title: is.Title, Body: is.Body, URL: is.HTMLURL, Author: is.User.Login}
+	for _, l := range is.Labels {
+		ev.Labels = append(ev.Labels, l.Name)
+	}
+	switch {
+	case h.Action == "labeled" && h.Label.Name != "":
+		ev.Kind, ev.Label = scm.IssueLabeled, h.Label.Name
+	case h.Action == "created" && h.Comment.Body != "":
+		ev.Kind, ev.Comment = scm.IssueCommented, h.Comment.Body
+	default:
+		return scm.InboundEvent{}, scm.ErrIgnoredEvent
+	}
+	return scm.InboundEvent{Issue: ev}, nil
 }

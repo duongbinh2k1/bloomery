@@ -41,11 +41,11 @@ func (a tokenAuth) pushToken(_ context.Context, _ repoPath, ttl time.Duration) (
 	return scm.Token{Value: a.token, ExpiresAt: a.now().Add(ttl)}, nil
 }
 
-// Installation token permissions (ADR 0028). The provider reads code and
-// writes pull requests; a runner only reads and pushes code, so an agent's
+// Installation token permissions (ADR 0028, 0029). The provider reads code,
+// writes pull requests and replies on issues; a runner only reads and pushes code, so an agent's
 // credential cannot open, approve or merge pull requests.
 var (
-	apiPermissions  = map[string]string{"contents": "read", "pull_requests": "write"}
+	apiPermissions  = map[string]string{"contents": "read", "pull_requests": "write", "issues": "write"}
 	pushPermissions = map[string]string{"contents": "write"}
 )
 

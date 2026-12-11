@@ -308,6 +308,11 @@ func (p *Provider) CommentMergeRequest(ctx context.Context, ref scm.MRRef, body 
 	})
 }
 
+// CommentIssue implements scm.Provider: local repositories have no issues.
+func (p *Provider) CommentIssue(context.Context, scm.RepoRef, string, string) error {
+	return scm.ErrNotSupported
+}
+
 // VerifyInboundWebhook implements scm.Provider: local repositories send no
 // webhooks.
 func (p *Provider) VerifyInboundWebhook(*http.Request) (scm.InboundEvent, error) {

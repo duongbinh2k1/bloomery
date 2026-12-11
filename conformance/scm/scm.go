@@ -15,6 +15,9 @@ type Fixture struct {
 	Repo       scm.RepoRef
 	MainSHA    string
 	FeatureSHA string
+	// Issue is the number of an existing issue, or "" for a provider
+	// without issues.
+	Issue string
 }
 
 // Run checks p against the provider contract.
@@ -54,4 +57,12 @@ func Run(t *testing.T, p scm.Provider, fx Fixture) {
 
 	require.NoError(t, p.CommentMergeRequest(ctx, scm.MRRef{Repo: fx.Repo, ID: mr.ID}, "verified"))
 	require.ErrorIs(t, p.CommentMergeRequest(ctx, scm.MRRef{Repo: fx.Repo, ID: "999999"}, "x"), scm.ErrNotFound)
+
+	if fx.Issue == "" {
+		require.ErrorIs(t, p.CommentIssue(ctx, fx.Repo, "1", "x"), scm.ErrNotSupported)
+		return
+	}
+	require.NoError(t, p.CommentIssue(ctx, fx.Repo, fx.Issue, "Run started"))
+	require.ErrorIs(t, p.CommentIssue(ctx, fx.Repo, "999999", "x"), scm.ErrNotFound)
+	require.ErrorIs(t, p.CommentIssue(ctx, fx.Repo, "../1", "x"), scm.ErrNotFound)
 }

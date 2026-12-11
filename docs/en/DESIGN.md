@@ -873,8 +873,9 @@ type SCMProvider interface {
     IssueToken(ctx context.Context, repo RepoRef, scope TokenScope) (Token, error) // short-lived, branch-prefix restricted if the SCM supports it
     OpenMergeRequest(ctx context.Context, req MRRequest) (MR, error)
     CommentMergeRequest(ctx context.Context, mr MRRef, body string) error
+    CommentIssue(ctx context.Context, repo RepoRef, number, body string) error   // ADR 0029
     GetBranchHead(ctx context.Context, repo RepoRef, branch string) (string, error)
-    VerifyInboundWebhook(r *http.Request) (InboundEvent, error) // mapped to a signal
+    VerifyInboundWebhook(r *http.Request) (InboundEvent, error) // a signal, or an issue event (ADR 0029)
 }
 ```
 

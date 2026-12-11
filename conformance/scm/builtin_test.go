@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -54,7 +55,8 @@ func gitlabFixture(t *testing.T) (Fixture, plugin.Config) {
 	t.Cleanup(fake.Close)
 	main, feature := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	fake.AddProject("acme/app", map[string]string{"main": main, "feature": feature})
-	return Fixture{Repo: scm.RepoRef{Provider: "gitlab", URL: fake.URL + "/acme/app.git"}, MainSHA: main, FeatureSHA: feature},
+	issue := strconv.Itoa(fake.AddIssue("acme/app", "Add search"))
+	return Fixture{Repo: scm.RepoRef{Provider: "gitlab", URL: fake.URL + "/acme/app.git"}, MainSHA: main, FeatureSHA: feature, Issue: issue},
 		plugin.Config{"url": fake.URL, "tokenEnv": "CONFORMANCE_GITLAB_TOKEN"}
 }
 
@@ -79,8 +81,10 @@ func githubFixture(app bool) func(*testing.T) (Fixture, plugin.Config) {
 		}
 		t.Cleanup(fake.Close)
 		fake.AddRepo("acme/app", map[string]string{"main": main, "feature": feature})
+		issue := strconv.Itoa(fake.AddIssue("acme/app", "Add search"))
 		cfg["apiURL"] = fake.URL
-		return Fixture{Repo: scm.RepoRef{Provider: "github", URL: "https://github.com/acme/app.git"}, MainSHA: main, FeatureSHA: feature}, cfg
+		return Fixture{Repo: scm.RepoRef{Provider: "github", URL: "https://github.com/acme/app.git"}, MainSHA: main, FeatureSHA: feature,
+			Issue: issue}, cfg
 	}
 }
 

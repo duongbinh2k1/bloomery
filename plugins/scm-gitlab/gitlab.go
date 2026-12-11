@@ -319,6 +319,22 @@ func (p *Provider) CommentMergeRequest(ctx context.Context, ref scm.MRRef, body 
 	return err
 }
 
+// CommentIssue implements scm.Provider: a note on the issue with this iid.
+func (p *Provider) CommentIssue(ctx context.Context, repo scm.RepoRef, number, body string) error {
+	proj, err := project(repo)
+	if err != nil {
+		return err
+	}
+	if n, err := strconv.Atoi(number); err != nil || n < 1 {
+		return fmt.Errorf("issue %q: %w", number, scm.ErrNotFound)
+	}
+	err = p.call(ctx, http.MethodPost, proj+"/issues/"+number+"/notes", nil, map[string]any{"body": body}, nil)
+	if isStatus(err, http.StatusNotFound) {
+		return fmt.Errorf("issue %s: %w", number, scm.ErrNotFound)
+	}
+	return err
+}
+
 // mergeRequestHook is the part of a GitLab "Merge Request Hook" payload used here.
 type mergeRequestHook struct {
 	ObjectAttributes struct {

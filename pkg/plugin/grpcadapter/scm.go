@@ -92,6 +92,14 @@ func (s *scmServer) CommentMergeRequest(ctx context.Context, req *pb.CommentMerg
 	return &pb.Empty{}, toStatus(p.CommentMergeRequest(ctx, scm.MRRef{Repo: repoFrom(req.GetRepo()), ID: req.GetId()}, req.GetBody()))
 }
 
+func (s *scmServer) CommentIssue(ctx context.Context, req *pb.CommentIssueRequest) (*pb.Empty, error) {
+	p, err := s.gate.get()
+	if err != nil {
+		return nil, err
+	}
+	return &pb.Empty{}, toStatus(p.CommentIssue(ctx, repoFrom(req.GetRepo()), req.GetNumber(), req.GetBody()))
+}
+
 func (s *scmServer) GetBranchHead(ctx context.Context, req *pb.GetBranchHeadRequest) (*pb.GetBranchHeadResponse, error) {
 	p, err := s.gate.get()
 	if err != nil {
@@ -124,7 +132,8 @@ func (s *scmServer) VerifyInboundWebhook(ctx context.Context, req *pb.InboundWeb
 	if err != nil {
 		return nil, toStatus(fmt.Errorf("encode payload: %w", err))
 	}
-	return &pb.InboundEvent{Signal: ev.Signal, Branch: ev.Branch, PayloadJson: payload, MergedMr: ev.MergedMR, DeliveryId: ev.DeliveryID}, nil
+	return &pb.InboundEvent{Signal: ev.Signal, Branch: ev.Branch, PayloadJson: payload, MergedMr: ev.MergedMR, DeliveryId: ev.DeliveryID,
+		Issue: issueTo(ev.Issue)}, nil
 }
 
 // scmClient is scm.Provider over gRPC.
@@ -171,6 +180,11 @@ func (c *scmClient) CommentMergeRequest(ctx context.Context, mr scm.MRRef, body 
 	return fromStatus(err)
 }
 
+func (c *scmClient) CommentIssue(ctx context.Context, repo scm.RepoRef, number, body string) error {
+	_, err := c.c.CommentIssue(ctx, &pb.CommentIssueRequest{Repo: repoTo(repo), Number: number, Body: body})
+	return fromStatus(err)
+}
+
 func (c *scmClient) GetBranchHead(ctx context.Context, repo scm.RepoRef, branch string) (string, error) {
 	res, err := c.c.GetBranchHead(ctx, &pb.GetBranchHeadRequest{Repo: repoTo(repo), Branch: branch})
 	if err != nil {
@@ -202,11 +216,29 @@ func (c *scmClient) VerifyInboundWebhook(r *http.Request) (scm.InboundEvent, err
 	if err != nil {
 		return scm.InboundEvent{}, fromStatus(err)
 	}
-	out := scm.InboundEvent{Signal: ev.GetSignal(), Branch: ev.GetBranch(), MergedMR: ev.GetMergedMr(), DeliveryID: ev.GetDeliveryId()}
+	out := scm.InboundEvent{Signal: ev.GetSignal(), Branch: ev.GetBranch(), MergedMR: ev.GetMergedMr(), DeliveryID: ev.GetDeliveryId(),
+		Issue: issueFrom(ev.GetIssue())}
 	if len(ev.GetPayloadJson()) > 0 {
 		if err := json.Unmarshal(ev.GetPayloadJson(), &out.Payload); err != nil {
 			return scm.InboundEvent{}, fmt.Errorf("plugin payload: %w", err)
 		}
 	}
 	return out, nil
+}
+
+func issueTo(i *scm.IssueEvent) *pb.IssueEvent {
+	if i == nil {
+		return nil
+	}
+	return &pb.IssueEvent{Kind: i.Kind, Sender: i.Sender, SenderIsBot: i.SenderIsBot, Number: i.Number, Title: i.Title,
+		Body: i.Body, Url: i.URL, Author: i.Author, Labels: i.Labels, Label: i.Label, Comment: i.Comment}
+}
+
+func issueFrom(i *pb.IssueEvent) *scm.IssueEvent {
+	if i == nil {
+		return nil
+	}
+	return &scm.IssueEvent{Kind: i.GetKind(), Sender: i.GetSender(), SenderIsBot: i.GetSenderIsBot(), Number: i.GetNumber(),
+		Title: i.GetTitle(), Body: i.GetBody(), URL: i.GetUrl(), Author: i.GetAuthor(), Labels: i.GetLabels(),
+		Label: i.GetLabel(), Comment: i.GetComment()}
 }

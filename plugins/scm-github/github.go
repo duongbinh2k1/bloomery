@@ -238,16 +238,27 @@ func (p *Provider) findOpen(ctx context.Context, repo repoPath, req scm.MRReques
 // CommentMergeRequest implements scm.Provider: an issue comment on the
 // pull request.
 func (p *Provider) CommentMergeRequest(ctx context.Context, ref scm.MRRef, body string) error {
-	repo, err := parseRepo(ref.Repo.URL)
+	return p.comment(ctx, ref.Repo, ref.ID, body)
+}
+
+// CommentIssue implements scm.Provider.
+func (p *Provider) CommentIssue(ctx context.Context, ref scm.RepoRef, number, body string) error {
+	return p.comment(ctx, ref, number, body)
+}
+
+// comment posts on an issue or pull request: GitHub numbers them in one
+// sequence and comments on both through the issues API.
+func (p *Provider) comment(ctx context.Context, ref scm.RepoRef, number, body string) error {
+	repo, err := parseRepo(ref.URL)
 	if err != nil {
 		return err
 	}
-	if n, err := strconv.Atoi(ref.ID); err != nil || n < 1 {
-		return fmt.Errorf("pull request %q: %w", ref.ID, scm.ErrNotFound)
+	if n, err := strconv.Atoi(number); err != nil || n < 1 {
+		return fmt.Errorf("issue %q: %w", number, scm.ErrNotFound)
 	}
-	err = p.call(ctx, repo, http.MethodPost, "/issues/"+ref.ID+"/comments", nil, map[string]any{"body": body}, nil)
+	err = p.call(ctx, repo, http.MethodPost, "/issues/"+number+"/comments", nil, map[string]any{"body": body}, nil)
 	if isStatus(err, http.StatusNotFound) {
-		return fmt.Errorf("pull request %s: %w", ref.ID, scm.ErrNotFound)
+		return fmt.Errorf("issue %s: %w", number, scm.ErrNotFound)
 	}
 	return err
 }

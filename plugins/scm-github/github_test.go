@@ -155,7 +155,7 @@ func TestAppModeTokens(t *testing.T) {
 	grants := fake.Grants()
 	require.Len(t, grants, 1, "the provider's API token is cached")
 	require.Equal(t, []string{testRepo}, grants[0].Repositories, "limited to the repository even though the App has more")
-	require.Equal(t, map[string]string{"contents": "read", "pull_requests": "write"}, grants[0].Permissions)
+	require.Equal(t, map[string]string{"contents": "read", "pull_requests": "write", "issues": "write"}, grants[0].Permissions)
 
 	push, err := p.IssueToken(ctx, ref(fake), scm.TokenScope{PushPrefix: "bloomery/run-1"})
 	require.NoError(t, err)
@@ -274,6 +274,42 @@ func TestVerifyInboundWebhook(t *testing.T) {
 	require.NoError(t, err)
 	_, err = q.VerifyInboundWebhook(httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil))
 	require.ErrorIs(t, err, scm.ErrNotSupported, "no secret configured: no webhooks")
+}
+
+func TestIssueEvents(t *testing.T) {
+	p, _ := tokenProvider(t)
+	hook := func(event, body string) (scm.InboundEvent, error) {
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/hooks/github/x", strings.NewReader(body))
+		r.Header.Set("X-Hub-Signature-256", sign(body))
+		r.Header.Set("X-GitHub-Event", event)
+		r.Header.Set("X-GitHub-Delivery", "d-9")
+		return p.VerifyInboundWebhook(r)
+	}
+	const issue = `"issue":{"number":12,"title":"Add search","body":"As a user…","html_url":"https://github.com/acme/app/issues/12",` +
+		`"user":{"login":"carol","type":"User"},"labels":[{"name":"bug"},{"name":"bloomery"}]}`
+	ev, err := hook("issues", `{"action":"labeled","label":{"name":"bloomery"},`+issue+`,"sender":{"login":"alice","type":"User"}}`)
+	require.NoError(t, err)
+	require.Equal(t, scm.InboundEvent{DeliveryID: "d-9", Issue: &scm.IssueEvent{Kind: scm.IssueLabeled, Sender: "alice", Number: "12",
+		Title: "Add search", Body: "As a user…", URL: "https://github.com/acme/app/issues/12", Author: "carol",
+		Labels: []string{"bug", "bloomery"}, Label: "bloomery"}}, ev)
+
+	ev, err = hook("issue_comment", `{"action":"created","comment":{"body":"/bloomery run feature"},`+issue+
+		`,"sender":{"login":"bloomery[bot]","type":"Bot"}}`)
+	require.NoError(t, err)
+	require.Equal(t, scm.IssueCommented, ev.Issue.Kind)
+	require.Equal(t, "/bloomery run feature", ev.Issue.Comment)
+	require.True(t, ev.Issue.SenderIsBot, "the core ignores bots, including its own replies")
+	require.Empty(t, ev.Signal)
+
+	for name, c := range map[string]struct{ event, body string }{
+		"unlabeled":      {"issues", `{"action":"unlabeled","label":{"name":"bloomery"},` + issue + `,"sender":{"login":"a"}}`},
+		"opened":         {"issues", `{"action":"opened",` + issue + `,"sender":{"login":"a"}}`},
+		"edited comment": {"issue_comment", `{"action":"edited","comment":{"body":"/bloomery run x"},` + issue + `,"sender":{"login":"a"}}`},
+		"no issue":       {"issue_comment", `{"action":"created","comment":{"body":"x"},"sender":{"login":"a"}}`},
+	} {
+		_, err := hook(c.event, c.body)
+		require.ErrorIs(t, err, scm.ErrIgnoredEvent, name)
+	}
 }
 
 // TestRealGitHub runs read-only calls against GitHub when GITHUB_TOKEN

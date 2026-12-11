@@ -1,0 +1,52 @@
+package grpcadapter_test
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/grpcadapter"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
+)
+
+// echoSCM answers webhooks with a fixed event after checking the request
+// reached it intact; its other methods are not used here.
+type echoSCM struct {
+	scm.Provider
+	event scm.InboundEvent
+}
+
+func (e echoSCM) Info() scm.Info { return scm.Info{Name: "echo"} }
+
+func (e echoSCM) VerifyInboundWebhook(r *http.Request) (scm.InboundEvent, error) {
+	body, err := io.ReadAll(r.Body)
+	if err != nil || string(body) != `{"x":1}` || r.Header.Get("X-Event") != "issue_comment" {
+		return scm.InboundEvent{}, scm.ErrIgnoredEvent
+	}
+	return e.event, nil
+}
+
+// An inbound event, issue included, crosses the plugin boundary whole.
+func TestSCMWebhookCrossesTheBoundary(t *testing.T) {
+	want := scm.InboundEvent{DeliveryID: "d-1", Issue: &scm.IssueEvent{Kind: scm.IssueCommented, Sender: "alice",
+		SenderIsBot: true, Number: "12", Title: "T", Body: "B", URL: "https://x/12", Author: "carol",
+		Labels: []string{"bug"}, Label: "", Comment: "/bloomery run feature"}}
+	signal := scm.InboundEvent{Signal: scm.SignalPipelineSucceeded, Branch: "b", MergedMR: "3",
+		Payload: map[string]any{"sha": "abc"}}
+	for name, ev := range map[string]scm.InboundEvent{"issue": want, "signal": signal} {
+		t.Run(name, func(t *testing.T) {
+			p := grpcadapter.Connect(t, func(plugin.Config) (scm.Provider, error) { return echoSCM{event: ev}, nil }, nil)
+			r := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/hooks/echo/p", strings.NewReader(`{"x":1}`))
+			r.Header.Set("X-Event", "issue_comment")
+			got, err := p.VerifyInboundWebhook(r)
+			require.NoError(t, err)
+			require.Equal(t, ev, got)
+		})
+	}
+}

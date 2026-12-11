@@ -25,6 +25,7 @@ const (
 	SCMProvider_OpenMergeRequest_FullMethodName     = "/bloomery.plugin.v1alpha1.SCMProvider/OpenMergeRequest"
 	SCMProvider_CommentMergeRequest_FullMethodName  = "/bloomery.plugin.v1alpha1.SCMProvider/CommentMergeRequest"
 	SCMProvider_GetBranchHead_FullMethodName        = "/bloomery.plugin.v1alpha1.SCMProvider/GetBranchHead"
+	SCMProvider_CommentIssue_FullMethodName         = "/bloomery.plugin.v1alpha1.SCMProvider/CommentIssue"
 	SCMProvider_VerifyInboundWebhook_FullMethodName = "/bloomery.plugin.v1alpha1.SCMProvider/VerifyInboundWebhook"
 )
 
@@ -40,6 +41,7 @@ type SCMProviderClient interface {
 	OpenMergeRequest(ctx context.Context, in *OpenMergeRequestRequest, opts ...grpc.CallOption) (*MergeRequest, error)
 	CommentMergeRequest(ctx context.Context, in *CommentMergeRequestRequest, opts ...grpc.CallOption) (*Empty, error)
 	GetBranchHead(ctx context.Context, in *GetBranchHeadRequest, opts ...grpc.CallOption) (*GetBranchHeadResponse, error)
+	CommentIssue(ctx context.Context, in *CommentIssueRequest, opts ...grpc.CallOption) (*Empty, error)
 	VerifyInboundWebhook(ctx context.Context, in *InboundWebhook, opts ...grpc.CallOption) (*InboundEvent, error)
 }
 
@@ -111,6 +113,16 @@ func (c *sCMProviderClient) GetBranchHead(ctx context.Context, in *GetBranchHead
 	return out, nil
 }
 
+func (c *sCMProviderClient) CommentIssue(ctx context.Context, in *CommentIssueRequest, opts ...grpc.CallOption) (*Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Empty)
+	err := c.cc.Invoke(ctx, SCMProvider_CommentIssue_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *sCMProviderClient) VerifyInboundWebhook(ctx context.Context, in *InboundWebhook, opts ...grpc.CallOption) (*InboundEvent, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(InboundEvent)
@@ -133,6 +145,7 @@ type SCMProviderServer interface {
 	OpenMergeRequest(context.Context, *OpenMergeRequestRequest) (*MergeRequest, error)
 	CommentMergeRequest(context.Context, *CommentMergeRequestRequest) (*Empty, error)
 	GetBranchHead(context.Context, *GetBranchHeadRequest) (*GetBranchHeadResponse, error)
+	CommentIssue(context.Context, *CommentIssueRequest) (*Empty, error)
 	VerifyInboundWebhook(context.Context, *InboundWebhook) (*InboundEvent, error)
 	mustEmbedUnimplementedSCMProviderServer()
 }
@@ -161,6 +174,9 @@ func (UnimplementedSCMProviderServer) CommentMergeRequest(context.Context, *Comm
 }
 func (UnimplementedSCMProviderServer) GetBranchHead(context.Context, *GetBranchHeadRequest) (*GetBranchHeadResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetBranchHead not implemented")
+}
+func (UnimplementedSCMProviderServer) CommentIssue(context.Context, *CommentIssueRequest) (*Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method CommentIssue not implemented")
 }
 func (UnimplementedSCMProviderServer) VerifyInboundWebhook(context.Context, *InboundWebhook) (*InboundEvent, error) {
 	return nil, status.Error(codes.Unimplemented, "method VerifyInboundWebhook not implemented")
@@ -294,6 +310,24 @@ func _SCMProvider_GetBranchHead_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _SCMProvider_CommentIssue_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CommentIssueRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SCMProviderServer).CommentIssue(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SCMProvider_CommentIssue_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SCMProviderServer).CommentIssue(ctx, req.(*CommentIssueRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _SCMProvider_VerifyInboundWebhook_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(InboundWebhook)
 	if err := dec(in); err != nil {
@@ -342,6 +376,10 @@ var SCMProvider_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetBranchHead",
 			Handler:    _SCMProvider_GetBranchHead_Handler,
+		},
+		{
+			MethodName: "CommentIssue",
+			Handler:    _SCMProvider_CommentIssue_Handler,
 		},
 		{
 			MethodName: "VerifyInboundWebhook",

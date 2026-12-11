@@ -38,6 +38,9 @@ func (s *Service) DeliverInbound(ctx context.Context, provider, project string, 
 	if err != nil {
 		return nil, err
 	}
+	if ev.Issue != nil {
+		return nil, nil // acknowledged; issue triggers are not wired yet (ADR 0029)
+	}
 	ref := "project/" + project
 	if ev.Signal == "" || len(ev.Signal) > 128 {
 		return nil, reject(ref, resource.ReasonInvalid, "signal", "the provider mapped the webhook to no signal name")

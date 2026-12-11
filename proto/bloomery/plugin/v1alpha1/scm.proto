@@ -12,6 +12,7 @@ service SCMProvider {
   rpc OpenMergeRequest(OpenMergeRequestRequest) returns (MergeRequest);
   rpc CommentMergeRequest(CommentMergeRequestRequest) returns (Empty);
   rpc GetBranchHead(GetBranchHeadRequest) returns (GetBranchHeadResponse);
+  rpc CommentIssue(CommentIssueRequest) returns (Empty);
   rpc VerifyInboundWebhook(InboundWebhook) returns (InboundEvent);
 }
 
@@ -58,6 +59,12 @@ message CommentMergeRequestRequest {
   string body = 3;
 }
 
+message CommentIssueRequest {
+  RepoRef repo = 1;
+  string number = 2;
+  string body = 3;
+}
+
 message GetBranchHeadRequest {
   RepoRef repo = 1;
   string branch = 2;
@@ -85,4 +92,20 @@ message InboundEvent {
   bytes payload_json = 3;
   string merged_mr = 4;
   string delivery_id = 5;
+  // issue is set for issue and comment events (ADR 0029).
+  IssueEvent issue = 6;
+}
+
+message IssueEvent {
+  string kind = 1;
+  string sender = 2;
+  bool sender_is_bot = 3;
+  string number = 4;
+  string title = 5;
+  string body = 6;
+  string url = 7;
+  string author = 8;
+  repeated string labels = 9;
+  string label = 10;
+  string comment = 11;
 }

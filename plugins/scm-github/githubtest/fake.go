@@ -32,7 +32,18 @@ import (
 type Repo struct {
 	Branches map[string]string // name → commit sha
 	Pulls    []*Pull
+	Issues   []*Issue
 }
+
+// Issue is a fake issue. Issues and pull requests share one numbering, as
+// on GitHub.
+type Issue struct {
+	Number   int
+	Title    string
+	Comments []string
+}
+
+func (r *Repo) next() int { return len(r.Pulls) + len(r.Issues) + 1 }
 
 // Pull is a fake pull request.
 type Pull struct {
@@ -112,6 +123,16 @@ func (s *Server) Install(repo string, installation int64) {
 	s.app.installations[repo] = installation
 }
 
+// AddIssue creates an issue and returns its number.
+func (s *Server) AddIssue(path, title string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r := s.repos[path]
+	n := r.next()
+	r.Issues = append(r.Issues, &Issue{Number: n, Title: title})
+	return n
+}
+
 // SetClock replaces the fake's clock (token expiry, JWT checks).
 func (s *Server) SetClock(now func() time.Time) {
 	s.mu.Lock()
@@ -140,6 +161,11 @@ func (s *Server) Repo(path string) Repo {
 		c.Comments = slices.Clone(p.Comments)
 		out.Pulls = append(out.Pulls, &c)
 	}
+	for _, is := range r.Issues {
+		c := *is
+		c.Comments = slices.Clone(is.Comments)
+		out.Issues = append(out.Issues, &c)
+	}
 	return out
 }
 
@@ -159,6 +185,7 @@ func (s *Server) Grants() []Grant {
 const (
 	needContentsRead = "contents:read"
 	needPullsWrite   = "pull_requests:write"
+	needIssuesWrite  = "issues:write"
 )
 
 // authorize checks the bearer token may do need on repo and returns the
@@ -279,22 +306,37 @@ func (s *Server) createPull(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	n := len(repo.Pulls) + 1
+	n := repo.next()
 	p := &Pull{Number: n, Head: in.Head, Base: in.Base, Title: in.Title, Body: in.Body, SHA: sha, State: "open",
 		HTMLURL: fmt.Sprintf("%s/%s/%s/pull/%d", s.URL, r.PathValue("owner"), r.PathValue("repo"), n)}
 	repo.Pulls = append(repo.Pulls, p)
 	writeJSON(w, http.StatusCreated, toJSON(p))
 }
 
+// comment posts on a pull request (needs pull_requests:write) or an issue
+// (needs issues:write).
 func (s *Server) comment(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	repo, ok := s.authorize(w, r, needPullsWrite)
-	if !ok {
+	n, _ := strconv.Atoi(r.PathValue("number"))
+	var target *[]string
+	need := needIssuesWrite
+	if repo := s.repos[r.PathValue("owner")+"/"+r.PathValue("repo")]; repo != nil {
+		for _, p := range repo.Pulls {
+			if p.Number == n {
+				target, need = &p.Comments, needPullsWrite
+			}
+		}
+		for _, is := range repo.Issues {
+			if is.Number == n {
+				target = &is.Comments
+			}
+		}
+	}
+	if _, ok := s.authorize(w, r, need); !ok {
 		return
 	}
-	n, err := strconv.Atoi(r.PathValue("number"))
-	if err != nil || n < 1 || n > len(repo.Pulls) {
+	if target == nil {
 		writeError(w, http.StatusNotFound, "Not Found")
 		return
 	}
@@ -303,9 +345,8 @@ func (s *Server) comment(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "Validation Failed")
 		return
 	}
-	p := repo.Pulls[n-1]
-	p.Comments = append(p.Comments, in.Body)
-	writeJSON(w, http.StatusCreated, map[string]any{"id": len(p.Comments), "body": in.Body})
+	*target = append(*target, in.Body)
+	writeJSON(w, http.StatusCreated, map[string]any{"id": len(*target), "body": in.Body})
 }
 
 func (s *Server) installation(w http.ResponseWriter, r *http.Request) {

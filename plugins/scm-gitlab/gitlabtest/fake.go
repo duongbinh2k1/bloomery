@@ -19,6 +19,13 @@ type Project struct {
 	Branches      map[string]string // name → commit sha
 	MergeRequests []*MergeRequest
 	Tokens        []AccessToken
+	Issues        []*Issue
+}
+
+// Issue is a fake issue; its iid is its position, from 1.
+type Issue struct {
+	Title string
+	Notes []string
 }
 
 // MergeRequest is a fake merge request.
@@ -66,6 +73,15 @@ func (s *Server) AddProject(path string, branches map[string]string) {
 	s.projects[path] = &Project{Branches: branches}
 }
 
+// AddIssue creates an issue and returns its iid.
+func (s *Server) AddIssue(path, title string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.projects[path]
+	p.Issues = append(p.Issues, &Issue{Title: title})
+	return len(p.Issues)
+}
+
 // SetBranch moves or creates a branch.
 func (s *Server) SetBranch(path, branch, sha string) {
 	s.mu.Lock()
@@ -81,6 +97,9 @@ func (s *Server) Project(path string) Project {
 	out := Project{Branches: map[string]string{}, Tokens: append([]AccessToken(nil), p.Tokens...)}
 	for k, v := range p.Branches {
 		out.Branches[k] = v
+	}
+	for _, is := range p.Issues {
+		out.Issues = append(out.Issues, &Issue{Title: is.Title, Notes: append([]string(nil), is.Notes...)})
 	}
 	for _, mr := range p.MergeRequests {
 		c := *mr
@@ -162,6 +181,19 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		mr := p.MergeRequests[iid-1]
 		mr.Notes = append(mr.Notes, in.Body)
 		writeJSON(w, http.StatusCreated, map[string]any{"id": len(mr.Notes), "body": in.Body})
+	case r.Method == http.MethodPost && len(parts) == 3 && parts[0] == "issues" && parts[2] == "notes":
+		iid, _ := strconv.Atoi(parts[1])
+		if iid < 1 || iid > len(p.Issues) {
+			http.Error(w, `{"message":"404 Not found"}`, http.StatusNotFound)
+			return
+		}
+		var in struct {
+			Body string `json:"body"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		is := p.Issues[iid-1]
+		is.Notes = append(is.Notes, in.Body)
+		writeJSON(w, http.StatusCreated, map[string]any{"id": len(is.Notes), "body": in.Body})
 	case r.Method == http.MethodPost && tail == "access_tokens":
 		var in AccessToken
 		if json.NewDecoder(r.Body).Decode(&in) != nil {
