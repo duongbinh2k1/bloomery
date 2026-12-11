@@ -43,7 +43,7 @@ type ProjectSpec struct {
 
 // RepoRef points at the project's repository.
 type RepoRef struct {
-	Provider string `json:"provider" jsonschema:"required,enum=local,enum=gitlab"`
+	Provider string `json:"provider" jsonschema:"required,enum=local,enum=gitlab,enum=github"`
 	URL      string `json:"url" jsonschema:"required,minLength=1"`
 }
 

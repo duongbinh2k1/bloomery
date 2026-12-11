@@ -40,6 +40,53 @@ container isolation give it the Docker socket and `sandbox: {plugin: docker}`.
   sandbox; policy `sandbox.minIsolation: container` at the organization.
 - OTLP endpoint in `telemetry` for traces.
 
+## Connecting GitHub
+
+Bloomery opens pull requests, reads branch heads and receives CI results
+through the `github` SCM provider (ADR 0028). A GitHub App is the
+recommended setup: no person's credential is involved, and the token a
+runner gets can push code to one repository for one hour and do nothing
+else.
+
+1. Create a GitHub App (organization settings → Developer settings →
+   GitHub Apps) with these repository permissions: **Contents** read and
+   write, **Pull requests** read and write, **Checks** read. Leave the
+   App's own webhook inactive.
+2. Generate a private key and install the App on the repositories
+   Bloomery should work on.
+3. In each repository, add a webhook (Settings → Webhooks) to
+   `https://<bloomery>/hooks/github/<project>`, content type JSON, with
+   one random secret shared by all of them, for the **Check suites** and
+   **Pull requests** events. The URL names the Bloomery project the
+   events belong to.
+4. Configure the server and set the secrets in its environment:
+
+   ```yaml
+   scm:
+     github: {appId: 123456}   # apiURL: https://HOST/api/v3 for GitHub Enterprise Server
+   ```
+
+   ```bash
+   export GITHUB_APP_PRIVATE_KEY="$(cat bloomery.private-key.pem)"
+   export GITHUB_WEBHOOK_SECRET=…
+   ```
+
+5. Point a project at the repository:
+   `repo: {provider: github, url: https://github.com/acme/shop}`.
+6. Protect the default branch with a ruleset (require a pull request).
+   GitHub tokens cannot be limited to a branch prefix, so this is what
+   keeps an agent from pushing to `main`.
+
+For a quick trial, a fine-grained personal access token with the same
+permissions works instead of an App: `scm: {github: {}}` and
+`GITHUB_TOKEN`. The runner then receives that token, so prefer the App for
+anything shared.
+
+A completed check suite of GitHub Actions (`ciApp`) becomes
+`ci.pipeline.succeeded` or `ci.pipeline.failed`, with the same payload as
+GitLab pipelines, so a `wait` node works with either. Set `ciApp` to
+another app's slug if a different CI reports checks.
+
 ## Verify a release
 
 Release archives and the container image are signed keylessly in GitHub

@@ -46,13 +46,6 @@ const (
 	TokenProject = "projectToken"
 )
 
-// Signals inbound pipeline events map to.
-const (
-	SignalPipelineSucceeded = "ci.pipeline.succeeded"
-	SignalPipelineFailed    = "ci.pipeline.failed"
-	SignalMRMerged          = "scm.mr.merged"
-)
-
 // idemMarker hides a merge request's idempotency key in its description.
 const idemMarker = "<!-- bloomery-idempotency-key: %s -->"
 
@@ -348,7 +341,7 @@ func mergeRequestEvent(r *http.Request) (scm.InboundEvent, error) {
 		return scm.InboundEvent{}, scm.ErrIgnoredEvent
 	}
 	id := strconv.Itoa(a.IID)
-	return scm.InboundEvent{Signal: SignalMRMerged, Branch: a.SourceBranch, MergedMR: id,
+	return scm.InboundEvent{Signal: scm.SignalMRMerged, Branch: a.SourceBranch, MergedMR: id,
 		Payload: map[string]any{"mergeRequest": id, "sha": a.MergeSHA}}, nil
 }
 
@@ -398,9 +391,9 @@ func (p *Provider) verifyInbound(r *http.Request) (scm.InboundEvent, error) {
 	var signal string
 	switch a.Status {
 	case "success":
-		signal = SignalPipelineSucceeded
+		signal = scm.SignalPipelineSucceeded
 	case "failed":
-		signal = SignalPipelineFailed
+		signal = scm.SignalPipelineFailed
 	default:
 		return scm.InboundEvent{}, scm.ErrIgnoredEvent
 	}

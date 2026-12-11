@@ -7,6 +7,14 @@ and may change between minor versions.
 
 ## [Unreleased]
 
+### Added
+- `github` SCM provider (ADR 0028): pull requests, comments and branch
+  heads on GitHub or GitHub Enterprise Server, with a token or a GitHub
+  App. In App mode a runner's token can only push to one repository for
+  an hour. Webhooks (`/hooks/github/<project>`) map completed GitHub
+  Actions check suites and merged pull requests to the same signals as
+  GitLab. Setup: [Connecting GitHub](docs/en/guide/operations.md#connecting-github).
+
 ## [0.1.0] — 2026-12-12
 
 First release: milestones M0–M9 of `docs/en/IMPLEMENTATION_PLAN.md`.

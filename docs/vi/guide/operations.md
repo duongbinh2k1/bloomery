@@ -39,6 +39,49 @@ cấp cho nó Docker socket và đặt `sandbox: {plugin: docker}`.
   hơn; đặt `sandbox.minIsolation: container` ở chính sách organization.
 - Đặt OTLP endpoint trong `telemetry` để có trace.
 
+## Kết nối GitHub
+
+Bloomery mở pull request, đọc head của branch và nhận kết quả CI qua SCM
+provider `github` (ADR 0028). Nên dùng GitHub App: không dính đến
+credential của người nào, và token runner nhận chỉ push được code vào một
+repository trong một giờ, không làm được gì khác.
+
+1. Tạo GitHub App (cài đặt organization → Developer settings → GitHub
+   Apps) với các quyền repository: **Contents** đọc và ghi, **Pull
+   requests** đọc và ghi, **Checks** đọc. Để webhook của chính App ở
+   trạng thái tắt.
+2. Tạo private key và cài App lên các repository Bloomery sẽ làm việc.
+3. Trong mỗi repository, thêm webhook (Settings → Webhooks) tới
+   `https://<bloomery>/hooks/github/<project>`, content type JSON, dùng
+   chung một secret ngẫu nhiên, cho sự kiện **Check suites** và **Pull
+   requests**. URL cho biết sự kiện thuộc project Bloomery nào.
+4. Cấu hình server và đặt secret trong môi trường của nó:
+
+   ```yaml
+   scm:
+     github: {appId: 123456}   # apiURL: https://HOST/api/v3 cho GitHub Enterprise Server
+   ```
+
+   ```bash
+   export GITHUB_APP_PRIVATE_KEY="$(cat bloomery.private-key.pem)"
+   export GITHUB_WEBHOOK_SECRET=…
+   ```
+
+5. Trỏ project vào repository:
+   `repo: {provider: github, url: https://github.com/acme/shop}`.
+6. Bảo vệ branch mặc định bằng ruleset (bắt buộc qua pull request). Token
+   GitHub không giới hạn được theo tiền tố branch, nên đây là thứ ngăn
+   agent push thẳng vào `main`.
+
+Để thử nhanh, có thể dùng fine-grained personal access token với cùng các
+quyền thay cho App: `scm: {github: {}}` và `GITHUB_TOKEN`. Khi đó runner
+nhận chính token này, nên với môi trường dùng chung hãy dùng App.
+
+Check suite đã hoàn tất của GitHub Actions (`ciApp`) thành
+`ci.pipeline.succeeded` hoặc `ci.pipeline.failed`, với payload giống
+pipeline của GitLab, nên node `wait` chạy được với cả hai. Đặt `ciApp` là
+slug của app khác nếu CI khác báo check.
+
 ## Kiểm một bản release
 
 File nén của bản release và container image được ký keyless trong GitHub

@@ -881,6 +881,8 @@ type SCMProvider interface {
 - `local` (v0.1): bare repos on disk; an "MR" is stored as a DB record. Used for e2e tests.
 - `gitlab` (v0.1): project access token or service account, MR API, webhook verification via `X-Gitlab-Token`, maps pipeline events to signals `ci.pipeline.succeeded|failed` with payload `{ref, sha, pipelineId}`.
   - As built (M7): config `{url, tokenEnv (GITLAB_TOKEN), webhookSecretEnv (GITLAB_WEBHOOK_SECRET), tokenMode: service | projectToken, timeout}`; secrets only from the environment. `projectToken` creates a `write_repository` Developer token per lease (GitLab expiry is a whole day; tokens cannot be limited to a branch prefix, so protect the default branch). The runner sends tokens to git as HTTP Basic (`oauth2:<token>`). GitLab has no idempotency keys: the key is kept as a hidden marker in the MR description and open MRs of the same branches are searched first. Only finished pipelines (`success`, `failed`) map to signals (payload also carries `status`; tag pipelines have no branch); other verified events return `ErrIgnoredEvent` and are acknowledged with 202. Tests use the in-memory `gitlabtest` API; `TestRealGitLab` runs read-only calls when `GITLAB_URL`, `GITLAB_TOKEN` and `GITLAB_TEST_PROJECT` are set.
+- `github` (ADR 0028): GitHub or GitHub Enterprise Server through the REST API. Config `{apiURL (https://api.github.com), tokenEnv (GITHUB_TOKEN), appId, privateKeyEnv (GITHUB_APP_PRIVATE_KEY), webhookSecretEnv (GITHUB_WEBHOOK_SECRET), ciApp (github-actions), timeout}`; secrets only from the environment. With `appId` the provider authenticates as a GitHub App: it finds the installation per repository and mints installation tokens limited to that repository, `contents: read, pull_requests: write` for its own calls (cached) and `contents: write` alone per lease for the runner, so an agent's credential cannot open or merge pull requests. Without `appId` the token is used for both, like GitLab's `service` mode. Tokens cannot be limited to a branch prefix; protect the default branch with a ruleset. Idempotency uses the same hidden body marker as GitLab; `MR.ID` is the pull request number. Webhooks: `X-Hub-Signature-256` (HMAC-SHA256 of the body), `X-GitHub-Delivery` as delivery id; a completed `check_suite` of `ciApp` maps `success` to `ci.pipeline.succeeded` and `failure|timed_out|cancelled|action_required` to `ci.pipeline.failed` with the same payload keys as GitLab (`pipelineId` is the check suite id); a merged pull request maps to `scm.mr.merged`; everything else is ignored. Tests use the in-memory `githubtest` API, which checks App JWTs and token permissions.
+- Signal names are shared by every provider (`scm.SignalPipelineSucceeded`, `scm.SignalPipelineFailed`, `scm.SignalMRMerged` in `pkg/plugin/scm`), so a workflow waiting for CI does not depend on the SCM.
 - When opening an MR: include an auto-generated description (run summary, evidence links). Once the run attestation exists, comment the verification result.
   - As built (M7): a server loop (`runs.MRCommenter`, one per replica) claims a merge request whose run has a run attestation and no `verification_commented_at` (`FOR UPDATE SKIP LOCKED`), verifies the run's bundle with the server's keys, comments the verdict with attestation counts and the offline command, and marks it in the same transaction with audit `mr.comment` and event `dev.bloomery.mr.verification_commented`. A failed comment is retried on the next poll; a crash between comment and commit repeats the comment (at least once).
 
@@ -1178,6 +1180,7 @@ artifactStore: {plugin: s3, config: {bucket: bloomery, endpoint: ...}}   # defau
 scm:                                    # repo provider name → plugin config; default: {local: {}}
   local: {baseDir: /srv/git}
   # gitlab: {url: "https://gitlab.example.com", tokenEnv: GITLAB_TOKEN}   # M5
+  # github: {appId: 123456}              # ADR 0028; key in GITHUB_APP_PRIVATE_KEY
 auth:
   usersFile: /etc/bloomery/users.yaml   # v0.1: static users + bearer tokens (ADR 0011)
   # disabled: true                      # local testing only; usersFile, oidc or disabled is required
@@ -1318,6 +1321,7 @@ Recorded in `docs/adr/NNNN-<name>.md` using the template: Context, Decision, Con
 | 0025 | Skill and MCP registry: review, risk tiers, pinning, MCP gateway |
 | 0026 | Knowledge sources |
 | 0027 | Review of McpServer changes |
+| 0028 | GitHub SCM provider |
 
 ---
 

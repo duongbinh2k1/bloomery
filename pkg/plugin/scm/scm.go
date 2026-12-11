@@ -78,6 +78,16 @@ type InboundEvent struct {
 	DeliveryID string
 }
 
+// Signals providers map inbound webhooks to. They are the same for every
+// provider, so a workflow that waits for CI does not depend on the SCM.
+// CI signals carry the payload {ref, sha, pipelineId, status}; a merged
+// merge request carries {mergeRequest, sha}.
+const (
+	SignalPipelineSucceeded = "ci.pipeline.succeeded"
+	SignalPipelineFailed    = "ci.pipeline.failed"
+	SignalMRMerged          = "scm.mr.merged"
+)
+
 // Provider integrates one kind of SCM.
 type Provider interface {
 	Info() Info

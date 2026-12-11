@@ -11,7 +11,7 @@ DESIGN §23, ADR 0023 (out-of-process protocol), ADR 0024 (OCI packaging).
 |---|---|
 | sandbox | `process` (dev/test, low assurance), `docker` (Docker or Podman, egress proxy) |
 | harness | `mock` (scripted, for tests and demos), `claude-code` |
-| scm | `local` (bare repositories on disk), `gitlab` |
+| scm | `local` (bare repositories on disk), `gitlab`, `github` (token or GitHub App) |
 | gateway | `passthrough`, `litellm` (one capped virtual key per task) |
 | signer | `file` (Ed25519 key on disk) |
 | artifact | `fs`, `s3` (any S3-compatible store) |

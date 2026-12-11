@@ -11,7 +11,7 @@ tiến trình), ADR 0024 (đóng gói OCI).
 |---|---|
 | sandbox | `process` (dev/test, độ tin cậy thấp), `docker` (Docker hoặc Podman, có egress proxy) |
 | harness | `mock` (theo kịch bản, cho test và demo), `claude-code` |
-| scm | `local` (bare repository trên đĩa), `gitlab` |
+| scm | `local` (bare repository trên đĩa), `gitlab`, `github` (token hoặc GitHub App) |
 | gateway | `passthrough`, `litellm` (mỗi task một virtual key có trần) |
 | signer | `file` (khóa Ed25519 trên đĩa) |
 | artifact | `fs`, `s3` (mọi store tương thích S3) |

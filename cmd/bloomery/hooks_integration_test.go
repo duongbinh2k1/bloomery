@@ -3,6 +3,9 @@
 package main
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -15,6 +18,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/duongbinh2k1/bloomery/plugins/scm-github/githubtest"
 	"github.com/duongbinh2k1/bloomery/plugins/scm-gitlab/gitlabtest"
 )
 
@@ -32,7 +36,7 @@ spec: {}
 apiVersion: bloomery.dev/v1alpha1
 kind: Project
 metadata: {name: shop, scope: unit/dev}
-spec: {repo: {provider: gitlab, url: __REPO__}, members: [admin]}
+spec: {repo: {provider: __PROVIDER__, url: __REPO__}, members: [admin]}
 ---
 apiVersion: bloomery.dev/v1alpha1
 kind: Workflow
@@ -55,7 +59,7 @@ func TestInboundHookSignalsRuns(t *testing.T) {
 	prodSHA, stagingSHA := strings.Repeat("c", 40), strings.Repeat("d", 40)
 	dir := t.TempDir()
 	fixtures := filepath.Join(dir, "shop.yaml")
-	yaml := strings.NewReplacer("__REPO__", fake.URL+"/acme/shop.git", "__PROD__", prodSHA).Replace(hookFixtures)
+	yaml := strings.NewReplacer("__PROVIDER__", "gitlab", "__REPO__", fake.URL+"/acme/shop.git", "__PROD__", prodSHA).Replace(hookFixtures)
 	require.NoError(t, os.WriteFile(fixtures, []byte(yaml), 0o600))
 
 	url, _ := startServerWith(t, func(sc *serveConfig) {
@@ -115,4 +119,56 @@ func TestInboundHookSignalsRuns(t *testing.T) {
 	require.Eventually(t, func() bool {
 		return strings.Contains(mustCLI(t, "run", "get", started.ID), "SUCCEEDED")
 	}, 20*time.Second, 50*time.Millisecond, "the matching pipeline completes the run")
+}
+
+// ADR 0028: the github provider checks X-Hub-Signature-256 and maps a
+// completed check suite of GitHub Actions to the same signal and payload
+// keys as GitLab, so the same workflow waits on either SCM.
+func TestInboundGitHubHookSignalsRuns(t *testing.T) {
+	const secret = "gh-hook-secret"
+	t.Setenv("HOOKS_GITHUB_TOKEN", "ghp_test")
+	t.Setenv("HOOKS_GITHUB_SECRET", secret)
+	fake := githubtest.New("ghp_test")
+	t.Cleanup(fake.Close)
+	fake.AddRepo("acme/shop", map[string]string{"main": strings.Repeat("a", 40)})
+	prodSHA := strings.Repeat("c", 40)
+	fixtures := filepath.Join(t.TempDir(), "shop.yaml")
+	yaml := strings.NewReplacer("__PROVIDER__", "github", "__REPO__", "https://github.com/acme/shop.git", "__PROD__", prodSHA).Replace(hookFixtures)
+	require.NoError(t, os.WriteFile(fixtures, []byte(yaml), 0o600))
+
+	url, _ := startServerWith(t, func(sc *serveConfig) {
+		sc.SCM = map[string]map[string]any{"local": {}, "github": {"apiURL": fake.URL, "tokenEnv": "HOOKS_GITHUB_TOKEN", "webhookSecretEnv": "HOOKS_GITHUB_SECRET"}}
+	})
+	t.Setenv("BLOOMERY_SERVER", url)
+	mustCLI(t, "apply", "-f", fixtures)
+	var started struct {
+		ID     string `json:"id"`
+		Branch string `json:"branch"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(mustCLI(t, "run", "start", "--project", "shop", "--workflow", "deploy", "-o", "json")), &started))
+	require.Eventually(t, func() bool {
+		return strings.Contains(mustCLI(t, "run", "get", started.ID), "waiting_signal")
+	}, 20*time.Second, 50*time.Millisecond)
+
+	post := func(key, event, delivery, body string) int {
+		mac := hmac.New(sha256.New, []byte(key))
+		mac.Write([]byte(body))
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, url+"/hooks/github/shop", strings.NewReader(body))
+		require.NoError(t, err)
+		req.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+		req.Header.Set("X-GitHub-Event", event)
+		req.Header.Set("X-GitHub-Delivery", delivery)
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		_ = resp.Body.Close()
+		return resp.StatusCode
+	}
+	suite := fmt.Sprintf(`{"action":"completed","check_suite":{"id":9,"head_branch":%q,"head_sha":%q,"conclusion":"success","app":{"slug":"github-actions"}}}`,
+		started.Branch, prodSHA)
+	require.Equal(t, http.StatusUnauthorized, post("wrong", "check_suite", "d-0", suite), "a bad signature is rejected")
+	require.Equal(t, http.StatusAccepted, post(secret, "ping", "d-1", `{"zen":"hi"}`), "ping is acknowledged")
+	require.Equal(t, http.StatusAccepted, post(secret, "check_suite", "d-2", suite))
+	require.Eventually(t, func() bool {
+		return strings.Contains(mustCLI(t, "run", "get", started.ID), "SUCCEEDED")
+	}, 20*time.Second, 50*time.Millisecond, "the check suite completes the run")
 }

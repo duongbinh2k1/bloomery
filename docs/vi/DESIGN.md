@@ -881,6 +881,8 @@ type SCMProvider interface {
 - `local` (v0.1): repo bare trên đĩa, "MR" lưu thành bản ghi trong DB. Dùng cho e2e test.
 - `gitlab` (v0.1): project access token hoặc service account, MR API, xác minh webhook bằng `X-Gitlab-Token`, map pipeline event thành signal `ci.pipeline.succeeded|failed` với payload `{ref, sha, pipelineId}`.
   - Cách hiện thực (M7): cấu hình `{url, tokenEnv (GITLAB_TOKEN), webhookSecretEnv (GITLAB_WEBHOOK_SECRET), tokenMode: service | projectToken, timeout}`; secret chỉ lấy từ biến môi trường. `projectToken` tạo một token Developer `write_repository` cho mỗi lease (GitLab tính hạn theo ngày; token không giới hạn được theo tiền tố nhánh, nên hãy bảo vệ default branch). Runner đưa token cho git qua HTTP Basic (`oauth2:<token>`). GitLab không có idempotency key: key được giữ thành marker ẩn trong mô tả MR và các MR đang mở của cùng cặp nhánh được tìm trước. Chỉ pipeline đã kết thúc (`success`, `failed`) mới map thành signal (payload kèm `status`; pipeline của tag không có nhánh); các event hợp lệ khác trả `ErrIgnoredEvent` và được nhận với 202. Test dùng API giả trong bộ nhớ `gitlabtest`; `TestRealGitLab` chạy các lệnh chỉ đọc khi đặt `GITLAB_URL`, `GITLAB_TOKEN` và `GITLAB_TEST_PROJECT`.
+- `github` (ADR 0028): GitHub hoặc GitHub Enterprise Server qua REST API. Config `{apiURL (https://api.github.com), tokenEnv (GITHUB_TOKEN), appId, privateKeyEnv (GITHUB_APP_PRIVATE_KEY), webhookSecretEnv (GITHUB_WEBHOOK_SECRET), ciApp (github-actions), timeout}`; secret chỉ lấy từ biến môi trường. Có `appId` thì provider xác thực như một GitHub App: tìm installation theo từng repository và cấp installation token chỉ cho repository đó, `contents: read, pull_requests: write` cho lời gọi của chính nó (có cache) và chỉ `contents: write` cho runner ở mỗi lease, nên credential của agent không mở hay merge được pull request. Không có `appId` thì dùng token cho cả hai, như chế độ `service` của GitLab. Token không giới hạn được theo tiền tố branch; hãy bảo vệ branch mặc định bằng ruleset. Idempotency dùng cùng marker ẩn trong body như GitLab; `MR.ID` là số pull request. Webhook: `X-Hub-Signature-256` (HMAC-SHA256 của body), `X-GitHub-Delivery` làm delivery id; `check_suite` đã hoàn tất của `ciApp` ánh xạ `success` thành `ci.pipeline.succeeded` và `failure|timed_out|cancelled|action_required` thành `ci.pipeline.failed` với cùng các khóa payload như GitLab (`pipelineId` là id của check suite); pull request đã merge ánh xạ thành `scm.mr.merged`; mọi thứ khác bị bỏ qua. Test dùng API giả trong bộ nhớ `githubtest`, có kiểm JWT của App và quyền của token.
+- Tên signal dùng chung cho mọi provider (`scm.SignalPipelineSucceeded`, `scm.SignalPipelineFailed`, `scm.SignalMRMerged` trong `pkg/plugin/scm`), nên workflow chờ CI không phụ thuộc SCM.
 - Khi mở MR: kèm mô tả tự sinh (tóm tắt run, liên kết bằng chứng). Sau khi có run attestation thì comment kết quả xác minh.
   - Cách hiện thực (M7): một vòng lặp trên server (`runs.MRCommenter`, mỗi replica một) giành một merge request mà run đã có run attestation và chưa có `verification_commented_at` (`FOR UPDATE SKIP LOCKED`), xác minh bundle của run bằng khóa của server, comment kết luận kèm số attestation và lệnh kiểm offline, rồi đánh dấu trong cùng transaction với audit `mr.comment` và event `dev.bloomery.mr.verification_commented`. Comment lỗi thì thử lại ở lượt poll sau; crash giữa lúc comment và commit thì comment lặp lại (ít nhất một lần).
 
@@ -1178,6 +1180,7 @@ artifactStore: {plugin: s3, config: {bucket: bloomery, endpoint: ...}}   # mặc
 scm:                                    # tên provider của repo → config plugin; mặc định: {local: {}}
   local: {baseDir: /srv/git}
   # gitlab: {url: "https://gitlab.example.com", tokenEnv: GITLAB_TOKEN}   # M5
+  # github: {appId: 123456}              # ADR 0028; khóa trong GITHUB_APP_PRIVATE_KEY
 auth:
   usersFile: /etc/bloomery/users.yaml   # v0.1: user tĩnh + bearer token (ADR 0011)
   # disabled: true                      # chỉ để thử cục bộ; bắt buộc có usersFile, oidc hoặc disabled
@@ -1318,6 +1321,7 @@ Ghi trong `docs/adr/NNNN-<tên>.md` theo mẫu: Context, Decision, Consequences,
 | 0025 | Registry skill và MCP: duyệt, mức rủi ro, ghim digest, MCP gateway |
 | 0026 | Nguồn tri thức |
 | 0027 | Duyệt thay đổi McpServer |
+| 0028 | SCM provider GitHub |
 
 ---
 

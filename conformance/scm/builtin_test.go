@@ -13,6 +13,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/grpcadapter"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 	_ "github.com/duongbinh2k1/bloomery/plugins/builtin"
+	"github.com/duongbinh2k1/bloomery/plugins/scm-github/githubtest"
 	"github.com/duongbinh2k1/bloomery/plugins/scm-gitlab/gitlabtest"
 )
 
@@ -57,10 +58,37 @@ func gitlabFixture(t *testing.T) (Fixture, plugin.Config) {
 		plugin.Config{"url": fake.URL, "tokenEnv": "CONFORMANCE_GITLAB_TOKEN"}
 }
 
+// githubFixture serves the repository from a fake GitHub API, with a
+// token or, when app is set, through a GitHub App installation.
+func githubFixture(app bool) func(*testing.T) (Fixture, plugin.Config) {
+	return func(t *testing.T) (Fixture, plugin.Config) {
+		main, feature := strings.Repeat("a", 40), strings.Repeat("b", 40)
+		cfg := plugin.Config{}
+		var fake *githubtest.Server
+		if app {
+			key, pub := githubtest.AppKey()
+			t.Setenv("CONFORMANCE_GITHUB_APP_KEY", key)
+			fake = githubtest.New("")
+			fake.EnableApp(99, pub)
+			fake.Install("acme/app", 1)
+			cfg["appId"], cfg["privateKeyEnv"] = 99, "CONFORMANCE_GITHUB_APP_KEY"
+		} else {
+			t.Setenv("CONFORMANCE_GITHUB_TOKEN", "ghp_test")
+			fake = githubtest.New("ghp_test")
+			cfg["tokenEnv"] = "CONFORMANCE_GITHUB_TOKEN"
+		}
+		t.Cleanup(fake.Close)
+		fake.AddRepo("acme/app", map[string]string{"main": main, "feature": feature})
+		cfg["apiURL"] = fake.URL
+		return Fixture{Repo: scm.RepoRef{Provider: "github", URL: "https://github.com/acme/app.git"}, MainSHA: main, FeatureSHA: feature}, cfg
+	}
+}
+
 func TestBuiltinProviders(t *testing.T) {
 	fixtures := map[string]func(*testing.T) (Fixture, plugin.Config){
 		"local":  func(t *testing.T) (Fixture, plugin.Config) { return localFixture(t), nil },
 		"gitlab": gitlabFixture,
+		"github": githubFixture(false),
 	}
 	for _, name := range scm.Builtins.Names() {
 		t.Run(name, func(t *testing.T) {
@@ -76,4 +104,12 @@ func TestBuiltinProviders(t *testing.T) {
 			})
 		})
 	}
+}
+
+// TestGitHubAppMode runs the suite with GitHub App credentials.
+func TestGitHubAppMode(t *testing.T) {
+	f, cfg := githubFixture(true)(t)
+	p, err := scm.Builtins.New("github", cfg)
+	require.NoError(t, err)
+	Run(t, p, f)
 }

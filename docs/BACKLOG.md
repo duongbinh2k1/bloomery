@@ -74,7 +74,7 @@ expected within the first months, **P3** later or for specific sectors.
 | OIDC groups and SCIM provisioning | P2 | Extends "OIDC group → job role mapping" above: roles and admins from IdP groups, deprovisioned users lose access and their tokens. |
 | Retention, legal hold and SIEM export | P2 | No retention for logs, artifacts, evidence or audit. Per-scope retention policies, legal hold on a run, and a documented audit/event export (OTel logs or syslog/CEF through an EventSink). |
 | Kubernetes sandbox and Helm chart | P2 | One Pod per task (no Docker socket on nodes), RuntimeClass for Kata; Helm chart for server and runners (DESIGN §30). |
-| GitHub, Bitbucket, Azure DevOps SCMs | P2 | GitHub is planned for v0.2 (A4); the other two are common in enterprises. |
+| Bitbucket, Azure DevOps SCMs | P2 | Common in enterprises. GitHub shipped (ADR 0028). |
 | Agent and workflow evaluation | P2 | Compare models, skills and workflow versions on acceptance rate, rework and cost; run Pack eval suites before rolling a skill or model out. |
 | Air-gapped installation | P3 | DESIGN Q2. Offline bundle of images, plugins and embedded Postgres; no outbound calls at start. |
 | Compliance reports | P3 | Exportable report per period: runs, approvals, policy exceptions, evidence verification status, mapped to ISO 27001 / SOC 2 controls (DESIGN Q1). |
@@ -98,7 +98,9 @@ tool, with "one command, under five minutes" as the bar.
    has been pushed), a checksum-verifying install script, a quickstart that
    starts from the binary, and the community files GitHub surfaces
    (contributing, security, code of conduct, issue and PR templates).
-2. **GitHub SCM and GitHub App**, including a label or comment trigger.
+2. **GitHub SCM and GitHub App** (provider done, ADR 0028), then a label or
+   comment trigger, which needs its own ADR: it adds a trigger concept to
+   the core.
 3. **Declarative `cli` harness**, then Codex and OpenCode, so the first
    real run uses the agent people already have.
 4. **Starter packs** for issue → PR and dependency upgrades, run against a
@@ -109,7 +111,8 @@ tool, with "one command, under five minutes" as the bar.
 |---|---|---|
 | Declarative `cli` harness | P1 | Every major agent has a headless mode (`codex exec`, `opencode run`, `gemini -p`, `copilot -p`, `goose run`, `aider --message`, `cursor agent -p`). One harness configured by YAML (command template, env from the JobSpec, where skills and MCP config go, how to read cost and outputs) covers the long tail without a plugin per agent. |
 | First-class Codex and OpenCode harnesses | P1 | The two largest open agent CLIs; resume, structured output and cost need more than the generic harness. A5 lists Codex and goose for v0.2. |
-| GitHub SCM and GitHub App | P1 | Most open-source users are on GitHub (A4 plans it for v0.2). The App receives webhooks, opens PRs, posts checks with the evidence link, and accepts `/bloomery run <workflow>` comments. |
+| One webhook URL for a GitHub App | P2 | Inbound hooks are routed by project (`/hooks/<provider>/<project>`), so each repository needs its own webhook. Routing an App's single webhook by repository URL would remove that step; it belongs with the trigger ADR, which needs the same lookup. |
+| GitHub issue and comment triggers | P1 | The `github` provider exists (ADR 0028). Still to do: start runs from an issue label or a `/bloomery run <workflow>` comment (who the run is attributed to, which workflow, inputs from the issue), and post a check run with the evidence link. Needs an ADR. |
 | CI signal plugins | P1 | GitHub Actions, GitLab CI and Jenkins completion delivered as signals, so `wait` nodes need no hand-written webhook glue. |
 | Starter pack library | P1 | Ship tested packs for common work: fix a bug from an issue, dependency upgrade, raise test coverage, fix a scanner finding (SAST/SCA → MR), framework migration, docs refresh, review an MR. The first run should be a real use case, not the demo. |
 | Plugin and pack catalog | P2 | A curated index repository (OCI refs, digests, signatures, conformance status) and `bloomery pack install` / `plugin install` from it; community plugins listed after review. |
