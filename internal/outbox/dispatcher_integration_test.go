@@ -123,10 +123,12 @@ func TestWebhookRetriesWithBackoff(t *testing.T) {
 	require.Equal(t, "application/cloudevents+json", headers[0].Get("Content-Type"))
 	require.Equal(t, "dev.bloomery.budget.exceeded", headers[0].Get(eventswebhook.HeaderEvent))
 
-	rows, err := st.Queries().ListDeliveries(t.Context(), db.ListDeliveriesParams{Max: 10})
-	require.NoError(t, err)
-	require.Len(t, rows, 1, "the filtered event has no delivery")
-	require.Equal(t, "succeeded", rows[0].Status)
+	// The receiver answers before the dispatcher records the result.
+	var rows []db.ListDeliveriesRow
+	require.Eventually(t, func() bool {
+		rows, err = st.Queries().ListDeliveries(t.Context(), db.ListDeliveriesParams{Max: 10})
+		return err == nil && len(rows) == 1 && rows[0].Status == "succeeded"
+	}, 5*time.Second, 10*time.Millisecond)
 	require.EqualValues(t, 4, rows[0].Attempts)
 	require.Equal(t, headers[0].Get(eventswebhook.HeaderDelivery), json.Number(itoa(rows[0].ID)).String())
 }

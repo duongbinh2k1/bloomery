@@ -3,8 +3,11 @@
 package store
 
 import (
+	"context"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -114,4 +117,45 @@ func TestOpenFailsOnUnreachableDatabase(t *testing.T) {
 	_, err := Open(t.Context(), "postgres://bloomery:x@127.0.0.1:1/bloomery?sslmode=disable&connect_timeout=2")
 	require.Error(t, err)
 	require.NotContains(t, err.Error(), ":x@", "error must not leak the password")
+}
+
+// TestListenersDoNotStarveThePool: listeners use their own connections, so
+// a one-connection pool still serves queries while several are listening
+// (one engine replica each in tests; a small container in production).
+func TestListenersDoNotStarveThePool(t *testing.T) {
+	url := pgtest.Start(t)
+	sep := "?"
+	if strings.Contains(url, "?") {
+		sep = "&"
+	}
+	st, err := Open(t.Context(), url+sep+"pool_max_conns=1")
+	require.NoError(t, err)
+	t.Cleanup(st.Close)
+	ctx, cancel := context.WithCancel(t.Context())
+	got := make(chan string, 1)
+	var dones []<-chan error
+	for range 3 {
+		done, err := st.Listen(ctx, "bloomery_test", func(p string) {
+			select {
+			case got <- p:
+			default:
+			}
+		})
+		require.NoError(t, err)
+		dones = append(dones, done)
+	}
+	qctx, qcancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer qcancel()
+	_, err = st.pool.Exec(qctx, "SELECT pg_notify('bloomery_test', 'hi')")
+	require.NoError(t, err)
+	select {
+	case p := <-got:
+		require.Equal(t, "hi", p)
+	case <-time.After(5 * time.Second):
+		t.Fatal("no notification")
+	}
+	cancel()
+	for _, d := range dones {
+		require.NoError(t, <-d)
+	}
 }

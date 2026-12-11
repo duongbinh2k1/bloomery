@@ -95,8 +95,10 @@ release:
 
 tools: $(addprefix $(TOOLS_BIN)/,$(TOOLS))
 
+# GOTOOLCHAIN=auto: a tool module may need a newer Go patch release than
+# the one installed (CI's setup-go pins GOTOOLCHAIN=local).
 $(TOOLS_BIN)/%: tools/%/go.mod tools/%/go.sum
-	GOBIN=$(TOOLS_BIN) $(GO) -C tools/$* install $(tool_pkg_$*)
+	GOTOOLCHAIN=auto GOBIN=$(TOOLS_BIN) $(GO) -C tools/$* install $(tool_pkg_$*)
 
 clean:
 	rm -rf $(BIN)

@@ -70,28 +70,30 @@ func (s *Store) InTx(ctx context.Context, fn func(q *db.Queries) error) error {
 }
 
 // Listen calls fn with the payload of every notification on channel until ctx
-// ends. It holds one pooled connection for the duration, so it needs a
-// session-mode connection (not a transaction-mode pooler such as pgbouncer).
+// ends. It holds one connection of its own, outside the pool, for the
+// duration, so it needs a session-mode connection (not a transaction-mode
+// pooler such as pgbouncer).
 // It returns after the LISTEN is in place; errors after that end the loop
 // and are reported through the returned channel.
 func (s *Store) Listen(ctx context.Context, channel string, fn func(payload string)) (<-chan error, error) {
-	conn, err := s.pool.Acquire(ctx)
+	// A dedicated connection outside the pool: a listener holds its
+	// connection for the process lifetime, and taking it from the pool
+	// starves small pools (one per replica, MaxConns = max(4, NumCPU)).
+	conn, err := pgx.ConnectConfig(ctx, s.pool.Config().ConnConfig.Copy())
 	if err != nil {
-		return nil, fmt.Errorf("listen %s: acquire: %w", channel, err)
+		return nil, fmt.Errorf("listen %s: connect: %w", channel, err)
 	}
 	if _, err := conn.Exec(ctx, "LISTEN "+pgx.Identifier{channel}.Sanitize()); err != nil {
-		conn.Release()
+		_ = conn.Close(context.WithoutCancel(ctx))
 		return nil, fmt.Errorf("listen %s: %w", channel, err)
 	}
 	done := make(chan error, 1)
 	go func() {
-		defer conn.Release()
+		defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
 		for {
-			n, err := conn.Conn().WaitForNotification(ctx)
+			n, err := conn.WaitForNotification(ctx)
 			if err != nil {
 				if ctx.Err() != nil {
-					// The connection may be mid-wait; drop it rather than reuse it.
-					_ = conn.Conn().Close(context.WithoutCancel(ctx))
 					done <- nil
 				} else {
 					done <- fmt.Errorf("listen %s: %w", channel, err)

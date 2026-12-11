@@ -223,7 +223,11 @@ func (p *Provider) Create(ctx context.Context, spec sandbox.Spec) (sandbox.Sandb
 		return nil, err
 	}
 	if spec.Timeout > 0 {
+		// Under the lock: a short timeout can fire Destroy, which reads
+		// b.timer, before AfterFunc has returned.
+		b.mu.Lock()
 		b.timer = time.AfterFunc(spec.Timeout, func() { _ = b.Destroy(context.Background()) })
+		b.mu.Unlock()
 	}
 	return b, nil
 }
@@ -589,14 +593,15 @@ func (b *box) Destroy(ctx context.Context) error {
 		return nil
 	}
 	b.destroyed = true
+	timer := b.timer
 	cleanups := b.cleanups
 	services := make([]string, 0, len(b.services))
 	for _, c := range b.services {
 		services = append(services, c)
 	}
 	b.mu.Unlock()
-	if b.timer != nil {
-		b.timer.Stop()
+	if timer != nil {
+		timer.Stop()
 	}
 	bg := context.WithoutCancel(ctx)
 	_, err := b.cli(bg, nil, append([]string{"rm", "-f", "-v", b.name}, services...)...)

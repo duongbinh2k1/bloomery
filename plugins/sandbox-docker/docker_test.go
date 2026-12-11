@@ -60,6 +60,7 @@ func TestEnvFile(t *testing.T) {
 
 func TestEgressNeedsNetworker(t *testing.T) {
 	p := New(Config{Binary: "sh"}) // any binary: Create fails before running it
+	p.net = nil                    // on Linux New defaults the proxy to this test binary
 	_, err := p.Create(t.Context(), sandbox.Spec{Egress: sandbox.EgressPolicy{Allow: []string{"example.com:443"}}})
 	require.ErrorContains(t, err, "no egress proxy is configured")
 	require.Equal(t, sandbox.IsolationContainer, p.Info().Isolation)

@@ -5,6 +5,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -34,7 +35,11 @@ func newEnv(t *testing.T) *env {
 	ctx := t.Context()
 	_, err := store.MigrateUp(ctx, url)
 	require.NoError(t, err)
-	st, err := store.Open(ctx, url)
+	sep := "?"
+	if strings.Contains(url, "?") {
+		sep = "&"
+	}
+	st, err := store.Open(ctx, url+sep+"pool_max_conns=4")
 	require.NoError(t, err)
 	t.Cleanup(st.Close)
 	conn, err := pgx.Connect(ctx, url)

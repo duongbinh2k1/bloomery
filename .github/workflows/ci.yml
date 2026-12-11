@@ -13,9 +13,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Tool modules may need a newer patch release than go.mod (tools/buf);
-  # let the go command fetch it instead of failing on the installed one.
-  GOTOOLCHAIN: auto
   GO_CACHE_DEPS: |
     go.sum
     tools/*/go.sum

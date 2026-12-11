@@ -7,8 +7,9 @@ log=${1:?log file}
 [ -f "$log" ] || exit 0
 # Lines worth reading: test failures, panics, compiler and make errors,
 # plus two lines of context after each.
-grep -n -A2 -E -- '--- FAIL|^FAIL|panic:|fatal error:|\.go:[0-9]+:[0-9]*:? |^make: \*\*\*|^go: |[Ee]rror:' "$log" \
-  | grep -v -E '^--$' | head -120 > /tmp/annotate.txt || true
+grep -v 'go: downloading' "$log" \
+  | grep -n -A2 -E -- '--- FAIL|^FAIL|panic:|fatal error:|DATA RACE|\.go:[0-9]+:[0-9]*:? |^make: \*\*\*|^go: |[Ee]rror:' \
+  | grep -v -E '^--$|go: downloading' | head -120 > /tmp/annotate.txt || true
 [ -s /tmp/annotate.txt ] || tail -n 30 "$log" > /tmp/annotate.txt
 # GitHub keeps at most 10 error annotations per step: send 12-line chunks.
 split -l 12 /tmp/annotate.txt /tmp/annotate.part.
