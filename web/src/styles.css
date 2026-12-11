@@ -419,6 +419,39 @@ pre.doc {
 .donut-legend { flex: 1 1 8rem; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-2); }
 .donut-legend li span:nth-child(2) { flex: 1; }
 
+/* ---------- runners, resources ---------- */
+.tag { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 6px; background: var(--idle-wash); color: var(--text-2); font-size: var(--text-xs); white-space: nowrap; }
+.tag.warn { color: var(--wait); background: var(--wait-wash); }
+.tags { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }
+.stat-value small { font-family: var(--font-body); font-size: var(--text-sm); }
+.ledger tr.muted th, .ledger tr.muted td { color: var(--faint); }
+.join { display: grid; grid-template-columns: minmax(16rem, 2fr) minmax(0, 3fr); gap: var(--space-5); margin-top: var(--space-5); align-items: start; }
+.join h2 { font: 600 var(--text-lg) var(--font-body); }
+.join p { margin: 0; line-height: 1.6; }
+.join-out { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.join-out-head { display: flex; justify-content: space-between; gap: var(--space-3); font-size: var(--text-xs); color: var(--muted); }
+.join-out pre { margin: 0; padding: var(--space-3) var(--space-4); background: var(--well); border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--text-xs); line-height: 1.8; color: var(--text-2); white-space: pre-wrap; word-break: break-all; }
+.warn-text { color: var(--wait); }
+.resources { display: grid; grid-template-columns: 11rem minmax(14rem, 18rem) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.kinds { display: flex; flex-direction: column; gap: 2px; position: sticky; top: var(--space-6); }
+.kinds button, .res { font: inherit; text-align: left; cursor: pointer; border: 1px solid transparent; background: none; color: var(--muted); border-radius: var(--radius-sm); transition: background var(--duration-fast), color var(--duration-fast), border-color var(--duration-fast); }
+.kinds button { padding: 0.45rem var(--space-3); font-size: var(--text-sm); }
+.kinds button:hover { background: var(--panel-2); color: var(--text); }
+.kinds button[aria-current="true"] { background: var(--ember-tint); color: var(--ember-soft); }
+.res-list { display: flex; flex-direction: column; gap: var(--space-1); }
+.res-list .search { min-width: 0; margin-bottom: var(--space-2); height: 2.25rem; }
+.res { display: flex; flex-direction: column; gap: 2px; padding: var(--space-3); border-radius: var(--radius); color: var(--text-2); }
+.res:hover { background: #141920; border-color: var(--border); }
+.res[aria-current="true"] { background: #141920; border-color: var(--border-strong); }
+.res-detail { min-width: 0; animation: rise 0.25s var(--ease-out) both; }
+.res-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--line); }
+.res-head h2 { font: 600 var(--text-xl) var(--font-body); }
+.code-view { margin: 0; padding: var(--space-4) 0; background: var(--sunk); font: var(--text-xs)/1.8 var(--font-mono); color: var(--text-2); overflow: auto; max-height: 70vh; counter-reset: none; }
+.code-line { display: block; padding-right: var(--space-5); white-space: pre; }
+.code-line:hover { background: #10141a; }
+.ln { display: inline-block; width: 3.25rem; padding-right: var(--space-4); text-align: right; color: #4a5260; user-select: none; }
+.t-key { color: #7cd4ff; } .t-str { color: #8ee8b8; } .t-num { color: var(--ember-soft); } .t-punct { color: var(--faint); } .t-comment { color: var(--faint); font-style: italic; }
+
 /* ---------- login ---------- */
 .login {
   min-height: 100%; display: grid; place-items: center; padding: var(--space-8);
@@ -533,7 +566,8 @@ dialog[open] { animation: rise 0.28s var(--ease-out) both; }
   .rail-foot { margin-top: 0; margin-left: auto; border-top: 0; padding: 0; }
   .kpis { grid-template-columns: 1fr 1fr; }
   .chart-row { grid-template-columns: 1fr; }
-  .node-split, .inbox { grid-template-columns: 1fr; }
+  .node-split, .inbox, .join, .resources { grid-template-columns: 1fr; }
+  .kinds { position: static; flex-direction: row; flex-wrap: wrap; }
   .graph-hint { display: none; }
   .stats { grid-template-columns: 1fr 1fr; }
   .sheet[open] { grid-template-columns: 1fr; }
