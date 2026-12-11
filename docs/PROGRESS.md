@@ -13,7 +13,60 @@ Milestone status for `docs/en/IMPLEMENTATION_PLAN.md`. English only.
 | M6 — Budget, model gateway, events and webhooks | ✅ Done (2026-12-11) |
 | M7 — Foreach, branch integration, wait/CI, GitLab | ✅ Done (2026-12-11) |
 | M8 — UI and OIDC | ✅ Done (2026-12-11) |
-| M9 — v0.1 finishing | Not started |
+| M9 — v0.1 finishing | ✅ Done (2026-12-11) |
+
+---
+
+## M9 — v0.1 finishing
+
+### Work items
+
+| # | Item | Result | Commit |
+|---|---|---|---|
+| 1 | Out-of-process plugins | `pkg/plugin/grpcadapter` (hashicorp/go-plugin, gRPC, AutoMTLS, minimal child environment) for sandbox, harness, scm, signer and gateway; sentinel errors survive the wire; a harness reaches its sandbox through a broker connection. `pkg/pluginhost` opens builtins or external plugins by name. Every builtin of these interfaces also runs its conformance suite over gRPC. `examples/plugins/sandbox-echo` passes the sandbox suite (ADR 0023). Also fixed a race in `bloomery demo`'s output (`ad9b6ba`) | `4ba7afe` |
+| 2 | OCI + cosign | `bloomery plugin push` (one manifest, `plugin.yaml` config blob, one layer per platform) and `plugin verify`; hosts pin the digest, verify a cosign signature with configured keys and check the interface before running anything; `PluginInstall` resources loaded at server start when `pluginTrust.publicKeys` is set; runners declare OCI plugins in runner.yaml (ADR 0024) | `60054d3` |
+| 3 | `artifact-s3` + compose | S3 store (minio-go, credentials from env, streamed multipart, size + SHA-256) passing the artifact suite against an in-memory S3; root `Dockerfile` (UI embedded); `deploy/compose` with PostgreSQL, server, runner, LiteLLM, MinIO and one-shot init services; `bloomery users init`, `bloomery dev seed`; CI builds the image and validates the compose file | `07edc8a` |
+| 4 | Performance | `make perf`: 200 concurrent runs on one PostgreSQL; found server-side actions running on a single worker (queue p50 9 s) and made them concurrent (`ActionWorkers`, default 16; queue p50 246 ms). Numbers in `docs/perf.md` | `64c6a76` |
+| 5 | Security review | `docs/security-review.md` maps every §28 row and mandatory rule to tests. Found and fixed: replayed inbound webhooks signaled runs again (now deduplicated by `InboundEvent.DeliveryID`, migration 0013); added `TestLeaseHonoursIsolation`. Gaps recorded: SCM token revocation, WORM export, microVM, process rlimits | `31b8fdd` |
+| 6 | User docs | Quickstart, workflows, policies, packs, plugins, operations in `docs/en/guide` and `docs/vi/guide`; `README.md`. Following the Quickstart found that `dev --demo` with the default relative `--dir` put the demo repository in the wrong place (`30a4b16`) | `be0816d` |
+| 7 | Release | `make release` (linux/darwin × amd64/arm64, SHA256SUMS); tag workflow publishing archives with CHANGELOG notes, keyless cosign signatures for checksums and a multi-arch ghcr.io image; CI job for the docker sandbox suite; `CHANGELOG.md` | `7643eaf` |
+
+Design notes (DESIGN updated in en + vi): §6 (`PluginInstall.env`), §21 (inbound delivery ids), §23.2–23.4 (plugin protocol, distribution and conformance as built), §27.1 (`plugins`, `pluginTrust`), §27.3 (compose as built), §28 (pointer to the review). ADR 0023, 0024. BACKLOG: keyless plugin signatures, runners loading `PluginInstall`, plugin reload, compose end to end in CI, SCM token revocation, Windows.
+
+Coverage (unit + integration + conformance): pkg/plugin/grpcadapter 78.0%, pkg/pluginhost 76.7%, plugins/artifact-s3 77.8%, internal/runnerapi 75.3%, internal/runs 64.0%; 73.0% across these packages.
+
+### DoD check
+
+**1. A newcomer following the Quickstart runs the demo in ≤ 10 minutes.** ✅
+Followed `docs/en/guide/quickstart.md` as written:
+- build from a cold Go build cache (modules already downloaded): `go build ./cmd/bloomery` 14 s; the embedded PostgreSQL download is about 10 MB once;
+- `./bin/bloomery demo`: the whole reference flow in about 4 s, ending with offline evidence verification;
+- `./bin/bloomery dev --demo` in a fresh directory, then the Quickstart's commands — `run start` as alice, `inbox list`/`inbox approve … review` as bob, `run signal … ci.pipeline.succeeded`, `run watch`, `evidence export`, `verify`, `audit verify` — 4.8 s from start to a succeeded run with verified evidence and an intact audit chain (42 entries).
+The first attempt failed (`REFERENCE_NOT_FOUND` on the demo repository); fixed in `30a4b16` with `TestDemoRepoRelativeDir`, then the run above passed. Not covered: a machine without Go installed, and `make web` (needs Node; the UI was checked in M8).
+
+**2. Every builtin plugin passes conformance; the sample external plugin passes conformance.** ✅
+```
+$ go test -count=1 -race ./conformance/...
+ok  conformance/artifact  (fs, s3)
+ok  conformance/events    (webhook)
+ok  conformance/gateway   (litellm, passthrough; each also over gRPC)
+ok  conformance/harness   (claude-code, mock; each also over gRPC)
+ok  conformance/sandbox   (process, also over gRPC; TestExternalPlugin: examples/plugins/sandbox-echo, 8/8 subtests)
+ok  conformance/scm       (gitlab, local; each also over gRPC)
+ok  conformance/signer    (file, also over gRPC)
+```
+The `docker` sandbox suite needs Docker (tag `docker`): it passed in M4, and CI now runs it on every push (`docker` job). `action` and `data` builtins have no interface suite (DESIGN §23.4 lists the suites).
+
+Final run:
+```
+$ make lint && make test && make test-integration && make generate-check
+0 issues.
+(all packages ok)
+$ make perf
+200 runs, all succeeded in 27 s (7.4 runs/s)
+$ make release VERSION=v0.1.0-rc.local
+4 archives + SHA256SUMS; bloomery v0.1.0-rc.local (go1.26.0, darwin/arm64)
+```
 
 ---
 
