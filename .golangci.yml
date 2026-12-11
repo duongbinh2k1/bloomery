@@ -39,8 +39,10 @@ linters:
               desc: plugins/ may only import pkg/
         # The runner trusts the server only through the protocol (DESIGN §4).
         runner-not-internal:
+          # Anchored at the module directory: CI checks out under
+          # /home/runner/..., which "**/runner/**" would also match.
           files:
-            - "**/runner/**/*.go"
+            - "**/bloomery/runner/**/*.go"
           deny:
             - pkg: github.com/duongbinh2k1/bloomery/internal
               desc: runner/ talks to the server through gen/ clients, never internal/

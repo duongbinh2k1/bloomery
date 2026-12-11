@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -41,15 +42,18 @@ func TestEventsCLI(t *testing.T) {
 	})
 	t.Setenv("BLOOMERY_SERVER", url)
 	mustCLI(t, "apply", "-f", "../../examples/")
+	// The dispatcher turns outbox events into deliveries a batch at a time,
+	// so "nothing pending" can be true before the last delivery exists:
+	// wait for the newest one to have succeeded as well.
+	var out string
 	require.Eventually(t, func() bool {
-		out := mustCLI(t, "events", "deliveries", "--status", "pending")
+		pending := mustCLI(t, "events", "deliveries", "--status", "pending")
+		out = mustCLI(t, "events", "deliveries", "--page-size", "1")
 		mu.Lock()
 		defer mu.Unlock()
-		return len(types) > 0 && !regexpPending.MatchString(out)
+		return len(types) > 0 && !regexpPending.MatchString(pending) && strings.Contains(out, "succeeded")
 	}, 10*time.Second, 50*time.Millisecond)
-	out := mustCLI(t, "events", "deliveries", "--page-size", "1")
 	require.Contains(t, out, "dev.bloomery.resource.applied")
-	require.Contains(t, out, "succeeded")
 
 	require.Contains(t, mustCLI(t, "events", "redeliver", "1"), "delivery 1 queued")
 	first := regexp.MustCompile(`(?m)^1\s+hook\s+\S+\s+Organization acme\s+succeeded\s+2\b`)
