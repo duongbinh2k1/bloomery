@@ -7,7 +7,12 @@ and may change between minor versions.
 
 ## [Unreleased]
 
-### Added
+## [0.1.0] — 2026-12-12
+
+First release: milestones M0–M9 of `docs/en/IMPLEMENTATION_PLAN.md`.
+Details and self-checks per milestone are in `docs/PROGRESS.md`.
+
+### Since the milestones
 - `install.sh`: install a release binary after checking it against
   `SHA256SUMS`; the quickstart starts from it. CONTRIBUTING, SECURITY, code
   of conduct, issue and pull request templates.
@@ -21,8 +26,7 @@ and may change between minor versions.
   `project:<name>`; a Skill cannot shadow a name in `skills.required`.
 - McpServer review (ADR 0027): a run uses an McpServer only once its
   current spec is approved by an owner other than its author
-  (`bloomery mcp approve`, `bloomery mcp list`, or the Inbox). **Existing
-  McpServers need one approval before new runs can use them.**
+  (`bloomery mcp approve`, `bloomery mcp list`, or the Inbox).
 - A task failed by an MCP pin mismatch is audited as `mcp.pin_mismatch` and
   emits `dev.bloomery.mcp.pin_mismatch`.
   `sharedWith`, `deprecated` and `sunset` on Skills. Policy fields
@@ -37,11 +41,6 @@ and may change between minor versions.
 - UI: a Skills page (catalog, risk, review state, approve) and skill
   reviews in the Inbox; light and dark themes; an API tokens page.
 - Guide: [Skills and MCP servers](docs/en/guide/skills.md).
-
-## [0.1.0] — unreleased
-
-First release: milestones M0–M9 of `docs/en/IMPLEMENTATION_PLAN.md`.
-Details and self-checks per milestone are in `docs/PROGRESS.md`.
 
 ### Control plane
 - Kubernetes-style resources (Organization, Unit, Project, Policy, Pack,
