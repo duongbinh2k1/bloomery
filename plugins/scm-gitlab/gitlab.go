@@ -1,0 +1,373 @@
+// Package scmgitlab is the builtin `gitlab` SCM provider (DESIGN §18.2):
+// GitLab's REST API v4 for branches, merge requests, notes and project
+// access tokens, and X-Gitlab-Token verification for inbound webhooks.
+//
+// Secrets come from environment variables named in the configuration,
+// never from the configuration itself. It may only import pkg/.
+package scmgitlab
+
+import (
+	"bytes"
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
+)
+
+// Name is the provider's registered name.
+const Name = "gitlab"
+
+// Defaults.
+const (
+	DefaultTokenEnv         = "GITLAB_TOKEN"
+	DefaultWebhookSecretEnv = "GITLAB_WEBHOOK_SECRET"
+	defaultTimeout          = 15 * time.Second
+	maxBody                 = 1 << 20
+)
+
+// Token modes.
+const (
+	// TokenService hands runners the configured token (a service account).
+	TokenService = "service"
+	// TokenProject issues a project access token per lease (write_repository,
+	// Developer, expiring the next day: GitLab expiry is a date).
+	TokenProject = "projectToken"
+)
+
+// Signals inbound pipeline events map to.
+const (
+	SignalPipelineSucceeded = "ci.pipeline.succeeded"
+	SignalPipelineFailed    = "ci.pipeline.failed"
+)
+
+// idemMarker hides a merge request's idempotency key in its description.
+const idemMarker = "<!-- bloomery-idempotency-key: %s -->"
+
+func init() {
+	scm.Builtins.Register(Name, func(cfg plugin.Config) (scm.Provider, error) {
+		var c Config
+		if err := cfg.Decode(&c); err != nil {
+			return nil, err
+		}
+		return New(c)
+	})
+}
+
+// Config configures the provider.
+type Config struct {
+	// URL is the GitLab instance, e.g. https://gitlab.example.com.
+	URL string `json:"url"`
+	// TokenEnv names the variable holding the API token (default GITLAB_TOKEN).
+	TokenEnv string `json:"tokenEnv,omitempty"`
+	// WebhookSecretEnv names the variable holding the X-Gitlab-Token secret
+	// (default GITLAB_WEBHOOK_SECRET); unset disables inbound webhooks.
+	WebhookSecretEnv string `json:"webhookSecretEnv,omitempty"`
+	// TokenMode is service (default) or projectToken.
+	TokenMode string `json:"tokenMode,omitempty"`
+	Timeout   string `json:"timeout,omitempty"`
+}
+
+// Provider implements scm.Provider for one GitLab instance.
+type Provider struct {
+	api     *url.URL
+	host    string
+	token   string
+	secret  string
+	mode    string
+	http    *http.Client
+	now     func() time.Time
+	tokenID atomic.Int64 // names project tokens uniquely within a process
+}
+
+// New checks c and reads the secrets.
+func New(c Config) (*Provider, error) {
+	u, err := url.Parse(strings.TrimRight(c.URL, "/"))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, fmt.Errorf("scm gitlab: url %q must be an http(s) URL", c.URL)
+	}
+	tokenEnv := orDefault(c.TokenEnv, DefaultTokenEnv)
+	token := os.Getenv(tokenEnv)
+	if token == "" {
+		return nil, fmt.Errorf("scm gitlab: environment variable %s with the API token is not set", tokenEnv)
+	}
+	mode := orDefault(c.TokenMode, TokenService)
+	if mode != TokenService && mode != TokenProject {
+		return nil, fmt.Errorf("scm gitlab: tokenMode %q must be %s or %s", c.TokenMode, TokenService, TokenProject)
+	}
+	timeout := defaultTimeout
+	if c.Timeout != "" {
+		if timeout, err = time.ParseDuration(c.Timeout); err != nil || timeout <= 0 {
+			return nil, fmt.Errorf("scm gitlab: timeout %q is not a positive duration", c.Timeout)
+		}
+	}
+	api := u.JoinPath("api", "v4")
+	return &Provider{api: api, host: u.Host, token: token, secret: os.Getenv(orDefault(c.WebhookSecretEnv, DefaultWebhookSecretEnv)),
+		mode: mode, now: time.Now, http: &http.Client{Timeout: timeout}}, nil
+}
+
+func orDefault(s, d string) string {
+	if s == "" {
+		return d
+	}
+	return s
+}
+
+// Info implements scm.Provider.
+func (p *Provider) Info() scm.Info { return scm.Info{Name: Name} }
+
+// ProjectPath extracts "group/project" from a repository URL
+// (https://host/group/project.git or git@host:group/project.git).
+func ProjectPath(repoURL string) (string, error) {
+	path := ""
+	switch {
+	case strings.Contains(repoURL, "://"):
+		u, err := url.Parse(repoURL)
+		if err != nil {
+			return "", fmt.Errorf("scm gitlab: repository url %q: %w", repoURL, err)
+		}
+		path = u.Path
+	case strings.Contains(repoURL, ":"):
+		_, path, _ = strings.Cut(repoURL, ":")
+	default:
+		path = repoURL
+	}
+	path = strings.TrimSuffix(strings.Trim(path, "/"), ".git")
+	if !strings.Contains(path, "/") {
+		return "", fmt.Errorf("scm gitlab: repository url %q names no group/project", repoURL)
+	}
+	return path, nil
+}
+
+// apiError is a non-2xx answer.
+type apiError struct {
+	status int
+	body   string
+}
+
+func (e *apiError) Error() string { return fmt.Sprintf("scm gitlab: HTTP %d: %s", e.status, e.body) }
+
+func isStatus(err error, status int) bool {
+	var ae *apiError
+	return errors.As(err, &ae) && ae.status == status
+}
+
+// call sends one API request; path segments are escaped by the caller.
+func (p *Provider) call(ctx context.Context, method, path string, query url.Values, in, out any) error {
+	u := *p.api
+	u.RawPath = p.api.EscapedPath() + path
+	u.Path, _ = url.PathUnescape(u.RawPath)
+	u.RawQuery = query.Encode()
+	var body io.Reader
+	if in != nil {
+		raw, err := json.Marshal(in)
+		if err != nil {
+			return fmt.Errorf("scm gitlab: encode request: %w", err)
+		}
+		body = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u.String(), body)
+	if err != nil {
+		return fmt.Errorf("scm gitlab: %w", err)
+	}
+	req.Header.Set("PRIVATE-TOKEN", p.token)
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := p.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("scm gitlab: %s %s: %w", method, path, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
+	if err != nil {
+		return fmt.Errorf("scm gitlab: read response: %w", err)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return &apiError{status: resp.StatusCode, body: strings.TrimSpace(string(raw))}
+	}
+	if out == nil {
+		return nil
+	}
+	if err := json.Unmarshal(raw, out); err != nil {
+		return fmt.Errorf("scm gitlab: decode %s %s: %w", method, path, err)
+	}
+	return nil
+}
+
+func project(repo scm.RepoRef) (string, error) {
+	path, err := ProjectPath(repo.URL)
+	if err != nil {
+		return "", err
+	}
+	return "/projects/" + url.PathEscape(path), nil
+}
+
+// GetBranchHead implements scm.Provider.
+func (p *Provider) GetBranchHead(ctx context.Context, repo scm.RepoRef, branch string) (string, error) {
+	proj, err := project(repo)
+	if err != nil {
+		return "", err
+	}
+	var out struct {
+		Commit struct {
+			ID string `json:"id"`
+		} `json:"commit"`
+	}
+	err = p.call(ctx, http.MethodGet, proj+"/repository/branches/"+url.PathEscape(branch), nil, nil, &out)
+	var ae *apiError
+	if errors.As(err, &ae) && ae.status == http.StatusNotFound && !strings.Contains(ae.body, "Project Not Found") {
+		return "", fmt.Errorf("%s: %w", branch, scm.ErrBranchNotFound)
+	}
+	return out.Commit.ID, err
+}
+
+// IssueToken implements scm.Provider. GitLab tokens cannot be limited to a
+// branch prefix; protect the default branch instead.
+func (p *Provider) IssueToken(ctx context.Context, repo scm.RepoRef, scope scm.TokenScope) (scm.Token, error) {
+	ttl := scope.TTL
+	if ttl == 0 {
+		ttl = time.Hour
+	}
+	if p.mode == TokenService {
+		return scm.Token{Value: p.token, ExpiresAt: p.now().Add(ttl)}, nil
+	}
+	proj, err := project(repo)
+	if err != nil {
+		return scm.Token{}, err
+	}
+	n := p.tokenID.Add(1)
+	expires := p.now().UTC().AddDate(0, 0, 1)
+	in := map[string]any{"name": fmt.Sprintf("bloomery %s #%d", scope.PushPrefix, n), "scopes": []string{"write_repository"},
+		"access_level": 30, "expires_at": expires.Format(time.DateOnly)}
+	var out struct {
+		Token string `json:"token"`
+	}
+	if err := p.call(ctx, http.MethodPost, proj+"/access_tokens", nil, in, &out); err != nil {
+		return scm.Token{}, err
+	}
+	return scm.Token{Value: out.Token, ExpiresAt: expires}, nil
+}
+
+type mergeRequest struct {
+	IID          int    `json:"iid"`
+	WebURL       string `json:"web_url"`
+	SHA          string `json:"sha"`
+	Description  string `json:"description"`
+	SourceBranch string `json:"source_branch"`
+}
+
+// OpenMergeRequest implements scm.Provider. GitLab has no idempotency keys:
+// the key is kept in the description and looked up among open merge
+// requests of the same branches first.
+func (p *Provider) OpenMergeRequest(ctx context.Context, req scm.MRRequest) (scm.MR, error) {
+	proj, err := project(req.Repo)
+	if err != nil {
+		return scm.MR{}, err
+	}
+	if _, err := p.GetBranchHead(ctx, req.Repo, req.SourceBranch); err != nil {
+		return scm.MR{}, err
+	}
+	marker := ""
+	if req.IdempotencyKey != "" {
+		marker = fmt.Sprintf(idemMarker, req.IdempotencyKey)
+		var open []mergeRequest
+		q := url.Values{"state": {"opened"}, "source_branch": {req.SourceBranch}, "target_branch": {req.TargetBranch}}
+		if err := p.call(ctx, http.MethodGet, proj+"/merge_requests", q, nil, &open); err != nil {
+			return scm.MR{}, err
+		}
+		for _, mr := range open {
+			if strings.Contains(mr.Description, marker) {
+				return toMR(mr), nil
+			}
+		}
+	}
+	desc := req.Description
+	if marker != "" {
+		desc = strings.TrimRight(desc, "\n") + "\n\n" + marker
+	}
+	var mr mergeRequest
+	in := map[string]any{"source_branch": req.SourceBranch, "target_branch": req.TargetBranch, "title": req.Title, "description": desc}
+	if err := p.call(ctx, http.MethodPost, proj+"/merge_requests", nil, in, &mr); err != nil {
+		return scm.MR{}, err
+	}
+	return toMR(mr), nil
+}
+
+func toMR(mr mergeRequest) scm.MR {
+	return scm.MR{ID: strconv.Itoa(mr.IID), URL: mr.WebURL, SourceSHA: mr.SHA}
+}
+
+// CommentMergeRequest implements scm.Provider.
+func (p *Provider) CommentMergeRequest(ctx context.Context, ref scm.MRRef, body string) error {
+	proj, err := project(ref.Repo)
+	if err != nil {
+		return err
+	}
+	if _, err := strconv.Atoi(ref.ID); err != nil {
+		return fmt.Errorf("merge request %q: %w", ref.ID, scm.ErrNotFound)
+	}
+	err = p.call(ctx, http.MethodPost, proj+"/merge_requests/"+ref.ID+"/notes", nil, map[string]any{"body": body}, nil)
+	if isStatus(err, http.StatusNotFound) {
+		return fmt.Errorf("merge request %s: %w", ref.ID, scm.ErrNotFound)
+	}
+	return err
+}
+
+// pipelineHook is the part of a GitLab "Pipeline Hook" payload used here.
+type pipelineHook struct {
+	ObjectKind       string `json:"object_kind"`
+	ObjectAttributes struct {
+		ID     int64  `json:"id"`
+		Ref    string `json:"ref"`
+		Tag    bool   `json:"tag"`
+		SHA    string `json:"sha"`
+		Status string `json:"status"`
+	} `json:"object_attributes"`
+}
+
+// VerifyInboundWebhook implements scm.Provider: X-Gitlab-Token must equal
+// the configured secret. Finished pipelines map to ci.pipeline.succeeded or
+// ci.pipeline.failed with payload {ref, sha, pipelineId}; other events and
+// pipeline states are scm.ErrIgnoredEvent.
+func (p *Provider) VerifyInboundWebhook(r *http.Request) (scm.InboundEvent, error) {
+	if p.secret == "" {
+		return scm.InboundEvent{}, scm.ErrNotSupported
+	}
+	if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Gitlab-Token")), []byte(p.secret)) != 1 {
+		return scm.InboundEvent{}, errors.New("scm gitlab: X-Gitlab-Token does not match")
+	}
+	if r.Header.Get("X-Gitlab-Event") != "Pipeline Hook" {
+		return scm.InboundEvent{}, scm.ErrIgnoredEvent
+	}
+	var h pipelineHook
+	if err := json.NewDecoder(io.LimitReader(r.Body, maxBody)).Decode(&h); err != nil {
+		return scm.InboundEvent{}, fmt.Errorf("scm gitlab: decode pipeline hook: %w", err)
+	}
+	a := h.ObjectAttributes
+	var signal string
+	switch a.Status {
+	case "success":
+		signal = SignalPipelineSucceeded
+	case "failed":
+		signal = SignalPipelineFailed
+	default:
+		return scm.InboundEvent{}, scm.ErrIgnoredEvent
+	}
+	ev := scm.InboundEvent{Signal: signal, Payload: map[string]any{"ref": a.Ref, "sha": a.SHA, "pipelineId": a.ID, "status": a.Status}}
+	if !a.Tag {
+		ev.Branch = a.Ref
+	}
+	return ev, nil
+}

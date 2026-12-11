@@ -87,6 +87,9 @@ var (
 	ErrBranchNotFound = errors.New("scm: branch not found")
 	ErrNotFound       = errors.New("scm: not found")
 	ErrNotSupported   = errors.New("scm: operation not supported")
+	// ErrIgnoredEvent is a verified webhook that maps to no signal (for
+	// example a pipeline that is still running); it is acknowledged.
+	ErrIgnoredEvent = errors.New("scm: event maps to no signal")
 )
 
 // Builtins is the registry of builtin providers.

@@ -4,7 +4,7 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -14,32 +14,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/duongbinh2k1/bloomery/pkg/plugin"
-	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
-	scmlocal "github.com/duongbinh2k1/bloomery/plugins/scm-local"
+	"github.com/duongbinh2k1/bloomery/plugins/scm-gitlab/gitlabtest"
 )
-
-// hookSCM is a local repository provider that also accepts webhooks
-// carrying X-Hook-Token. It takes the name gitlab, which the schema allows
-// and no builtin uses until the GitLab plugin lands (M7).
-type hookSCM struct{ *scmlocal.Provider }
-
-func (hookSCM) Info() scm.Info { return scm.Info{Name: "gitlab"} }
-
-func (hookSCM) VerifyInboundWebhook(r *http.Request) (scm.InboundEvent, error) {
-	if r.Header.Get("X-Hook-Token") != "hook-secret" {
-		return scm.InboundEvent{}, errors.New("bad token")
-	}
-	var ev scm.InboundEvent
-	err := json.NewDecoder(r.Body).Decode(&ev)
-	return ev, err
-}
-
-func init() {
-	scm.Builtins.Register("gitlab", func(plugin.Config) (scm.Provider, error) {
-		return hookSCM{scmlocal.New(scmlocal.Config{})}, nil
-	})
-}
 
 const hookFixtures = `
 apiVersion: bloomery.dev/v1alpha1
@@ -63,26 +39,26 @@ metadata: {name: deploy, scope: project/shop}
 spec:
   start: deployed
   nodes:
-    deployed: {type: wait, signal: pipeline.succeeded, match: "signal.payload.env == 'prod'"}
+    deployed: {type: wait, signal: ci.pipeline.succeeded, match: "signal.payload.sha == '__PROD__'"}
 `
 
-// DESIGN §21: POST /hooks/<provider>/<project> → provider verification →
-// a signal that wakes the run's wait node. No Bloomery token is needed.
+// DESIGN §21: POST /hooks/<provider>/<project> → the gitlab provider checks
+// X-Gitlab-Token and maps a finished pipeline to a signal that wakes the
+// run's wait node. No Bloomery token is needed.
 func TestInboundHookSignalsRuns(t *testing.T) {
+	t.Setenv("HOOKS_GITLAB_TOKEN", "glpat-test")
+	t.Setenv("HOOKS_GITLAB_SECRET", "hook-secret")
+	fake := gitlabtest.New("glpat-test")
+	t.Cleanup(fake.Close)
+	fake.AddProject("acme/shop", map[string]string{"main": strings.Repeat("a", 40)})
+	prodSHA, stagingSHA := strings.Repeat("c", 40), strings.Repeat("d", 40)
 	dir := t.TempDir()
-	repo := filepath.Join(dir, "shop.git")
-	gitE(t, dir, "init", "--bare", "-b", "main", repo)
-	work := filepath.Join(dir, "w")
-	gitE(t, dir, "clone", repo, work)
-	require.NoError(t, os.WriteFile(filepath.Join(work, "README"), []byte("x"), 0o600))
-	gitE(t, work, "add", ".")
-	gitE(t, work, "commit", "-m", "init")
-	gitE(t, work, "push", "origin", "HEAD:main")
 	fixtures := filepath.Join(dir, "shop.yaml")
-	require.NoError(t, os.WriteFile(fixtures, []byte(strings.ReplaceAll(hookFixtures, "__REPO__", repo)), 0o600))
+	yaml := strings.NewReplacer("__REPO__", fake.URL+"/acme/shop.git", "__PROD__", prodSHA).Replace(hookFixtures)
+	require.NoError(t, os.WriteFile(fixtures, []byte(yaml), 0o600))
 
 	url, _ := startServerWith(t, func(sc *serveConfig) {
-		sc.SCM = map[string]map[string]any{"local": {}, "gitlab": {}}
+		sc.SCM = map[string]map[string]any{"local": {}, "gitlab": {"url": fake.URL, "tokenEnv": "HOOKS_GITLAB_TOKEN", "webhookSecretEnv": "HOOKS_GITLAB_SECRET"}}
 	})
 	t.Setenv("BLOOMERY_SERVER", url)
 	mustCLI(t, "apply", "-f", fixtures)
@@ -95,31 +71,34 @@ func TestInboundHookSignalsRuns(t *testing.T) {
 		return strings.Contains(mustCLI(t, "run", "get", started.ID), "waiting_signal")
 	}, 20*time.Second, 50*time.Millisecond)
 
-	post := func(path, token, body string) int {
+	post := func(path, token, event, body string) int {
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, url+path, strings.NewReader(body))
 		require.NoError(t, err)
 		if token != "" {
-			req.Header.Set("X-Hook-Token", token)
+			req.Header.Set("X-Gitlab-Token", token)
 		}
+		req.Header.Set("X-Gitlab-Event", event)
 		resp, err := http.DefaultClient.Do(req)
 		require.NoError(t, err)
 		_ = resp.Body.Close()
 		return resp.StatusCode
 	}
-	staging := `{"Signal":"pipeline.succeeded","Branch":"` + started.Branch + `","Payload":{"env":"staging"}}`
-	prod := `{"Signal":"pipeline.succeeded","Branch":"` + started.Branch + `","Payload":{"env":"prod"}}`
-	require.Equal(t, http.StatusUnauthorized, post("/hooks/gitlab/shop", "wrong", prod), "the provider rejects a bad token")
-	require.Equal(t, http.StatusNotFound, post("/hooks/gitlab/nope", "hook-secret", prod), "unknown project")
-	require.Equal(t, http.StatusNotFound, post("/hooks/local/shop", "hook-secret", prod), "local sends no webhooks")
-	require.Equal(t, http.StatusNotFound, post("/hooks/github/shop", "hook-secret", prod), "provider not configured")
-	require.Equal(t, http.StatusBadRequest, post("/hooks/gitlab/shop", "hook-secret", `{"Branch":"x"}`), "no signal name")
-	require.Equal(t, http.StatusAccepted, post("/hooks/gitlab/shop", "hook-secret",
-		`{"Signal":"pipeline.succeeded","Branch":"other","Payload":{"env":"prod"}}`), "another branch: accepted, no run")
-	require.Equal(t, http.StatusAccepted, post("/hooks/gitlab/shop", "hook-secret", staging))
+	pipeline := func(ref, sha, status string) string {
+		return fmt.Sprintf(`{"object_kind":"pipeline","object_attributes":{"id":7,"ref":%q,"sha":%q,"status":%q}}`, ref, sha, status)
+	}
+	const ph = "Pipeline Hook"
+	prod := pipeline(started.Branch, prodSHA, "success")
+	require.Equal(t, http.StatusUnauthorized, post("/hooks/gitlab/shop", "wrong", ph, prod), "the provider rejects a bad token")
+	require.Equal(t, http.StatusNotFound, post("/hooks/gitlab/nope", "hook-secret", ph, prod), "unknown project")
+	require.Equal(t, http.StatusNotFound, post("/hooks/github/shop", "hook-secret", ph, prod), "provider not configured")
+	require.Equal(t, http.StatusAccepted, post("/hooks/gitlab/shop", "hook-secret", "Push Hook", `{}`), "other events are ignored")
+	require.Equal(t, http.StatusAccepted, post("/hooks/gitlab/shop", "hook-secret", ph, pipeline(started.Branch, prodSHA, "running")), "unfinished pipelines are ignored")
+	require.Equal(t, http.StatusAccepted, post("/hooks/gitlab/shop", "hook-secret", ph, pipeline("other", prodSHA, "success")), "another branch: accepted, no run")
+	require.Equal(t, http.StatusAccepted, post("/hooks/gitlab/shop", "hook-secret", ph, pipeline(started.Branch, stagingSHA, "success")))
 	time.Sleep(300 * time.Millisecond)
-	require.Contains(t, mustCLI(t, "run", "get", started.ID), "waiting_signal", "staging does not match the wait node")
-	require.Equal(t, http.StatusAccepted, post("/hooks/gitlab/shop", "hook-secret", prod))
+	require.Contains(t, mustCLI(t, "run", "get", started.ID), "waiting_signal", "another sha does not match the wait node")
+	require.Equal(t, http.StatusAccepted, post("/hooks/gitlab/shop", "hook-secret", ph, prod))
 	require.Eventually(t, func() bool {
 		return strings.Contains(mustCLI(t, "run", "get", started.ID), "SUCCEEDED")
-	}, 20*time.Second, 50*time.Millisecond, "the prod signal completes the run")
+	}, 20*time.Second, 50*time.Millisecond, "the matching pipeline completes the run")
 }

@@ -859,6 +859,7 @@ type SCMProvider interface {
 
 - `local` (v0.1): repo bare trên đĩa, "MR" lưu thành bản ghi trong DB. Dùng cho e2e test.
 - `gitlab` (v0.1): project access token hoặc service account, MR API, xác minh webhook bằng `X-Gitlab-Token`, map pipeline event thành signal `ci.pipeline.succeeded|failed` với payload `{ref, sha, pipelineId}`.
+  - Cách hiện thực (M7): cấu hình `{url, tokenEnv (GITLAB_TOKEN), webhookSecretEnv (GITLAB_WEBHOOK_SECRET), tokenMode: service | projectToken, timeout}`; secret chỉ lấy từ biến môi trường. `projectToken` tạo một token Developer `write_repository` cho mỗi lease (GitLab tính hạn theo ngày; token không giới hạn được theo tiền tố nhánh, nên hãy bảo vệ default branch). Runner đưa token cho git qua HTTP Basic (`oauth2:<token>`). GitLab không có idempotency key: key được giữ thành marker ẩn trong mô tả MR và các MR đang mở của cùng cặp nhánh được tìm trước. Chỉ pipeline đã kết thúc (`success`, `failed`) mới map thành signal (payload kèm `status`; pipeline của tag không có nhánh); các event hợp lệ khác trả `ErrIgnoredEvent` và được nhận với 202. Test dùng API giả trong bộ nhớ `gitlabtest`; `TestRealGitLab` chạy các lệnh chỉ đọc khi đặt `GITLAB_URL`, `GITLAB_TOKEN` và `GITLAB_TEST_PROJECT`.
 - Khi mở MR: kèm mô tả tự sinh (tóm tắt run, liên kết bằng chứng). Sau khi có run attestation thì comment kết quả xác minh.
 
 ---

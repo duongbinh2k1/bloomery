@@ -1,0 +1,164 @@
+package scmgitlab
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
+	"github.com/duongbinh2k1/bloomery/plugins/scm-gitlab/gitlabtest"
+)
+
+func fakeProvider(t *testing.T, mode string) (*Provider, *gitlabtest.Server) {
+	t.Helper()
+	t.Setenv("T_GITLAB_TOKEN", "glpat-test")
+	t.Setenv("T_GITLAB_SECRET", "s3cret")
+	fake := gitlabtest.New("glpat-test")
+	t.Cleanup(fake.Close)
+	fake.AddProject("acme/sub/app", map[string]string{"main": "m1", "run/x": "f1"})
+	p, err := New(Config{URL: fake.URL + "/", TokenEnv: "T_GITLAB_TOKEN", WebhookSecretEnv: "T_GITLAB_SECRET", TokenMode: mode})
+	require.NoError(t, err)
+	return p, fake
+}
+
+func repo(fake *gitlabtest.Server) scm.RepoRef {
+	return scm.RepoRef{Provider: Name, URL: fake.URL + "/acme/sub/app.git"}
+}
+
+func TestProjectPath(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://gitlab.example.com/acme/app.git":   "acme/app",
+		"https://gitlab.example.com/acme/sub/app":   "acme/sub/app",
+		"git@gitlab.example.com:acme/app.git":       "acme/app",
+		"ssh://git@gitlab.example.com:2222/a/b.git": "a/b",
+		"acme/app": "acme/app",
+	} {
+		got, err := ProjectPath(in)
+		require.NoError(t, err, in)
+		require.Equal(t, want, got, in)
+	}
+	_, err := ProjectPath("https://gitlab.example.com/app.git")
+	require.Error(t, err)
+}
+
+func TestNewChecksConfig(t *testing.T) {
+	t.Setenv("T_EMPTY", "")
+	_, err := New(Config{URL: "ftp://x", TokenEnv: "T_EMPTY"})
+	require.ErrorContains(t, err, "http(s)")
+	_, err = New(Config{URL: "https://x", TokenEnv: "T_EMPTY"})
+	require.ErrorContains(t, err, "T_EMPTY", "names the variable, not its value")
+	t.Setenv("T_SET", "tok")
+	_, err = New(Config{URL: "https://x", TokenEnv: "T_SET", TokenMode: "bogus"})
+	require.ErrorContains(t, err, "tokenMode")
+	_, err = New(Config{URL: "https://x", TokenEnv: "T_SET", Timeout: "-1s"})
+	require.ErrorContains(t, err, "timeout")
+}
+
+func TestIssueToken(t *testing.T) {
+	p, fake := fakeProvider(t, TokenService)
+	tok, err := p.IssueToken(t.Context(), repo(fake), scm.TokenScope{PushPrefix: "run/x", TTL: time.Minute})
+	require.NoError(t, err)
+	require.Equal(t, "glpat-test", tok.Value)
+	require.Empty(t, fake.Project("acme/sub/app").Tokens)
+
+	p, fake = fakeProvider(t, TokenProject)
+	tok, err = p.IssueToken(t.Context(), repo(fake), scm.TokenScope{PushPrefix: "run/x"})
+	require.NoError(t, err)
+	require.True(t, strings.HasPrefix(tok.Value, "glpat-fake-"))
+	toks := fake.Project("acme/sub/app").Tokens
+	require.Len(t, toks, 1)
+	require.Equal(t, []string{"write_repository"}, toks[0].Scopes)
+	require.Equal(t, 30, toks[0].AccessLevel)
+	require.Contains(t, toks[0].Name, "run/x")
+}
+
+func TestMergeRequestsAndNotes(t *testing.T) {
+	p, fake := fakeProvider(t, "")
+	req := scm.MRRequest{Repo: repo(fake), SourceBranch: "run/x", TargetBranch: "main", Title: "T", Description: "D", IdempotencyKey: "k1"}
+	mr, err := p.OpenMergeRequest(t.Context(), req)
+	require.NoError(t, err)
+	require.Equal(t, "1", mr.ID)
+	require.Equal(t, "f1", mr.SourceSHA)
+	require.Contains(t, mr.URL, "/acme/sub/app/-/merge_requests/1")
+	again, err := p.OpenMergeRequest(t.Context(), req)
+	require.NoError(t, err)
+	require.Equal(t, mr, again)
+	other := req
+	other.IdempotencyKey = "k2"
+	mr2, err := p.OpenMergeRequest(t.Context(), other)
+	require.NoError(t, err)
+	require.Equal(t, "2", mr2.ID, "another key is another merge request")
+
+	require.NoError(t, p.CommentMergeRequest(t.Context(), scm.MRRef{Repo: repo(fake), ID: "1"}, "verified ✓"))
+	got := fake.Project("acme/sub/app").MergeRequests
+	require.Equal(t, []string{"verified ✓"}, got[0].Notes)
+	require.True(t, strings.HasPrefix(got[0].Description, "D\n\n<!-- bloomery-idempotency-key: k1 -->"))
+	require.ErrorIs(t, p.CommentMergeRequest(t.Context(), scm.MRRef{Repo: repo(fake), ID: "../x"}, "x"), scm.ErrNotFound)
+
+	_, err = p.GetBranchHead(t.Context(), scm.RepoRef{URL: fake.URL + "/acme/missing.git"}, "main")
+	require.Error(t, err)
+	require.NotErrorIs(t, err, scm.ErrBranchNotFound)
+	require.NotContains(t, err.Error(), "glpat-test", "errors never carry the token")
+}
+
+func TestVerifyInboundWebhook(t *testing.T) {
+	p, _ := fakeProvider(t, "")
+	hook := func(token, event, body string) (scm.InboundEvent, error) {
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/hooks/gitlab/x", strings.NewReader(body))
+		r.Header.Set("X-Gitlab-Token", token)
+		r.Header.Set("X-Gitlab-Event", event)
+		return p.VerifyInboundWebhook(r)
+	}
+	body := func(ref, status string, tag bool) string {
+		return `{"object_kind":"pipeline","object_attributes":{"id":42,"ref":"` + ref + `","sha":"abc","status":"` + status + `","tag":` + map[bool]string{true: "true", false: "false"}[tag] + `}}`
+	}
+	ev, err := hook("s3cret", "Pipeline Hook", body("run/x", "success", false))
+	require.NoError(t, err)
+	require.Equal(t, scm.InboundEvent{Signal: SignalPipelineSucceeded, Branch: "run/x",
+		Payload: map[string]any{"ref": "run/x", "sha": "abc", "pipelineId": int64(42), "status": "success"}}, ev)
+	ev, err = hook("s3cret", "Pipeline Hook", body("v1", "failed", true))
+	require.NoError(t, err)
+	require.Equal(t, SignalPipelineFailed, ev.Signal)
+	require.Empty(t, ev.Branch, "a tag pipeline targets no branch")
+
+	_, err = hook("nope", "Pipeline Hook", body("run/x", "success", false))
+	require.Error(t, err)
+	_, err = hook("s3cret", "Pipeline Hook", body("run/x", "running", false))
+	require.ErrorIs(t, err, scm.ErrIgnoredEvent)
+	_, err = hook("s3cret", "Push Hook", `{}`)
+	require.ErrorIs(t, err, scm.ErrIgnoredEvent)
+	_, err = hook("s3cret", "Pipeline Hook", `{`)
+	require.Error(t, err)
+
+	t.Setenv("T_NO_SECRET", "")
+	q, err := New(Config{URL: "https://x", TokenEnv: "T_GITLAB_TOKEN", WebhookSecretEnv: "T_NO_SECRET"})
+	require.NoError(t, err)
+	_, err = q.VerifyInboundWebhook(httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil))
+	require.ErrorIs(t, err, scm.ErrNotSupported, "no secret configured: no webhooks")
+}
+
+// TestRealGitLab runs read-only calls against a real instance when
+// GITLAB_URL, GITLAB_TOKEN and GITLAB_TEST_PROJECT (group/project) are set.
+func TestRealGitLab(t *testing.T) {
+	url, proj := os.Getenv("GITLAB_URL"), os.Getenv("GITLAB_TEST_PROJECT")
+	if url == "" || os.Getenv("GITLAB_TOKEN") == "" || proj == "" {
+		t.Skip("set GITLAB_URL, GITLAB_TOKEN and GITLAB_TEST_PROJECT to run against a real GitLab")
+	}
+	p, err := New(Config{URL: url})
+	require.NoError(t, err)
+	r := scm.RepoRef{Provider: Name, URL: strings.TrimRight(url, "/") + "/" + proj + ".git"}
+	branch := os.Getenv("GITLAB_TEST_BRANCH")
+	if branch == "" {
+		branch = "main"
+	}
+	head, err := p.GetBranchHead(t.Context(), r, branch)
+	require.NoError(t, err)
+	require.Len(t, head, 40)
+	_, err = p.GetBranchHead(t.Context(), r, "bloomery-no-such-branch")
+	require.ErrorIs(t, err, scm.ErrBranchNotFound)
+}

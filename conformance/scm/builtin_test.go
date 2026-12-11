@@ -9,12 +9,11 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 	_ "github.com/duongbinh2k1/bloomery/plugins/builtin"
+	"github.com/duongbinh2k1/bloomery/plugins/scm-gitlab/gitlabtest"
 )
-
-// needsNetwork lists builtins the default run leaves out.
-var needsNetwork = map[string]bool{"gitlab": true}
 
 func run(t *testing.T, dir string, args ...string) string {
 	t.Helper()
@@ -46,18 +45,30 @@ func localFixture(t *testing.T) Fixture {
 	return Fixture{Repo: scm.RepoRef{Provider: "local", URL: bare}, MainSHA: mainSHA, FeatureSHA: run(t, work, "rev-parse", "HEAD")}
 }
 
+// gitlabFixture serves the repository from a fake GitLab API.
+func gitlabFixture(t *testing.T) (Fixture, plugin.Config) {
+	t.Setenv("CONFORMANCE_GITLAB_TOKEN", "glpat-test")
+	fake := gitlabtest.New("glpat-test")
+	t.Cleanup(fake.Close)
+	main, feature := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	fake.AddProject("acme/app", map[string]string{"main": main, "feature": feature})
+	return Fixture{Repo: scm.RepoRef{Provider: "gitlab", URL: fake.URL + "/acme/app.git"}, MainSHA: main, FeatureSHA: feature},
+		plugin.Config{"url": fake.URL, "tokenEnv": "CONFORMANCE_GITLAB_TOKEN"}
+}
+
 func TestBuiltinProviders(t *testing.T) {
-	fixtures := map[string]func(*testing.T) Fixture{"local": localFixture}
+	fixtures := map[string]func(*testing.T) (Fixture, plugin.Config){
+		"local":  func(t *testing.T) (Fixture, plugin.Config) { return localFixture(t), nil },
+		"gitlab": gitlabFixture,
+	}
 	for _, name := range scm.Builtins.Names() {
-		if needsNetwork[name] {
-			continue
-		}
 		t.Run(name, func(t *testing.T) {
 			fx, ok := fixtures[name]
 			require.True(t, ok, "add a conformance fixture for builtin scm %q", name)
-			p, err := scm.Builtins.New(name, nil)
+			f, cfg := fx(t)
+			p, err := scm.Builtins.New(name, cfg)
 			require.NoError(t, err)
-			Run(t, p, fx(t))
+			Run(t, p, f)
 		})
 	}
 }

@@ -36,6 +36,9 @@ func NewHooksHandler(svc *runs.Service, scmFor runs.SCMResolver, log *slog.Logge
 		case errors.Is(err, scm.ErrNotSupported):
 			http.Error(w, "this provider sends no webhooks", http.StatusNotFound)
 			return
+		case errors.Is(err, scm.ErrIgnoredEvent):
+			w.WriteHeader(http.StatusAccepted) // verified, but nothing to signal
+			return
 		case err != nil:
 			lg.WarnContext(r.Context(), "inbound webhook rejected", "error", err)
 			http.Error(w, "webhook verification failed", http.StatusUnauthorized)

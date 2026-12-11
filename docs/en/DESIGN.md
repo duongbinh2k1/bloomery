@@ -859,6 +859,7 @@ type SCMProvider interface {
 
 - `local` (v0.1): bare repos on disk; an "MR" is stored as a DB record. Used for e2e tests.
 - `gitlab` (v0.1): project access token or service account, MR API, webhook verification via `X-Gitlab-Token`, maps pipeline events to signals `ci.pipeline.succeeded|failed` with payload `{ref, sha, pipelineId}`.
+  - As built (M7): config `{url, tokenEnv (GITLAB_TOKEN), webhookSecretEnv (GITLAB_WEBHOOK_SECRET), tokenMode: service | projectToken, timeout}`; secrets only from the environment. `projectToken` creates a `write_repository` Developer token per lease (GitLab expiry is a whole day; tokens cannot be limited to a branch prefix, so protect the default branch). The runner sends tokens to git as HTTP Basic (`oauth2:<token>`). GitLab has no idempotency keys: the key is kept as a hidden marker in the MR description and open MRs of the same branches are searched first. Only finished pipelines (`success`, `failed`) map to signals (payload also carries `status`; tag pipelines have no branch); other verified events return `ErrIgnoredEvent` and are acknowledged with 202. Tests use the in-memory `gitlabtest` API; `TestRealGitLab` runs read-only calls when `GITLAB_URL`, `GITLAB_TOKEN` and `GITLAB_TEST_PROJECT` are set.
 - When opening an MR: include an auto-generated description (run summary, evidence links). Once the run attestation exists, comment the verification result.
 
 ---

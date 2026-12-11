@@ -45,9 +45,12 @@ func newGit(authorName, authorEmail, token string) gitCmd {
 		"GIT_COMMITTER_NAME=" + authorName, "GIT_COMMITTER_EMAIL=" + authorEmail,
 	}
 	if token != "" {
-		// Through the environment, not argv, so it never shows in ps.
+		// Through the environment, not argv, so it never shows in ps. Basic
+		// auth with a fixed user name is what GitLab (and GitHub) accept for
+		// access tokens over HTTPS.
+		basic := base64.StdEncoding.EncodeToString([]byte("oauth2:" + token))
 		env = append(env, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http.extraHeader",
-			"GIT_CONFIG_VALUE_0=Authorization: Bearer "+token)
+			"GIT_CONFIG_VALUE_0=Authorization: Basic "+basic)
 	}
 	return gitCmd{env: env}
 }

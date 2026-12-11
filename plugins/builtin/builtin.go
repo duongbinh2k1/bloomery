@@ -12,6 +12,7 @@ import (
 	_ "github.com/duongbinh2k1/bloomery/plugins/harness-mock"        // harness: mock
 	_ "github.com/duongbinh2k1/bloomery/plugins/sandbox-docker"      // sandbox: docker
 	_ "github.com/duongbinh2k1/bloomery/plugins/sandbox-process"     // sandbox: process
+	_ "github.com/duongbinh2k1/bloomery/plugins/scm-gitlab"          // scm: gitlab
 	_ "github.com/duongbinh2k1/bloomery/plugins/scm-local"           // scm: local
 	_ "github.com/duongbinh2k1/bloomery/plugins/signer-file"         // signer: file
 )
