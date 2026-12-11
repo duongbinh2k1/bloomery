@@ -32,6 +32,8 @@ type RunInputs struct {
 	// Skills are the bundle digests of the skills the agent profiles list,
 	// by name (ADR 0025).
 	Skills map[string]api.FrozenSkill
+	// McpServers are the MCP servers the agent profiles list, by name.
+	McpServers map[string]api.McpServerSpec
 	// Warnings are worth showing whoever starts the run (deprecated skills).
 	Warnings []string
 	// ArtifactTypes are the artifact contracts of the project's packs, by
@@ -71,6 +73,7 @@ func (l *loader) referenced(ctx context.Context, project, ref string, wf api.Wor
 	in.SandboxTemplates = map[string]api.SandboxTemplateSpec{}
 	in.DataPlans = map[string]api.DataPlanSpec{}
 	in.Skills = map[string]api.FrozenSkill{}
+	in.McpServers = map[string]api.McpServerSpec{}
 	scope := api.Scope{Type: api.ScopeProject, Project: project}
 	find := func(kind, name string) (api.Object, error) {
 		obj, err := l.findVisible(ctx, scope, kind, name)
@@ -95,6 +98,20 @@ func (l *loader) referenced(ctx context.Context, project, ref string, wf api.Wor
 		}
 		if err := l.skills(ctx, in, project, ref, n.Agent); err != nil {
 			return err
+		}
+		for _, name := range in.AgentProfiles[n.Agent].McpServers {
+			if _, done := in.McpServers[name]; done {
+				continue
+			}
+			obj, err := find(api.KindMcpServer, name)
+			if err != nil {
+				return err
+			}
+			spec, err := api.DecodeSpec[api.McpServerSpec](obj)
+			if err != nil {
+				return fmt.Errorf("decode MCP server %s: %w", name, err)
+			}
+			in.McpServers[name] = spec
 		}
 		if _, done := in.SandboxTemplates[n.Sandbox]; n.Sandbox != "" && !done {
 			obj, err := find(api.KindSandboxTemplate, n.Sandbox)

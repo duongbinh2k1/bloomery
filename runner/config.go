@@ -52,6 +52,11 @@ type Config struct {
 	// Plugins declares out-of-process plugins by name (DESIGN §23.2); the
 	// sandbox and harness settings may then use those names.
 	Plugins map[string]pluginhost.External `yaml:"plugins"`
+	// MCPGateway places the gateway sandboxes use to reach http MCP
+	// servers; MCPServers holds the credentials it adds, by server name
+	// (ADR 0025). Credentials never enter the sandbox.
+	MCPGateway MCPGatewayConfig           `yaml:"mcpGateway"`
+	MCPServers map[string]MCPServerConfig `yaml:"mcpServers"`
 }
 
 // Defaults.

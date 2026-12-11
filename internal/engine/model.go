@@ -136,6 +136,8 @@ type Snapshot struct {
 	// Skills are the bundle digests of the profiles' skills, by name,
 	// frozen when the run starts (ADR 0025).
 	Skills map[string]api.FrozenSkill `json:"skills,omitempty"`
+	// McpServers are the profiles' MCP servers, by name (ADR 0025).
+	McpServers map[string]api.McpServerSpec `json:"mcpServers,omitempty"`
 	// Warnings were raised when the run started (deprecated skills).
 	Warnings []string `json:"warnings,omitempty"`
 	// ArtifactTypes are the packs' artifact contracts by name (DESIGN §17.3).

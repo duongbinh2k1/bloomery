@@ -1,0 +1,86 @@
+package runner
+
+import (
+	"context"
+	"net/http"
+	"os"
+	"strings"
+
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
+)
+
+// mcpRef is a JobSpec agent.mcpServers entry (ADR 0025).
+type mcpRef struct {
+	Name      string            `json:"name"`
+	Transport string            `json:"transport"`
+	URL       string            `json:"url"`
+	Command   []string          `json:"command"`
+	ToolPins  map[string]string `json:"toolPins"`
+}
+
+// routeMCP registers the task's http MCP servers with the gateway, with
+// the credentials this runner holds for them. It returns the release func.
+func (x *execution) routeMCP(ctx context.Context) (func(), error) {
+	a := x.spec.Agent
+	if x.spec.Kind != kindAgent || a == nil {
+		return func() {}, nil
+	}
+	ups := map[string]mcpUpstream{}
+	for _, m := range a.McpServers {
+		if m.Transport != "http" {
+			continue
+		}
+		h := http.Header{}
+		for name, env := range x.r.cfg.MCPServers[m.Name].HeadersFromEnv {
+			v := os.Getenv(env)
+			if v == "" {
+				return nil, fail("mcp_failed", "MCP server %s: header %s needs $%s, which is not set on this runner", m.Name, name, env)
+			}
+			h.Set(name, v)
+		}
+		ups[m.Name] = mcpUpstream{URL: m.URL, Headers: h, Pins: m.ToolPins}
+	}
+	if len(ups) == 0 {
+		return func() {}, nil
+	}
+	g, err := x.r.mcpGateway(ctx)
+	if err != nil {
+		return nil, fail("mcp_failed", "%v", err)
+	}
+	route, base, release, err := g.register(ups)
+	if err != nil {
+		return nil, fail("mcp_failed", "%v", err)
+	}
+	x.mcp, x.mcpBase, x.mcpAddr = route, base, g.advertise
+	return release, nil
+}
+
+// mcpServers is the harness's MCP configuration: http servers through the
+// gateway, stdio servers run in the sandbox as declared.
+func (x *execution) mcpServers(ctx context.Context) []harness.MCPServer {
+	var out []harness.MCPServer
+	for _, m := range x.spec.Agent.McpServers {
+		switch {
+		case m.Transport == "http" && x.mcpBase != "":
+			out = append(out, harness.MCPServer{Name: m.Name, URL: x.mcpBase + m.Name})
+		case m.Transport == "stdio" && len(m.Command) > 0:
+			out = append(out, harness.MCPServer{Name: m.Name, Command: m.Command})
+		default:
+			x.system(ctx, "MCP server %s: no address in the JobSpec; not configured", m.Name)
+		}
+	}
+	return out
+}
+
+// mcpViolations fails the task when the gateway refused a tool or saw the
+// server's tools change: the work may have been steered by them.
+func (x *execution) mcpViolations() error {
+	if x.mcp == nil {
+		return nil
+	}
+	v, _ := x.mcp.report()
+	if len(v) == 0 {
+		return nil
+	}
+	return fail("mcp_pin_mismatch", "%s", strings.Join(v, "; "))
+}

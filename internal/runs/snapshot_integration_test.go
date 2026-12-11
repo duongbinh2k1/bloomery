@@ -242,3 +242,50 @@ func TestSkillSharingAndLifecycle(t *testing.T) {
 	_, err = f.svc.StartRun(ctx, "cody", "", "code", "build", nil)
 	require.ErrorContains(t, err, "reached its sunset on 2000-01-01")
 }
+
+// TestStartRunFreezesMcpServers (ADR 0025): McpServer admission checks the
+// transport and pins; a run freezes what the runner needs to reach each
+// server and the JobSpec carries it.
+func TestStartRunFreezesMcpServers(t *testing.T) {
+	f := setup(t, WithSCM(localSCM))
+	bare, _ := bareRepo(t)
+	codeProject(t, f, bare)
+	ctx := t.Context()
+	pin := strings.Repeat("a", 64)
+	for doc, want := range map[string]string{
+		`{"kind":"McpServer","metadata":{"name":"bad","scope":"org"},"spec":{"transport":"http","url":"file:///x"}}`:                               "needs an http(s) URL",
+		`{"kind":"McpServer","metadata":{"name":"bad","scope":"org"},"spec":{"transport":"stdio","url":"https://x"}}`:                              "needs a command and no URL",
+		`{"kind":"McpServer","metadata":{"name":"bad","scope":"org"},"spec":{"transport":"stdio","command":["x"],"toolPins":{"a":"` + pin + `"}}}`: "only fronts http servers",
+		`{"kind":"McpServer","metadata":{"name":"bad","scope":"org"},"spec":{"transport":"http","url":"https://x","toolPins":{"a":"nope"}}}`:       "64 lowercase hex digits",
+	} {
+		var m map[string]any
+		require.NoError(t, json.Unmarshal([]byte(doc), &m))
+		m["apiVersion"] = api.APIVersion
+		obj, err := api.Parse(m)
+		require.NoError(t, err)
+		_, err = f.res.Apply(ctx, "bootstrap", obj, false)
+		require.ErrorContains(t, err, want)
+	}
+	apply(t, f, `{"kind":"McpServer","metadata":{"name":"jira","scope":"org"},
+		"spec":{"transport":"http","url":"https://jira.example/mcp","toolPins":{"search":"`+pin+`"}}}`)
+	apply(t, f, `{"kind":"McpServer","metadata":{"name":"fs","scope":"unit/dev"},"spec":{"transport":"stdio","command":["mcp-fs","."]}}`)
+	apply(t, f, `{"kind":"AgentProfile","metadata":{"name":"coder","scope":"unit/dev"},
+		"spec":{"harness":"mock","mcpServers":["jira","fs"]}}`)
+
+	v, err := f.svc.StartRun(ctx, "cody", "", "code", "build", nil)
+	require.NoError(t, err)
+	require.Equal(t, "https://jira.example/mcp", v.Snap.McpServers["jira"].URL)
+	f.settle(t)
+	tasks, err := f.st.Queries().ListTasks(ctx, v.Row.ID)
+	require.NoError(t, err)
+	var spec map[string]any
+	require.NoError(t, json.Unmarshal(tasks[0].Jobspec, &spec))
+	require.Equal(t, []any{
+		map[string]any{"name": "jira", "transport": "http", "url": "https://jira.example/mcp", "toolPins": map[string]any{"search": pin}},
+		map[string]any{"name": "fs", "transport": "stdio", "command": []any{"mcp-fs", "."}},
+	}, spec["agent"].(map[string]any)["mcpServers"])
+
+	apply(t, f, `{"kind":"AgentProfile","metadata":{"name":"coder","scope":"unit/dev"},"spec":{"harness":"mock","mcpServers":["ghost"]}}`)
+	_, err = f.svc.StartRun(ctx, "cody", "", "code", "build", nil)
+	require.ErrorContains(t, err, `McpServer "ghost" is not visible`)
+}

@@ -55,6 +55,16 @@ type Runner struct {
 	log     *slog.Logger
 	// heartbeat is the interval; tests shorten it.
 	heartbeat time.Duration
+	// mcp is the MCP gateway, started by the first task that needs it.
+	mcpOnce sync.Once
+	mcp     *mcpGateway
+	mcpErr  error
+}
+
+// mcpGateway returns the runner's MCP gateway, starting it once.
+func (r *Runner) mcpGateway(ctx context.Context) (*mcpGateway, error) {
+	r.mcpOnce.Do(func() { r.mcp, r.mcpErr = startMCPGateway(context.WithoutCancel(ctx), r.cfg.MCPGateway, r.log) })
+	return r.mcp, r.mcpErr
 }
 
 // New loads the key (creating it on first start), builds plugins and
@@ -194,6 +204,9 @@ func (r *Runner) Run(ctx context.Context) error {
 	defer func() {
 		if err := r.plugins.Close(); err != nil {
 			r.log.WarnContext(ctx, "stop plugins", "error", err)
+		}
+		if r.mcp != nil {
+			r.mcp.close()
 		}
 	}()
 	var wg sync.WaitGroup

@@ -269,6 +269,12 @@ type McpServerSpec struct {
 	Transport string   `json:"transport" jsonschema:"required,enum=stdio,enum=http"`
 	URL       string   `json:"url,omitempty"`
 	Command   []string `json:"command,omitempty"`
+	// ToolPins are the reviewed tools: name → hex sha256 of the JCS form of
+	// name, description and input schema (`bloomery mcp pin`). When set, the
+	// runner's MCP gateway refuses other tools and fails the task if the
+	// server's tools change (ADR 0025). http servers only.
+	ToolPins    map[string]string `json:"toolPins,omitempty"`
+	Description string            `json:"description,omitempty" jsonschema:"maxLength=1024"`
 }
 
 // WebhookSpec subscribes a URL to events (DESIGN §21).

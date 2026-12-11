@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
+	"regexp"
 	"slices"
 	"sort"
 
@@ -50,6 +52,8 @@ func (s *Service) admit(ctx context.Context, q *db.Queries, obj api.Object) erro
 		err = a.pack(ctx)
 	case api.KindWorkflow:
 		err = a.workflow(ctx)
+	case api.KindMcpServer:
+		err = a.mcpServer()
 	}
 	if err != nil {
 		return err
@@ -339,4 +343,38 @@ func sortedMapKeys[V any](m map[string]V) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+var hexPin = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// mcpServer checks the transport's fields and the pins (ADR 0025).
+func (a *admitter) mcpServer() error {
+	ref := a.obj.Ref()
+	spec, err := api.DecodeSpec[api.McpServerSpec](a.obj)
+	if err != nil {
+		return reject(ref, ReasonInvalid, "spec", "%v", err)
+	}
+	switch spec.Transport {
+	case "http":
+		u, err := url.Parse(spec.URL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return reject(ref, ReasonInvalid, "spec.url", "an http MCP server needs an http(s) URL")
+		}
+		if len(spec.Command) > 0 {
+			return reject(ref, ReasonInvalid, "spec.command", "an http MCP server has no command")
+		}
+	case "stdio":
+		if len(spec.Command) == 0 || spec.URL != "" {
+			return reject(ref, ReasonInvalid, "spec.command", "a stdio MCP server needs a command and no URL")
+		}
+		if len(spec.ToolPins) > 0 {
+			return reject(ref, ReasonInvalid, "spec.toolPins", "tool pins are checked by the runner's gateway, which only fronts http servers")
+		}
+	}
+	for name, pin := range spec.ToolPins {
+		if name == "" || !hexPin.MatchString(pin) {
+			return reject(ref, ReasonInvalid, "spec.toolPins", "pin of tool %q must be 64 lowercase hex digits", name)
+		}
+	}
+	return nil
 }

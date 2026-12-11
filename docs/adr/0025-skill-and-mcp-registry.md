@@ -148,6 +148,33 @@ catalog (owners, versions, tier, state, where used). A Pack may ship
     from the UI inbox, `team:` owners, and admission refusing a lower-scope
     Skill that shadows a name in `skills.required`.
 
+- **Step C (MCP gateway):**
+  - `McpServerSpec` gains `toolPins` (tool name → hex sha256 of the JCS
+    form of name, description and input schema; `bloomery mcp pin <url>`
+    prints them) and `description`. Admission checks transport fields
+    (http needs an http(s) URL; stdio a command) and that pins are only set
+    on http servers.
+  - A run freezes every McpServer its profiles list (nearest scope); the
+    JobSpec's `agent.mcpServers` is `[{name, transport, url|command,
+    toolPins}]`.
+  - The runner starts one gateway (runner.yaml `mcpGateway.listen` /
+    `advertise`) when a task first needs it. Each task gets a random route
+    `/mcp/<token>/<server>`, released when the task ends; the gateway's
+    address is added to the sandbox's egress allowlist. It forwards
+    streamable HTTP (JSON and server-sent events), passes only protocol
+    headers from the sandbox and adds credentials from
+    `mcpServers.<name>.headersFromEnv` (missing env fails the task,
+    `mcp_failed`).
+  - With pins set: `tools/call` of an unpinned tool is refused before it
+    reaches the server; a `tools/list` answer with a new or changed tool is
+    replaced by a JSON-RPC error. Either fails the task after the agent
+    stops, before anything is pushed (`mcp_pin_mismatch`). The task
+    attestation's predicate counts calls and errors per server and tool.
+  - stdio servers keep running inside the sandbox, without credentials and
+    without egress. Not yet: pinned images for stdio servers, approval of
+    McpServer changes, raising an audit event on a pin mismatch beyond the
+    failed task.
+
 ## Consequences
 
 - Skills become auditable supply-chain artifacts: who published, who

@@ -126,6 +126,11 @@ type execution struct {
 	report *verifyReport
 	// skills are the bundles installed for the agent (ADR 0025).
 	skills []harness.Skill
+	// mcp routes the task's http MCP servers through the runner's gateway;
+	// mcpBase is the URL prefix the sandbox uses (ADR 0025).
+	mcp     *mcpRoute
+	mcpBase string
+	mcpAddr string
 	// baked is true when the template's setup is part of the sandbox image.
 	baked bool
 	// dataEnv reaches every command in the sandbox: connection details of
@@ -173,6 +178,11 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 	}
 
 	x.changed = ws.changed
+	release, err := x.routeMCP(ctx)
+	if err != nil {
+		return outcome{}, err
+	}
+	defer release()
 	sctx, end := startSpan(ctx, "sandbox.create")
 	sb, err := x.sandbox(sctx, ws.Dir)
 	end(err)
@@ -188,6 +198,9 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 		return outcome{}, err
 	}
 	out, err := x.work(ctx, sb)
+	if err == nil {
+		err = x.mcpViolations()
+	}
 	if err != nil {
 		// Keep the verify report of a failed task (DESIGN §17.1).
 		return outcome{artifacts: x.uploadReport(ctx)}, err
@@ -239,6 +252,9 @@ func (x *execution) sandbox(ctx context.Context, wsDir string) (sandbox.Sandbox,
 			x.lease.GetCredentials().GetGatewayUrl())
 		for _, d := range dropped {
 			x.system(ctx, "egress: %q has no address on this runner; left out of the allowlist", d)
+		}
+		if x.mcpAddr != "" {
+			allow = append(allow, x.mcpAddr)
 		}
 		spec.Egress = sandbox.EgressPolicy{Allow: allow}
 	}
@@ -299,6 +315,7 @@ func (x *execution) work(ctx context.Context, sb sandbox.Sandbox) (outcome, erro
 		}
 		x.skills = skills
 		if err := h.Prepare(ctx, sb, harness.Config{Model: a.Model, MaxTurns: a.MaxTurns, AllowedTools: a.AllowedTools, Skills: x.skills,
+			MCPServers: x.mcpServers(ctx),
 			GatewayURL: x.lease.GetCredentials().GetGatewayUrl(), VirtualKey: x.lease.GetCredentials().GetGatewayKey()}); err != nil {
 			return out, fail("harness_failed", "prepare: %v", err)
 		}
@@ -456,4 +473,5 @@ type agentSection struct {
 	AllowedTools []string   `json:"allowedTools"`
 	Prompt       string     `json:"prompt"`
 	Skills       []skillRef `json:"skills"`
+	McpServers   []mcpRef   `json:"mcpServers"`
 }

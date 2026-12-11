@@ -104,6 +104,44 @@ hết hạn và chuyển cho runner khác; kết quả nó cố gửi lên đề
 Bằng chứng nó đã ký trước đó vẫn ghi tên nó, nên có thể tìm các run nó đã
 chạm vào bằng `bloomery evidence export`.
 
+## MCP server
+
+Agent chỉ gọi được MCP server từ xa (http) qua MCP gateway của runner (ADR
+0025). Gateway gắn credential, từ chối tool chưa được duyệt, và cho task
+fail với mã `mcp_pin_mismatch` nếu tên, mô tả hay input schema của một tool
+đã ghim bị đổi. Server dạng stdio chạy trong sandbox, không có credential
+và không có egress.
+
+1. Xem lại các tool của server và ghim chúng:
+
+   ```bash
+   JIRA_AUTH="Bearer …" bloomery mcp pin https://mcp.example.com/mcp --header-env Authorization=JIRA_AUTH
+   ```
+
+2. Khai báo server với `toolPins` vừa in ra:
+
+   ```yaml
+   kind: McpServer
+   metadata: {name: jira, scope: unit/payments}
+   spec:
+     transport: http
+     url: https://mcp.example.com/mcp
+     toolPins: {search: 3f0c…}
+   ```
+
+3. Cấp credential cho runner và, với sandbox container, một địa chỉ mà
+   sandbox gọi tới được (gateway tự được thêm vào allowlist egress của
+   sandbox):
+
+   ```yaml
+   # runner.yaml
+   mcpGateway: {listen: 0.0.0.0:7790, advertise: host.docker.internal:7790}
+   mcpServers:
+     jira: {headersFromEnv: {Authorization: JIRA_AUTH}}
+   ```
+
+Attestation của task ghi số lần gọi theo từng server và tool.
+
 ## Theo dõi
 
 - `POST /bloomery.v1.HealthService/Check` (Connect, JSON body `{}`) kiểm database.

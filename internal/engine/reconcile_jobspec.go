@@ -142,6 +142,34 @@ func (b *builder) skillRefs(names []string) []any {
 	return out
 }
 
+// mcpRefs is the JobSpec's mcpServers: what the runner needs to reach each
+// server (frozen in the snapshot). Runs started before ADR 0025 step C
+// have names only.
+func (b *builder) mcpRefs(names []string) []any {
+	out := make([]any, 0, len(names))
+	for _, n := range names {
+		ref := map[string]any{"name": n}
+		if s, ok := b.snap.McpServers[n]; ok {
+			ref["transport"] = s.Transport
+			if s.URL != "" {
+				ref["url"] = s.URL
+			}
+			if len(s.Command) > 0 {
+				ref["command"] = toAny(s.Command)
+			}
+			if len(s.ToolPins) > 0 {
+				pins := make(map[string]any, len(s.ToolPins))
+				for k, v := range s.ToolPins {
+					pins[k] = v
+				}
+				ref["toolPins"] = pins
+			}
+		}
+		out = append(out, ref)
+	}
+	return out
+}
+
 // DefaultMaxActiveSkills caps the skills of one agent when no policy sets
 // skills.maxActive: recall drops as skills pile up (ADR 0025).
 const DefaultMaxActiveSkills = 20
@@ -213,7 +241,7 @@ func (b *builder) agentSection(spec api.Node, pv policyView, prompt string) (map
 	}
 	return map[string]any{
 		"profile": spec.Agent, "harness": prof.Harness, "model": prof.Model, "maxTurns": maxTurns,
-		"allowedTools": toAny(tools), "skills": b.skillRefs(prof.Skills), "mcpServers": toAny(nonNil(prof.McpServers)),
+		"allowedTools": toAny(tools), "skills": b.skillRefs(prof.Skills), "mcpServers": b.mcpRefs(prof.McpServers),
 		"prompt": prompt,
 	}, prof.Harness, nil
 }

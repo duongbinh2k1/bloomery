@@ -126,7 +126,7 @@ func (s *Service) StartRun(ctx context.Context, actor, idemKey, project, workflo
 				Spec: in.Workflow, PolicyLayers: in.Layers,
 				Policy:        engine.PolicyValues{Values: in.Effective.Values, Mandatory: in.Effective.Mandatory},
 				Repo:          engine.RepoSnapshot{Provider: in.Project.Repo.Provider, URL: in.Project.Repo.URL, DefaultBranch: defaultBranch(in.Project)},
-				AgentProfiles: in.AgentProfiles, SandboxTemplates: in.SandboxTemplates, DataPlans: in.DataPlans, Skills: in.Skills, Warnings: in.Warnings, ArtifactTypes: in.ArtifactTypes,
+				AgentProfiles: in.AgentProfiles, SandboxTemplates: in.SandboxTemplates, DataPlans: in.DataPlans, Skills: in.Skills, McpServers: in.McpServers, Warnings: in.Warnings, ArtifactTypes: in.ArtifactTypes,
 				Verify: in.Project.Verify}
 			for _, p := range in.Project.Packs {
 				snap.Packs = append(snap.Packs, p.Name)

@@ -91,7 +91,9 @@ type TaskPredicate struct {
 	HarnessVer    string `json:"harnessVersion,omitempty"`
 	Model         string `json:"model,omitempty"`
 	// Skills are the skill bundles installed for the agent (ADR 0025).
-	Skills     []SkillRef     `json:"skills,omitempty"`
+	Skills []SkillRef `json:"skills,omitempty"`
+	// MCP counts the agent's tool calls through the runner's MCP gateway.
+	MCP        []MCPCalls     `json:"mcp,omitempty"`
 	Attempts   int            `json:"attempts"`
 	Succeeded  bool           `json:"succeeded"`
 	ErrorCode  string         `json:"errorCode,omitempty"`
@@ -107,6 +109,14 @@ type TaskPredicate struct {
 type SkillRef struct {
 	Name   string `json:"name"`
 	Digest string `json:"digest"`
+}
+
+// MCPCalls counts calls to one tool of one MCP server.
+type MCPCalls struct {
+	Server string `json:"server"`
+	Tool   string `json:"tool"`
+	Calls  int    `json:"calls"`
+	Errors int    `json:"errors"`
 }
 
 // VerifySummary summarizes the verify report artifact.

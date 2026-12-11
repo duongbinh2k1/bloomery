@@ -107,6 +107,44 @@ lease expires and go to another runner; results it tries to submit are
 rejected. Evidence it signed earlier still names it, so you can find the
 runs it touched with `bloomery evidence export`.
 
+## MCP servers
+
+Agents reach remote (http) MCP servers only through the runner's MCP
+gateway (ADR 0025). The gateway adds the credentials, refuses tools that
+were not reviewed, and fails the task with `mcp_pin_mismatch` if a pinned
+tool's name, description or input schema changes. stdio servers run inside
+the sandbox, with no credentials and no egress.
+
+1. Review the server's tools and pin them:
+
+   ```bash
+   JIRA_AUTH="Bearer …" bloomery mcp pin https://mcp.example.com/mcp --header-env Authorization=JIRA_AUTH
+   ```
+
+2. Declare it with the printed `toolPins`:
+
+   ```yaml
+   kind: McpServer
+   metadata: {name: jira, scope: unit/payments}
+   spec:
+     transport: http
+     url: https://mcp.example.com/mcp
+     toolPins: {search: 3f0c…}
+   ```
+
+3. Give the runner the credential and, for container sandboxes, an address
+   the sandbox can reach (the gateway is added to the sandbox's egress
+   allowlist automatically):
+
+   ```yaml
+   # runner.yaml
+   mcpGateway: {listen: 0.0.0.0:7790, advertise: host.docker.internal:7790}
+   mcpServers:
+     jira: {headersFromEnv: {Authorization: JIRA_AUTH}}
+   ```
+
+The task attestation lists calls per server and tool.
+
 ## Watching it
 
 - `POST /bloomery.v1.HealthService/Check` (Connect, JSON body `{}`) checks the
