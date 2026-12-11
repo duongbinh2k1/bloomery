@@ -6,7 +6,8 @@ import { lazy, Suspense } from "react";
 import { CommandPalette, type Command } from "./components/CommandPalette";
 import { ThemeSwitch } from "./components/ThemeSwitch";
 import { Wordmark } from "./components/Wordmark";
-import { InboxIcon, KeyIcon, MetricsIcon, ResourcesIcon, RunnersIcon, RunsIcon } from "./components/icons";
+import { InboxIcon, KeyIcon, MetricsIcon, ResourcesIcon, RunnersIcon, RunsIcon, SkillsIcon } from "./components/icons";
+import { waitingOnMe } from "./lib/skills";
 import { InboxPage } from "./pages/Inbox";
 import { RunPage } from "./pages/Run";
 import { RunsPage } from "./pages/Runs";
@@ -14,6 +15,7 @@ import { RunsPage } from "./pages/Runs";
 const MetricsPage = lazy(() => import("./pages/Metrics").then((m) => ({ default: m.MetricsPage })));
 const ResourcesPage = lazy(() => import("./pages/Resources").then((m) => ({ default: m.ResourcesPage })));
 const TokensPage = lazy(() => import("./pages/Tokens").then((m) => ({ default: m.TokensPage })));
+const SkillsPage = lazy(() => import("./pages/Skills").then((m) => ({ default: m.SkillsPage })));
 const RunnersPage = lazy(() => import("./pages/Runners").then((m) => ({ default: m.RunnersPage })));
 
 export function App() {
@@ -28,7 +30,8 @@ function Shell() {
   const me = useMe();
   const qc = useQueryClient();
   const inbox = useQuery({ queryKey: ["inbox", ""], queryFn: () => api.inbox.listInbox({}), refetchInterval: 10_000 });
-  const count = inbox.data?.items.length ?? 0;
+  const skills = useQuery({ queryKey: ["skills"], queryFn: () => api.resources.listSkills({}), refetchInterval: 30_000 });
+  const count = (inbox.data?.items.length ?? 0) + waitingOnMe(skills.data?.skills ?? []).length;
   const signOut = async () => {
     await logout();
     qc.clear();
@@ -40,6 +43,7 @@ function Shell() {
     { id: "inbox", label: "Go to Inbox", hint: count ? `${count} waiting` : undefined, to: "/inbox" },
     { id: "metrics", label: "Go to Metrics", to: "/metrics" },
     ...(me.orgAdmin ? [{ id: "runners", label: "Go to Runners", to: "/runners" }] : []),
+    { id: "skills", label: "Go to Skills", hint: "catalog and reviews", to: "/skills" },
     { id: "resources", label: "Go to Resources", to: "/resources" },
     { id: "tokens", label: "Manage API tokens", hint: "for the CLI and scripts", to: "/tokens" },
   ];
@@ -70,6 +74,9 @@ function Shell() {
               <RunnersIcon /> Runners
             </NavLink>
           )}
+          <NavLink to="/skills">
+            <SkillsIcon /> Skills
+          </NavLink>
           <NavLink to="/resources">
             <ResourcesIcon /> Resources
           </NavLink>
@@ -102,6 +109,7 @@ function Shell() {
           <Route path="/inbox" element={<InboxPage />} />
           <Route path="/metrics" element={<MetricsPage />} />
           <Route path="/runners" element={<RunnersPage />} />
+          <Route path="/skills" element={<SkillsPage />} />
           <Route path="/resources" element={<ResourcesPage />} />
           <Route path="/tokens" element={<TokensPage />} />
           <Route path="*" element={<Navigate to="/runs" replace />} />

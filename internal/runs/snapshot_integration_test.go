@@ -220,6 +220,16 @@ func TestSkillSharingAndLifecycle(t *testing.T) {
 	_, err = f.svc.StartRun(ctx, "cody", "", "code", "build", nil)
 	require.ErrorContains(t, err, `skill "runbook" (unit/ops) is pending approval`)
 	apply(t, f, `{"kind":"Organization","metadata":{"name":"acme"},"spec":{"admins":["root","ada"]}}`)
+	canApprove := func(actor string) bool {
+		rs, err := f.res.SkillReviews(ctx, actor, "unit/ops")
+		require.NoError(t, err)
+		require.Len(t, rs, 1)
+		require.Equal(t, "root", rs[0].PushedBy)
+		return rs[0].CanApprove
+	}
+	require.True(t, canApprove("ada"), "an org admin who did not write it")
+	require.False(t, canApprove("root"), "root pushed the bundle")
+	require.False(t, canApprove("olga"), "no apply rights")
 	_, err = f.res.ApproveSkill(ctx, "ada", "unit/ops", "runbook")
 	require.NoError(t, err)
 
@@ -229,7 +239,7 @@ func TestSkillSharingAndLifecycle(t *testing.T) {
 	require.Equal(t, localD, v.Snap.Skills["notes"].Digest, "tier 0 at project scope is auto-approved")
 	require.Equal(t, []string{`skill "runbook" is deprecated: use runbook-v2`}, v.Snap.Warnings)
 
-	reviews, err := f.res.SkillReviews(ctx, "")
+	reviews, err := f.res.SkillReviews(ctx, "admin", "")
 	require.NoError(t, err)
 	states := map[string]string{}
 	for _, r := range reviews {

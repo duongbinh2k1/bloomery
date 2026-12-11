@@ -61,7 +61,7 @@ expected within the first months, **P3** later or for specific sectors.
 
 | Item | Priority | Notes |
 |---|---|---|
-| Skill and MCP registry: what is left | P1 | ADR 0025 steps A and B are done (bundles, review, risk tiers, sharing, lifecycle, policy). Left: approving from the UI inbox and a Skills catalog page, `team:` owners, refusing lower-scope Skills that shadow `skills.required` names, OCI/git sources; for MCP servers: stdio servers as pinned images, approval of McpServer changes, a dedicated audit event on pin mismatch (gateway and pins done in step C). |
+| Skill and MCP registry: what is left | P1 | ADR 0025 steps A–C and the Skills UI are done (bundles, review, risk tiers, sharing, lifecycle, policy). Left: `team:` owners, viewing a bundle's files in the UI, refusing lower-scope Skills that shadow `skills.required` names, OCI/git sources; for MCP servers: stdio servers as pinned images, approval of McpServer changes, a dedicated audit event on pin mismatch (gateway and pins done in step C). |
 | Knowledge sources with permission-aware retrieval and lessons | P1 | ADR 0026. |
 | Run triggers: schedules and events | P1 | Runs only start from the API, CLI or UI. Add a `Trigger` resource: cron, issue labeled or assigned, MR comment command, inbound webhook; runs started by a service account with the trigger recorded. |
 | Issue tracker integration (Jira, GitLab issues) | P1 | Start a run from a ticket, link the run and its MR back, post status and the evidence link. Most enterprise work is tracked there, not in git. |

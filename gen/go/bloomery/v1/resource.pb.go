@@ -1651,11 +1651,21 @@ type SkillReview struct {
 	// pending, approved or auto-approved.
 	State string `protobuf:"bytes,6,opt,name=state,proto3" json:"state,omitempty"`
 	// Who wrote the Skill's current revision.
-	Author        string                 `protobuf:"bytes,7,opt,name=author,proto3" json:"author,omitempty"`
-	ApprovedBy    string                 `protobuf:"bytes,8,opt,name=approved_by,json=approvedBy,proto3" json:"approved_by,omitempty"`
-	ApprovedAt    *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=approved_at,json=approvedAt,proto3" json:"approved_at,omitempty"`
-	Deprecated    string                 `protobuf:"bytes,10,opt,name=deprecated,proto3" json:"deprecated,omitempty"`
-	Sunset        string                 `protobuf:"bytes,11,opt,name=sunset,proto3" json:"sunset,omitempty"`
+	Author      string                 `protobuf:"bytes,7,opt,name=author,proto3" json:"author,omitempty"`
+	ApprovedBy  string                 `protobuf:"bytes,8,opt,name=approved_by,json=approvedBy,proto3" json:"approved_by,omitempty"`
+	ApprovedAt  *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=approved_at,json=approvedAt,proto3" json:"approved_at,omitempty"`
+	Deprecated  string                 `protobuf:"bytes,10,opt,name=deprecated,proto3" json:"deprecated,omitempty"`
+	Sunset      string                 `protobuf:"bytes,11,opt,name=sunset,proto3" json:"sunset,omitempty"`
+	Description string                 `protobuf:"bytes,12,opt,name=description,proto3" json:"description,omitempty"`
+	Owners      []string               `protobuf:"bytes,13,rep,name=owners,proto3" json:"owners,omitempty"`
+	// Who pushed the bundle, when, and its size (empty if not pushed here).
+	PushedBy  string                 `protobuf:"bytes,14,opt,name=pushed_by,json=pushedBy,proto3" json:"pushed_by,omitempty"`
+	PushedAt  *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=pushed_at,json=pushedAt,proto3" json:"pushed_at,omitempty"`
+	Files     int32                  `protobuf:"varint,16,opt,name=files,proto3" json:"files,omitempty"`
+	SizeBytes int64                  `protobuf:"varint,17,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	// The caller may approve the current bundle now (owner, separation of
+	// duties); ApproveSkill checks again.
+	CanApprove    bool `protobuf:"varint,18,opt,name=can_approve,json=canApprove,proto3" json:"can_approve,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1765,6 +1775,55 @@ func (x *SkillReview) GetSunset() string {
 		return x.Sunset
 	}
 	return ""
+}
+
+func (x *SkillReview) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *SkillReview) GetOwners() []string {
+	if x != nil {
+		return x.Owners
+	}
+	return nil
+}
+
+func (x *SkillReview) GetPushedBy() string {
+	if x != nil {
+		return x.PushedBy
+	}
+	return ""
+}
+
+func (x *SkillReview) GetPushedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PushedAt
+	}
+	return nil
+}
+
+func (x *SkillReview) GetFiles() int32 {
+	if x != nil {
+		return x.Files
+	}
+	return 0
+}
+
+func (x *SkillReview) GetSizeBytes() int64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
+func (x *SkillReview) GetCanApprove() bool {
+	if x != nil {
+		return x.CanApprove
+	}
+	return false
 }
 
 var File_bloomery_v1_resource_proto protoreflect.FileDescriptor
@@ -1897,7 +1956,7 @@ const file_bloomery_v1_resource_proto_rawDesc = "" +
 	"\x11ListSkillsRequest\x12\x14\n" +
 	"\x05scope\x18\x01 \x01(\tR\x05scope\"F\n" +
 	"\x12ListSkillsResponse\x120\n" +
-	"\x06skills\x18\x01 \x03(\v2\x18.bloomery.v1.SkillReviewR\x06skills\"\xca\x02\n" +
+	"\x06skills\x18\x01 \x03(\v2\x18.bloomery.v1.SkillReviewR\x06skills\"\xb0\x04\n" +
 	"\vSkillReview\x12\x14\n" +
 	"\x05scope\x18\x01 \x01(\tR\x05scope\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
@@ -1914,7 +1973,16 @@ const file_bloomery_v1_resource_proto_rawDesc = "" +
 	"deprecated\x18\n" +
 	" \x01(\tR\n" +
 	"deprecated\x12\x16\n" +
-	"\x06sunset\x18\v \x01(\tR\x06sunset2\xc4\x06\n" +
+	"\x06sunset\x18\v \x01(\tR\x06sunset\x12 \n" +
+	"\vdescription\x18\f \x01(\tR\vdescription\x12\x16\n" +
+	"\x06owners\x18\r \x03(\tR\x06owners\x12\x1b\n" +
+	"\tpushed_by\x18\x0e \x01(\tR\bpushedBy\x127\n" +
+	"\tpushed_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\bpushedAt\x12\x14\n" +
+	"\x05files\x18\x10 \x01(\x05R\x05files\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\x11 \x01(\x03R\tsizeBytes\x12\x1f\n" +
+	"\vcan_approve\x18\x12 \x01(\bR\n" +
+	"canApprove2\xc4\x06\n" +
 	"\x0fResourceService\x12C\n" +
 	"\x05Apply\x12\x19.bloomery.v1.ApplyRequest\x1a\x1a.bloomery.v1.ApplyResponse\"\x03\x90\x02\x02\x12=\n" +
 	"\x03Get\x12\x17.bloomery.v1.GetRequest\x1a\x18.bloomery.v1.GetResponse\"\x03\x90\x02\x01\x12@\n" +
@@ -2006,31 +2074,32 @@ var file_bloomery_v1_resource_proto_depIdxs = []int32{
 	28, // 23: bloomery.v1.ApproveSkillResponse.skill:type_name -> bloomery.v1.SkillReview
 	28, // 24: bloomery.v1.ListSkillsResponse.skills:type_name -> bloomery.v1.SkillReview
 	32, // 25: bloomery.v1.SkillReview.approved_at:type_name -> google.protobuf.Timestamp
-	4,  // 26: bloomery.v1.ResourceService.Apply:input_type -> bloomery.v1.ApplyRequest
-	6,  // 27: bloomery.v1.ResourceService.Get:input_type -> bloomery.v1.GetRequest
-	8,  // 28: bloomery.v1.ResourceService.List:input_type -> bloomery.v1.ListRequest
-	10, // 29: bloomery.v1.ResourceService.Delete:input_type -> bloomery.v1.DeleteRequest
-	12, // 30: bloomery.v1.ResourceService.ListRevisions:input_type -> bloomery.v1.ListRevisionsRequest
-	15, // 31: bloomery.v1.ResourceService.ExplainPolicy:input_type -> bloomery.v1.ExplainPolicyRequest
-	19, // 32: bloomery.v1.ResourceService.ExportSchema:input_type -> bloomery.v1.ExportSchemaRequest
-	22, // 33: bloomery.v1.ResourceService.PushSkillBundle:input_type -> bloomery.v1.PushSkillBundleRequest
-	24, // 34: bloomery.v1.ResourceService.ApproveSkill:input_type -> bloomery.v1.ApproveSkillRequest
-	26, // 35: bloomery.v1.ResourceService.ListSkills:input_type -> bloomery.v1.ListSkillsRequest
-	5,  // 36: bloomery.v1.ResourceService.Apply:output_type -> bloomery.v1.ApplyResponse
-	7,  // 37: bloomery.v1.ResourceService.Get:output_type -> bloomery.v1.GetResponse
-	9,  // 38: bloomery.v1.ResourceService.List:output_type -> bloomery.v1.ListResponse
-	11, // 39: bloomery.v1.ResourceService.Delete:output_type -> bloomery.v1.DeleteResponse
-	13, // 40: bloomery.v1.ResourceService.ListRevisions:output_type -> bloomery.v1.ListRevisionsResponse
-	16, // 41: bloomery.v1.ResourceService.ExplainPolicy:output_type -> bloomery.v1.ExplainPolicyResponse
-	20, // 42: bloomery.v1.ResourceService.ExportSchema:output_type -> bloomery.v1.ExportSchemaResponse
-	23, // 43: bloomery.v1.ResourceService.PushSkillBundle:output_type -> bloomery.v1.PushSkillBundleResponse
-	25, // 44: bloomery.v1.ResourceService.ApproveSkill:output_type -> bloomery.v1.ApproveSkillResponse
-	27, // 45: bloomery.v1.ResourceService.ListSkills:output_type -> bloomery.v1.ListSkillsResponse
-	36, // [36:46] is the sub-list for method output_type
-	26, // [26:36] is the sub-list for method input_type
-	26, // [26:26] is the sub-list for extension type_name
-	26, // [26:26] is the sub-list for extension extendee
-	0,  // [0:26] is the sub-list for field type_name
+	32, // 26: bloomery.v1.SkillReview.pushed_at:type_name -> google.protobuf.Timestamp
+	4,  // 27: bloomery.v1.ResourceService.Apply:input_type -> bloomery.v1.ApplyRequest
+	6,  // 28: bloomery.v1.ResourceService.Get:input_type -> bloomery.v1.GetRequest
+	8,  // 29: bloomery.v1.ResourceService.List:input_type -> bloomery.v1.ListRequest
+	10, // 30: bloomery.v1.ResourceService.Delete:input_type -> bloomery.v1.DeleteRequest
+	12, // 31: bloomery.v1.ResourceService.ListRevisions:input_type -> bloomery.v1.ListRevisionsRequest
+	15, // 32: bloomery.v1.ResourceService.ExplainPolicy:input_type -> bloomery.v1.ExplainPolicyRequest
+	19, // 33: bloomery.v1.ResourceService.ExportSchema:input_type -> bloomery.v1.ExportSchemaRequest
+	22, // 34: bloomery.v1.ResourceService.PushSkillBundle:input_type -> bloomery.v1.PushSkillBundleRequest
+	24, // 35: bloomery.v1.ResourceService.ApproveSkill:input_type -> bloomery.v1.ApproveSkillRequest
+	26, // 36: bloomery.v1.ResourceService.ListSkills:input_type -> bloomery.v1.ListSkillsRequest
+	5,  // 37: bloomery.v1.ResourceService.Apply:output_type -> bloomery.v1.ApplyResponse
+	7,  // 38: bloomery.v1.ResourceService.Get:output_type -> bloomery.v1.GetResponse
+	9,  // 39: bloomery.v1.ResourceService.List:output_type -> bloomery.v1.ListResponse
+	11, // 40: bloomery.v1.ResourceService.Delete:output_type -> bloomery.v1.DeleteResponse
+	13, // 41: bloomery.v1.ResourceService.ListRevisions:output_type -> bloomery.v1.ListRevisionsResponse
+	16, // 42: bloomery.v1.ResourceService.ExplainPolicy:output_type -> bloomery.v1.ExplainPolicyResponse
+	20, // 43: bloomery.v1.ResourceService.ExportSchema:output_type -> bloomery.v1.ExportSchemaResponse
+	23, // 44: bloomery.v1.ResourceService.PushSkillBundle:output_type -> bloomery.v1.PushSkillBundleResponse
+	25, // 45: bloomery.v1.ResourceService.ApproveSkill:output_type -> bloomery.v1.ApproveSkillResponse
+	27, // 46: bloomery.v1.ResourceService.ListSkills:output_type -> bloomery.v1.ListSkillsResponse
+	37, // [37:47] is the sub-list for method output_type
+	27, // [27:37] is the sub-list for method input_type
+	27, // [27:27] is the sub-list for extension type_name
+	27, // [27:27] is the sub-list for extension extendee
+	0,  // [0:27] is the sub-list for field type_name
 }
 
 func init() { file_bloomery_v1_resource_proto_init() }

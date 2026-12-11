@@ -81,7 +81,7 @@ func (h *ResourceHandler) ApproveSkill(ctx context.Context, req *connect.Request
 
 // ListSkills implements ResourceService.ListSkills.
 func (h *ResourceHandler) ListSkills(ctx context.Context, req *connect.Request[bloomeryv1.ListSkillsRequest]) (*connect.Response[bloomeryv1.ListSkillsResponse], error) {
-	rs, err := h.svc.SkillReviews(ctx, req.Msg.GetScope())
+	rs, err := h.svc.SkillReviews(ctx, actor(ctx), req.Msg.GetScope())
 	if err != nil {
 		return nil, toConnectError(ctx, h.log, err)
 	}
@@ -95,9 +95,13 @@ func (h *ResourceHandler) ListSkills(ctx context.Context, req *connect.Request[b
 func skillReviewProto(r resource.SkillReview) *bloomeryv1.SkillReview {
 	p := &bloomeryv1.SkillReview{Scope: r.Scope, Name: r.Name, Digest: r.Digest, Version: r.Version,
 		RiskTier: int32(r.RiskTier), State: r.State, Author: r.Author, ApprovedBy: r.ApprovedBy, //nolint:gosec // -1..2
-		Deprecated: r.Deprecated, Sunset: r.Sunset}
+		Deprecated: r.Deprecated, Sunset: r.Sunset, Description: r.Description, Owners: r.Owners,
+		PushedBy: r.PushedBy, Files: int32(r.Files), SizeBytes: r.SizeBytes, CanApprove: r.CanApprove} //nolint:gosec // ≤ skill.MaxFiles
 	if !r.ApprovedAt.IsZero() {
 		p.ApprovedAt = timestamppb.New(r.ApprovedAt)
+	}
+	if !r.PushedAt.IsZero() {
+		p.PushedAt = timestamppb.New(r.PushedAt)
 	}
 	return p
 }

@@ -144,10 +144,15 @@ catalog (owners, versions, tier, state, where used). A Pack may ship
   - `skills.required` (superset), `skills.maxActive` (ceiling, default 20)
     and `skills.maxRiskTier` (ceiling) are checked when a task is created,
     with the tier frozen in the snapshot.
-  - CLI: `bloomery skill approve`, `bloomery skill list`. Not yet: approval
-    from the UI inbox, `team:` owners, and admission refusing a lower-scope
+  - CLI: `bloomery skill approve`, `bloomery skill list`. Not yet: `team:` owners, and admission refusing a lower-scope
     Skill that shadows a name in `skills.required`.
 
+- **UI:** a Skills page lists every Skill with its risk tier, review state,
+  bundle (digest, files, size, pusher) and owners, with an Approve button
+  where the caller may approve. `ListSkills` reports `can_approve` per
+  Skill using ApproveSkill's own rules, and pending Skills the caller may
+  approve appear in the Inbox next to run decisions (and in its count).
+  The server checks again on approve.
 - **Step C (MCP gateway):**
   - `McpServerSpec` gains `toolPins` (tool name → hex sha256 of the JCS
     form of name, description and input schema; `bloomery mcp pin <url>`

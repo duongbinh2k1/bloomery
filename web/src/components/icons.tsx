@@ -21,6 +21,7 @@ export const RunnersIcon = (p: IconProps) => (
     <path d="M7 7.5h.01M7 16.5h.01" />
   </Base>
 );
+export const SkillsIcon = (p: IconProps) => <Base {...p}><path d="M5 4h10l4 4v12H5ZM14 4v5h5M9 13h6M9 17h4" /></Base>;
 export const ResourcesIcon = (p: IconProps) => <Base {...p}><path d="M4 6h16M4 12h16M4 18h10" /></Base>;
 export const SearchIcon = (p: IconProps) => (
   <Base {...p}>

@@ -3,10 +3,12 @@ import { useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import type { JsonObject } from "@bufbuild/protobuf";
 import type { InboxItem } from "@gen/run_pb";
+import type { SkillReview } from "@gen/resource_pb";
 import { api, idem } from "../api";
 import { SchemaForm } from "../components/SchemaForm";
 import { Empty, ErrorNote, PageHead } from "../components/ui";
-import { ago, shortId, usd } from "../lib/format";
+import { ago, shortId, usd, when } from "../lib/format";
+import { bytes, key as skillKey, shortDigest, tier, waitingOnMe } from "../lib/skills";
 
 const KIND: Record<string, [string, string]> = {
   approval: ["Approval", "wait"],
@@ -16,24 +18,30 @@ const KIND: Record<string, [string, string]> = {
 
 export function InboxPage() {
   const inbox = useQuery({ queryKey: ["inbox", ""], queryFn: () => api.inbox.listInbox({}), refetchInterval: 5_000 });
+  const skillsQ = useQuery({ queryKey: ["skills"], queryFn: () => api.resources.listSkills({}), refetchInterval: 15_000 });
   const items = inbox.data?.items ?? [];
+  const skills = waitingOnMe(skillsQ.data?.skills ?? []);
   const [params, setParams] = useSearchParams();
-  const picked = items.find((it) => it.nodeId === params.get("item")) ?? items[0];
+  const wanted = params.get("item");
+  const pickedSkill = skills.find((s) => `skill:${skillKey(s)}` === wanted);
+  const picked = pickedSkill ? undefined : (items.find((it) => it.nodeId === wanted) ?? items[0]);
+  const shownSkill = pickedSkill ?? (picked ? undefined : skills[0]);
+  const empty = inbox.isSuccess && skillsQ.isSuccess && items.length === 0 && skills.length === 0;
   return (
     <>
       <PageHead eyebrow="Waiting on you" title="Inbox" />
       <p className="note" style={{ marginTop: "calc(-1 * var(--space-4))", marginBottom: "var(--space-5)" }}>
         Only decisions you may take are listed: job role, separation of duties and project ownership are checked here and again by the server.
       </p>
-      <ErrorNote error={inbox.error} />
-      {inbox.isSuccess && items.length === 0 && <Empty>Nothing is waiting on you.</Empty>}
-      {picked && (
+      <ErrorNote error={inbox.error ?? skillsQ.error} />
+      {empty && <Empty>Nothing is waiting on you.</Empty>}
+      {(picked || shownSkill) && (
         <div className="inbox">
           <nav className="queue" aria-label="Waiting items">
             {items.map((it) => {
               const [text, t] = KIND[it.kind] ?? [it.kind, "idle"];
               return (
-                <button key={it.nodeId} className="queue-item" aria-current={it.nodeId === picked.nodeId} onClick={() => setParams({ item: it.nodeId }, { replace: true })}>
+                <button key={it.nodeId} className="queue-item" aria-current={it.nodeId === picked?.nodeId} onClick={() => setParams({ item: it.nodeId }, { replace: true })}>
                   <span className="queue-top">
                     <span className={`chip ${t}`}>{text}</span>
                     <span className="note">{ago(it.waitingSince).replace(" ago", "")}</span>
@@ -45,11 +53,101 @@ export function InboxPage() {
                 </button>
               );
             })}
+            {skills.map((s) => {
+              const k = skillKey(s);
+              const t = tier(s.riskTier);
+              return (
+                <button key={k} className="queue-item" aria-current={k === (shownSkill && skillKey(shownSkill))} onClick={() => setParams({ item: `skill:${k}` }, { replace: true })}>
+                  <span className="queue-top">
+                    <span className="chip info">Skill</span>
+                    <span className={`chip ${t.tone}`}>{t.label}</span>
+                    {s.pushedAt && <span className="note">{ago(s.pushedAt).replace(" ago", "")}</span>}
+                  </span>
+                  <span className="queue-title">Review skill {s.name}</span>
+                  <span className="note">
+                    {s.scope} · <span className="mono">{shortDigest(s.digest)}</span>
+                  </span>
+                </button>
+              );
+            })}
           </nav>
-          <Item key={picked.nodeId} item={picked} />
+          {picked ? <Item key={picked.nodeId} item={picked} /> : shownSkill && <SkillItem key={skillKey(shownSkill)} skill={shownSkill} />}
         </div>
       )}
     </>
+  );
+}
+
+function SkillItem({ skill: s }: { skill: SkillReview }) {
+  const qc = useQueryClient();
+  const key = useRef(crypto.randomUUID());
+  const approve = useMutation({
+    mutationFn: () => api.resources.approveSkill({ scope: s.scope, name: s.name }, idem(key.current)),
+    onSuccess: () => {
+      key.current = crypto.randomUUID();
+      void qc.invalidateQueries({ queryKey: ["skills"] });
+    },
+  });
+  const t = tier(s.riskTier);
+  const id = `skill-${skillKey(s)}`;
+  return (
+    <article className="panel decision" aria-labelledby={id}>
+      <div className="stack" style={{ gap: "var(--space-4)" }}>
+        <div className="panel-head" style={{ marginBottom: 0 }}>
+          <h2 id={id}>Review skill {s.name}</h2>
+          <span className={`chip ${t.tone}`}>{t.label}</span>
+          <Link className="aside" to="/skills?show=mine">
+            All skills →
+          </Link>
+        </div>
+        {s.description && <p>{s.description}</p>}
+        <dl className="tiles">
+          <div>
+            <dt>Risk</dt>
+            <dd>{t.hint}</dd>
+          </div>
+          <div>
+            <dt>Scope</dt>
+            <dd className="mono">{s.scope}</dd>
+          </div>
+          <div>
+            <dt>Version</dt>
+            <dd className="mono">{s.version || "—"}</dd>
+          </div>
+          <div>
+            <dt>Bundle</dt>
+            <dd>
+              <span className="mono" title={s.digest}>
+                {shortDigest(s.digest)}
+              </span>{" "}
+              · {s.files} files · {bytes(s.sizeBytes)}
+            </dd>
+          </div>
+          <div>
+            <dt>Pushed</dt>
+            <dd title={when(s.pushedAt)}>
+              {s.pushedBy} · {ago(s.pushedAt)}
+            </dd>
+          </div>
+          <div>
+            <dt>Who may approve</dt>
+            <dd>{s.owners.length ? s.owners.join(", ") : "admins of the scope"}</dd>
+          </div>
+        </dl>
+        <p className="note">
+          Check the source this digest was pushed from before approving. Runs pin this exact digest; a new version needs a new review.
+        </p>
+        <ErrorNote error={approve.error} />
+        <div className="row">
+          <button className="btn primary" onClick={() => approve.mutate()} disabled={approve.isPending}>
+            Approve this version
+          </button>
+          <span className="note" style={{ marginLeft: "auto" }}>
+            You did not write or push it · recorded in the audit log
+          </span>
+        </div>
+      </div>
+    </article>
   );
 }
 

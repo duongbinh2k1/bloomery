@@ -253,4 +253,14 @@ message SkillReview {
   google.protobuf.Timestamp approved_at = 9;
   string deprecated = 10;
   string sunset = 11;
+  string description = 12;
+  repeated string owners = 13;
+  // Who pushed the bundle, when, and its size (empty if not pushed here).
+  string pushed_by = 14;
+  google.protobuf.Timestamp pushed_at = 15;
+  int32 files = 16;
+  int64 size_bytes = 17;
+  // The caller may approve the current bundle now (owner, separation of
+  // duties); ApproveSkill checks again.
+  bool can_approve = 18;
 }

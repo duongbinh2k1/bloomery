@@ -47,6 +47,15 @@ type SkillReview struct {
 	ApprovedAt time.Time
 	Deprecated string
 	Sunset     string
+	// From the Skill and its bundle, for reviewers.
+	Description string
+	Owners      []string
+	PushedBy    string
+	PushedAt    time.Time
+	Files       int
+	SizeBytes   int64
+	// CanApprove: the caller may approve the current bundle now.
+	CanApprove bool
 }
 
 // RecordSkillBundle stores what the server derived from a pushed bundle,
@@ -102,15 +111,7 @@ func (s *Service) ApproveSkill(ctx context.Context, actor, scope, name string) (
 		if err != nil {
 			return fmt.Errorf("load author of %s: %w", ref, err)
 		}
-		if actor == author || actor == bundle.PushedBy {
-			return reject(ref, ReasonForbidden, "", "%s wrote this version; another owner must approve it", actor)
-		}
-		if len(spec.Owners) > 0 {
-			if !slices.Contains(spec.Owners, actor) {
-				return reject(ref, ReasonForbidden, "spec.owners", "only the skill's owners %v may approve it", spec.Owners)
-			}
-		} else if err := s.authorize(ctx, actor, authz.ActionResourceApply, ref,
-			authz.Target{Kind: api.KindSkill, Scope: scope, Name: name}); err != nil {
+		if err := s.mayApprove(ctx, actor, ref, scope, name, spec, author, bundle.PushedBy); err != nil {
 			return err
 		}
 		now := s.now().UTC().Truncate(time.Microsecond)
@@ -135,9 +136,25 @@ func (s *Service) ApproveSkill(ctx context.Context, actor, scope, name string) (
 	return out, err
 }
 
+// mayApprove applies ApproveSkill's rules: an owner (or, with none listed,
+// someone who may apply resources at the scope) who neither pushed the
+// bundle nor wrote the Skill's current revision.
+func (s *Service) mayApprove(ctx context.Context, actor, ref, scope, name string, spec api.SkillSpec, author, pushedBy string) error {
+	if actor == author || actor == pushedBy {
+		return reject(ref, ReasonForbidden, "", "%s wrote this version; another owner must approve it", actor)
+	}
+	if len(spec.Owners) > 0 {
+		if !slices.Contains(spec.Owners, actor) {
+			return reject(ref, ReasonForbidden, "spec.owners", "only the skill's owners %v may approve it", spec.Owners)
+		}
+		return nil
+	}
+	return s.authorize(ctx, actor, authz.ActionResourceApply, ref, authz.Target{Kind: api.KindSkill, Scope: scope, Name: name})
+}
+
 // SkillReviews lists the Skills at scope (every scope when empty) with the
-// state of their current bundle.
-func (s *Service) SkillReviews(ctx context.Context, scope string) ([]SkillReview, error) {
+// state of their current bundle and whether actor may approve it.
+func (s *Service) SkillReviews(ctx context.Context, actor, scope string) ([]SkillReview, error) {
 	q := s.store.Queries()
 	var rows []db.Resource
 	after := [3]string{}
@@ -156,44 +173,57 @@ func (s *Service) SkillReviews(ctx context.Context, scope string) ([]SkillReview
 	}
 	out := make([]SkillReview, 0, len(rows))
 	for _, row := range rows {
-		r, err := skillReview(ctx, q, row)
+		r, spec, err := skillReview(ctx, q, row)
 		if err != nil {
 			return nil, err
+		}
+		if r.State == SkillPending && r.RiskTier >= 0 {
+			ref := api.KindSkill + " " + r.Scope + "/" + r.Name
+			err := s.mayApprove(ctx, actor, ref, r.Scope, r.Name, spec, r.Author, r.PushedBy)
+			var rej *AdmissionError
+			switch {
+			case err == nil:
+				r.CanApprove = true
+			case !errors.As(err, &rej):
+				return nil, err
+			}
 		}
 		out = append(out, r)
 	}
 	return out, nil
 }
 
-func skillReview(ctx context.Context, q *db.Queries, row db.Resource) (SkillReview, error) {
+func skillReview(ctx context.Context, q *db.Queries, row db.Resource) (SkillReview, api.SkillSpec, error) {
 	spec, err := api.DecodeSpec[api.SkillSpec](toObject(row))
 	if err != nil {
-		return SkillReview{}, err
+		return SkillReview{}, spec, err
 	}
 	var bundle *db.SkillBundle
 	if b, err := q.GetSkillBundle(ctx, spec.Digest); err == nil {
 		bundle = &b
 	} else if !errors.Is(err, pgx.ErrNoRows) {
-		return SkillReview{}, fmt.Errorf("load skill bundle: %w", err)
+		return SkillReview{}, spec, fmt.Errorf("load skill bundle: %w", err)
 	}
 	author, err := q.LatestRevisionAuthor(ctx, db.LatestRevisionAuthorParams{Kind: row.Kind, Scope: row.Scope, Name: row.Name})
 	if err != nil {
-		return SkillReview{}, fmt.Errorf("load author of skill %s/%s: %w", row.Scope, row.Name, err)
+		return SkillReview{}, spec, fmt.Errorf("load author of skill %s/%s: %w", row.Scope, row.Name, err)
 	}
 	var appr *db.SkillApproval
 	if a, err := q.GetSkillApproval(ctx, db.GetSkillApprovalParams{Scope: row.Scope, Name: row.Name, Digest: spec.Digest}); err == nil {
 		appr = &a
 	} else if !errors.Is(err, pgx.ErrNoRows) {
-		return SkillReview{}, fmt.Errorf("load skill approval: %w", err)
+		return SkillReview{}, spec, fmt.Errorf("load skill approval: %w", err)
 	}
-	return review(row, spec, bundle, author, appr), nil
+	return review(row, spec, bundle, author, appr), spec, nil
 }
 
 func review(row db.Resource, spec api.SkillSpec, b *db.SkillBundle, author string, a *db.SkillApproval) SkillReview {
 	r := SkillReview{Scope: row.Scope, Name: row.Name, Digest: spec.Digest, Version: spec.Version, RiskTier: -1,
-		State: SkillPending, Author: author, Deprecated: spec.Deprecated, Sunset: spec.Sunset}
+		State: SkillPending, Author: author, Deprecated: spec.Deprecated, Sunset: spec.Sunset,
+		Description: spec.Description, Owners: spec.Owners}
 	if b != nil {
 		r.RiskTier = int(b.RiskTier)
+		r.PushedBy, r.PushedAt, r.Files, r.SizeBytes = b.PushedBy, b.PushedAt.Time, int(b.Files), b.SizeBytes
 	}
 	switch {
 	case a != nil:
