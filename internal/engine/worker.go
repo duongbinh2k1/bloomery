@@ -203,11 +203,41 @@ func (e *Engine) Step(ctx context.Context) (bool, error) {
 	}
 	if runID != "" {
 		emitSpans(ctx, done)
+		e.wakeFamily(ctx, done)
 	}
 	if runID != "" && e.hooks != nil && e.hooks.afterCommit != nil {
 		e.hooks.afterCommit(runID)
 	}
 	return runID != "", nil
+}
+
+// wakeFamily wakes the runs a finished run affects, after its commit
+// (ADR 0044): its parent, which waits on it in a subflow node, and its
+// active children, which end with it. A transaction never writes another
+// run, so two runs cannot deadlock; a wake lost to a crash is repaired by
+// Sweep.
+func (e *Engine) wakeFamily(ctx context.Context, done applied) {
+	if done.d.RunTransition == nil || !done.d.RunTransition.To.Terminal() {
+		return
+	}
+	err := e.store.InTx(ctx, func(q *db.Queries) error {
+		runs, err := q.ListActiveChildRunIDs(ctx, done.row.ID)
+		if err != nil {
+			return fmt.Errorf("list child runs: %w", err)
+		}
+		if done.row.ParentRunID.Valid {
+			runs = append(runs, done.row.ParentRunID)
+		}
+		for _, id := range runs {
+			if err := Wake(ctx, q, id, done.now); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil && ctx.Err() == nil {
+		e.log.WarnContext(ctx, "waking related runs failed; the sweeper will", "run_id", idString(done.row.ID), "error", err)
+	}
 }
 
 // applied is what one committed reconcile changed, for spans.
@@ -311,7 +341,28 @@ func (e *Engine) Sweep(ctx context.Context) (int, error) {
 			changed++
 		}
 	}
-	return changed, nil
+	woken, err := e.wakeStranded(ctx, now.Time)
+	return changed + woken, err
+}
+
+// wakeStranded wakes subflow runs whose post-commit wake was lost (ADR
+// 0044).
+func (e *Engine) wakeStranded(ctx context.Context, now time.Time) (int, error) {
+	n := 0
+	err := e.store.InTx(ctx, func(q *db.Queries) error {
+		ids, err := q.ListStrandedSubflowRuns(ctx, db.ListStrandedSubflowRunsParams{MaxRows: 100, Now: ts(now)})
+		if err != nil {
+			return fmt.Errorf("list stranded subflow runs: %w", err)
+		}
+		for _, id := range ids {
+			if err := Wake(ctx, q, id, now); err != nil {
+				return err
+			}
+		}
+		n = len(ids)
+		return nil
+	})
+	return n, err
 }
 
 func (e *Engine) sweepOne(ctx context.Context, runID, taskID pgtype.UUID) (bool, error) {
@@ -394,6 +445,12 @@ type NewRun struct {
 	TriggeredBy                     string
 	// Schedule names the project schedule that started the run (ADR 0036).
 	Schedule string
+	// ParentRunID and ParentNodeID are set on a child run started by a
+	// subflow node, at Depth below the top run (ADR 0044). BudgetUSD is its
+	// run ceiling; nil leaves the policy's.
+	ParentRunID, ParentNodeID pgtype.UUID
+	Depth                     int
+	BudgetUSD                 *float64
 }
 
 // CreateRun inserts a pending run with its frozen snapshot, audits it and
@@ -411,11 +468,18 @@ func CreateRun(ctx context.Context, q *db.Queries, nr NewRun, now time.Time) (db
 	if err != nil {
 		return db.Run{}, fmt.Errorf("encode inputs: %w", err)
 	}
+	var budget pgtype.Numeric
+	if nr.BudgetUSD != nil {
+		if err := budget.Scan(fmt.Sprintf("%.6f", max(*nr.BudgetUSD, 0))); err != nil {
+			return db.Run{}, fmt.Errorf("encode budget: %w", err)
+		}
+	}
 	id := NewID()
 	row, err := q.InsertRun(ctx, db.InsertRunParams{
 		ID: id, OrgID: nr.OrgID, ProjectID: nr.ProjectID, Project: nr.Project, Workflow: nr.Workflow,
 		WorkflowRevID: nr.WorkflowRevID, Snapshot: snap, Inputs: rawInputs, TriggeredBy: nr.TriggeredBy,
-		Branch: RunBranch(idString(id)), CreatedAt: ts(now),
+		Branch: RunBranch(idString(id)), CreatedAt: ts(now), BudgetUsd: budget,
+		ParentRunID: nr.ParentRunID, ParentNodeID: nr.ParentNodeID, Depth: int32(nr.Depth), //nolint:gosec // at most api.MaxSubflowDepth
 	})
 	if err != nil {
 		return row, fmt.Errorf("insert run: %w", err)
@@ -426,6 +490,9 @@ func CreateRun(ctx context.Context, q *db.Queries, nr NewRun, now time.Time) (db
 	}
 	if nr.Snapshot.Source != "" {
 		data["source"] = nr.Snapshot.Source
+	}
+	if nr.ParentRunID.Valid {
+		data["parentRunId"] = idString(nr.ParentRunID)
 	}
 	raw, _ := json.Marshal(data)
 	if _, err := audit.Append(ctx, q, audit.Entry{OrgID: nr.OrgID, Time: now, Actor: nr.TriggeredBy,

@@ -64,6 +64,11 @@ func Apply(ctx context.Context, q *db.Queries, run db.Run, d Decision, now time.
 			return err
 		}
 	}
+	for _, c := range d.StartRuns {
+		if err := startChild(ctx, q, run, c, now); err != nil {
+			return err
+		}
+	}
 	if rt := d.RunTransition; rt != nil {
 		if err := applyRunTransition(ctx, q, run.ID, *rt, now); err != nil {
 			return err
@@ -191,12 +196,35 @@ func storeArtifact(ctx context.Context, q *db.Queries, runID pgtype.UUID, a Arti
 	return nil
 }
 
+// startChild creates a subflow node's child run (ADR 0044) in the parent's
+// transaction. It writes only the new run's rows, so it never waits on
+// another run.
+func startChild(ctx context.Context, q *db.Queries, parent db.Run, c ChildRunSpec, now time.Time) error {
+	rev, err := ParseID(c.WorkflowRevID)
+	if err != nil {
+		return fmt.Errorf("subflow %s: %w", c.Workflow, err)
+	}
+	_, err = CreateRun(ctx, q, NewRun{OrgID: parent.OrgID, ProjectID: parent.ProjectID, WorkflowRevID: rev,
+		Project: parent.Project, Workflow: c.Workflow, Snapshot: c.Snapshot, Inputs: c.Inputs, TriggeredBy: c.TriggeredBy,
+		ParentRunID: parent.ID, ParentNodeID: mustID(c.NodeID), Depth: int(parent.Depth) + 1, BudgetUSD: c.BudgetUSD}, now)
+	if err != nil {
+		return fmt.Errorf("start subflow %s: %w", c.Workflow, err)
+	}
+	return nil
+}
+
 func applyRunTransition(ctx context.Context, q *db.Queries, runID pgtype.UUID, rt RunTransition, now time.Time) error {
 	rerr, err := encodeJSON(rt.Error)
 	if err != nil {
 		return fmt.Errorf("encode run error: %w", err)
 	}
-	p := db.UpdateRunStateParams{ID: runID, Version: rt.Version, Status: string(rt.To), Error: rerr}
+	var outputs []byte
+	if rt.Outputs != nil {
+		if outputs, err = json.Marshal(rt.Outputs); err != nil {
+			return fmt.Errorf("encode run outputs: %w", err)
+		}
+	}
+	p := db.UpdateRunStateParams{ID: runID, Version: rt.Version, Status: string(rt.To), Error: rerr, Outputs: outputs}
 	if rt.To == RunRunning {
 		p.StartedAt = ts(now)
 	}
@@ -221,6 +249,9 @@ func auditDecision(ctx context.Context, q *db.Queries, run db.Run, d Decision, c
 		"canceledTasks": len(d.CancelTasks), "signals": len(d.ConsumeSignals), "artifacts": len(d.Artifacts)}
 	if d.RunTransition != nil {
 		data["run"] = string(d.RunTransition.To)
+	}
+	if len(d.StartRuns) > 0 {
+		data["startedRuns"] = len(d.StartRuns)
 	}
 	raw, err := json.Marshal(data)
 	if err != nil {

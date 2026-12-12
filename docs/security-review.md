@@ -90,6 +90,7 @@ which a `wait` node can require.
 | Every apply is audited | `internal/resource`: `TestApplyLifecycle` *(int)*; `internal/audit`: `TestAppendAndVerify` *(int)* |
 | Runs use frozen snapshots | `internal/runs`: `TestStartRunFreezesRepoAndProfiles` *(int)* |
 | Group memberships come only from a verified OIDC sign-in, match group names exactly, and expire after `groupsMaxAge`; each change is audited (ADR 0043) | `internal/authz`: `TestGroupsHoldRoles`; `internal/authn`: `TestGroupsClaim`, `TestSyncGroups` *(int)*; `cmd/bloomery`: `TestOIDCGroupsGrantRoles` *(int)*; `internal/runs`: `TestJobRoleHeldThroughGroup` *(int)* |
+| A subflow's child run keeps the parent's principal and run source (untrusted inputs stay untrusted), runs the configuration frozen when the parent started, spends at most the parent's remaining budget, and ends with its parent (ADR 0044) | `internal/engine`: `TestReconcileSubflow`; `internal/runs`: `TestSubflowRunsChildAndTakesOutputs`, `TestSubflowChildEndsWithParent`, `TestSubflowRejectedAtStart` *(int)*; `internal/runnerapi`: `TestCostRollsUpThroughSubflow` *(int)* |
 
 ### Malicious plugin
 

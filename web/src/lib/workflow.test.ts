@@ -27,6 +27,7 @@ describe("plan", () => {
     expect(by.review).toBe("2 approvals by SA");
     expect(by.build).toBe("one task per item, 3 at once");
     expect(by["open-mr"]).toBe("scm.openMergeRequest");
+    expect(plan({ start: "c", nodes: { c: { type: "subflow", workflow: "security-review" } } })[0].detail).toBe("runs workflow security-review");
   });
 
   it("stops on loops and tolerates a missing spec", () => {

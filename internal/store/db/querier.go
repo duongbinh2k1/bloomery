@@ -14,7 +14,7 @@ type Querier interface {
 	// The groups user is in now, from every source (ADR 0043).
 	ActiveUserGroups(ctx context.Context, arg ActiveUserGroupsParams) ([]string, error)
 	AddNodeCost(ctx context.Context, arg AddNodeCostParams) error
-	AddRunCost(ctx context.Context, arg AddRunCostParams) (pgtype.UUID, error)
+	AddRunCost(ctx context.Context, arg AddRunCostParams) (AddRunCostRow, error)
 	CancelTask(ctx context.Context, arg CancelTaskParams) (int64, error)
 	// An open message that is not posted yet or no longer shows its node:
 	// the node stopped waiting, the run stopped, or decisions arrived.
@@ -98,6 +98,7 @@ type Querier interface {
 	GetRevision(ctx context.Context, arg GetRevisionParams) (ResourceRevision, error)
 	GetRun(ctx context.Context, id pgtype.UUID) (Run, error)
 	GetRunArtifact(ctx context.Context, arg GetRunArtifactParams) (GetRunArtifactRow, error)
+	GetRunStatus(ctx context.Context, id pgtype.UUID) (string, error)
 	GetRunner(ctx context.Context, id pgtype.UUID) (Runner, error)
 	GetRunnerByCredential(ctx context.Context, credentialHash []byte) (Runner, error)
 	GetScheduledProject(ctx context.Context, name string) (GetScheduledProjectRow, error)
@@ -154,6 +155,7 @@ type Querier interface {
 	LeaseKnowledgeSync(ctx context.Context, arg LeaseKnowledgeSyncParams) error
 	LeaseTask(ctx context.Context, arg LeaseTaskParams) (Task, error)
 	ListAPITokens(ctx context.Context, userID string) ([]ApiToken, error)
+	ListActiveChildRunIDs(ctx context.Context, parentRunID pgtype.UUID) ([]pgtype.UUID, error)
 	ListApprovals(ctx context.Context, runID pgtype.UUID) ([]Approval, error)
 	// What a lessons source at scope serves, oldest first.
 	ListApprovedLessons(ctx context.Context, arg ListApprovedLessonsParams) ([]ListApprovedLessonsRow, error)
@@ -161,6 +163,8 @@ type Querier interface {
 	ListAudit(ctx context.Context, arg ListAuditParams) ([]AuditLog, error)
 	ListAuditCheckpoints(ctx context.Context, orgID pgtype.UUID) ([]AuditCheckpoint, error)
 	ListAuditOrgs(ctx context.Context) ([]pgtype.UUID, error)
+	// The runs subflow nodes of a run started (ADR 0044).
+	ListChildRuns(ctx context.Context, parentRunID pgtype.UUID) ([]ListChildRunsRow, error)
 	ListDeletedKnowledgeSources(ctx context.Context) ([]pgtype.UUID, error)
 	ListDeliveries(ctx context.Context, arg ListDeliveriesParams) ([]ListDeliveriesRow, error)
 	ListExpiredLeaseIDs(ctx context.Context, arg ListExpiredLeaseIDsParams) ([]ListExpiredLeaseIDsRow, error)
@@ -196,6 +200,11 @@ type Querier interface {
 	ListSignals(ctx context.Context, runID pgtype.UUID) ([]Signal, error)
 	ListSkillApprovals(ctx context.Context, scopes []string) ([]SkillApproval, error)
 	ListSkillBundles(ctx context.Context, digests []string) ([]SkillBundle, error)
+	// Runs a lost post-commit wake left waiting (ADR 0044): active children of
+	// finished parents, and active parents whose running subflow node's child
+	// has finished, with no wakeup due: a later one (a wait's timeout) would
+	// leave them waiting until then.
+	ListStrandedSubflowRuns(ctx context.Context, arg ListStrandedSubflowRunsParams) ([]pgtype.UUID, error)
 	ListTaskArtifacts(ctx context.Context, taskID pgtype.UUID) ([]Artifact, error)
 	ListTaskLogs(ctx context.Context, arg ListTaskLogsParams) ([]TaskLog, error)
 	ListTasks(ctx context.Context, runID pgtype.UUID) ([]Task, error)

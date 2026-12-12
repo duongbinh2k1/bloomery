@@ -283,7 +283,7 @@ func (q *Queries) GetRevision(ctx context.Context, arg GetRevisionParams) (Resou
 }
 
 const getRun = `-- name: GetRun :one
-SELECT id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status, inputs, triggered_by, parent_run_id, depth, branch, budget_usd, cost_usd, error, cancel_requested_by, cancel_reason, created_at, started_at, finished_at, version FROM runs WHERE id = $1
+SELECT id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status, inputs, triggered_by, parent_run_id, depth, branch, budget_usd, cost_usd, error, cancel_requested_by, cancel_reason, created_at, started_at, finished_at, version, parent_node_id, outputs FROM runs WHERE id = $1
 `
 
 func (q *Queries) GetRun(ctx context.Context, id pgtype.UUID) (Run, error) {
@@ -312,6 +312,8 @@ func (q *Queries) GetRun(ctx context.Context, id pgtype.UUID) (Run, error) {
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.Version,
+		&i.ParentNodeID,
+		&i.Outputs,
 	)
 	return i, err
 }
@@ -363,6 +365,17 @@ func (q *Queries) GetRunArtifact(ctx context.Context, arg GetRunArtifactParams) 
 		&i.Visit,
 	)
 	return i, err
+}
+
+const getRunStatus = `-- name: GetRunStatus :one
+SELECT status FROM runs WHERE id = $1
+`
+
+func (q *Queries) GetRunStatus(ctx context.Context, id pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getRunStatus, id)
+	var status string
+	err := row.Scan(&status)
+	return status, err
 }
 
 const getTask = `-- name: GetTask :one
@@ -639,9 +652,9 @@ func (q *Queries) InsertNode(ctx context.Context, arg InsertNodeParams) (NodeIns
 
 const insertRun = `-- name: InsertRun :one
 INSERT INTO runs (id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status,
-                  inputs, triggered_by, branch, budget_usd, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8, $9, $10, $11, $12)
-RETURNING id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status, inputs, triggered_by, parent_run_id, depth, branch, budget_usd, cost_usd, error, cancel_requested_by, cancel_reason, created_at, started_at, finished_at, version
+                  inputs, triggered_by, branch, budget_usd, created_at, parent_run_id, parent_node_id, depth)
+VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8, $9, $10, $11, $12, $13, $14, $15)
+RETURNING id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status, inputs, triggered_by, parent_run_id, depth, branch, budget_usd, cost_usd, error, cancel_requested_by, cancel_reason, created_at, started_at, finished_at, version, parent_node_id, outputs
 `
 
 type InsertRunParams struct {
@@ -657,6 +670,9 @@ type InsertRunParams struct {
 	Branch        string
 	BudgetUsd     pgtype.Numeric
 	CreatedAt     pgtype.Timestamptz
+	ParentRunID   pgtype.UUID
+	ParentNodeID  pgtype.UUID
+	Depth         int32
 }
 
 func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) (Run, error) {
@@ -673,6 +689,9 @@ func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) (Run, erro
 		arg.Branch,
 		arg.BudgetUsd,
 		arg.CreatedAt,
+		arg.ParentRunID,
+		arg.ParentNodeID,
+		arg.Depth,
 	)
 	var i Run
 	err := row.Scan(
@@ -698,6 +717,8 @@ func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) (Run, erro
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.Version,
+		&i.ParentNodeID,
+		&i.Outputs,
 	)
 	return i, err
 }
@@ -809,6 +830,30 @@ func (q *Queries) InsertTask(ctx context.Context, arg InsertTaskParams) (Task, e
 	return i, err
 }
 
+const listActiveChildRunIDs = `-- name: ListActiveChildRunIDs :many
+SELECT id FROM runs WHERE parent_run_id = $1 AND status IN ('pending', 'running')
+`
+
+func (q *Queries) ListActiveChildRunIDs(ctx context.Context, parentRunID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listActiveChildRunIDs, parentRunID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listApprovals = `-- name: ListApprovals :many
 SELECT id, node_id, run_id, user_id, decision, comment, created_at, form, role FROM approvals WHERE run_id = $1 ORDER BY created_at, id
 `
@@ -883,6 +928,47 @@ func (q *Queries) ListArtifacts(ctx context.Context, runID pgtype.UUID) ([]ListA
 			&i.StoreUri,
 			&i.MediaType,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listChildRuns = `-- name: ListChildRuns :many
+SELECT id, parent_node_id, status, outputs, error FROM runs
+WHERE parent_run_id = $1
+ORDER BY created_at, id
+`
+
+type ListChildRunsRow struct {
+	ID           pgtype.UUID
+	ParentNodeID pgtype.UUID
+	Status       string
+	Outputs      []byte
+	Error        []byte
+}
+
+// The runs subflow nodes of a run started (ADR 0044).
+func (q *Queries) ListChildRuns(ctx context.Context, parentRunID pgtype.UUID) ([]ListChildRunsRow, error) {
+	rows, err := q.db.Query(ctx, listChildRuns, parentRunID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListChildRunsRow{}
+	for rows.Next() {
+		var i ListChildRunsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ParentNodeID,
+			&i.Status,
+			&i.Outputs,
+			&i.Error,
 		); err != nil {
 			return nil, err
 		}
@@ -1144,7 +1230,7 @@ func (q *Queries) ListRunAttestations(ctx context.Context, runID pgtype.UUID) ([
 }
 
 const listRuns = `-- name: ListRuns :many
-SELECT id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status, inputs, triggered_by, parent_run_id, depth, branch, budget_usd, cost_usd, error, cancel_requested_by, cancel_reason, created_at, started_at, finished_at, version FROM runs
+SELECT id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status, inputs, triggered_by, parent_run_id, depth, branch, budget_usd, cost_usd, error, cancel_requested_by, cancel_reason, created_at, started_at, finished_at, version, parent_node_id, outputs FROM runs
 WHERE ($1::text = '' OR project = $1)
   AND ($2::text = '' OR status = $2)
   AND (NOT $3::bool
@@ -1202,6 +1288,8 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]Run, erro
 			&i.StartedAt,
 			&i.FinishedAt,
 			&i.Version,
+			&i.ParentNodeID,
+			&i.Outputs,
 		); err != nil {
 			return nil, err
 		}
@@ -1297,6 +1385,49 @@ func (q *Queries) ListSignals(ctx context.Context, runID pgtype.UUID) ([]Signal,
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStrandedSubflowRuns = `-- name: ListStrandedSubflowRuns :many
+SELECT c.id AS run_id FROM runs c JOIN runs p ON p.id = c.parent_run_id
+WHERE c.status IN ('pending', 'running') AND p.status IN ('succeeded', 'failed', 'canceled')
+  AND NOT EXISTS (SELECT 1 FROM run_wakeups w WHERE w.run_id = c.id AND w.due_at <= $2)
+UNION
+SELECT p.id AS run_id FROM runs c
+JOIN runs p ON p.id = c.parent_run_id
+JOIN node_instances n ON n.id = c.parent_node_id
+WHERE c.status IN ('succeeded', 'failed', 'canceled') AND n.status = 'running'
+  AND p.status IN ('pending', 'running')
+  AND NOT EXISTS (SELECT 1 FROM run_wakeups w WHERE w.run_id = p.id AND w.due_at <= $2)
+LIMIT $1
+`
+
+type ListStrandedSubflowRunsParams struct {
+	MaxRows int32
+	Now     pgtype.Timestamptz
+}
+
+// Runs a lost post-commit wake left waiting (ADR 0044): active children of
+// finished parents, and active parents whose running subflow node's child
+// has finished, with no wakeup due: a later one (a wait's timeout) would
+// leave them waiting until then.
+func (q *Queries) ListStrandedSubflowRuns(ctx context.Context, arg ListStrandedSubflowRunsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listStrandedSubflowRuns, arg.MaxRows, arg.Now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var run_id pgtype.UUID
+		if err := rows.Scan(&run_id); err != nil {
+			return nil, err
+		}
+		items = append(items, run_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1424,7 +1555,7 @@ const requestRunCancel = `-- name: RequestRunCancel :one
 UPDATE runs
 SET cancel_requested_by = $2, cancel_reason = $3, version = version + 1
 WHERE id = $1 AND status IN ('pending', 'running') AND cancel_requested_by IS NULL
-RETURNING id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status, inputs, triggered_by, parent_run_id, depth, branch, budget_usd, cost_usd, error, cancel_requested_by, cancel_reason, created_at, started_at, finished_at, version
+RETURNING id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status, inputs, triggered_by, parent_run_id, depth, branch, budget_usd, cost_usd, error, cancel_requested_by, cancel_reason, created_at, started_at, finished_at, version, parent_node_id, outputs
 `
 
 type RequestRunCancelParams struct {
@@ -1459,6 +1590,8 @@ func (q *Queries) RequestRunCancel(ctx context.Context, arg RequestRunCancelPara
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.Version,
+		&i.ParentNodeID,
+		&i.Outputs,
 	)
 	return i, err
 }
@@ -1605,17 +1738,18 @@ func (q *Queries) UpdateNodeState(ctx context.Context, arg UpdateNodeStateParams
 
 const updateRunState = `-- name: UpdateRunState :one
 UPDATE runs
-SET status = $1, error = $2,
-    started_at = COALESCE(started_at, $3),
-    finished_at = COALESCE(finished_at, $4),
+SET status = $1, error = $2, outputs = COALESCE($3, outputs),
+    started_at = COALESCE(started_at, $4),
+    finished_at = COALESCE(finished_at, $5),
     version = version + 1
-WHERE id = $5 AND version = $6
-RETURNING id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status, inputs, triggered_by, parent_run_id, depth, branch, budget_usd, cost_usd, error, cancel_requested_by, cancel_reason, created_at, started_at, finished_at, version
+WHERE id = $6 AND version = $7
+RETURNING id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status, inputs, triggered_by, parent_run_id, depth, branch, budget_usd, cost_usd, error, cancel_requested_by, cancel_reason, created_at, started_at, finished_at, version, parent_node_id, outputs
 `
 
 type UpdateRunStateParams struct {
 	Status     string
 	Error      []byte
+	Outputs    []byte
 	StartedAt  pgtype.Timestamptz
 	FinishedAt pgtype.Timestamptz
 	ID         pgtype.UUID
@@ -1627,6 +1761,7 @@ func (q *Queries) UpdateRunState(ctx context.Context, arg UpdateRunStateParams) 
 	row := q.db.QueryRow(ctx, updateRunState,
 		arg.Status,
 		arg.Error,
+		arg.Outputs,
 		arg.StartedAt,
 		arg.FinishedAt,
 		arg.ID,
@@ -1656,6 +1791,8 @@ func (q *Queries) UpdateRunState(ctx context.Context, arg UpdateRunStateParams) 
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.Version,
+		&i.ParentNodeID,
+		&i.Outputs,
 	)
 	return i, err
 }

@@ -46,6 +46,7 @@ thức, mọi tham chiếu và chính sách trước khi lưu bất cứ thứ g
 | `wait` | chờ một signal (kết quả CI, sự kiện ngoài), có thể lọc bằng điều kiện | `signal`, `match`, `timeout`, `failOn` |
 | `foreach` | chạy `template` một lần cho mỗi phần tử, song song, rồi tích hợp các nhánh | `items`, `maxParallel`, `template`, `integrate` |
 | `action` | gọi một action chạy trên server | `action` (`scm.openMergeRequest`, `scm.comment`), `with` |
+| `subflow` | chạy workflow khác thành một run con và nhận outputs của nó | `workflow`, `with` |
 
 Node nào cũng có thể đặt `next`, `runBy` (job role được phép chạy hoặc chạy
 lại node) và `policy` (tầng chính sách Node, xem [Chính sách](policies.md)).
@@ -179,6 +180,51 @@ trong code bị bỏ qua, vì agent có thể tự viết chúng.
 Secret được in ra trong lúc task chạy, bởi agent, check hay bước dựng
 sandbox, hiện thành `[REDACTED]` trong log task và trong verify report
 (ADR 0033).
+
+## Gọi workflow khác
+
+Node `subflow` chạy một workflow khác của cùng project (hoặc của pack của
+nó) thành một run con, chờ nó xong rồi nhận outputs của nó (ADR 0044).
+Workflow được gọi khai báo nó nhận gì và trả về gì:
+
+```yaml
+kind: Workflow
+metadata: {name: security-review, scope: project/shop}
+spec:
+  inputs: {target: {type: string, required: true}}
+  outputs: {verdict: "${{ nodes['decide'].outputs.form.verdict }}"}
+  start: decide
+  nodes:
+    decide:
+      type: human
+      approvers: {role: Security, count: 1}
+      form: {type: object, required: [verdict], properties: {verdict: {type: string, enum: [pass, fail]}}}
+---
+kind: Workflow
+metadata: {name: deliver, scope: project/shop}
+spec:
+  start: build
+  nodes:
+    build: {type: agent, agent: dev, prompt: "...", next: review}
+    review:
+      type: subflow
+      workflow: security-review
+      with: {target: "${{ run.branch }}"}
+      next: ship
+    ship: {type: action, action: scm.openMergeRequest, with: {title: "${{ nodes['review'].outputs.verdict }}", target: main}}
+```
+
+- Các workflow được gọi bị đóng băng lúc run bắt đầu, nên sửa chúng sau
+  đó không ảnh hưởng run. Run bị từ chối nếu thiếu workflow được gọi,
+  `with` không khớp input của nó, các workflow gọi nhau thành vòng, hoặc
+  lồng sâu quá ba tầng.
+- Run con chạy dưới danh nghĩa người mà node chạy cho, bắt đầu từ commit
+  mới nhất của cha, và chỉ được chi tối đa phần ngân sách cha còn lại.
+  Run con của một run bắt đầu từ issue coi mọi input là không tin cậy.
+- Run con thất bại hoặc bị hủy thì node thất bại với `subflow_failed`.
+  Hủy run cha thì run con cũng bị hủy.
+- `bloomery run get` và trang run có link tới run con và run cha; chi phí
+  của run con được tính vào node của cha.
 
 ## Vòng lặp phải có giới hạn
 

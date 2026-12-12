@@ -1,7 +1,7 @@
 -- name: InsertRun :one
 INSERT INTO runs (id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status,
-                  inputs, triggered_by, branch, budget_usd, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8, $9, $10, $11, $12)
+                  inputs, triggered_by, branch, budget_usd, created_at, parent_run_id, parent_node_id, depth)
+VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8, $9, $10, $11, $12, $13, $14, $15)
 RETURNING *;
 
 -- name: GetRun :one
@@ -20,7 +20,7 @@ LIMIT sqlc.arg(page_size);
 -- name: UpdateRunState :one
 -- Optimistic: matches only the expected version.
 UPDATE runs
-SET status = sqlc.arg(status), error = sqlc.narg(error),
+SET status = sqlc.arg(status), error = sqlc.narg(error), outputs = COALESCE(sqlc.narg(outputs), outputs),
     started_at = COALESCE(started_at, sqlc.narg(started_at)),
     finished_at = COALESCE(finished_at, sqlc.narg(finished_at)),
     version = version + 1
@@ -248,3 +248,32 @@ DELETE FROM inbound_deliveries WHERE provider = $1 AND project = $2 AND delivery
 
 -- name: PruneInboundDeliveries :exec
 DELETE FROM inbound_deliveries WHERE received_at < $1;
+
+-- name: GetRunStatus :one
+SELECT status FROM runs WHERE id = $1;
+
+-- name: ListChildRuns :many
+-- The runs subflow nodes of a run started (ADR 0044).
+SELECT id, parent_node_id, status, outputs, error FROM runs
+WHERE parent_run_id = $1
+ORDER BY created_at, id;
+
+-- name: ListActiveChildRunIDs :many
+SELECT id FROM runs WHERE parent_run_id = $1 AND status IN ('pending', 'running');
+
+-- name: ListStrandedSubflowRuns :many
+-- Runs a lost post-commit wake left waiting (ADR 0044): active children of
+-- finished parents, and active parents whose running subflow node's child
+-- has finished, with no wakeup due: a later one (a wait's timeout) would
+-- leave them waiting until then.
+SELECT c.id AS run_id FROM runs c JOIN runs p ON p.id = c.parent_run_id
+WHERE c.status IN ('pending', 'running') AND p.status IN ('succeeded', 'failed', 'canceled')
+  AND NOT EXISTS (SELECT 1 FROM run_wakeups w WHERE w.run_id = c.id AND w.due_at <= sqlc.arg(now))
+UNION
+SELECT p.id AS run_id FROM runs c
+JOIN runs p ON p.id = c.parent_run_id
+JOIN node_instances n ON n.id = c.parent_node_id
+WHERE c.status IN ('succeeded', 'failed', 'canceled') AND n.status = 'running'
+  AND p.status IN ('pending', 'running')
+  AND NOT EXISTS (SELECT 1 FROM run_wakeups w WHERE w.run_id = p.id AND w.due_at <= sqlc.arg(now))
+LIMIT sqlc.arg(max_rows);

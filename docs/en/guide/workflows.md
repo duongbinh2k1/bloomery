@@ -46,6 +46,7 @@ anything; `--dry-run` shows what would change.
 | `wait` | waits for a signal (CI result, external event), optionally matching it | `signal`, `match`, `timeout`, `failOn` |
 | `foreach` | runs `template` once per item, in parallel, then integrates the branches | `items`, `maxParallel`, `template`, `integrate` |
 | `action` | calls a server-side action | `action` (`scm.openMergeRequest`, `scm.comment`), `with` |
+| `subflow` | runs another workflow as a child run and takes its outputs | `workflow`, `with` |
 
 Every node may set `next`, `runBy` (the job role allowed to start or re-run
 it) and `policy` (the Node policy layer, see [Policies](policies.md)).
@@ -180,6 +181,52 @@ in the code are ignored, because the agent could write them.
 Secrets printed during the task, by the agent, a check or the sandbox
 setup, show up as `[REDACTED]` in the task log and in the verify report
 (ADR 0033).
+
+## Calling another workflow
+
+A `subflow` node runs another workflow of the same project (or of its
+packs) as a child run, waits for it, and takes its outputs (ADR 0044).
+The called workflow says what it takes and what it returns:
+
+```yaml
+kind: Workflow
+metadata: {name: security-review, scope: project/shop}
+spec:
+  inputs: {target: {type: string, required: true}}
+  outputs: {verdict: "${{ nodes['decide'].outputs.form.verdict }}"}
+  start: decide
+  nodes:
+    decide:
+      type: human
+      approvers: {role: Security, count: 1}
+      form: {type: object, required: [verdict], properties: {verdict: {type: string, enum: [pass, fail]}}}
+---
+kind: Workflow
+metadata: {name: deliver, scope: project/shop}
+spec:
+  start: build
+  nodes:
+    build: {type: agent, agent: dev, prompt: "...", next: review}
+    review:
+      type: subflow
+      workflow: security-review
+      with: {target: "${{ run.branch }}"}
+      next: ship
+    ship: {type: action, action: scm.openMergeRequest, with: {title: "${{ nodes['review'].outputs.verdict }}", target: main}}
+```
+
+- The called workflows are frozen when the run starts, so editing them
+  later does not change it. The run is refused if one is missing, `with`
+  does not match its inputs, workflows call each other in a loop, or
+  calls nest more than three deep.
+- The child runs as the person the node runs for, starts from the
+  parent's latest commit, and can spend at most what the parent has left.
+  A child of a run started from an issue treats all its inputs as
+  untrusted.
+- If the child fails or is canceled, the node fails with
+  `subflow_failed`. Canceling the parent cancels the child.
+- `bloomery run get` and the run page link the child and its parent; the
+  child's costs count on the parent's node.
 
 ## Loops must be bounded
 

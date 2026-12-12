@@ -343,3 +343,33 @@ func setNode(s *api.WorkflowSpec, key string, f func(*api.Node)) {
 	f(&n)
 	s.Nodes[key] = n
 }
+
+func TestValidateSubflow(t *testing.T) {
+	withSubflow := func(n api.Node, outputs map[string]string) api.WorkflowSpec {
+		spec := designExample(t)
+		setNode(&spec, "open-mr", func(m *api.Node) { m.Next = "review-flow" })
+		n.Type = api.NodeSubflow
+		spec.Nodes["review-flow"] = n
+		spec.Outputs = outputs
+		return spec
+	}
+	require.NoError(t, validate(withSubflow(api.Node{Workflow: "security-review",
+		With: map[string]any{"target": "${{ run.branch }}"}}, map[string]string{"mr": "${{ nodes['open-mr'].outputs.url }}"})))
+
+	for name, tt := range map[string]struct {
+		node    api.Node
+		outputs map[string]string
+		want    string
+	}{
+		"workflow is required":       {api.Node{}, nil, "spec.nodes.review-flow.workflow: is required"},
+		"workflow must be a name":    {api.Node{Workflow: "Bad Name"}, nil, `"Bad Name" is not a workflow name`},
+		"with is checked":            {api.Node{Workflow: "x", With: map[string]any{"a": "${{ nope("}}, nil, "spec.nodes.review-flow.with.a:"},
+		"agent fields are not taken": {api.Node{Workflow: "x", Prompt: "hi"}, nil, "spec.nodes.review-flow.prompt: not allowed on a subflow node"},
+		"output templates compile":   {api.Node{Workflow: "x"}, map[string]string{"mr": "${{ nodes["}, "spec.outputs.mr:"},
+		"output names are checked":   {api.Node{Workflow: "x"}, map[string]string{"bad-name": "x"}, "spec.outputs.bad-name: output names"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.ErrorContains(t, validate(withSubflow(tt.node, tt.outputs)), tt.want)
+		})
+	}
+}

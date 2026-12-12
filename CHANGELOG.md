@@ -8,6 +8,16 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Subflows (ADR 0044): a `subflow` node runs another workflow of the
+  project as a child run with `with` as its inputs, and takes the child's
+  `outputs`, which a workflow now declares as templates rendered when a
+  run succeeds. Called workflows are frozen with the calling run; cycles,
+  unknown or missing inputs and nesting deeper than three levels are
+  refused when it starts. The child runs for the same person from the
+  parent's head, within the parent's remaining budget, and is canceled
+  with its parent; its costs count on the parent's subflow node. Runs show
+  their parent, child runs and outputs in the API, `bloomery run get` and
+  the UI.
 - Roles from identity provider groups (ADR 0043): `auth.oidc.groupsClaim`
   reads a user's groups at each sign-in (from the ID token, else
   userinfo), and `group:<name>` grants roles wherever a user name goes:

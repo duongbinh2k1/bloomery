@@ -417,11 +417,13 @@ spec:
 | `wait` | server | Chờ signal (API hoặc webhook vào), có timeout; signal trong `failOn` làm node thất bại |
 | `foreach` | server | Tạo NodeInstance con cho từng item, giới hạn song song, sau đó tích hợp |
 | `action` | server (plugin) | Gọi một hành động của plugin (`scm.openMergeRequest`, `scm.comment`…). Yêu cầu duyệt tới chat mà không cần node action (ADR 0037) |
-| `subflow` | server | **v0.2.** Gọi workflow khác, độ sâu tối đa 3 |
+| `subflow` | server | Chạy workflow khác thành một run con và nhận outputs của nó, độ sâu tối đa 3 (ADR 0044) |
 
 Node type mới được đăng ký qua plugin interface `NodeType` (mục 23).
 
 Cách hiện thực (M7), `foreach`: `items` được tính một lần khi node bắt đầu và phải là danh sách (tối đa 100 phần tử); lưu trong `outputs.items` của node. Mỗi phần tử có một NodeInstance con cùng key và visit với foreach, có `item_index` và `parent_node_id`, chạy `template` (agent hoặc script) với `item` và `index` trong phạm vi biểu thức; các con vượt quá `maxParallel` chờ ở trạng thái `pending`. Một con thất bại làm run thất bại. Khi mọi con thành công, foreach xếp một task `integrate`; task này thành công thì foreach thành công với `outputs.results` (outputs của các con theo thứ tự phần tử) và `outputs.merged`. Danh sách rỗng thì thành công ngay. Các con không hiện trong `nodes[...]` (chỉ foreach hiện); attestation của chúng mang tên `<key>#<visit>[<index>]`. Các con dùng chung key với foreach nên `budget.nodeUsdMax` giới hạn cả foreach. Harness mock thấy node con dưới tên `<key>[<index>]` và tra bước đó trước `<key>`.
+
+Bản đã làm (ADR 0044), `subflow`: `workflow` là tên một workflow của cùng project hoặc của pack của nó, còn `with` (template, render khi node bắt đầu) thành input của run con. Mọi workflow được gọi được xác định lúc run gọi bắt đầu và đóng băng vào snapshot của nó (`Snapshot.Subflows`, đệ quy); run bị từ chối khi thiếu workflow được gọi, `with` bỏ sót input bắt buộc hoặc có input không được khai báo, các workflow gọi nhau thành vòng, hoặc lồng sâu quá ba tầng. Decision bắt đầu node tạo run con trong cùng transaction: cùng project, `triggeredBy` của node, nguồn run của cha (nguồn không tin cậy thì mọi input của con đều không tin cậy), base commit là head của cha, và trần run là giá trị nhỏ hơn giữa `budget.runUsdMax` của con và phần cha còn được chi cho node (hết thì node bị chặn vì ngân sách). Node ở `running` tới khi con kết thúc: con thành công thì node thành công với `outputs` của con; con thất bại hoặc bị hủy thì node thất bại với `subflow_failed`. Run con có cha đã kết thúc thì tự hủy ("parent run finished"). Không transaction nào ghi vào run khác: worker đánh thức cha và các con của một run vừa kết thúc sau khi commit, còn sweeper đánh thức những run bị bỏ lại do crash. Chi phí task được cộng vào node và run của con, và vào mọi node subflow và run cha. `outputs` của workflow (tên → template) được render khi run thành công và lưu vào run (`Run.outputs`); render lỗi thì run thất bại.
 
 ### 8.3 Biểu thức
 
@@ -1419,6 +1421,7 @@ Ghi trong `docs/adr/NNNN-<tên>.md` theo mẫu: Context, Decision, Consequences,
 | 0041 | Run khởi chạy từ nội dung không tin cậy |
 | 0042 | Runner pool và nơi chạy task |
 | 0043 | Vai trò từ nhóm của identity provider |
+| 0044 | Subflow |
 
 ---
 

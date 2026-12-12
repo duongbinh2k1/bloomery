@@ -113,6 +113,11 @@ message Run {
   string source = 18;
   // Inputs rendered from text written outside the organization (ADR 0041).
   repeated string untrusted_inputs = 19;
+  // Set on a run a subflow node started: that run and node (ADR 0044).
+  string parent_run_id = 20;
+  string parent_node_id = 21;
+  // What the run returned when it succeeded (WorkflowSpec.outputs).
+  google.protobuf.Struct outputs = 22;
 }
 
 // RunGraph is the workflow's node graph.
@@ -216,6 +221,8 @@ message NodeInstance {
   // Set while the node's latest task waits for a runner: no runner of
   // that pool with those labels has taken it yet (ADR 0042).
   RunnerPlacement queued_on = 16;
+  // Set on a subflow node: the run it started (ADR 0044).
+  string child_run_id = 17;
 }
 
 message StartRunRequest {

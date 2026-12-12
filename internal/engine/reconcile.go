@@ -74,12 +74,16 @@ func (b *builder) run() error {
 	switch {
 	case run.Status.Terminal():
 		return nil
+	case b.st.Parent != nil && b.st.Parent.Status.Terminal():
+		// A child ends with its parent (ADR 0044).
+		b.finishRun(RunCanceled, &Error{Code: ErrCodeCanceled, Message: "parent run finished"})
+		return nil
 	case run.Status == RunPending:
 		b.d.RunTransition = &RunTransition{Version: run.Version, To: RunRunning}
 		b.event(EventRunStarted, b.runSubject(), map[string]any{"runId": run.ID, "workflow": b.snap.Workflow})
 		return b.spawn(b.snap.Spec.Start, "", run.TriggeredBy)
 	case run.CancelRequested:
-		b.finishRun(RunCanceled, &Error{Code: "canceled", Message: orDefault(run.CancelReason, "canceled by request")})
+		b.finishRun(RunCanceled, &Error{Code: ErrCodeCanceled, Message: orDefault(run.CancelReason, "canceled by request")})
 		return nil
 	}
 
@@ -88,7 +92,7 @@ func (b *builder) run() error {
 		if len(b.st.Nodes) == 0 { // a running run always has its start node; recreate it
 			return b.spawn(b.snap.Spec.Start, "", run.TriggeredBy)
 		}
-		b.finishRun(RunSucceeded, nil)
+		b.succeedRun()
 		return nil
 	}
 	for _, n := range active {
@@ -124,6 +128,8 @@ func (b *builder) step(n Node, spec api.Node) error {
 		return b.stepTask(n, spec)
 	case api.NodeForeach:
 		return b.stepForeach(n, spec)
+	case api.NodeSubflow:
+		return b.stepSubflow(n, spec)
 	default:
 		if n.Status == NodeReady {
 			b.failNode(n, &Error{Code: ErrCodeUnsupported, Message: fmt.Sprintf("node type %q is not supported yet", spec.Type)})
@@ -497,6 +503,7 @@ func (b *builder) finishRun(to RunStatus, e *Error) {
 	}
 	b.d.CreateNodes = nil // nothing new starts in a finished run
 	b.d.EnqueueTasks = nil
+	b.d.StartRuns = nil
 	b.d.WakeAt = nil
 	b.d.RunTransition = &RunTransition{Version: b.st.Run.Version, To: to, Error: e}
 	data := map[string]any{"runId": b.st.Run.ID, "status": string(to)}

@@ -297,6 +297,8 @@ type Run struct {
 	StartedAt         pgtype.Timestamptz
 	FinishedAt        pgtype.Timestamptz
 	Version           int64
+	ParentNodeID      pgtype.UUID
+	Outputs           []byte
 }
 
 type RunWakeup struct {

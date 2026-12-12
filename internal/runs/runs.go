@@ -145,30 +145,23 @@ func (s *Service) startRun(ctx context.Context, actor, idemKey, project, workflo
 	err := s.store.InTx(ctx, func(q *db.Queries) error {
 		return idempotent(ctx, q, actor, "StartRun", idemKey, req, s.now(), &runID, func() (any, error) {
 			source := cmp.Or(hooks.source, api.RunSourceManual)
-			in, err := s.resources.RunInputs(ctx, q, project, workflow, source)
+			f, err := s.freeze(ctx, q, project, workflow, source, nil)
 			if err != nil {
 				return nil, err
 			}
-			if err := checkInputs(in.Workflow, inputs); err != nil {
+			if err := checkInputs(f.in.Workflow, inputs); err != nil {
 				return nil, err
 			}
-			snap := engine.Snapshot{Project: project, Workflow: workflow, WorkflowGeneration: in.WorkflowGeneration, WorkflowSource: in.WorkflowSource,
-				Spec: in.Workflow, PolicyLayers: in.Layers,
-				Policy:        engine.PolicyValues{Values: in.Effective.Values, Mandatory: in.Effective.Mandatory},
-				Repo:          engine.RepoSnapshot{Provider: in.Project.Repo.Provider, URL: in.Project.Repo.URL, DefaultBranch: defaultBranch(in.Project)},
-				AgentProfiles: in.AgentProfiles, SandboxTemplates: in.SandboxTemplates, DataPlans: in.DataPlans, Skills: in.Skills, McpServers: in.McpServers, Warnings: in.Warnings, ArtifactTypes: in.ArtifactTypes,
-				Verify: in.Project.Verify, Source: source, RunsOn: in.Project.RunsOn}
+			snap := f.snap
 			if api.UntrustedRunSource(source) {
 				snap.UntrustedInputs = slices.Sorted(maps.Keys(inputs))
 			}
-			for _, p := range in.Project.Packs {
-				snap.Packs = append(snap.Packs, p.Name)
-			}
-			if resource.NeedsRepo(in.Workflow) {
+			if f.needsRepo {
 				if snap.BaseCommit, err = s.baseCommit(ctx, project, snap.Repo); err != nil {
 					return nil, err
 				}
 			}
+			in := f.in
 			row, err := engine.CreateRun(ctx, q, engine.NewRun{OrgID: in.OrgID, ProjectID: in.ProjectID, WorkflowRevID: in.WorkflowRevID,
 				Project: project, Workflow: workflow, Snapshot: snap, Inputs: inputs, TriggeredBy: actor, Schedule: hooks.schedule}, s.now())
 			if err != nil {

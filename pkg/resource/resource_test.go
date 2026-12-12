@@ -119,7 +119,7 @@ func TestParseRejects(t *testing.T) {
 		},
 		{
 			name: "bad node type",
-			doc:  "apiVersion: bloomery.dev/v1alpha1\nkind: Workflow\nmetadata: {name: w, scope: project/p}\nspec: {start: a, nodes: {a: {type: subflow}}}",
+			doc:  "apiVersion: bloomery.dev/v1alpha1\nkind: Workflow\nmetadata: {name: w, scope: project/p}\nspec: {start: a, nodes: {a: {type: teleport}}}",
 			want: "/spec/nodes/a/type",
 		},
 	}

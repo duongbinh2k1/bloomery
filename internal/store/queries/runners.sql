@@ -100,7 +100,7 @@ UPDATE node_instances SET cost_usd = cost_usd + sqlc.arg(cost_usd)::numeric WHER
 
 -- name: AddRunCost :one
 UPDATE runs SET cost_usd = cost_usd + sqlc.arg(cost_usd)::numeric WHERE id = sqlc.arg(id)
-RETURNING parent_run_id;
+RETURNING parent_run_id, parent_node_id;
 
 -- name: ClaimUncommentedMergeRequest :one
 -- A merge request whose run has a run attestation and whose verification

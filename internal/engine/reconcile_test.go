@@ -33,7 +33,7 @@ func testSnapshot() Snapshot {
 				"notify":   {Type: api.NodeAction, Action: "chat.post", With: map[string]any{"text": "done ${{ run.id }}", "n": float64(1)}},
 				"fan": {Type: api.NodeForeach, Items: "inputs.stories", MaxParallel: 2, Next: "notify",
 					Template: &api.Node{Type: api.NodeAgent, Agent: "default", Prompt: "Story ${{ item.id }} (#${{ index }})"}},
-				"later":    {Type: "subflow"},
+				"later":    {Type: "teleport"},
 				"pair":     {Type: api.NodeHuman, Approvers: &api.Approvers{Role: "lead", Count: 2}},
 				"strict":   {Type: api.NodeHuman},
 				"open":     {Type: api.NodeWait, Signal: "go"},
@@ -706,7 +706,7 @@ func TestReconcile(t *testing.T) {
 				func() Node { n := doneDesign; n.Outputs = map[string]any{"pr": "7"}; return n }(),
 				nd("g", "check", 1, api.NodeGate, NodeReady)}},
 			check: func(t *testing.T, d Decision) { spawned(t, d, "notify", 1) }},
-		{name: "unsupported node type fails", state: RunState{Run: run(RunRunning), Nodes: []Node{nd("f", "later", 1, "subflow", NodeReady)}},
+		{name: "unsupported node type fails", state: RunState{Run: run(RunRunning), Nodes: []Node{nd("f", "later", 1, "teleport", NodeReady)}},
 			check: func(t *testing.T, d Decision) {
 				require.Equal(t, ErrCodeUnsupported, onlyTransition(t, d, "f", NodeFailed).Error.Code)
 			}},

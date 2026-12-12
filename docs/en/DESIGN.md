@@ -417,11 +417,13 @@ spec:
 | `wait` | server | Waits for a signal (API or inbound webhook), with timeout; a `failOn` signal fails it |
 | `foreach` | server | Creates a child NodeInstance per item, bounded parallelism, then integrates |
 | `action` | server (plugin) | Calls a plugin action (`scm.openMergeRequest`, `scm.comment`…). Approval requests reach chat without an action node (ADR 0037) |
-| `subflow` | server | **v0.2.** Calls another workflow, max depth 3 |
+| `subflow` | server | Runs another workflow as a child run and takes its outputs, max depth 3 (ADR 0044) |
 
 New node types are registered through the `NodeType` plugin interface (section 23).
 
 As built (M7), `foreach`: `items` is evaluated once when the node starts and must be a list (at most 100 items); it is kept in the node's `outputs.items`. Each item gets a child NodeInstance with the foreach's key and visit, its `item_index` and `parent_node_id`, running the `template` (agent or script) with `item` and `index` in scope; children beyond `maxParallel` wait as `pending`. A failed child fails the run. Once every child succeeded the foreach enqueues one `integrate` task; when it succeeds the foreach succeeds with `outputs.results` (the children's outputs in item order) and `outputs.merged`. An empty list succeeds at once. Children are not visible in `nodes[...]` (the foreach is); their node attestations are named `<key>#<visit>[<index>]`. Children share the foreach's key, so `budget.nodeUsdMax` caps the foreach as a whole. The mock harness sees a child as `<key>[<index>]` and looks that step up before `<key>`.
+
+As built (ADR 0044), `subflow`: `workflow` names a workflow of the same project or its packs and `with` (templates, rendered when the node starts) becomes the child run's inputs. Every called workflow is resolved when the calling run starts and frozen into its snapshot (`Snapshot.Subflows`, recursively); starting the run is refused when one is missing, `with` leaves out a required input or names an undeclared one, workflows call each other in a cycle, or nesting goes deeper than three levels. The decision that starts the node creates the child run in the same transaction: same project, `triggeredBy` the node's, the parent's run source (an untrusted source makes every child input untrusted), base commit the parent's head, and a run ceiling of the lower of the child's `budget.runUsdMax` and what the parent may still spend on the node (none left blocks the node on budget). The node is `running` until the child ends: when it succeeds the node succeeds with the child's `outputs`; when it fails or is canceled the node fails with `subflow_failed`. A child whose parent has finished cancels itself ("parent run finished"). No transaction writes another run: the worker wakes the parent and children of a run that finished after its commit, and the sweeper wakes those a crash left waiting. Task costs count on the child's node and run and on every parent subflow node and run. A workflow's `outputs` (name → template) are rendered when a run succeeds and stored on it (`Run.outputs`); a rendering error fails the run.
 
 ### 8.3 Expressions
 
@@ -1419,6 +1421,7 @@ Recorded in `docs/adr/NNNN-<name>.md` using the template: Context, Decision, Con
 | 0041 | Runs started from untrusted content |
 | 0042 | Runner pools and placement |
 | 0043 | Roles from identity provider groups |
+| 0044 | Subflows |
 
 ---
 

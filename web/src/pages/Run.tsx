@@ -54,6 +54,16 @@ export function RunPage() {
           </div>
           <dl className="meta">
             <Fact k="by" v={r.triggeredBy} />
+            {r.parentRunId && (
+              <Fact
+                k="subflow of"
+                v={
+                  <Link className="mono" to={`/runs/${r.parentRunId}`}>
+                    {shortId(r.parentRunId)}
+                  </Link>
+                }
+              />
+            )}
             {r.source && (
               <Fact
                 k="from"
@@ -69,6 +79,7 @@ export function RunPage() {
             <Fact k={terminal(r.status) ? "took" : "elapsed"} v={<span className="mono">{span(r.startedAt ?? r.createdAt, r.finishedAt)}</span>} />
             <Fact k="branch" v={<span className="mono">{r.branch || "—"}</span>} />
             <Fact k="created" v={when(r.createdAt)} />
+            {r.outputs && Object.keys(r.outputs).length > 0 && <Fact k="outputs" v={<span className="mono">{JSON.stringify(r.outputs)}</span>} />}
           </dl>
         </div>
         <div className="run-actions">
@@ -179,6 +190,11 @@ function NodePanel({ nodes, nodeKey }: { nodes: NodeInstance[]; nodeKey: string 
       </dl>
       {n.feedback && <p className="feedback">{n.feedback}</p>}
       {n.queuedOn && <p className="hint">{waitingFor(n.queuedOn)}</p>}
+      {n.childRunId && (
+        <p className="hint">
+          Runs as <Link className="mono" to={`/runs/${n.childRunId}`}>{shortId(n.childRunId)}</Link>
+        </p>
+      )}
       {n.error && (
         <div className="error">
           <strong>{n.error.code}</strong> {n.error.message}
@@ -264,6 +280,11 @@ function NodesTab({ nodes, selected }: { nodes: NodeInstance[]; selected?: strin
               {n.itemIndex !== undefined && <span className="note"> item {n.itemIndex}</span>}
               {n.feedback && <div className="feedback">{n.feedback}</div>}
               {n.queuedOn && <div className="note">{waitingFor(n.queuedOn)}</div>}
+              {n.childRunId && (
+                <div className="note">
+                  run <Link className="mono" to={`/runs/${n.childRunId}`}>{shortId(n.childRunId)}</Link>
+                </div>
+              )}
               {n.error && (
                 <div className="note">
                   <strong>{n.error.code}</strong> {n.error.message}

@@ -43,14 +43,13 @@ governed.
 - Protected check files set by policy for every project: a change to a
   lint config or architecture test fails the task, or waits for a named
   role to approve it.
+- Subflows: a workflow step that runs another workflow, for shared steps
+  such as a security review and for chains from an epic to features.
 
 ### Planned
 
 - **SCIM.** The identity provider pushes users and groups, and
   deactivating a user revokes their sessions and tokens.
-- **Subflows.** A workflow step that runs another workflow, for chains
-  from an epic to features and for shared steps such as a security
-  review.
 - **Reviewing artifacts in the Inbox.** The spec or design an approver
   is asked to sign off, rendered next to the decision.
 - **An AI inventory report.** Harnesses, models, Skills and MCP servers in

@@ -111,7 +111,10 @@ func loadState(ctx context.Context, q *db.Queries, row db.Run) (RunState, error)
 	st.Run = Run{
 		ID: idString(row.ID), Status: RunStatus(row.Status), Inputs: inputs, TriggeredBy: row.TriggeredBy,
 		Branch: row.Branch, CancelRequested: row.CancelRequestedBy.Valid, CancelReason: row.CancelReason.String,
-		Version: row.Version, CostUSD: numeric(row.CostUsd), BudgetUSD: optNumeric(row.BudgetUsd),
+		Version: row.Version, CostUSD: numeric(row.CostUsd), BudgetUSD: optNumeric(row.BudgetUsd), Depth: int(row.Depth),
+	}
+	if err := loadFamily(ctx, q, row, &st); err != nil {
+		return st, err
 	}
 	nodes, err := q.ListNodes(ctx, row.ID)
 	if err != nil {
@@ -169,6 +172,36 @@ func loadState(ctx context.Context, q *db.Queries, row db.Run) (RunState, error)
 			SHA256: fmt.Sprintf("%x", a.Sha256)})
 	}
 	return st, nil
+}
+
+// loadFamily reads the status of the run's parent and of the runs its
+// subflow nodes started (ADR 0044). These are plain reads: a reconcile
+// locks only its own run.
+func loadFamily(ctx context.Context, q *db.Queries, row db.Run, st *RunState) error {
+	if row.ParentRunID.Valid {
+		status, err := q.GetRunStatus(ctx, row.ParentRunID)
+		if err != nil {
+			return fmt.Errorf("load parent run: %w", err)
+		}
+		st.Parent = &ParentRun{ID: idString(row.ParentRunID), Status: RunStatus(status)}
+	}
+	children, err := q.ListChildRuns(ctx, row.ID)
+	if err != nil {
+		return fmt.Errorf("list child runs: %w", err)
+	}
+	for _, c := range children {
+		outputs, err := decodeMap(c.Outputs)
+		if err != nil {
+			return fmt.Errorf("decode outputs of run %s: %w", idString(c.ID), err)
+		}
+		cerr, err := decodeError(c.Error)
+		if err != nil {
+			return fmt.Errorf("decode error of run %s: %w", idString(c.ID), err)
+		}
+		st.Children = append(st.Children, ChildRun{ID: idString(c.ID), NodeID: optID(c.ParentNodeID),
+			Status: RunStatus(c.Status), Outputs: outputs, Error: cerr})
+	}
+	return nil
 }
 
 func nodeFromRow(n db.NodeInstance) (Node, error) {

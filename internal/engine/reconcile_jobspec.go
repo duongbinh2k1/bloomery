@@ -29,16 +29,9 @@ type job struct {
 // Node layer added (DESIGN §10.3). The task id is added by Apply and
 // credentials at lease time.
 func (b *builder) jobSpec(n Node, spec api.Node, attempt int) (job, *Error) {
-	layers := append([]policy.Layer(nil), b.snap.PolicyLayers...)
-	if spec.Policy != nil {
-		layers = append(layers, policy.Layer{Name: "node/" + n.Key, Body: *spec.Policy})
-	}
-	eff, err := b.r.policy.Merge(layers)
-	if err != nil {
-		return job{}, policyErr("policy: %v", err)
-	}
-	if len(eff.Violations) > 0 { // DESIGN §10.3: hit at runtime → blocked(policy); v0.1 fails the node
-		return job{}, policyErr("policy violation: %s", eff.Violations[0].String())
+	eff, perr := b.nodePolicy(n, spec)
+	if perr != nil {
+		return job{}, perr
 	}
 	pv := policyView(eff.Values)
 	repo := b.snap.Repo
@@ -539,6 +532,23 @@ func (b *builder) parse(tmpl string) (*expr.Template, *Error) {
 		return nil, &Error{Code: ErrCodeExpression, Message: err.Error()}
 	}
 	return t, nil
+}
+
+// nodePolicy is the effective policy with the Node layer added (DESIGN
+// §10.3).
+func (b *builder) nodePolicy(n Node, spec api.Node) (policy.Effective, *Error) {
+	layers := append([]policy.Layer(nil), b.snap.PolicyLayers...)
+	if spec.Policy != nil {
+		layers = append(layers, policy.Layer{Name: "node/" + n.Key, Body: *spec.Policy})
+	}
+	eff, err := b.r.policy.Merge(layers)
+	if err != nil {
+		return eff, policyErr("policy: %v", err)
+	}
+	if len(eff.Violations) > 0 { // DESIGN §10.3: hit at runtime → blocked(policy); v0.1 fails the node
+		return eff, policyErr("policy violation: %s", eff.Violations[0].String())
+	}
+	return eff, nil
 }
 
 func (b *builder) render(tmpl string, vars expr.Vars) (string, *Error) {

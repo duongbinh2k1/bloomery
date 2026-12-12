@@ -186,6 +186,9 @@ type WorkflowSpec struct {
 	OnBaseMoved string `json:"onBaseMoved,omitempty" jsonschema:"enum=ignore,enum=fail,default=ignore"`
 	// Triggers lets SCM events start the workflow (ADR 0029).
 	Triggers *Triggers `json:"triggers,omitempty"`
+	// Outputs are rendered when a run succeeds; a subflow node calling the
+	// workflow gets them as its outputs (ADR 0044).
+	Outputs map[string]string `json:"outputs,omitempty"`
 }
 
 // Triggers are the SCM events that may start a workflow (ADR 0029).
@@ -226,12 +229,18 @@ const (
 	NodeWait    = "wait"
 	NodeForeach = "foreach"
 	NodeAction  = "action"
+	// NodeSubflow runs another workflow as a child run (ADR 0044).
+	NodeSubflow = "subflow"
 )
+
+// MaxSubflowDepth is how many levels of subflows may nest below a run
+// started by a person, a schedule or an event (ADR 0044).
+const MaxSubflowDepth = 3
 
 // Node is one workflow node. Which fields apply depends on Type; the
 // workflow validator rejects fields that do not belong to the type.
 type Node struct {
-	Type string `json:"type" jsonschema:"required,enum=agent,enum=script,enum=gate,enum=human,enum=wait,enum=foreach,enum=action"`
+	Type string `json:"type" jsonschema:"required,enum=agent,enum=script,enum=gate,enum=human,enum=wait,enum=foreach,enum=action,enum=subflow"`
 	Next string `json:"next,omitempty"`
 	// RunBy is the job role allowed to trigger or re-run the node.
 	RunBy  string      `json:"runBy,omitempty"`
@@ -284,9 +293,12 @@ type Node struct {
 	Integrate   *Integrate `json:"integrate,omitempty"`
 	Template    *Node      `json:"template,omitempty"`
 
-	// action
+	// action; With is also a subflow's inputs
 	Action string         `json:"action,omitempty"`
 	With   map[string]any `json:"with,omitempty"`
+
+	// subflow (ADR 0044)
+	Workflow string `json:"workflow,omitempty" jsonschema:"description=Workflow of the same project or its packs to run as a child run"`
 }
 
 // NodeContext is what an agent node reads before it starts.

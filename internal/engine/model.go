@@ -118,6 +118,11 @@ const (
 	ErrCodeMergeConflict = "merge_conflict"
 	// ErrCodeBaseMoved marks a node failed by onBaseMoved: fail (DESIGN §18.1).
 	ErrCodeBaseMoved = "base_moved"
+	// ErrCodeSubflowFailed marks a subflow node whose child run failed or
+	// was canceled (ADR 0044).
+	ErrCodeSubflowFailed = "subflow_failed"
+	// ErrCodeCanceled marks a canceled run.
+	ErrCodeCanceled = "canceled"
 )
 
 // Error explains why a node or run failed.
@@ -176,6 +181,16 @@ type Snapshot struct {
 	UntrustedInputs []string `json:"untrustedInputs,omitempty"`
 	// RunsOn is the project's placement of its runner tasks (ADR 0042).
 	RunsOn *api.RunsOn `json:"runsOn,omitempty"`
+	// Subflows are the workflows the run's subflow nodes call, frozen with
+	// it, by name (ADR 0044).
+	Subflows map[string]FrozenSubflow `json:"subflows,omitempty"`
+}
+
+// FrozenSubflow is a called workflow as it was when the calling run
+// started: a child run's snapshot without its base commit.
+type FrozenSubflow struct {
+	WorkflowRevID string   `json:"workflowRevId"`
+	Snapshot      Snapshot `json:"snapshot"`
 }
 
 // RepoSnapshot is the repository a run works on.
@@ -205,6 +220,23 @@ type Run struct {
 	CostUSD   float64
 	BudgetUSD *float64
 	Version   int64
+	// Depth counts the subflows above the run: 0 for a top-level run.
+	Depth int
+}
+
+// ParentRun is the run whose subflow node started this one (ADR 0044).
+type ParentRun struct {
+	ID     string
+	Status RunStatus
+}
+
+// ChildRun is a run a subflow node started (ADR 0044).
+type ChildRun struct {
+	ID      string
+	NodeID  string
+	Status  RunStatus
+	Outputs map[string]any
+	Error   *Error
 }
 
 // Node is one NodeInstance.
@@ -296,6 +328,10 @@ type RunState struct {
 	Approvals []Approval
 	Signals   []Signal
 	Artifacts []Artifact
+	// Parent is set on a child run; Children are the runs this run's
+	// subflow nodes started.
+	Parent   *ParentRun
+	Children []ChildRun
 }
 
 // NodeSpawn creates a new NodeInstance in state ready (pending when
@@ -360,6 +396,20 @@ type RunTransition struct {
 	Version int64
 	To      RunStatus
 	Error   *Error
+	// Outputs are the workflow's outputs, set when it succeeds (ADR 0044).
+	Outputs map[string]any
+}
+
+// ChildRunSpec starts a child run for a subflow node (ADR 0044).
+type ChildRunSpec struct {
+	NodeID        string
+	Workflow      string
+	WorkflowRevID string
+	Snapshot      Snapshot
+	Inputs        map[string]any
+	TriggeredBy   string
+	// BudgetUSD is the child's run ceiling; nil leaves its policy's.
+	BudgetUSD *float64
 }
 
 // Event is an outbox event (DESIGN §21).
@@ -386,6 +436,7 @@ type Decision struct {
 	ConsumeSignals []SignalConsumption
 	Artifacts      []ArtifactSpec
 	RunTransition  *RunTransition
+	StartRuns      []ChildRunSpec
 	Events         []Event
 	// WakeAt asks for another reconcile at that time (e.g. a wait timeout).
 	WakeAt *time.Time
@@ -395,5 +446,5 @@ type Decision struct {
 func (d Decision) Empty() bool {
 	return len(d.CreateNodes) == 0 && len(d.Transitions) == 0 && len(d.EnqueueTasks) == 0 &&
 		len(d.CancelTasks) == 0 && len(d.ConsumeSignals) == 0 && len(d.Artifacts) == 0 &&
-		d.RunTransition == nil && len(d.Events) == 0
+		d.RunTransition == nil && len(d.StartRuns) == 0 && len(d.Events) == 0
 }

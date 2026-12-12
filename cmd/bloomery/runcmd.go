@@ -247,8 +247,15 @@ func printRun(w io.Writer, r *bloomeryv1.Run, output string) error {
 		}
 		_, _ = fmt.Fprintln(w)
 	}
+	if p := r.GetParentRunId(); p != "" {
+		_, _ = fmt.Fprintf(w, "Subflow of run %s\n", p)
+	}
 	if e := r.GetError(); e != nil {
 		_, _ = fmt.Fprintf(w, "Error: [%s] %s (node %s)\n", e.GetCode(), e.GetMessage(), e.GetNode())
+	}
+	if o := r.GetOutputs(); o != nil {
+		raw, _ := json.Marshal(o.AsMap())
+		_, _ = fmt.Fprintf(w, "Outputs: %s\n", raw)
 	}
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
 	_, _ = fmt.Fprintln(tw, "NODE\tVISIT\tTYPE\tSTATUS\tDETAIL")
@@ -261,6 +268,8 @@ func printRun(w io.Writer, r *bloomeryv1.Run, output string) error {
 			detail = "feedback: " + strings.ReplaceAll(n.GetFeedback(), "\n", " / ")
 		case n.GetQueuedOn() != nil:
 			detail = waitingFor(n.GetQueuedOn())
+		case n.GetChildRunId() != "":
+			detail = "run " + n.GetChildRunId()
 		}
 		_, _ = fmt.Fprintf(tw, "%s\t%d\t%s\t%s\t%s\n", nodeName(n), n.GetVisit(), n.GetType(), n.GetStatus(), detail)
 	}
@@ -290,6 +299,9 @@ func runJSON(r *bloomeryv1.Run) map[string]any {
 	for _, n := range r.GetNodes() {
 		node := map[string]any{"id": n.GetId(), "key": n.GetKey(), "visit": n.GetVisit(), "type": n.GetType(),
 			"status": n.GetStatus(), "feedback": n.GetFeedback(), "outputs": n.GetOutputs().AsMap()}
+		if c := n.GetChildRunId(); c != "" {
+			node["childRunId"] = c
+		}
 		if q := n.GetQueuedOn(); q != nil {
 			node["queuedOn"] = map[string]any{"pool": q.GetPool(), "labels": q.GetLabels()}
 		}
@@ -311,6 +323,12 @@ func runJSON(r *bloomeryv1.Run) map[string]any {
 		"source": r.GetSource(), "untrustedInputs": r.GetUntrustedInputs()}
 	if r.BudgetUsd != nil {
 		out["budgetUsd"] = r.GetBudgetUsd()
+	}
+	if p := r.GetParentRunId(); p != "" {
+		out["parentRunId"], out["parentNodeId"] = p, r.GetParentNodeId()
+	}
+	if o := r.GetOutputs(); o != nil {
+		out["outputs"] = o.AsMap()
 	}
 	if e := r.GetError(); e != nil {
 		out["error"] = map[string]any{"code": e.GetCode(), "message": e.GetMessage(), "node": e.GetNode()}

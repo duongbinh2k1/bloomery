@@ -97,6 +97,7 @@ func (v *wfValidator) addf(path, format string, args ...any) {
 func (v *wfValidator) run() {
 	v.checkPolicy("spec.policy", v.spec.Policy)
 	v.checkTriggers()
+	v.checkOutputs()
 	if _, ok := v.spec.Nodes[v.spec.Start]; !ok {
 		v.addf("spec.start", "node %q does not exist", v.spec.Start)
 	}
@@ -259,6 +260,7 @@ var nodeFields = map[string][]string{
 	api.NodeWait:    {"signal", "match", "timeout", "failOn"},
 	api.NodeForeach: {"items", "maxParallel", "integrate", "template", "runsOn"},
 	api.NodeAction:  {"action", "with"},
+	api.NodeSubflow: {"workflow", "with"},
 }
 
 func setFields(n api.Node) []string {
@@ -276,6 +278,7 @@ func setFields(n api.Node) []string {
 		{"signal", n.Signal != ""}, {"match", n.Match != ""}, {"timeout", n.Timeout != ""}, {"failOn", len(n.FailOn) > 0},
 		{"items", n.Items != ""}, {"maxParallel", n.MaxParallel != 0}, {"integrate", n.Integrate != nil},
 		{"template", n.Template != nil}, {"action", n.Action != ""}, {"with", n.With != nil},
+		{"workflow", n.Workflow != ""},
 	}
 	var out []string
 	for _, f := range all {
@@ -350,8 +353,26 @@ func (v *wfValidator) checkNode(path string, n api.Node, env *expr.Env) {
 	case api.NodeAction:
 		v.require(path+".action", n.Action)
 		v.templatesIn(path+".with", n.With, env)
+	case api.NodeSubflow:
+		if v.require(path+".workflow", n.Workflow) && !api.ValidName(n.Workflow) {
+			v.addf(path+".workflow", "%q is not a workflow name", n.Workflow)
+		}
+		v.templatesIn(path+".with", n.With, env)
 	}
 }
+
+// checkOutputs compiles the templates a run renders when it succeeds.
+func (v *wfValidator) checkOutputs() {
+	for _, name := range slices.Sorted(maps.Keys(v.spec.Outputs)) {
+		path := "spec.outputs." + name
+		if !outputNamePattern.MatchString(name) {
+			v.addf(path, "output names are letters, digits and '_', starting with a letter")
+		}
+		v.template(path, v.spec.Outputs[name], v.envs.node)
+	}
+}
+
+var outputNamePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,62}$`)
 
 // checkLessons bounds what an agent node may propose (ADR 0026).
 func (v *wfValidator) checkLessons(path string, l *api.NodeLessons) {

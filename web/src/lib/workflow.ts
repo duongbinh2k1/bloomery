@@ -31,6 +31,8 @@ function detail(node: Obj): string {
       return str(node.action);
     case "gate":
       return "checks a condition";
+    case "subflow":
+      return str(node.workflow) ? `runs workflow ${str(node.workflow)}` : "";
     default:
       return "";
   }

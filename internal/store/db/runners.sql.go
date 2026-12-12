@@ -27,7 +27,7 @@ func (q *Queries) AddNodeCost(ctx context.Context, arg AddNodeCostParams) error 
 
 const addRunCost = `-- name: AddRunCost :one
 UPDATE runs SET cost_usd = cost_usd + $1::numeric WHERE id = $2
-RETURNING parent_run_id
+RETURNING parent_run_id, parent_node_id
 `
 
 type AddRunCostParams struct {
@@ -35,11 +35,16 @@ type AddRunCostParams struct {
 	ID      pgtype.UUID
 }
 
-func (q *Queries) AddRunCost(ctx context.Context, arg AddRunCostParams) (pgtype.UUID, error) {
+type AddRunCostRow struct {
+	ParentRunID  pgtype.UUID
+	ParentNodeID pgtype.UUID
+}
+
+func (q *Queries) AddRunCost(ctx context.Context, arg AddRunCostParams) (AddRunCostRow, error) {
 	row := q.db.QueryRow(ctx, addRunCost, arg.CostUsd, arg.ID)
-	var parent_run_id pgtype.UUID
-	err := row.Scan(&parent_run_id)
-	return parent_run_id, err
+	var i AddRunCostRow
+	err := row.Scan(&i.ParentRunID, &i.ParentNodeID)
+	return i, err
 }
 
 const claimJoinToken = `-- name: ClaimJoinToken :one

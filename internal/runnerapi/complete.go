@@ -415,24 +415,27 @@ func (s *Service) record(ctx context.Context, q *db.Queries, r *Runner, t db.Tas
 	return status, engine.Wake(ctx, q, row.RunID, now)
 }
 
-// rollUpCost adds a task's charge to its node, its run and every parent run
-// (DESIGN §16.2), in the completion transaction.
+// rollUpCost adds a task's charge to its node, its run, and every parent
+// run with the subflow node that started its child (DESIGN §16.2, ADR
+// 0044), in the completion transaction.
 func rollUpCost(ctx context.Context, q *db.Queries, t db.Task, cost pgtype.Numeric) error {
-	if err := q.AddNodeCost(ctx, db.AddNodeCostParams{CostUsd: cost, ID: t.NodeID}); err != nil {
-		return fmt.Errorf("add node cost: %w", err)
-	}
+	node := t.NodeID
 	for run, depth := t.RunID, 0; run.Valid; depth++ {
 		if depth > maxRunDepth {
 			return fmt.Errorf("add run cost: run %s nests deeper than %d", audit.UUIDString(t.RunID), maxRunDepth)
+		}
+		if err := q.AddNodeCost(ctx, db.AddNodeCostParams{CostUsd: cost, ID: node}); err != nil {
+			return fmt.Errorf("add node cost: %w", err)
 		}
 		parent, err := q.AddRunCost(ctx, db.AddRunCostParams{CostUsd: cost, ID: run})
 		if err != nil {
 			return fmt.Errorf("add run cost: %w", err)
 		}
-		run = parent
+		run, node = parent.ParentRunID, parent.ParentNodeID
 	}
 	return nil
 }
 
-// maxRunDepth bounds the parent chain walk; runs nest far less (DESIGN §8.3).
+// maxRunDepth bounds the parent chain walk; subflows nest at most
+// api.MaxSubflowDepth levels (ADR 0044).
 const maxRunDepth = 64

@@ -234,6 +234,13 @@ func toRunRow(r db.Run) *bloomeryv1.Run {
 		TriggeredBy: r.TriggeredBy, Branch: r.Branch, CreatedAt: timestamppb.New(r.CreatedAt.Time),
 		CancelRequested: r.CancelRequestedBy.Valid,
 	}
+	if r.ParentRunID.Valid {
+		out.ParentRunId, out.ParentNodeId = audit.UUIDString(r.ParentRunID), audit.UUIDString(r.ParentNodeID)
+	}
+	var outputs map[string]any
+	if json.Unmarshal(r.Outputs, &outputs) == nil && outputs != nil {
+		out.Outputs, _ = structpb.NewStruct(outputs)
+	}
 	if snap, err := engine.DecodeSnapshot(r.Snapshot); err == nil {
 		out.WorkflowGeneration = snap.WorkflowGeneration
 		out.Source, out.UntrustedInputs = snap.Source, snap.UntrustedInputs
@@ -264,11 +271,15 @@ func toRun(v runs.View) *bloomeryv1.Run {
 	for _, t := range v.State.Tasks {
 		latest[t.NodeID] = t
 	}
+	children := map[string]string{}
+	for _, c := range v.State.Children {
+		children[c.NodeID] = c.ID
+	}
 	for _, n := range v.State.Nodes {
 		pn := &bloomeryv1.NodeInstance{
 			Id: n.ID, Key: n.Key, Visit: int32(n.Visit), Type: n.Type, Status: string(n.Status),
 			Error: toRunError(n.Error), Feedback: n.Feedback, ReadyAt: timestamppb.New(n.ReadyAt),
-			CostUsd: n.CostUSD, BudgetUsd: n.BudgetUSD, ParentId: n.ParentID,
+			CostUsd: n.CostUSD, BudgetUsd: n.BudgetUSD, ParentId: n.ParentID, ChildRunId: children[n.ID],
 		}
 		if n.ItemIndex != nil {
 			i := int32(*n.ItemIndex) //nolint:gosec // bounded by engine.MaxForeachItems
