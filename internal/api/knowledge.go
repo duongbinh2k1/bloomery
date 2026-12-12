@@ -29,12 +29,16 @@ func (h *KnowledgeHandler) SearchKnowledge(ctx context.Context, req *connect.Req
 	if err != nil {
 		return nil, toConnectError(ctx, h.log, err)
 	}
-	out := &bloomeryv1.SearchKnowledgeResponse{Passages: make([]*bloomeryv1.KnowledgePassage, len(ps))}
+	return connect.NewResponse(&bloomeryv1.SearchKnowledgeResponse{Passages: passagesPB(ps)}), nil
+}
+
+func passagesPB(ps []knowledge.Passage) []*bloomeryv1.KnowledgePassage {
+	out := make([]*bloomeryv1.KnowledgePassage, len(ps))
 	for i, p := range ps {
-		out.Passages[i] = &bloomeryv1.KnowledgePassage{Source: p.Source, SourceScope: p.Scope, DocumentId: p.DocID, Title: p.Title,
+		out[i] = &bloomeryv1.KnowledgePassage{Source: p.Source, SourceScope: p.Scope, DocumentId: p.DocID, Title: p.Title,
 			Uri: p.URI, Version: p.Version, Digest: p.Digest, Heading: p.Heading, Text: p.Text, Score: p.Score}
 	}
-	return connect.NewResponse(out), nil
+	return out
 }
 
 // ListKnowledgeSources implements KnowledgeService.ListKnowledgeSources.

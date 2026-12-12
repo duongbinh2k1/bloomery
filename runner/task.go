@@ -21,6 +21,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
+	"github.com/duongbinh2k1/bloomery/pkg/evidence"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/data"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
@@ -58,9 +59,11 @@ type jobSpec struct {
 	Timeouts struct {
 		TaskMinutes int `json:"taskMinutes"`
 	} `json:"timeouts"`
-	Agent   *agentSection   `json:"agent"`
-	Verify  *verifySpec     `json:"verify"`
-	Sandbox *sandboxSection `json:"sandbox"`
+	Agent *agentSection `json:"agent"`
+	// Knowledge holds the agent's knowledge queries (ADR 0026).
+	Knowledge *knowledgeSection `json:"knowledge"`
+	Verify    *verifySpec       `json:"verify"`
+	Sandbox   *sandboxSection   `json:"sandbox"`
 	// Scan configures the secret scan before push (ADR 0032).
 	Scan *struct {
 		SecretAllow []string `json:"secretAllow"`
@@ -134,6 +137,8 @@ type execution struct {
 	secretScan string
 	// skills are the bundles installed for the agent (ADR 0025).
 	skills []harness.Skill
+	// knowledge lists the documents given to the agent (ADR 0026).
+	knowledge []evidence.KnowledgeRef
 	// mcp routes the task's http MCP servers through the runner's gateway;
 	// mcpBase is the URL prefix the sandbox uses (ADR 0025).
 	mcp     *mcpRoute
@@ -324,6 +329,10 @@ func (x *execution) work(ctx context.Context, sb sandbox.Sandbox) (outcome, erro
 			return out, err
 		}
 		x.skills = skills
+		note, err := x.fetchKnowledge(ctx, sb)
+		if err != nil {
+			return out, err
+		}
 		key, err := x.modelKey(ctx)
 		if err != nil {
 			return out, err
@@ -333,7 +342,7 @@ func (x *execution) work(ctx context.Context, sb sandbox.Sandbox) (outcome, erro
 			MCPServers: x.mcpServers(ctx), GatewayURL: gatewayURL, VirtualKey: key}); err != nil {
 			return out, fail("harness_failed", "prepare: %v", err)
 		}
-		res, err := x.agentLoop(ctx, sb, h, harness.RunRequest{Prompt: a.Prompt, SystemPrompt: systemPrompt,
+		res, err := x.agentLoop(ctx, sb, h, harness.RunRequest{Prompt: a.Prompt, SystemPrompt: systemPrompt + note,
 			TaskID: x.spec.TaskID, NodeKey: x.spec.workKey(), Env: x.dataEnv, Stdout: stdout, Stderr: stderr})
 		out.usage = res.Usage
 		if err != nil {

@@ -239,8 +239,8 @@ của agent: hãy đọc trước khi gắn nhãn.
 ## Knowledge source
 
 Knowledge source giúp một project tìm được tài liệu của công ty:
-handbook, ADR, runbook (ADR 0026). Bản này đánh index và tìm kiếm;
-agent sẽ đọc chúng ở bản sau.
+handbook, ADR, runbook (ADR 0026). Node agent nhận các đoạn tài liệu từ
+đó qua `context.knowledge` ([Tri thức của công ty](workflows.md#tri-thuc-cua-cong-ty)).
 
 1. Cấu hình connector trong server.yaml. Connector giữ credential và các
    giới hạn mà source phải nằm trong, nên người apply resource không thể

@@ -1,6 +1,6 @@
 # 0026. Knowledge sources: permission-aware retrieval for agents
 
-- Status: accepted (2026-12-12; step A built, see "Steps")
+- Status: accepted (2026-12-12; steps A and B built, see "Steps")
 - Date: 2026-12-11
 - Milestone: v0.2
 
@@ -122,8 +122,13 @@ without a person approving it.
   `KnowledgeService` (`SearchKnowledge`, `ListKnowledgeSources`, `SyncKnowledgeSource`) with
   `bloomery knowledge search|list|sync`, and the policy fields
   `knowledge.allowedSources` and `knowledge.maxClassification`.
-- **B:** `context.knowledge` on nodes, resolved by the runner; passages in
-  the attestation.
+- **B (built):** `context.knowledge` on agent nodes (at most 5 queries,
+  `k` up to 20), rendered and frozen in the JobSpec; the runner's
+  `FetchKnowledge` call (lease-authenticated, like `FetchSkillBundle`)
+  runs only those queries, as the run's principal, under both the
+  project's current policy and the task's frozen policy; passages go to
+  `.bloomery/knowledge.md` as quoted text (never committed), and the
+  documents read are listed in the task attestation (`knowledge`).
 - **C:** the `bloomery-knowledge` MCP server in the runner's gateway and
   `knowledge.requirePinned`.
 - **D:** lessons.

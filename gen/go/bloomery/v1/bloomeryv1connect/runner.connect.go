@@ -51,6 +51,9 @@ const (
 	// RunnerServiceFetchSkillBundleProcedure is the fully-qualified name of the RunnerService's
 	// FetchSkillBundle RPC.
 	RunnerServiceFetchSkillBundleProcedure = "/bloomery.v1.RunnerService/FetchSkillBundle"
+	// RunnerServiceFetchKnowledgeProcedure is the fully-qualified name of the RunnerService's
+	// FetchKnowledge RPC.
+	RunnerServiceFetchKnowledgeProcedure = "/bloomery.v1.RunnerService/FetchKnowledge"
 )
 
 // RunnerServiceClient is a client for the bloomery.v1.RunnerService service.
@@ -72,6 +75,9 @@ type RunnerServiceClient interface {
 	// FetchSkillBundle returns a skill bundle the leased task's JobSpec names
 	// by digest (ADR 0025). Other digests are refused.
 	FetchSkillBundle(context.Context, *connect.Request[v1.FetchSkillBundleRequest]) (*connect.Response[v1.FetchSkillBundleResponse], error)
+	// FetchKnowledge resolves the leased task's knowledge queries, frozen in
+	// its JobSpec, with the run's principal and the task's policy (ADR 0026).
+	FetchKnowledge(context.Context, *connect.Request[v1.FetchKnowledgeRequest]) (*connect.Response[v1.FetchKnowledgeResponse], error)
 }
 
 // NewRunnerServiceClient constructs a client for the bloomery.v1.RunnerService service. By default,
@@ -127,6 +133,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("FetchSkillBundle")),
 			connect.WithClientOptions(opts...),
 		),
+		fetchKnowledge: connect.NewClient[v1.FetchKnowledgeRequest, v1.FetchKnowledgeResponse](
+			httpClient,
+			baseURL+RunnerServiceFetchKnowledgeProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("FetchKnowledge")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -139,6 +151,7 @@ type runnerServiceClient struct {
 	uploadArtifact   *connect.Client[v1.UploadArtifactRequest, v1.UploadArtifactResponse]
 	completeTask     *connect.Client[v1.CompleteTaskRequest, v1.CompleteTaskResponse]
 	fetchSkillBundle *connect.Client[v1.FetchSkillBundleRequest, v1.FetchSkillBundleResponse]
+	fetchKnowledge   *connect.Client[v1.FetchKnowledgeRequest, v1.FetchKnowledgeResponse]
 }
 
 // Register calls bloomery.v1.RunnerService.Register.
@@ -176,6 +189,11 @@ func (c *runnerServiceClient) FetchSkillBundle(ctx context.Context, req *connect
 	return c.fetchSkillBundle.CallUnary(ctx, req)
 }
 
+// FetchKnowledge calls bloomery.v1.RunnerService.FetchKnowledge.
+func (c *runnerServiceClient) FetchKnowledge(ctx context.Context, req *connect.Request[v1.FetchKnowledgeRequest]) (*connect.Response[v1.FetchKnowledgeResponse], error) {
+	return c.fetchKnowledge.CallUnary(ctx, req)
+}
+
 // RunnerServiceHandler is an implementation of the bloomery.v1.RunnerService service.
 type RunnerServiceHandler interface {
 	// Register exchanges a single-use join token for a runner credential.
@@ -195,6 +213,9 @@ type RunnerServiceHandler interface {
 	// FetchSkillBundle returns a skill bundle the leased task's JobSpec names
 	// by digest (ADR 0025). Other digests are refused.
 	FetchSkillBundle(context.Context, *connect.Request[v1.FetchSkillBundleRequest]) (*connect.Response[v1.FetchSkillBundleResponse], error)
+	// FetchKnowledge resolves the leased task's knowledge queries, frozen in
+	// its JobSpec, with the run's principal and the task's policy (ADR 0026).
+	FetchKnowledge(context.Context, *connect.Request[v1.FetchKnowledgeRequest]) (*connect.Response[v1.FetchKnowledgeResponse], error)
 }
 
 // NewRunnerServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -246,6 +267,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("FetchSkillBundle")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceFetchKnowledgeHandler := connect.NewUnaryHandler(
+		RunnerServiceFetchKnowledgeProcedure,
+		svc.FetchKnowledge,
+		connect.WithSchema(runnerServiceMethods.ByName("FetchKnowledge")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/bloomery.v1.RunnerService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case RunnerServiceRegisterProcedure:
@@ -262,6 +289,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceCompleteTaskHandler.ServeHTTP(w, r)
 		case RunnerServiceFetchSkillBundleProcedure:
 			runnerServiceFetchSkillBundleHandler.ServeHTTP(w, r)
+		case RunnerServiceFetchKnowledgeProcedure:
+			runnerServiceFetchKnowledgeHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -297,4 +326,8 @@ func (UnimplementedRunnerServiceHandler) CompleteTask(context.Context, *connect.
 
 func (UnimplementedRunnerServiceHandler) FetchSkillBundle(context.Context, *connect.Request[v1.FetchSkillBundleRequest]) (*connect.Response[v1.FetchSkillBundleResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.RunnerService.FetchSkillBundle is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) FetchKnowledge(context.Context, *connect.Request[v1.FetchKnowledgeRequest]) (*connect.Response[v1.FetchKnowledgeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.RunnerService.FetchKnowledge is not implemented"))
 }

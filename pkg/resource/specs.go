@@ -237,6 +237,8 @@ type Node struct {
 	Verify   bool     `json:"verify,omitempty"`
 	// OutputsSchema validates .bloomery/outputs.json (DESIGN §15.3).
 	OutputsSchema map[string]any `json:"outputsSchema,omitempty"`
+	// Context is what the runner gives the agent before it starts.
+	Context *NodeContext `json:"context,omitempty"`
 
 	// script
 	Run      string `json:"run,omitempty"`
@@ -273,6 +275,33 @@ type Node struct {
 	Action string         `json:"action,omitempty"`
 	With   map[string]any `json:"with,omitempty"`
 }
+
+// NodeContext is what an agent node reads before it starts.
+type NodeContext struct {
+	// Knowledge queries are resolved by the runner when the task starts;
+	// the passages are written to the workspace and listed in the task
+	// attestation (ADR 0026).
+	Knowledge []KnowledgeQuery `json:"knowledge,omitempty" jsonschema:"maxItems=5"`
+}
+
+// KnowledgeQuery is a search in the project's knowledge sources.
+type KnowledgeQuery struct {
+	// Query is a template, rendered when the task is created.
+	Query string `json:"query" jsonschema:"required"`
+	// Sources narrows the search to these source names; empty means every
+	// source the project may read.
+	Sources []string `json:"sources,omitempty"`
+	// K is the number of passages (DefaultKnowledgePassages when 0).
+	K int `json:"k,omitempty" jsonschema:"minimum=1,maximum=20"`
+}
+
+// Bounds of a node's knowledge context and of any knowledge search.
+const (
+	MaxNodeKnowledgeQueries  = 5
+	DefaultKnowledgePassages = 8
+	MaxNodeKnowledgePassages = 20
+	MaxKnowledgeQueryBytes   = 1000
+)
 
 // Approvers says who must approve a human node and how many.
 type Approvers struct {

@@ -195,7 +195,9 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	if err != nil {
 		return err
 	}
-	runners := runnerapi.New(st, az, arts, runnerapi.SCMResolver(scmFor), runnerapi.Options{Lease: cfg.RunnerLease, Gateway: gw, Host: host}, log)
+	knowSvc := knowledge.New(st, svc, az, connectors, log, nil)
+	runners := runnerapi.New(st, az, arts, runnerapi.SCMResolver(scmFor),
+		runnerapi.Options{Lease: cfg.RunnerLease, Gateway: gw, Host: host, Knowledge: knowSvc}, log)
 	var auth *authn.Auth
 	var authWeb http.Handler
 	if cfg.authEnabled() {
@@ -215,7 +217,6 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 		return err
 	}
 	ids := identity.New(st, az)
-	knowSvc := knowledge.New(st, svc, az, connectors, log, nil)
 	runSvc := runs.New(st, svc, az, nil, runs.WithSCM(runs.SCMResolver(scmFor)), runs.WithArtifacts(arts),
 		runs.WithIssueTriggers(ids, cfg.PublicURL, log), runs.WithChat(runs.ChatResolver(chatFor)),
 		runs.WithTrackers(runs.TrackerResolver(trackerFor)))

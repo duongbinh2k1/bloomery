@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 
 	"github.com/duongbinh2k1/bloomery/internal/expr"
 	"github.com/duongbinh2k1/bloomery/internal/policy"
@@ -77,6 +78,11 @@ func (b *builder) jobSpec(n Node, spec api.Node, attempt int) (job, *Error) {
 		}
 		j.spec["agent"] = agent
 		j.reqHarness = harness
+		if k, e := b.knowledgeSection(spec.Context, vars, pv); e != nil {
+			return job{}, e
+		} else if k != nil {
+			j.spec["knowledge"] = k
+		}
 		j.budget = b.budgetFor(n, pv)
 		if j.budget.Capped {
 			j.spec["budget"] = map[string]any{"maxUsd": math.Round(max(j.budget.RemainingUSD, 0)*1e6) / 1e6}
@@ -244,6 +250,43 @@ func (b *builder) agentSection(spec api.Node, pv policyView, prompt string) (map
 		"allowedTools": toAny(tools), "skills": b.skillRefs(prof.Skills), "mcpServers": b.mcpRefs(prof.McpServers),
 		"prompt": prompt,
 	}, prof.Harness, nil
+}
+
+// knowledgeSection renders the node's knowledge queries (ADR 0026). The
+// runner resolves them when the task starts, with the run's principal and
+// the policy frozen here; a source the policy already excludes fails the
+// node now. Nodes without queries get no section, so their JobSpec is
+// unchanged.
+func (b *builder) knowledgeSection(c *api.NodeContext, vars expr.Vars, pv policyView) (map[string]any, *Error) {
+	if c == nil || len(c.Knowledge) == 0 {
+		return nil, nil
+	}
+	allowed, limited := pv.list("knowledge.allowedSources")
+	queries := make([]any, 0, len(c.Knowledge))
+	for i, q := range c.Knowledge {
+		text, e := b.render(q.Query, vars)
+		if e != nil {
+			return nil, e
+		}
+		text = strings.TrimSpace(text)
+		switch {
+		case text == "":
+			return nil, &Error{Code: ErrCodeExpression, Message: fmt.Sprintf("context.knowledge[%d].query is empty after rendering", i)}
+		case len(text) > api.MaxKnowledgeQueryBytes:
+			return nil, &Error{Code: ErrCodeExpression, Message: fmt.Sprintf("context.knowledge[%d].query is longer than %d bytes after rendering", i, api.MaxKnowledgeQueryBytes)}
+		}
+		for _, src := range q.Sources {
+			if limited && !slices.Contains(allowed, src) {
+				return nil, policyErr("policy: knowledge source %q is not in knowledge.allowedSources %v", src, allowed)
+			}
+		}
+		k := q.K
+		if k == 0 {
+			k = api.DefaultKnowledgePassages
+		}
+		queries = append(queries, map[string]any{"query": text, "sources": toAny(nonNil(q.Sources)), "k": int64(k)})
+	}
+	return map[string]any{"queries": queries}, nil
 }
 
 func (b *builder) verifySection(spec api.Node, pv policyView) map[string]any {

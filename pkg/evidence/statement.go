@@ -92,6 +92,9 @@ type TaskPredicate struct {
 	Model         string `json:"model,omitempty"`
 	// Skills are the skill bundles installed for the agent (ADR 0025).
 	Skills []SkillRef `json:"skills,omitempty"`
+	// Knowledge lists the documents whose passages the runner gave the
+	// agent (ADR 0026).
+	Knowledge []KnowledgeRef `json:"knowledge,omitempty"`
 	// MCP counts the agent's tool calls through the runner's MCP gateway.
 	MCP        []MCPCalls     `json:"mcp,omitempty"`
 	Attempts   int            `json:"attempts"`
@@ -112,6 +115,16 @@ type TaskPredicate struct {
 // SkillRef names an installed skill bundle by digest ("sha256:<hex>").
 type SkillRef struct {
 	Name   string `json:"name"`
+	Digest string `json:"digest"`
+}
+
+// KnowledgeRef is a document of a knowledge source at the version read.
+type KnowledgeRef struct {
+	Source   string `json:"source"`
+	Scope    string `json:"scope"`
+	Document string `json:"document"`
+	Version  string `json:"version"`
+	// Digest is "sha256:<hex>" of the document text as indexed.
 	Digest string `json:"digest"`
 }
 

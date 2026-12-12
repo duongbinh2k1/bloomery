@@ -131,6 +131,26 @@ func TestValidateWorkflowRejects(t *testing.T) {
 			want:   "spec.nodes.build.template.next: not allowed in a foreach template",
 		},
 		{
+			name: "knowledge context on a script node",
+			mutate: func(s *api.WorkflowSpec) {
+				setNode(s, "integration-test", func(n *api.Node) {
+					n.Context = &api.NodeContext{Knowledge: []api.KnowledgeQuery{{Query: "x"}}}
+				})
+			},
+			want: "spec.nodes.integration-test.context: not allowed on a script node",
+		},
+		{
+			name: "knowledge query problems",
+			mutate: func(s *api.WorkflowSpec) {
+				setNode(s, "design", func(n *api.Node) {
+					n.Context = &api.NodeContext{Knowledge: []api.KnowledgeQuery{
+						{Query: " "}, {Query: "${{ nope( }}"}, {Query: "x", K: 21}, {Query: "x", Sources: []string{"adrs", "Bad Name", "adrs"}},
+					}}
+				})
+			},
+			want: "spec.nodes.design.context.knowledge[0].query: is required",
+		},
+		{
 			name:   "field of another node type",
 			mutate: func(s *api.WorkflowSpec) { setNode(s, "design", func(n *api.Node) { n.When = "true" }) },
 			want:   "spec.nodes.design.when: not allowed on a agent node",

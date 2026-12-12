@@ -8,6 +8,13 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Agents read company knowledge (ADR 0026 step B): `context.knowledge` on
+  an agent node lists queries; the runner resolves them when the task
+  starts, as the user who started the run and within the project's and
+  the task's policy, writes the passages to `.bloomery/knowledge.md`
+  (never committed) and lists the documents read in the signed task
+  attestation. See
+  [Company knowledge](docs/en/guide/workflows.md#company-knowledge).
 - Knowledge sources, step A (ADR 0026): a `KnowledgeSource` resource
   reads Markdown from Git repositories or mounted directories through
   connectors the operator configures (`knowledge.connectors` in
@@ -15,7 +22,7 @@ and may change between minor versions.
   full-text search, and syncs it on an interval. `bloomery knowledge
   search|list|sync` search as a project, with scope visibility,
   `sharedWith` and the new policy fields `knowledge.allowedSources` and
-  `knowledge.maxClassification`. Agents do not read sources yet. Setup:
+  `knowledge.maxClassification`. Setup:
   [Knowledge sources](docs/en/guide/operations.md#knowledge-sources).
 - Jira (ADR 0039): label a ticket or comment `/bloomery run <workflow>`
   to start a workflow as the linked Jira account's Bloomery user; the

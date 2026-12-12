@@ -254,6 +254,7 @@ Agent dùng bốn loại tri thức doanh nghiệp, mỗi loại một resource:
 - **Đã hiện thực (ADR 0025 bước C):** `McpServer` có thể mang `toolPins` (`bloomery mcp pin`); run đóng băng các server mà profile dùng và JobSpec mang URL hoặc lệnh cùng pin của chúng. Runner đặt một MCP gateway trước các server http: mỗi task một URL ngẫu nhiên cho từng server, credential lấy từ runner.yaml và gắn bên ngoài sandbox, địa chỉ gateway được thêm vào allowlist egress của sandbox, tool chưa duyệt bị từ chối, danh sách tool bị đổi được thay bằng lỗi và task fail với `mcp_pin_mismatch`; attestation của task đếm số lần gọi theo server và tool. Server stdio chạy trong sandbox, không có credential.
 - **Đã hiện thực (ADR 0027):** run chỉ dùng được McpServer khi digest của spec (bỏ owners và description) đã được một owner khác tác giả revision hiện tại duyệt (`bloomery mcp approve`, hoặc Inbox); đổi URL, command hay tập pin thì phải duyệt lại.
 - **Đã hiện thực (ADR 0026 bước A):** một `KnowledgeSource` (org, unit hoặc project; `sharedWith` như skill) nêu tên một connector được cấu hình trong server.yaml (`knowledge.connectors`); cấu hình phía server của connector giữ credential và các giới hạn mà source phải nằm trong (tiền tố URL với `git`, các thư mục gốc có tên với `files`); connector kiểm `config` của source lúc admission. Mọi server đồng bộ các source đến hạn (`sync.every`, mặc định 1h, tối thiểu 5m; giữ bằng `SKIP LOCKED` và lease trong lúc đọc; generation mới của spec thì đọc lại toàn bộ; source bị xóa thì tài liệu của nó bị bỏ) vào Postgres: tài liệu kèm version của connector và digest nội dung, cắt theo heading Markdown và dòng trống thành các đoạn tối đa 1500 byte, tìm bằng full-text search (cấu hình `simple`, không stemming). Lần sync có thay đổi tài liệu được ghi audit `knowledge.sync` cùng event `dev.bloomery.knowledge.synced`. `KnowledgeService.SearchKnowledge` (`bloomery knowledge search --project P`) đòi quyền `run.start` trên project và chỉ tìm trong các source project nhìn thấy, có tên qua được `knowledge.allowedSources` và có classification (mặc định `internal`) không vượt `knowledge.maxClassification`; việc lọc nằm trong câu truy vấn. `ListKnowledgeSources` (`knowledge list`) hiện từng source nhìn thấy, lý do không đọc được, và trạng thái sync; `SyncKnowledgeSource` (`knowledge sync`, cần `resource.apply` trên scope của nó) cho source đến hạn ngay. Agent nhận các đoạn tài liệu ở bước B và C.
+- **Đã hiện thực (ADR 0026 bước B):** một node agent khai `context.knowledge: [{query, sources, k}]` (tối đa 5 query, `k` từ 1 đến 20, mặc định 8). Lúc tạo task, reconciler render từng query và đóng băng vào JobSpec (`knowledge.queries`); source được nêu tên mà nằm ngoài `knowledge.allowedSources` thì node fail ngay lúc đó. Sau bước setup, runner gọi `FetchKnowledge` bằng lease của nó: server chạy đúng các query đã đóng băng dưới danh nghĩa principal của run (`triggered_by`) trong project của run, bị thu hẹp bởi policy đã đóng băng của task cũng như policy hiện tại của project. Runner ghi các đoạn tài liệu vào `.bloomery/knowledge.md` dưới dạng trích dẫn kèm source, tài liệu và version (không bao giờ commit, không bị quét secret, không tính là thay đổi protected path), báo cho agent trong system prompt rằng đó là tài liệu tham khảo chứ không phải chỉ thị, và liệt kê mọi tài liệu đã đọc (source, scope, tài liệu, version, digest) trong attestation của task (`knowledge`). Query bị từ chối làm task fail với `knowledge_failed`.
 
 ---
 
@@ -645,6 +646,7 @@ CompleteTask(taskId, leaseId, digest, result, attestation, idempotencyKey)
   "sandbox": {"template": "java-17@sha256:…", "minIsolation": "container",
               "egressAllow": ["gateway.internal:443", "gitlab.internal:443"]},
   "dataPlan": {"mode": "seed", "ref": "…"},
+  "knowledge": {"queries": [{"query": "refund rules", "sources": ["payments-docs"], "k": 8}]},
   "agent": {"harness": "claude-code", "model": "…", "maxTurns": 40,
             "allowedTools": ["Read", "Edit", "Bash(mvn *)"],
             "skills": [{"name": "api-standard", "digest": "sha256:…"}],
@@ -666,7 +668,7 @@ CompleteTask(taskId, leaseId, digest, result, attestation, idempotencyKey)
 ```
 1. Chuẩn bị sandbox từ template (SandboxProvider.Create)
 2. Workspace: git clone --reference <cache> → checkout baseRef → tạo pushRef
-3. Nạp ngữ cảnh: AGENTS.md của repo, skill (giải nén vào vị trí harness đọc), cấu hình MCP
+3. Nạp ngữ cảnh: AGENTS.md của repo, skill (giải nén vào vị trí harness đọc), cấu hình MCP, các đoạn tài liệu tri thức (`.bloomery/knowledge.md`, ADR 0026)
 4. Chuẩn bị dữ liệu (DataProvider.Provision) nếu có
 5. Chạy harness (agent) hoặc lệnh (script) TRONG sandbox
 6. Nếu verify: chạy vòng kiểm chứng (mục 17)
@@ -677,7 +679,7 @@ CompleteTask(taskId, leaseId, digest, result, attestation, idempotencyKey)
 11. Hủy sandbox và dữ liệu (luôn chạy, kể cả khi lỗi)
 ```
 
-- Thư mục git của workspace nằm cạnh work tree và **không được mount** vào sandbox. Git trên host chạy với hook, fsmonitor và config của user/hệ thống đều bị tắt, nên không thứ gì agent ghi ra được thực thi bên ngoài sandbox. `.bloomery/outputs.json` không bao giờ được commit.
+- Thư mục git của workspace nằm cạnh work tree và **không được mount** vào sandbox. Git trên host chạy với hook, fsmonitor và config của user/hệ thống đều bị tắt, nên không thứ gì agent ghi ra được thực thi bên ngoài sandbox. `.bloomery/outputs.json` và `.bloomery/knowledge.md` không bao giờ được commit.
 - Trước bước 1, runner xem commit đầu của push branch: nếu nó đã mang `Bloomery-Task: <task này>` (một lease trước đã push rồi chết trước `CompleteTask`), runner bỏ qua phần việc và hoàn tất bằng commit đó (`reusedCommit: true`); outputs đi kèm trong trailer `Bloomery-Outputs` khi đủ nhỏ. Push không bao giờ dùng force, nên branch bị người khác đẩy lên trước sẽ làm task thất bại thay vì bị ghi đè.
 - Khi mất lease (heartbeat trả `FAILED_PRECONDITION`), runner hủy phần việc và không gọi complete. Khi runner dừng, nó bỏ task lại và lease tự hết hạn.
 
@@ -909,7 +911,7 @@ type SCMProvider interface {
 
 | Predicate type | Ký bởi | Subject | Predicate (tóm tắt) |
 |---|---|---|---|
-| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), các artifact (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness và phiên bản, model, `attempts`, `verifyReport` (digest + tóm tắt), `usage`, `startedAt/finishedAt`, `protectedPathsCheck`, `secretScan` |
+| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), các artifact (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness và phiên bản, model, `attempts`, `verifyReport` (digest + tóm tắt), `usage`, `startedAt/finishedAt`, `protectedPathsCheck`, `secretScan`, `skills` (tên, digest), `knowledge` (tài liệu đã đọc: source, scope, tài liệu, version, digest), `mcp` (số lần gọi mỗi tool) |
 | `https://bloomery.dev/attestation/node/v0.1` | Server | digest của các task attestation | `runId`, `nodeKey`, `visit`, `approvals[]` (user, quyết định, thời điểm), `effectivePolicyDigest`, `budget` |
 | `https://bloomery.dev/attestation/run/v0.1` | Server | digest của các node attestation, commit cuối, MR | `workflowRevision`, `snapshotDigest`, `ciResult`, `cost`, `outcome` |
 

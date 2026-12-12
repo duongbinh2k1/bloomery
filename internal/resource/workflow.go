@@ -252,7 +252,7 @@ func (v *wfValidator) checkTerminalReachable() {
 
 // nodeFields lists which type-specific fields each node type accepts.
 var nodeFields = map[string][]string{
-	api.NodeAgent:   {"agent", "prompt", "produces", "verify", "outputsSchema", "sandbox", "dataPlan"},
+	api.NodeAgent:   {"agent", "prompt", "produces", "verify", "outputsSchema", "sandbox", "dataPlan", "context"},
 	api.NodeScript:  {"run", "sandbox", "dataPlan", "produces", "outputsSchema"},
 	api.NodeGate:    {"when", "then", "else", "maxVisits"},
 	api.NodeHuman:   {"approvers", "separationOfDuties", "onReject", "form"},
@@ -267,7 +267,7 @@ func setFields(n api.Node) []string {
 		set  bool
 	}{
 		{"agent", n.Agent != ""}, {"prompt", n.Prompt != ""}, {"produces", len(n.Produces) > 0},
-		{"verify", n.Verify}, {"outputsSchema", n.OutputsSchema != nil},
+		{"verify", n.Verify}, {"outputsSchema", n.OutputsSchema != nil}, {"context", n.Context != nil},
 		{"run", n.Run != ""}, {"sandbox", n.Sandbox != ""}, {"dataPlan", n.DataPlan != ""},
 		{"when", n.When != ""}, {"then", n.Then != ""}, {"else", n.Else != ""}, {"maxVisits", n.MaxVisits != 0},
 		{"approvers", n.Approvers != nil}, {"separationOfDuties", n.SeparationOfDuties},
@@ -304,6 +304,7 @@ func (v *wfValidator) checkNode(path string, n api.Node, env *expr.Env) {
 		v.require(path+".agent", n.Agent)
 		v.require(path+".prompt", n.Prompt)
 		v.template(path+".prompt", n.Prompt, env)
+		v.checkContext(path+".context", n.Context, env)
 	case api.NodeScript:
 		v.require(path+".run", n.Run)
 		v.template(path+".run", n.Run, env)
@@ -385,6 +386,35 @@ func (v *wfValidator) checkForeach(path string, n api.Node) {
 		v.addf(tpath+".next", "not allowed in a foreach template")
 	}
 	v.checkNode(tpath, t, v.envs.foreach)
+}
+
+// checkContext checks an agent node's knowledge queries (ADR 0026). The
+// sources are checked against policy when the task is created: what a
+// project may read can change after the workflow is applied.
+func (v *wfValidator) checkContext(path string, c *api.NodeContext, env *expr.Env) {
+	if c == nil {
+		return
+	}
+	if len(c.Knowledge) > api.MaxNodeKnowledgeQueries {
+		v.addf(path+".knowledge", "at most %d queries", api.MaxNodeKnowledgeQueries)
+	}
+	for i, q := range c.Knowledge {
+		p := fmt.Sprintf("%s.knowledge[%d]", path, i)
+		if v.require(p+".query", strings.TrimSpace(q.Query)) {
+			v.template(p+".query", q.Query, env)
+		}
+		if q.K < 0 || q.K > api.MaxNodeKnowledgePassages {
+			v.addf(p+".k", "between 1 and %d", api.MaxNodeKnowledgePassages)
+		}
+		for j, s := range q.Sources {
+			if !api.ValidName(s) {
+				v.addf(fmt.Sprintf("%s.sources[%d]", p, j), "%q is not a resource name", s)
+			}
+			if slices.Index(q.Sources, s) != j {
+				v.addf(fmt.Sprintf("%s.sources[%d]", p, j), "%q is listed twice", s)
+			}
+		}
+	}
 }
 
 func (v *wfValidator) require(path, value string) bool {

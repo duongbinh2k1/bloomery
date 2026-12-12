@@ -145,6 +145,20 @@ func (h *RunnerHandler) FetchSkillBundle(ctx context.Context, req *connect.Reque
 	return connect.NewResponse(&bloomeryv1.FetchSkillBundleResponse{Bundle: data}), nil
 }
 
+// FetchKnowledge implements RunnerService.FetchKnowledge.
+func (h *RunnerHandler) FetchKnowledge(ctx context.Context, req *connect.Request[bloomeryv1.FetchKnowledgeRequest]) (*connect.Response[bloomeryv1.FetchKnowledgeResponse], error) {
+	m := req.Msg
+	results, err := h.svc.FetchKnowledge(ctx, runnerFrom(ctx), m.GetTaskId(), m.GetLeaseId())
+	if err != nil {
+		return nil, toConnectError(ctx, h.log, err)
+	}
+	resp := &bloomeryv1.FetchKnowledgeResponse{Results: make([]*bloomeryv1.KnowledgeResult, len(results))}
+	for i, r := range results {
+		resp.Results[i] = &bloomeryv1.KnowledgeResult{Query: r.Query, Passages: passagesPB(r.Passages)}
+	}
+	return connect.NewResponse(resp), nil
+}
+
 // CompleteTask implements RunnerService.CompleteTask.
 func (h *RunnerHandler) CompleteTask(ctx context.Context, req *connect.Request[bloomeryv1.CompleteTaskRequest]) (*connect.Response[bloomeryv1.CompleteTaskResponse], error) {
 	m, r := req.Msg, req.Msg.GetResult()

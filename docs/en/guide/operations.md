@@ -247,8 +247,8 @@ description reaches the agent's prompt: read it before labeling.
 ## Knowledge sources
 
 Knowledge sources make company documents searchable for a project:
-handbooks, ADRs, runbooks (ADR 0026). This release indexes and searches
-them; agents read them in a later release.
+handbooks, ADRs, runbooks (ADR 0026). Agent nodes get passages from them
+through `context.knowledge` ([Company knowledge](workflows.md#company-knowledge)).
 
 1. Configure connectors in server.yaml. A connector holds the credentials
    and the limits that sources must stay within, so people who apply

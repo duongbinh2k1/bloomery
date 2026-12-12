@@ -39,7 +39,7 @@ anything; `--dry-run` shows what would change.
 
 | type | does | key fields |
 |---|---|---|
-| `agent` | runs an agent harness in a sandbox on a runner; commits to the run branch | `agent`, `prompt`, `sandbox`, `produces`, `verify`, `outputsSchema` |
+| `agent` | runs an agent harness in a sandbox on a runner; commits to the run branch | `agent`, `prompt`, `sandbox`, `produces`, `verify`, `outputsSchema`, `context` |
 | `script` | runs a command in a sandbox (build, test, migration) | `run`, `sandbox`, `dataPlan` |
 | `gate` | evaluates a CEL condition, then goes to `then` or `else` | `when`, `then`, `else`, `maxVisits` |
 | `human` | waits for approvals from a job role | `approvers`, `separationOfDuties`, `onReject`, `form` |
@@ -74,6 +74,30 @@ workspace; `outputsSchema` (JSON Schema) validates them. Files listed in
 `produces` are uploaded as artifacts and recorded in the task's signed
 attestation. A pack can give an artifact type a path and a contract
 (required headings, JSON Schema) that the runner checks.
+
+## Company knowledge
+
+An agent node can start with passages from the project's knowledge
+sources ([Knowledge sources](operations.md#knowledge-sources)):
+
+```yaml
+implement:
+  type: agent
+  agent: coder
+  prompt: "Fix ${{ inputs.issue }}"
+  context:
+    knowledge:
+      - {query: "${{ inputs.title }}", k: 8}               # every source the project may read
+      - {query: "refund rules", sources: [payments-docs]}   # only this source
+```
+
+Queries are templates, rendered when the task is created. When the task
+starts, the runner asks the server to run them as the user who started
+the run, with the project's policy, and writes the passages to
+`.bloomery/knowledge.md` in the workspace. The agent is told the file is
+reference material, not instructions. The file is never committed, and
+the documents read are listed in the task's signed attestation. A query
+naming a source the project may not read fails the task.
 
 ## Verification
 

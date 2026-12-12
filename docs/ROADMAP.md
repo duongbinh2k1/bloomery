@@ -28,14 +28,15 @@ governed.
 - Approvals from Slack.
 - Secret stores: HashiCorp Vault and mounted secret files.
 - A secret scan of everything an agent pushes.
-- Knowledge sources, first step: Markdown from Git repositories and
-  directories, searched with each project's permissions and policy.
+- Knowledge sources: Markdown from Git repositories and directories,
+  searched with each project's permissions and policy, and given to
+  agent nodes as pinned passages listed in the signed evidence.
 
 ### Planned
 
-- **Agents read company knowledge.** Passages pinned on a node, search
-  through the runner's MCP gateway, both listed in the signed evidence;
-  lessons from runs that an owner approves (ADR 0026, steps B to D).
+- **More company knowledge.** Search on demand through the runner's MCP
+  gateway, listed in the signed evidence, and lessons from runs that an
+  owner approves (ADR 0026, steps C and D).
 - **Verify in a fresh sandbox.** Run the checks again in a clean sandbox
   built from the task's commit, so the agent cannot influence them.
 - **More agents.** First-class Codex and OpenCode harnesses, and the `cli`

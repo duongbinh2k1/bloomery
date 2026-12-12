@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package bloomery.v1;
 
+import "bloomery/v1/knowledge.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -27,6 +28,9 @@ service RunnerService {
   // FetchSkillBundle returns a skill bundle the leased task's JobSpec names
   // by digest (ADR 0025). Other digests are refused.
   rpc FetchSkillBundle(FetchSkillBundleRequest) returns (FetchSkillBundleResponse);
+  // FetchKnowledge resolves the leased task's knowledge queries, frozen in
+  // its JobSpec, with the run's principal and the task's policy (ADR 0026).
+  rpc FetchKnowledge(FetchKnowledgeRequest) returns (FetchKnowledgeResponse);
 }
 
 message RunnerCapabilities {
@@ -192,4 +196,19 @@ message FetchSkillBundleRequest {
 message FetchSkillBundleResponse {
   // The canonical tar (pkg/skill); the runner checks it against the digest.
   bytes bundle = 1;
+}
+
+message FetchKnowledgeRequest {
+  string task_id = 1;
+  string lease_id = 2;
+}
+
+// KnowledgeResult is one query of the JobSpec's knowledge.queries, in order.
+message KnowledgeResult {
+  string query = 1;
+  repeated KnowledgePassage passages = 2;
+}
+
+message FetchKnowledgeResponse {
+  repeated KnowledgeResult results = 1;
 }

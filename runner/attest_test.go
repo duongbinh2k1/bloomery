@@ -38,6 +38,8 @@ func TestTaskAttestation(t *testing.T) {
 	x.r.signer = sg
 	x.lease = &bloomeryv1.Lease{TaskId: "t1", RunnerId: "r1", JobspecDigest: []byte{0xab, 0xcd}}
 	x.report = &verifyReport{Result: "passed", FixRounds: 1}
+	know := []evidence.KnowledgeRef{{Source: "adrs", Scope: "org", Document: "adr/1.md", Version: "b1", Digest: "sha256:aa"}}
+	x.knowledge = know
 	at := time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)
 	res := &bloomeryv1.TaskResult{Succeeded: true, CommitSha: "c0ffee", StartedAt: timestamppb.New(at), FinishedAt: timestamppb.New(at),
 		Usage:     &bloomeryv1.Usage{InputTokens: 5, CostUsd: 0.5},
@@ -60,7 +62,7 @@ func TestTaskAttestation(t *testing.T) {
 	var p evidence.TaskPredicate
 	require.NoError(t, json.Unmarshal(st.Predicate, &p))
 	require.Equal(t, evidence.TaskPredicate{RunID: "run-1", NodeKey: "implement", TaskID: "t1", JobSpecDigest: "abcd",
-		RunnerID: "r1", Isolation: "process", Harness: "mock", HarnessVer: p.HarnessVer, Model: "m1", Attempts: 2,
+		RunnerID: "r1", Isolation: "process", Harness: "mock", HarnessVer: p.HarnessVer, Model: "m1", Knowledge: know, Attempts: 2,
 		Succeeded: true, Verify: &evidence.VerifySummary{Digest: "0102", Passed: true, FixRounds: 1},
 		Usage: evidence.Usage{InputTokens: 5, CostUSD: 0.5}, StartedAt: at, FinishedAt: at, ProtectedPaths: "passed"}, p)
 

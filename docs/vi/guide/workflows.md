@@ -39,7 +39,7 @@ thức, mọi tham chiếu và chính sách trước khi lưu bất cứ thứ g
 
 | type | làm gì | trường chính |
 |---|---|---|
-| `agent` | chạy agent harness trong sandbox trên runner; commit vào nhánh của run | `agent`, `prompt`, `sandbox`, `produces`, `verify`, `outputsSchema` |
+| `agent` | chạy agent harness trong sandbox trên runner; commit vào nhánh của run | `agent`, `prompt`, `sandbox`, `produces`, `verify`, `outputsSchema`, `context` |
 | `script` | chạy một lệnh trong sandbox (build, test, migration) | `run`, `sandbox`, `dataPlan` |
 | `gate` | tính một điều kiện CEL rồi đi tới `then` hoặc `else` | `when`, `then`, `else`, `maxVisits` |
 | `human` | chờ người thuộc một job role duyệt | `approvers`, `separationOfDuties`, `onReject`, `form` |
@@ -74,6 +74,30 @@ Agent ghi kết quả có cấu trúc vào `.bloomery/outputs.json` trong worksp
 được tải lên làm artifact và ghi vào attestation đã ký của task. Pack có
 thể gán cho mỗi loại artifact một đường dẫn và một hợp đồng (heading bắt
 buộc, JSON Schema) để runner kiểm.
+
+## Tri thức của công ty
+
+Một node agent có thể bắt đầu với các đoạn tài liệu lấy từ knowledge
+source của project ([Knowledge source](operations.md#knowledge-source)):
+
+```yaml
+implement:
+  type: agent
+  agent: coder
+  prompt: "Fix ${{ inputs.issue }}"
+  context:
+    knowledge:
+      - {query: "${{ inputs.title }}", k: 8}               # mọi source project được đọc
+      - {query: "refund rules", sources: [payments-docs]}   # chỉ source này
+```
+
+Query là template, được render lúc tạo task. Khi task bắt đầu, runner nhờ
+server chạy chúng dưới danh nghĩa người đã khởi động run, theo policy của
+project, rồi ghi các đoạn tài liệu vào `.bloomery/knowledge.md` trong
+workspace. Agent được báo rằng file này là tài liệu tham khảo, không phải
+chỉ thị. File không bao giờ được commit, và các tài liệu đã đọc được liệt
+kê trong attestation đã ký của task. Query nêu tên một source mà project
+không được đọc sẽ làm task fail.
 
 ## Tự kiểm
 

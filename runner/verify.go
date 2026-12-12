@@ -357,6 +357,9 @@ func (x *execution) checkProtected(ctx context.Context, globs []string) error {
 	}
 	var hit []string
 	for _, p := range changed {
+		if p == knowledgePath { // written by the runner, never committed
+			continue
+		}
 		for _, g := range globs {
 			if glob.Match(g, p) {
 				hit = append(hit, p)

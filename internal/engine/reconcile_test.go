@@ -71,8 +71,17 @@ func withNode(key string, n api.Node) func(*Snapshot) {
 	}
 }
 
+// withContext sets the design node's context.
+func withContext(c *api.NodeContext) func(*Snapshot) {
+	return func(s *Snapshot) {
+		n := s.Spec.Nodes["design"]
+		n.Context = c
+		withNode("design", n)(s)
+	}
+}
+
 func run(status RunStatus) Run {
-	return Run{ID: "r1", Status: status, Inputs: map[string]any{"title": "api", "size": int64(5)},
+	return Run{ID: "r1", Status: status, Inputs: map[string]any{"title": "api", "size": int64(5), "blank": " "},
 		TriggeredBy: "alice", Branch: "run/r1", Version: 3}
 }
 
@@ -275,6 +284,44 @@ func TestReconcile(t *testing.T) {
 			check: func(t *testing.T, d Decision) {
 				tr := onlyTransition(t, d, "n1", NodeFailed)
 				require.Contains(t, tr.Error.Message, `skill "net" of agent profile "default" has risk tier 2, above skills.maxRiskTier 1`)
+			}},
+		{name: "knowledge queries are rendered into the JobSpec",
+			snap: withContext(&api.NodeContext{Knowledge: []api.KnowledgeQuery{
+				{Query: "  standards for ${{ inputs.title }} ", Sources: []string{"adrs"}, K: 3},
+				{Query: "glossary"},
+			}}),
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				onlyTransition(t, d, "n1", NodeRunning)
+				require.Equal(t, map[string]any{"queries": []any{
+					map[string]any{"query": "standards for api", "sources": []any{"adrs"}, "k": int64(3)},
+					map[string]any{"query": "glossary", "sources": []any{}, "k": int64(api.DefaultKnowledgePassages)},
+				}}, d.EnqueueTasks[0].JobSpec["knowledge"])
+			}},
+		{name: "no knowledge queries, no knowledge section",
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				onlyTransition(t, d, "n1", NodeRunning)
+				require.NotContains(t, d.EnqueueTasks[0].JobSpec, "knowledge", "JobSpecs of other nodes are unchanged")
+			}},
+		{name: "knowledge source outside knowledge.allowedSources",
+			snap: func(s *Snapshot) {
+				withPolicy(map[string]any{"knowledge": map[string]any{"allowedSources": []any{"adrs"}}})(s)
+				withContext(&api.NodeContext{Knowledge: []api.KnowledgeQuery{{Query: "pay", Sources: []string{"hr"}}}})(s)
+			},
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				tr := onlyTransition(t, d, "n1", NodeFailed)
+				require.Contains(t, tr.Error.Message, `knowledge source "hr" is not in knowledge.allowedSources`)
+				require.Empty(t, d.EnqueueTasks)
+			}},
+		{name: "knowledge query empty after rendering",
+			snap:  withContext(&api.NodeContext{Knowledge: []api.KnowledgeQuery{{Query: "${{ inputs.blank }}"}}}),
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				tr := onlyTransition(t, d, "n1", NodeFailed)
+				require.Equal(t, ErrCodeExpression, tr.Error.Code)
+				require.Contains(t, tr.Error.Message, "context.knowledge[0].query is empty")
 			}},
 		{name: "policy forbids the profile's harness",
 			snap:  withPolicy(map[string]any{"agent": map[string]any{"allowedHarnesses": []any{"claude-code"}}}),

@@ -254,6 +254,7 @@ Agents draw on four kinds of company knowledge, each with its own resource:
 - **As built (ADR 0025 step C):** an `McpServer` may carry `toolPins` (`bloomery mcp pin`); a run freezes each server the profiles use and the JobSpec carries its URL or command and pins. The runner fronts http servers with an MCP gateway: one random per-task URL per server, credentials from runner.yaml added outside the sandbox, the gateway's address added to the sandbox egress allowlist, unreviewed tools refused, a changed tool list replaced by an error and the task failed with `mcp_pin_mismatch`; the task attestation counts calls per server and tool. stdio servers run in the sandbox without credentials.
 - **As built (ADR 0027):** a run may use an McpServer only once the digest of its spec (owners and description left out) is approved by an owner other than the author of its current revision (`bloomery mcp approve`, or the Inbox); a new URL, command or set of pins needs a new review.
 - **As built (ADR 0026 step A):** a `KnowledgeSource` (org, unit or project; `sharedWith` as for skills) names a connector configured in server.yaml (`knowledge.connectors`), whose server-side config holds the credentials and the limits sources stay within (URL prefixes for `git`, named root directories for `files`); the connector checks the source's `config` at admission. Every server syncs due sources (`sync.every`, 1h, at least 5m; claimed with `SKIP LOCKED` and leased while read; a new spec generation reads everything again; a deleted source's documents are dropped) into Postgres: documents with their connector version and text digest, split at Markdown headings and blank lines into chunks of at most 1500 bytes, searched with full-text search (`simple` configuration, no stemming). A sync that changed documents is audited as `knowledge.sync` with event `dev.bloomery.knowledge.synced`. `KnowledgeService.SearchKnowledge` (`bloomery knowledge search --project P`) requires `run.start` on the project and searches only the sources the project sees whose name passes `knowledge.allowedSources` and whose classification (`internal` by default) is within `knowledge.maxClassification`; filtering is part of the query. `ListKnowledgeSources` (`knowledge list`) shows each visible source, why it is not readable, and its sync state; `SyncKnowledgeSource` (`knowledge sync`, `resource.apply` on its scope) makes it due now. Agents get passages in steps B and C.
+- **As built (ADR 0026 step B):** an agent node lists `context.knowledge: [{query, sources, k}]` (at most 5 queries, `k` 1–20, default 8). When the task is created the reconciler renders each query and freezes it in the JobSpec (`knowledge.queries`); a named source outside `knowledge.allowedSources` fails the node then. After setup, the runner calls `FetchKnowledge` with its lease: the server runs exactly the frozen queries as the run's principal (`triggered_by`) in the run's project, narrowed by the task's frozen policy as well as the project's current one. The runner writes the passages to `.bloomery/knowledge.md` as quoted text with their source, document and version (never committed, not scanned, not a protected-path change), tells the agent in the system prompt that it is reference material and not instructions, and lists every document read (source, scope, document, version, digest) in the task attestation (`knowledge`). A refused query fails the task with `knowledge_failed`.
 
 ---
 
@@ -645,6 +646,7 @@ CompleteTask(taskId, leaseId, digest, result, attestation, idempotencyKey)
   "sandbox": {"template": "java-17@sha256:…", "minIsolation": "container",
               "egressAllow": ["gateway.internal:443", "gitlab.internal:443"]},
   "dataPlan": {"mode": "seed", "ref": "…"},
+  "knowledge": {"queries": [{"query": "refund rules", "sources": ["payments-docs"], "k": 8}]},
   "agent": {"harness": "claude-code", "model": "…", "maxTurns": 40,
             "allowedTools": ["Read", "Edit", "Bash(mvn *)"],
             "skills": [{"name": "api-standard", "digest": "sha256:…"}],
@@ -666,7 +668,7 @@ CompleteTask(taskId, leaseId, digest, result, attestation, idempotencyKey)
 ```
 1. Prepare the sandbox from the template (SandboxProvider.Create)
 2. Workspace: git clone --reference <cache> → checkout baseRef → create pushRef
-3. Load context: the repo's AGENTS.md, skills (unpacked where the harness reads them), MCP config
+3. Load context: the repo's AGENTS.md, skills (unpacked where the harness reads them), MCP config, knowledge passages (`.bloomery/knowledge.md`, ADR 0026)
 4. Prepare data (DataProvider.Provision) if any
 5. Run the harness (agent) or the command (script) INSIDE the sandbox
 6. If verify: run the verification loop (section 17)
@@ -677,7 +679,7 @@ CompleteTask(taskId, leaseId, digest, result, attestation, idempotencyKey)
 11. Destroy the sandbox and data (always runs, even on error)
 ```
 
-- The workspace's git directory is a sibling of the work tree and is **not mounted** into the sandbox. Host git runs with hooks, fsmonitor and user/system config disabled, so nothing the agent writes is executed outside the sandbox. `.bloomery/outputs.json` is never committed.
+- The workspace's git directory is a sibling of the work tree and is **not mounted** into the sandbox. Host git runs with hooks, fsmonitor and user/system config disabled, so nothing the agent writes is executed outside the sandbox. `.bloomery/outputs.json` and `.bloomery/knowledge.md` are never committed.
 - Before step 1 the runner checks the push branch tip: if it already carries `Bloomery-Task: <this task>` (a previous lease pushed and died before `CompleteTask`), the runner skips the work and completes with that commit (`reusedCommit: true`); outputs travel in a `Bloomery-Outputs` trailer when small. The push is never forced, so a branch moved by someone else fails the task instead of being overwritten.
 - When the lease is lost (heartbeat answers `FAILED_PRECONDITION`) the runner cancels the work and does not complete. When the runner stops, it abandons the task and the lease expires.
 
@@ -909,7 +911,7 @@ type SCMProvider interface {
 
 | Predicate type | Signed by | Subject | Predicate (summary) |
 |---|---|---|---|
-| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), artifacts (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness and version, model, `attempts`, `verifyReport` (digest + summary), `usage`, `startedAt/finishedAt`, `protectedPathsCheck`, `secretScan` |
+| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), artifacts (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness and version, model, `attempts`, `verifyReport` (digest + summary), `usage`, `startedAt/finishedAt`, `protectedPathsCheck`, `secretScan`, `skills` (name, digest), `knowledge` (documents read: source, scope, document, version, digest), `mcp` (calls per tool) |
 | `https://bloomery.dev/attestation/node/v0.1` | Server | digests of task attestations | `runId`, `nodeKey`, `visit`, `approvals[]` (user, decision, time), `effectivePolicyDigest`, `budget` |
 | `https://bloomery.dev/attestation/run/v0.1` | Server | digests of node attestations, final commit, MR | `workflowRevision`, `snapshotDigest`, `ciResult`, `cost`, `outcome` |
 

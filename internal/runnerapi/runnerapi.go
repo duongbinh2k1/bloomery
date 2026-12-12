@@ -69,6 +69,9 @@ type Options struct {
 	Gateway gateway.Gateway
 	// Host reads the secrets server-side actions use (ADR 0038).
 	Host plugin.Host
+	// Knowledge resolves tasks' knowledge queries (ADR 0026); nil when the
+	// server has no knowledge connectors.
+	Knowledge KnowledgeSearcher
 	// ActionWorkers is how many `action` tasks one server runs at once;
 	// zero means DefaultActionWorkers.
 	ActionWorkers int

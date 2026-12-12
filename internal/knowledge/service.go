@@ -30,9 +30,9 @@ import (
 
 // Search bounds.
 const (
-	DefaultLimit   = 8
+	DefaultLimit   = api.DefaultKnowledgePassages
 	MaxLimit       = 50
-	MaxQueryLength = 1000
+	MaxQueryLength = api.MaxKnowledgeQueryBytes
 )
 
 // Policy fields read here (ADR 0026).
@@ -105,6 +105,10 @@ type Query struct {
 	Sources []string
 	// Limit is the number of passages (DefaultLimit when 0).
 	Limit int
+	// TaskPolicy is a task's frozen effective policy (with its Node
+	// layer). Its knowledge fields narrow the project's current policy;
+	// they never widen it.
+	TaskPolicy map[string]any
 }
 
 // Passage is one chunk that matched, with where it comes from.
@@ -141,7 +145,7 @@ func (s *Service) Search(ctx context.Context, actor string, q Query) ([]Passage,
 	if limit == 0 {
 		limit = DefaultLimit
 	}
-	sources, err := s.readable(ctx, actor, q.Project)
+	sources, err := s.readable(ctx, actor, q.Project, q.TaskPolicy)
 	if err != nil {
 		return nil, err
 	}
@@ -183,8 +187,9 @@ type readable struct {
 }
 
 // readable lists the sources visible from project with the project's
-// policy applied, after checking that actor may start runs there.
-func (s *Service) readable(ctx context.Context, actor, project string) ([]readable, error) {
+// policy, then taskPolicy when set, applied, after checking that actor may
+// start runs there.
+func (s *Service) readable(ctx context.Context, actor, project string, taskPolicy map[string]any) ([]readable, error) {
 	ref := "project/" + project
 	d, err := s.authz.Authorize(ctx, authz.Subject{ID: actor}, authz.ActionRunStart, authz.Target{Kind: "Run", Scope: ref})
 	if err != nil {
@@ -201,20 +206,46 @@ func (s *Service) readable(ctx context.Context, actor, project string) ([]readab
 	if err != nil {
 		return nil, err
 	}
-	allowed, limitSources := eff.Values[policyAllowedSources].([]string)
-	maxClass, limitClass := eff.Values[policyMaxClassification].(string)
 	out := make([]readable, len(srcs))
 	for i, src := range srcs {
-		r := readable{src: src}
-		switch class := src.Spec.ClassificationOf(); {
-		case limitSources && !slices.Contains(allowed, src.Name):
-			r.reason = "not in policy " + policyAllowedSources
-		case limitClass && slices.Index(api.Classifications, class) > slices.Index(api.Classifications, maxClass):
-			r.reason = fmt.Sprintf("classified %s, above policy %s %s", class, policyMaxClassification, maxClass)
+		r := readable{src: src, reason: denied(src, eff.Values, "")}
+		if r.reason == "" && taskPolicy != nil {
+			r.reason = denied(src, taskPolicy, "the task's ")
 		}
 		out[i] = r
 	}
 	return out, nil
+}
+
+// denied says why policy values keep a project from reading src, or "".
+func denied(src resource.KnowledgeSource, values map[string]any, whose string) string {
+	allowed, limitSources := stringList(values[policyAllowedSources])
+	maxClass, limitClass := values[policyMaxClassification].(string)
+	switch class := src.Spec.ClassificationOf(); {
+	case limitSources && !slices.Contains(allowed, src.Name):
+		return "not in " + whose + "policy " + policyAllowedSources
+	case limitClass && slices.Index(api.Classifications, class) > slices.Index(api.Classifications, maxClass):
+		return fmt.Sprintf("classified %s, above %spolicy %s %s", class, whose, policyMaxClassification, maxClass)
+	}
+	return ""
+}
+
+// stringList reads a policy list: []string from the merge, []any from a
+// decoded JobSpec.
+func stringList(v any) ([]string, bool) {
+	switch t := v.(type) {
+	case []string:
+		return t, true
+	case []any:
+		out := make([]string, 0, len(t))
+		for _, x := range t {
+			if s, ok := x.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out, true
+	}
+	return nil, false
 }
 
 // SourceStatus is a visible source with its sync state.
@@ -230,7 +261,7 @@ type SourceStatus struct {
 
 // ListSources lists the sources visible from project and their state.
 func (s *Service) ListSources(ctx context.Context, actor, project string) ([]SourceStatus, error) {
-	srcs, err := s.readable(ctx, actor, project)
+	srcs, err := s.readable(ctx, actor, project, nil)
 	if err != nil {
 		return nil, err
 	}

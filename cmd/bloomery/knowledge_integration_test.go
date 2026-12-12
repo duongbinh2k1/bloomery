@@ -151,3 +151,96 @@ func TestKnowledgeSourcesAreSearchedWithProjectPermissions(t *testing.T) {
 	require.Eventually(t, func() bool { return len(search("billing", "banker's rounding")) == 0 }, 15*time.Second, 50*time.Millisecond,
 		"a deleted source is no longer searched")
 }
+
+// ADR 0026 step B: an agent node's knowledge queries are resolved by the
+// runner as the run's principal, written for the agent, never committed,
+// and listed in the signed task attestation.
+func TestAgentGetsPinnedKnowledge(t *testing.T) {
+	handbook := filepath.Join(t.TempDir(), "handbook")
+	require.NoError(t, os.MkdirAll(handbook, 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(handbook, "payments.md"),
+		[]byte("# Payments\n\n## Retries\n\nRetry a failed capture twice with exponential backoff.\n"), 0o600))
+	srvURL, users := startServerWith(t, func(sc *serveConfig) {
+		sc.Knowledge = server.KnowledgeConfig{Connectors: map[string]server.PluginConfig{
+			"docs": {Plugin: "files", Config: map[string]any{"roots": map[string]any{"handbook": handbook}}}}}
+		sc.KnowledgePoll = 20 * time.Millisecond
+	})
+	r := runner{t: t, server: srvURL, users: users}
+	// The mock agent copies what it was given into the change, so the
+	// test can read it from the pushed branch.
+	bare := e2eRepo(t, "nodes:\n  impl:\n    commands: [\"cp .bloomery/knowledge.md read.md\"]\n")
+	resources := e2eResources(t, bare)
+	extra := `
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: KnowledgeSource
+metadata: {name: handbook, scope: org}
+spec: {connector: docs, config: {root: handbook}}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Workflow
+metadata: {name: ask, scope: project/code}
+spec:
+  start: impl
+  inputs: {topic: {type: string, required: true}}
+  nodes:
+    impl:
+      type: agent
+      agent: coder
+      sandbox: box
+      prompt: "fix the capture"
+      context: {knowledge: [{query: "${{ inputs.topic }} capture", sources: [handbook], k: 2}]}
+`
+	f, err := os.OpenFile(resources, os.O_APPEND|os.O_WRONLY, 0)
+	require.NoError(t, err)
+	_, err = f.WriteString(extra)
+	require.NoError(t, err)
+	require.NoError(t, f.Close())
+	r.must("admin", "apply", "-f", resources)
+	require.Eventually(t, func() bool {
+		out, err := r.as("alice", "knowledge", "search", "--project", "code", "-o", "json", "retry")
+		return err == nil && strings.Contains(out, "payments.md")
+	}, 15*time.Second, 50*time.Millisecond, "the handbook is indexed")
+	startRunner(t, srvURL, t.TempDir(), strings.Fields(r.must("admin", "runner-token", "create"))[0])
+
+	var v struct {
+		ID string `json:"id"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(r.must("alice", "run", "start", "--project", "code", "--workflow", "ask",
+		"--input", "topic=retry", "-o", "json")), &v))
+	got := r.waitFor(v.ID, "done", func(rv runView) bool { return rv.Status == "succeeded" || rv.Status == "failed" })
+	require.Equal(t, "succeeded", got.Status, "%+v", got)
+
+	branch := "bloomery/run-" + strings.ReplaceAll(v.ID, "-", "")[:12]
+	read := gitE(t, bare, "show", branch+":read.md")
+	require.Contains(t, read, "## Query: retry capture")
+	require.Contains(t, read, "Source: handbook (org), document payments.md")
+	require.Contains(t, read, "> Retry a failed capture twice with exponential backoff.")
+	files := gitE(t, bare, "ls-tree", "-r", "--name-only", branch)
+	require.NotContains(t, files, ".bloomery/knowledge.md", "the passages are never committed")
+
+	var bundle struct {
+		Attestations []struct {
+			Kind     string `json:"kind"`
+			Envelope struct {
+				Payload []byte `json:"payload"`
+			} `json:"envelope"`
+		} `json:"attestations"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(r.must("alice", "evidence", "export", v.ID)), &bundle))
+	var refs []map[string]any
+	for _, a := range bundle.Attestations {
+		var st struct {
+			Predicate struct {
+				Knowledge []map[string]any `json:"knowledge"`
+			} `json:"predicate"`
+		}
+		require.NoError(t, json.Unmarshal(a.Envelope.Payload, &st))
+		refs = append(refs, st.Predicate.Knowledge...)
+	}
+	require.Len(t, refs, 1)
+	require.Equal(t, "handbook", refs[0]["source"])
+	require.Equal(t, "payments.md", refs[0]["document"])
+	require.True(t, strings.HasPrefix(refs[0]["digest"].(string), "sha256:"))
+	require.Contains(t, r.must("alice", "evidence", "verify-run", v.ID), "valid")
+}
