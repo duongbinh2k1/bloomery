@@ -143,7 +143,7 @@ func TestJiraTicketStartsAndFollowsRun(t *testing.T) {
 	final := lastComment()
 	require.Contains(t, final, "*succeeded*")
 	require.Equal(t, "Done", fake.Status("BILL-7"), "the ticket moved before the final comment")
-	require.Contains(t, final, "bloomery evidence verify")
+	require.Contains(t, final, "bloomery verify bundle.json")
 	time.Sleep(100 * time.Millisecond)
 	require.Len(t, fake.Comments("BILL-7"), comments+1, "the final comment is posted once")
 

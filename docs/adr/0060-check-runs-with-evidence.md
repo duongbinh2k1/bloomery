@@ -92,7 +92,7 @@ state that, for a run waiting on people, may stay pending for days.
 - Title: `Evidence verified; run succeeded`, `Evidence did not verify;
   run failed`, and so on.
 - Summary: the verification comment (verdict, attestation counts by
-  kind, verification errors, the offline `bloomery evidence verify`
+  kind, verification errors, the offline `bloomery verify`
   command), cut to 65535 characters. It carries no prompt, file content
   or secret: verification errors name attestations and checks, not data.
 - Link: `<publicURL>/runs/<run id>?tab=evidence`, which opens the

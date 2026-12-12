@@ -171,7 +171,7 @@ func TestMRCheckerReportsEvidence(t *testing.T) {
 		Title: "Evidence verified; run succeeded", Summary: st.Summary,
 		DetailsURL: "https://bloomery.example.com/runs/" + runID + "?tab=evidence", ExternalID: runID}, st)
 	require.Contains(t, st.Summary, "Bloomery evidence verified")
-	require.Contains(t, st.Summary, "bloomery evidence verify")
+	require.Contains(t, st.Summary, "bloomery verify bundle.json")
 	require.Equal(t, "./x", p.repo[0].URL, "the project's repository from the run snapshot")
 	require.True(t, c.mr(t, mr.ID).CheckReportedAt.Valid)
 

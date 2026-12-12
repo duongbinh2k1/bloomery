@@ -249,7 +249,7 @@ func (s *Service) finalComment(run db.Run, mrs []db.MergeRequest) string {
 	if u := s.runURL(id); u != "" {
 		fmt.Fprintf(&sb, "\nRun and evidence: [run %s](%s)\n", id, u)
 	}
-	fmt.Fprintf(&sb, "\nVerify the evidence: `bloomery evidence export %s > bundle.json && bloomery evidence verify bundle.json`\n", id)
+	fmt.Fprintf(&sb, "\nVerify the evidence: `bloomery evidence export %s > bundle.json && bloomery verify bundle.json`\n", id)
 	return sb.String()
 }
 

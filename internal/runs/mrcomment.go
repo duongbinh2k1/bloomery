@@ -155,6 +155,6 @@ func VerificationComment(rep evidence.Report, outcome string) string {
 	for _, e := range rep.Invalid() {
 		fmt.Fprintf(&sb, "- %s: %s\n", e.Where(), strings.Join(e.Errors, "; "))
 	}
-	fmt.Fprintf(&sb, "\nCheck it yourself: `bloomery evidence export %s > bundle.json && bloomery evidence verify bundle.json`\n", rep.RunID)
+	fmt.Fprintf(&sb, "\nCheck it yourself: `bloomery evidence export %s > bundle.json && bloomery verify bundle.json`\n", rep.RunID)
 	return sb.String()
 }

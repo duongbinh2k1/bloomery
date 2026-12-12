@@ -15,7 +15,7 @@ func TestVerificationComment(t *testing.T) {
 	got := VerificationComment(ok, "succeeded")
 	require.Contains(t, got, "✅ **Bloomery evidence verified** for run `r1` (outcome: succeeded)")
 	require.Contains(t, got, "4 attestations: 2 task, 1 node, 1 run.")
-	require.Contains(t, got, "bloomery evidence verify bundle.json")
+	require.Contains(t, got, "bloomery verify bundle.json")
 
 	bad := evidence.Report{RunID: "r1", Errors: []string{"bundle: no run attestation"}, Entries: []evidence.EntryReport{
 		{Index: 3, Kind: evidence.KindTask, ID: "t9", Errors: []string{"signature does not verify"}}}}
