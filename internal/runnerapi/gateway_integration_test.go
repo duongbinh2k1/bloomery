@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/duongbinh2k1/bloomery/internal/audit"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	gatewaylitellm "github.com/duongbinh2k1/bloomery/plugins/gateway-litellm"
 	"github.com/duongbinh2k1/bloomery/plugins/gateway-litellm/litellmtest"
 )
@@ -21,7 +22,7 @@ func TestGatewayKeyPerLease(t *testing.T) {
 	fake := litellmtest.New("m")
 	t.Cleanup(fake.Close)
 	t.Setenv("TEST_LITELLM_KEY", "m")
-	gw, err := gatewaylitellm.New(gatewaylitellm.Config{URL: fake.URL, MasterKeyEnv: "TEST_LITELLM_KEY"})
+	gw, err := gatewaylitellm.New(t.Context(), gatewaylitellm.Config{URL: fake.URL, MasterKeyEnv: "TEST_LITELLM_KEY"}, plugin.Host{})
 	require.NoError(t, err)
 	f := setup(t, Options{PollInterval: 20 * time.Millisecond, Lease: time.Minute, Gateway: gw})
 	ctx := t.Context()

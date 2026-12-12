@@ -125,13 +125,23 @@ var baseEnv = []string{"PATH", "HOME", "TMPDIR", "LANG", "TZ"}
 // Option changes how Launch starts a plugin.
 type Option func(*launchOptions)
 
-type launchOptions struct{ env []string }
+type launchOptions struct {
+	env  []string
+	host plugin.Host
+}
 
 // WithEnv passes the named host environment variables to the plugin, for
 // example the variable a `tokenEnv` setting names. Nothing else from the
 // host environment reaches it.
 func WithEnv(names ...string) Option {
 	return func(o *launchOptions) { o.env = append(o.env, names...) }
+}
+
+// WithHost resolves the names given to WithEnv through host's secrets
+// (ADR 0038) instead of the host environment. The plugin sees the values
+// of the moment it starts.
+func WithHost(host plugin.Host) Option {
+	return func(o *launchOptions) { o.host = host }
 }
 
 // Launch starts the plugin binary at path, hands it cfg and returns its
@@ -150,10 +160,20 @@ func Launch[T any](ctx context.Context, path string, cfg plugin.Config, opts ...
 		opt(&o)
 	}
 	cmd := exec.CommandContext(context.WithoutCancel(ctx), path) //nolint:gosec // the operator names the plugin binary
-	for _, name := range append(append([]string{}, baseEnv...), o.env...) {
+	for _, name := range baseEnv {
 		if v, ok := os.LookupEnv(name); ok {
 			cmd.Env = append(cmd.Env, name+"="+v)
 		}
+	}
+	for _, name := range o.env {
+		v, err := o.host.Secret(ctx, name)
+		if errors.Is(err, plugin.ErrSecretNotSet) {
+			continue // the plugin reports what it misses
+		}
+		if err != nil {
+			return zero, nil, fmt.Errorf("start %s plugin %s: %w", kind, path, err)
+		}
+		cmd.Env = append(cmd.Env, name+"="+v)
 	}
 	client := goplugin.NewClient(&goplugin.ClientConfig{
 		HandshakeConfig:  Handshake,
@@ -224,7 +244,9 @@ type initGate[T any] struct {
 	ready   bool
 }
 
-func (g *initGate[T]) init(req *pb.InitRequest) (*pb.InitResponse, error) {
+// init builds the plugin in the plugin process. Its secrets come from the
+// environment the host started it with (ADR 0038).
+func (g *initGate[T]) init(ctx context.Context, req *pb.InitRequest) (*pb.InitResponse, error) {
 	if g.factory == nil {
 		return nil, status.Error(codes.Internal, "no factory")
 	}
@@ -234,7 +256,7 @@ func (g *initGate[T]) init(req *pb.InitRequest) (*pb.InitResponse, error) {
 			return nil, status.Errorf(codes.InvalidArgument, "config: %v", err)
 		}
 	}
-	impl, err := g.factory(cfg)
+	impl, err := g.factory(ctx, cfg, plugin.Host{})
 	if err != nil {
 		return nil, status.Errorf(codes.InvalidArgument, "%v", err)
 	}

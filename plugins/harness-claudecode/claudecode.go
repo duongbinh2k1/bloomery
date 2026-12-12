@@ -56,7 +56,7 @@ type Config struct {
 }
 
 func init() {
-	harness.Builtins.Register(Name, func(cfg plugin.Config) (harness.Harness, error) {
+	harness.Builtins.Register(Name, func(_ context.Context, cfg plugin.Config, _ plugin.Host) (harness.Harness, error) {
 		var c Config
 		if err := cfg.Decode(&c); err != nil {
 			return nil, err

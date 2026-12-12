@@ -3,7 +3,6 @@ package runner
 import (
 	"context"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/duongbinh2k1/bloomery/pkg/mcp"
@@ -33,9 +32,9 @@ func (x *execution) routeMCP(ctx context.Context) (func(), error) {
 		}
 		h := http.Header{}
 		for name, env := range x.r.cfg.MCPServers[m.Name].HeadersFromEnv {
-			v := os.Getenv(env)
-			if v == "" {
-				return nil, fail("mcp_failed", "MCP server %s: header %s needs $%s, which is not set on this runner", m.Name, name, env)
+			v, err := x.r.host.Secret(ctx, env)
+			if err != nil {
+				return nil, fail("mcp_failed", "MCP server %s: header %s needs secret %s on this runner: %v", m.Name, name, env, err)
 			}
 			h.Set(name, v)
 		}

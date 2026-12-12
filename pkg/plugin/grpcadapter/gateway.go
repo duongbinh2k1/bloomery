@@ -31,8 +31,8 @@ type gatewayServer struct {
 	gate *initGate[gateway.Gateway]
 }
 
-func (s *gatewayServer) Init(_ context.Context, req *pb.InitRequest) (*pb.InitResponse, error) {
-	return s.gate.init(req)
+func (s *gatewayServer) Init(ctx context.Context, req *pb.InitRequest) (*pb.InitResponse, error) {
+	return s.gate.init(ctx, req)
 }
 
 func (s *gatewayServer) Info(context.Context, *pb.Empty) (*pb.GatewayInfo, error) {

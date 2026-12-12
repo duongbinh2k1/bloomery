@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -27,11 +28,13 @@ func TestBuiltinGateways(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			cfg, ok := cfgs[name]
 			require.True(t, ok, "add a conformance config for builtin gateway %q", name)
-			g, err := gateway.Builtins.New(name, cfg)
+			g, err := gateway.Builtins.New(t.Context(), name, cfg, plugin.Host{})
 			require.NoError(t, err)
 			Run(t, g, spenders[name])
 			t.Run("over grpc", func(t *testing.T) {
-				Run(t, grpcadapter.Connect(t, func(c plugin.Config) (gateway.Gateway, error) { return gateway.Builtins.New(name, c) }, cfg), spenders[name])
+				Run(t, grpcadapter.Connect(t, func(ctx context.Context, c plugin.Config, host plugin.Host) (gateway.Gateway, error) {
+					return gateway.Builtins.New(ctx, name, c, host)
+				}, cfg), spenders[name])
 			})
 		})
 	}

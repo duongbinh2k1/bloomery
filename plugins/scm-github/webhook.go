@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 )
 
@@ -28,14 +29,18 @@ import (
 // an issue or pull request and a new comment on one map to an issue event
 // (ADR 0029). Everything else (ping included) is scm.ErrIgnoredEvent.
 func (p *Provider) VerifyInboundWebhook(r *http.Request) (scm.InboundEvent, error) {
-	if p.secret == "" {
+	secret, err := p.webhookSecret.Get(r.Context())
+	if errors.Is(err, plugin.ErrSecretNotSet) {
 		return scm.InboundEvent{}, scm.ErrNotSupported
+	}
+	if err != nil {
+		return scm.InboundEvent{}, fmt.Errorf("scm github: webhook secret: %w", err)
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxBody))
 	if err != nil {
 		return scm.InboundEvent{}, fmt.Errorf("scm github: read webhook: %w", err)
 	}
-	if !validSignature(p.secret, body, r.Header.Get("X-Hub-Signature-256")) {
+	if !validSignature(secret, body, r.Header.Get("X-Hub-Signature-256")) {
 		return scm.InboundEvent{}, errors.New("scm github: X-Hub-Signature-256 does not match")
 	}
 	var ev scm.InboundEvent

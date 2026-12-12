@@ -92,7 +92,7 @@ func TestSentinelErrorsCrossTheBoundary(t *testing.T) {
 	for _, sentinel := range []error{gateway.ErrUnknownKey, scm.ErrBranchNotFound, scm.ErrIgnoredEvent,
 		sandbox.ErrNotSupported, harness.ErrResumeNotSupported, os.ErrNotExist} {
 		t.Run(sentinel.Error(), func(t *testing.T) {
-			g := grpcadapter.Connect(t, func(plugin.Config) (gateway.Gateway, error) {
+			g := grpcadapter.Connect(t, func(context.Context, plugin.Config, plugin.Host) (gateway.Gateway, error) {
 				return errGateway{err: errors.Join(errors.New("context"), sentinel)}, nil
 			}, nil)
 			_, err := g.Usage(t.Context(), "k")
@@ -100,7 +100,9 @@ func TestSentinelErrorsCrossTheBoundary(t *testing.T) {
 			require.Contains(t, err.Error(), "context")
 		})
 	}
-	g := grpcadapter.Connect(t, func(plugin.Config) (gateway.Gateway, error) { return errGateway{err: errors.New("boom")}, nil }, nil)
+	g := grpcadapter.Connect(t, func(context.Context, plugin.Config, plugin.Host) (gateway.Gateway, error) {
+		return errGateway{err: errors.New("boom")}, nil
+	}, nil)
 	err := g.RevokeKey(t.Context(), "k")
 	require.ErrorContains(t, err, "boom")
 	require.False(t, errors.Is(err, gateway.ErrUnknownKey))

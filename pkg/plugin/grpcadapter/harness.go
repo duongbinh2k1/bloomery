@@ -60,8 +60,8 @@ func (s *harnessServer) sandbox(ref *pb.HarnessSandbox) (sandbox.Sandbox, error)
 	return &remoteSandbox{c: pb.NewSandboxProviderClient(conn), id: ref.GetSandboxId()}, nil
 }
 
-func (s *harnessServer) Init(_ context.Context, req *pb.InitRequest) (*pb.InitResponse, error) {
-	return s.gate.init(req)
+func (s *harnessServer) Init(ctx context.Context, req *pb.InitRequest) (*pb.InitResponse, error) {
+	return s.gate.init(ctx, req)
 }
 
 func (s *harnessServer) Info(context.Context, *pb.Empty) (*pb.HarnessInfo, error) {

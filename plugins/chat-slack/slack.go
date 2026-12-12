@@ -12,7 +12,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 
@@ -33,16 +32,17 @@ const (
 )
 
 func init() {
-	chat.Builtins.Register(Name, func(cfg plugin.Config) (chat.Provider, error) {
+	chat.Builtins.Register(Name, func(ctx context.Context, cfg plugin.Config, host plugin.Host) (chat.Provider, error) {
 		var c Config
 		if err := cfg.Decode(&c); err != nil {
 			return nil, err
 		}
-		return New(c)
+		return New(ctx, c, host)
 	})
 }
 
-// Config configures the provider; secrets come from the environment.
+// Config configures the provider. The two secrets are named, and read
+// through the host each time they are used (ADR 0038).
 type Config struct {
 	// APIURL is the Web API base (default https://slack.com/api).
 	APIURL string `json:"apiURL,omitempty"`
@@ -58,14 +58,14 @@ type Config struct {
 // Provider implements chat.Provider for one Slack app.
 type Provider struct {
 	api    string
-	token  string
-	secret string
+	token  plugin.SecretVar
+	secret plugin.SecretVar
 	http   *http.Client
 	now    func() time.Time
 }
 
-// New checks c and reads the secrets.
-func New(c Config) (*Provider, error) {
+// New checks c and that both secrets are set.
+func New(ctx context.Context, c Config, host plugin.Host) (*Provider, error) {
 	api := strings.TrimRight(orDefault(c.APIURL, DefaultAPIURL), "/")
 	if u, err := url.Parse(api); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return nil, fmt.Errorf("chat slack: apiURL %q must be an http(s) URL", c.APIURL)
@@ -78,14 +78,12 @@ func New(c Config) (*Provider, error) {
 		}
 		timeout = d
 	}
-	p := &Provider{api: api, http: &http.Client{Timeout: timeout}, now: time.Now}
-	for _, s := range []struct {
-		env  string
-		dest *string
-	}{{orDefault(c.BotTokenEnv, DefaultBotTokenEnv), &p.token}, {orDefault(c.SigningSecretEnv, DefaultSigningSecretEnv), &p.secret}} {
-		*s.dest = os.Getenv(s.env)
-		if *s.dest == "" {
-			return nil, fmt.Errorf("chat slack: environment variable %s is not set", s.env)
+	p := &Provider{api: api, http: &http.Client{Timeout: timeout}, now: time.Now,
+		token:  host.Var(orDefault(c.BotTokenEnv, DefaultBotTokenEnv)),
+		secret: host.Var(orDefault(c.SigningSecretEnv, DefaultSigningSecretEnv))}
+	for _, v := range []plugin.SecretVar{p.token, p.secret} {
+		if err := v.Check(ctx); err != nil {
+			return nil, fmt.Errorf("chat slack: %w", err)
 		}
 	}
 	return p, nil
@@ -141,11 +139,15 @@ func (p *Provider) call(ctx context.Context, method string, in, out any) error {
 	if err != nil {
 		return fmt.Errorf("chat slack: encode %s: %w", method, err)
 	}
+	token, err := p.token.Get(ctx)
+	if err != nil {
+		return fmt.Errorf("chat slack: %s: %w", method, err)
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.api+"/"+method, bytes.NewReader(raw))
 	if err != nil {
 		return fmt.Errorf("chat slack: %w", err)
 	}
-	req.Header.Set("Authorization", "Bearer "+p.token)
+	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json; charset=utf-8")
 	resp, err := p.http.Do(req)
 	if err != nil {

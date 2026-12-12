@@ -96,7 +96,7 @@ func (s *Service) execute(ctx context.Context, spec actionSpec) Result {
 	fail := func(format string, a ...any) Result {
 		return Result{ErrorCode: "action_failed", ErrorMessage: fmt.Sprintf(format, a...), StartedAt: started, FinishedAt: s.now()}
 	}
-	a, err := action.Builtins.New(spec.Action.Name, nil)
+	a, err := action.Builtins.New(ctx, spec.Action.Name, nil, s.opts.Host)
 	if err != nil {
 		return fail("%v", err)
 	}

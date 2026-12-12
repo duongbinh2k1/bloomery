@@ -101,11 +101,11 @@ func (s *sandboxServer) provider() (sandbox.Provider, error) {
 	return s.gate.get()
 }
 
-func (s *sandboxServer) Init(_ context.Context, req *pb.InitRequest) (*pb.InitResponse, error) {
+func (s *sandboxServer) Init(ctx context.Context, req *pb.InitRequest) (*pb.InitResponse, error) {
 	if s.gate == nil {
 		return nil, status.Error(codes.Unimplemented, "no sandbox provider here")
 	}
-	return s.gate.init(req)
+	return s.gate.init(ctx, req)
 }
 
 func (s *sandboxServer) Info(context.Context, *pb.Empty) (*pb.SandboxProviderInfo, error) {

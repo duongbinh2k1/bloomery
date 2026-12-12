@@ -11,6 +11,7 @@ import (
 
 	"github.com/duongbinh2k1/bloomery/internal/identity"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/chat"
 	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 	slack "github.com/duongbinh2k1/bloomery/plugins/chat-slack"
@@ -59,7 +60,7 @@ func TestChatApprovals(t *testing.T) {
 	t.Setenv("T_SLACK_SECRET", "secret")
 	fake := slacktest.New("xoxb-test", "secret", "C1")
 	t.Cleanup(fake.Close)
-	sp, err := slack.New(slack.Config{APIURL: fake.APIURL(), BotTokenEnv: "T_SLACK_TOKEN", SigningSecretEnv: "T_SLACK_SECRET"})
+	sp, err := slack.New(t.Context(), slack.Config{APIURL: fake.APIURL(), BotTokenEnv: "T_SLACK_TOKEN", SigningSecretEnv: "T_SLACK_SECRET"}, plugin.Host{})
 	require.NoError(t, err)
 
 	f := setup(t)
@@ -178,7 +179,7 @@ func TestChatMissingChannel(t *testing.T) {
 	t.Setenv("T_SLACK_SECRET", "secret")
 	fake := slacktest.New("xoxb-test", "secret")
 	t.Cleanup(fake.Close)
-	sp, err := slack.New(slack.Config{APIURL: fake.APIURL(), BotTokenEnv: "T_SLACK_TOKEN", SigningSecretEnv: "T_SLACK_SECRET"})
+	sp, err := slack.New(t.Context(), slack.Config{APIURL: fake.APIURL(), BotTokenEnv: "T_SLACK_TOKEN", SigningSecretEnv: "T_SLACK_SECRET"}, plugin.Host{})
 	require.NoError(t, err)
 	f := setup(t, WithChat(func(string) (chat.Provider, error) { return sp, nil }))
 	ctx := t.Context()

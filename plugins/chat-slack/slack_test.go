@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/chat"
 	slack "github.com/duongbinh2k1/bloomery/plugins/chat-slack"
 	"github.com/duongbinh2k1/bloomery/plugins/chat-slack/slacktest"
@@ -21,16 +22,16 @@ func setup(t *testing.T) (*slack.Provider, *slacktest.Server) {
 	t.Setenv("T_SLACK_SECRET", "secret")
 	fake := slacktest.New("xoxb-test", "secret", "C1")
 	t.Cleanup(fake.Close)
-	p, err := slack.New(slack.Config{APIURL: fake.APIURL(), BotTokenEnv: "T_SLACK_TOKEN", SigningSecretEnv: "T_SLACK_SECRET"})
+	p, err := slack.New(t.Context(), slack.Config{APIURL: fake.APIURL(), BotTokenEnv: "T_SLACK_TOKEN", SigningSecretEnv: "T_SLACK_SECRET"}, plugin.Host{})
 	require.NoError(t, err)
 	return p, fake
 }
 
 func TestNewNeedsSecrets(t *testing.T) {
 	t.Setenv("T_EMPTY", "")
-	_, err := slack.New(slack.Config{BotTokenEnv: "T_EMPTY"})
-	require.ErrorContains(t, err, "T_EMPTY is not set")
-	_, err = slack.New(slack.Config{APIURL: "ftp://x"})
+	_, err := slack.New(t.Context(), slack.Config{BotTokenEnv: "T_EMPTY"}, plugin.Host{})
+	require.ErrorContains(t, err, "environment variable T_EMPTY: secret is not set")
+	_, err = slack.New(t.Context(), slack.Config{APIURL: "ftp://x"}, plugin.Host{})
 	require.ErrorContains(t, err, "apiURL")
 }
 

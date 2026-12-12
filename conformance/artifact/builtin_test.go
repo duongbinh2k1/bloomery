@@ -37,7 +37,7 @@ func TestBuiltinStores(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			cfg, ok := cfgs[name]
 			require.True(t, ok, "add a conformance config for builtin store %q", name)
-			s, err := artifact.Builtins.New(name, cfg(t))
+			s, err := artifact.Builtins.New(t.Context(), name, cfg(t), plugin.Host{})
 			require.NoError(t, err)
 			Run(t, s)
 		})

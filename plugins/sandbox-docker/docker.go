@@ -78,7 +78,7 @@ type Config struct {
 }
 
 func init() {
-	sandbox.Builtins.Register(Name, func(cfg plugin.Config) (sandbox.Provider, error) {
+	sandbox.Builtins.Register(Name, func(_ context.Context, cfg plugin.Config, _ plugin.Host) (sandbox.Provider, error) {
 		var c Config
 		if err := cfg.Decode(&c); err != nil {
 			return nil, err

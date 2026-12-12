@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 )
 
@@ -31,14 +32,24 @@ type credentials interface {
 
 // tokenAuth uses one configured token for everything.
 type tokenAuth struct {
-	token string
+	token plugin.SecretVar
 	now   func() time.Time
 }
 
-func (a tokenAuth) apiToken(context.Context, repoPath) (string, error) { return a.token, nil }
+func (a tokenAuth) apiToken(ctx context.Context, _ repoPath) (string, error) {
+	v, err := a.token.Get(ctx)
+	if err != nil {
+		return "", fmt.Errorf("scm github: token: %w", err)
+	}
+	return v, nil
+}
 
-func (a tokenAuth) pushToken(_ context.Context, _ repoPath, ttl time.Duration) (scm.Token, error) {
-	return scm.Token{Value: a.token, ExpiresAt: a.now().Add(ttl)}, nil
+func (a tokenAuth) pushToken(ctx context.Context, repo repoPath, ttl time.Duration) (scm.Token, error) {
+	v, err := a.apiToken(ctx, repo)
+	if err != nil {
+		return scm.Token{}, err
+	}
+	return scm.Token{Value: v, ExpiresAt: a.now().Add(ttl)}, nil
 }
 
 // Installation token permissions (ADR 0028, 0029, 0035). The provider reads
@@ -58,21 +69,45 @@ const (
 
 // appAuth authenticates as a GitHub App installation.
 type appAuth struct {
-	api   *client
-	id    int64
-	key   *rsa.PrivateKey
-	now   func() time.Time
-	mu    sync.Mutex
-	inst  map[string]int64     // repo → installation id
-	cache map[string]scm.Token // repo → API token
+	api    *client
+	id     int64
+	keyVar plugin.SecretVar
+	now    func() time.Time
+	mu     sync.Mutex
+	// key is keyVar parsed; keySum is the sha256 of the PEM it came from,
+	// so a rotated key is parsed again.
+	key    *rsa.PrivateKey
+	keySum [sha256.Size]byte
+	inst   map[string]int64     // repo → installation id
+	cache  map[string]scm.Token // repo → API token
 }
 
-func newAppAuth(api *client, id int64, pemKey string, now func() time.Time) (*appAuth, error) {
+func newAppAuth(ctx context.Context, api *client, id int64, keyVar plugin.SecretVar, now func() time.Time) (*appAuth, error) {
+	a := &appAuth{api: api, id: id, keyVar: keyVar, now: now, inst: map[string]int64{}, cache: map[string]scm.Token{}}
+	if _, err := a.signingKey(ctx); err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+// signingKey returns the App's current private key.
+func (a *appAuth) signingKey(ctx context.Context) (*rsa.PrivateKey, error) {
+	pemKey, err := a.keyVar.Get(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("scm github: the App private key: %w", err)
+	}
+	sum := sha256.Sum256([]byte(pemKey))
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.key != nil && sum == a.keySum {
+		return a.key, nil
+	}
 	key, err := parseKey(pemKey)
 	if err != nil {
 		return nil, err
 	}
-	return &appAuth{api: api, id: id, key: key, now: now, inst: map[string]int64{}, cache: map[string]scm.Token{}}, nil
+	a.key, a.keySum = key, sum
+	return key, nil
 }
 
 // parseKey reads a PKCS#1 or PKCS#8 RSA key. Keys pasted into a single
@@ -100,7 +135,11 @@ func parseKey(s string) (*rsa.PrivateKey, error) {
 }
 
 // jwt signs a token that authenticates as the App itself.
-func (a *appAuth) jwt() (string, error) {
+func (a *appAuth) jwt(ctx context.Context) (string, error) {
+	key, err := a.signingKey(ctx)
+	if err != nil {
+		return "", err
+	}
 	now := a.now()
 	header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"RS256","typ":"JWT"}`))
 	claims, err := json.Marshal(map[string]any{"iat": now.Add(-clockSkew).Unix(), "exp": now.Add(jwtLifetime).Unix(),
@@ -110,7 +149,7 @@ func (a *appAuth) jwt() (string, error) {
 	}
 	signing := header + "." + base64.RawURLEncoding.EncodeToString(claims)
 	sum := sha256.Sum256([]byte(signing))
-	sig, err := rsa.SignPKCS1v15(rand.Reader, a.key, crypto.SHA256, sum[:])
+	sig, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, sum[:])
 	if err != nil {
 		return "", fmt.Errorf("scm github: sign jwt: %w", err)
 	}
@@ -125,7 +164,7 @@ func (a *appAuth) installation(ctx context.Context, repo repoPath) (int64, error
 	if ok {
 		return id, nil
 	}
-	jwt, err := a.jwt()
+	jwt, err := a.jwt(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -151,7 +190,7 @@ func (a *appAuth) mint(ctx context.Context, repo repoPath, perms map[string]stri
 	if err != nil {
 		return scm.Token{}, err
 	}
-	jwt, err := a.jwt()
+	jwt, err := a.jwt(ctx)
 	if err != nil {
 		return scm.Token{}, err
 	}

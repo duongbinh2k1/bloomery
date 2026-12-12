@@ -32,7 +32,7 @@ import (
 const Name = "local"
 
 func init() {
-	scm.Builtins.Register(Name, func(cfg plugin.Config) (scm.Provider, error) {
+	scm.Builtins.Register(Name, func(_ context.Context, cfg plugin.Config, _ plugin.Host) (scm.Provider, error) {
 		var c Config
 		if err := cfg.Decode(&c); err != nil {
 			return nil, err

@@ -36,8 +36,10 @@ type ChatResolver func(name string) (chat.Provider, error)
 
 // NewChatResolver builds every configured chat provider up front (ADR
 // 0037). Chat providers are builtin only: no gRPC adapter exists for them.
-func NewChatResolver(cfgs map[string]map[string]any) (ChatResolver, error) {
-	return resolver(cfgs, "chat", chat.Builtins.New)
+func NewChatResolver(ctx context.Context, host plugin.Host, cfgs map[string]map[string]any) (ChatResolver, error) {
+	return resolver(cfgs, "chat", func(name string, c plugin.Config) (chat.Provider, error) {
+		return chat.Builtins.New(ctx, name, c, host)
+	})
 }
 
 // resolver opens every provider in cfgs and returns a lookup by name.
@@ -71,11 +73,11 @@ func NewSigner(ctx context.Context, h *pluginhost.Host, c PluginConfig) (signer.
 	return s, nil
 }
 
-// NewEventSinks builds the configured event sinks.
-func NewEventSinks(cfgs []EventSinkConfig) ([]outbox.Sink, error) {
+// NewEventSinks builds the configured event sinks (builtin only).
+func NewEventSinks(ctx context.Context, host plugin.Host, cfgs []EventSinkConfig) ([]outbox.Sink, error) {
 	out := make([]outbox.Sink, 0, len(cfgs))
 	for _, c := range cfgs {
-		s, err := events.Builtins.New(c.Plugin, plugin.Config(c.Config))
+		s, err := events.Builtins.New(ctx, c.Plugin, plugin.Config(c.Config), host)
 		if err != nil {
 			return nil, fmt.Errorf("event sink %s: %w", c.Name, err)
 		}
@@ -96,9 +98,9 @@ func NewGateway(ctx context.Context, h *pluginhost.Host, c PluginConfig) (gatewa
 	return g, nil
 }
 
-// NewArtifactStore builds the configured artifact store.
-func NewArtifactStore(c PluginConfig) (artifact.Store, error) {
-	s, err := artifact.Builtins.New(c.Plugin, plugin.Config(c.Config))
+// NewArtifactStore builds the configured artifact store (builtin only).
+func NewArtifactStore(ctx context.Context, host plugin.Host, c PluginConfig) (artifact.Store, error) {
+	s, err := artifact.Builtins.New(ctx, c.Plugin, plugin.Config(c.Config), host)
 	if err != nil {
 		return nil, fmt.Errorf("artifact store %s: %w", c.Plugin, err)
 	}

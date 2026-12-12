@@ -16,7 +16,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -50,16 +49,17 @@ const (
 const idemMarker = "<!-- bloomery-idempotency-key: %s -->"
 
 func init() {
-	scm.Builtins.Register(Name, func(cfg plugin.Config) (scm.Provider, error) {
+	scm.Builtins.Register(Name, func(ctx context.Context, cfg plugin.Config, host plugin.Host) (scm.Provider, error) {
 		var c Config
 		if err := cfg.Decode(&c); err != nil {
 			return nil, err
 		}
-		return New(c)
+		return New(ctx, c, host)
 	})
 }
 
-// Config configures the provider.
+// Config configures the provider. Secrets are named and read through the
+// host where they are used (ADR 0038).
 type Config struct {
 	// URL is the GitLab instance, e.g. https://gitlab.example.com.
 	URL string `json:"url"`
@@ -75,26 +75,26 @@ type Config struct {
 
 // Provider implements scm.Provider for one GitLab instance.
 type Provider struct {
-	api     *url.URL
-	host    string
-	token   string
-	secret  string
-	mode    string
-	http    *http.Client
-	now     func() time.Time
-	tokenID atomic.Int64 // names project tokens uniquely within a process
+	api   *url.URL
+	host  string
+	token plugin.SecretVar
+	// webhookSecret is optional: unset disables inbound webhooks.
+	webhookSecret plugin.SecretVar
+	mode          string
+	http          *http.Client
+	now           func() time.Time
+	tokenID       atomic.Int64 // names project tokens uniquely within a process
 }
 
-// New checks c and reads the secrets.
-func New(c Config) (*Provider, error) {
+// New checks c and that the API token is set.
+func New(ctx context.Context, c Config, host plugin.Host) (*Provider, error) {
 	u, err := url.Parse(strings.TrimRight(c.URL, "/"))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return nil, fmt.Errorf("scm gitlab: url %q must be an http(s) URL", c.URL)
 	}
-	tokenEnv := orDefault(c.TokenEnv, DefaultTokenEnv)
-	token := os.Getenv(tokenEnv)
-	if token == "" {
-		return nil, fmt.Errorf("scm gitlab: environment variable %s with the API token is not set", tokenEnv)
+	token := host.Var(orDefault(c.TokenEnv, DefaultTokenEnv))
+	if err := token.Check(ctx); err != nil {
+		return nil, fmt.Errorf("scm gitlab: the API token: %w", err)
 	}
 	mode := orDefault(c.TokenMode, TokenService)
 	if mode != TokenService && mode != TokenProject {
@@ -107,7 +107,7 @@ func New(c Config) (*Provider, error) {
 		}
 	}
 	api := u.JoinPath("api", "v4")
-	return &Provider{api: api, host: u.Host, token: token, secret: os.Getenv(orDefault(c.WebhookSecretEnv, DefaultWebhookSecretEnv)),
+	return &Provider{api: api, host: u.Host, token: token, webhookSecret: host.Var(orDefault(c.WebhookSecretEnv, DefaultWebhookSecretEnv)),
 		mode: mode, now: time.Now, http: &http.Client{Timeout: timeout}}, nil
 }
 
@@ -171,11 +171,15 @@ func (p *Provider) call(ctx context.Context, method, path string, query url.Valu
 		}
 		body = bytes.NewReader(raw)
 	}
+	token, err := p.token.Get(ctx)
+	if err != nil {
+		return fmt.Errorf("scm gitlab: API token: %w", err)
+	}
 	req, err := http.NewRequestWithContext(ctx, method, u.String(), body)
 	if err != nil {
 		return fmt.Errorf("scm gitlab: %w", err)
 	}
-	req.Header.Set("PRIVATE-TOKEN", p.token)
+	req.Header.Set("PRIVATE-TOKEN", token)
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -235,7 +239,11 @@ func (p *Provider) IssueToken(ctx context.Context, repo scm.RepoRef, scope scm.T
 		ttl = time.Hour
 	}
 	if p.mode == TokenService {
-		return scm.Token{Value: p.token, ExpiresAt: p.now().Add(ttl)}, nil
+		token, err := p.token.Get(ctx)
+		if err != nil {
+			return scm.Token{}, fmt.Errorf("scm gitlab: API token: %w", err)
+		}
+		return scm.Token{Value: token, ExpiresAt: p.now().Add(ttl)}, nil
 	}
 	proj, err := project(repo)
 	if err != nil {
@@ -386,10 +394,14 @@ func (p *Provider) VerifyInboundWebhook(r *http.Request) (scm.InboundEvent, erro
 }
 
 func (p *Provider) verifyInbound(r *http.Request) (scm.InboundEvent, error) {
-	if p.secret == "" {
+	secret, err := p.webhookSecret.Get(r.Context())
+	if errors.Is(err, plugin.ErrSecretNotSet) {
 		return scm.InboundEvent{}, scm.ErrNotSupported
 	}
-	if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Gitlab-Token")), []byte(p.secret)) != 1 {
+	if err != nil {
+		return scm.InboundEvent{}, fmt.Errorf("scm gitlab: webhook secret: %w", err)
+	}
+	if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Gitlab-Token")), []byte(secret)) != 1 {
 		return scm.InboundEvent{}, errors.New("scm gitlab: X-Gitlab-Token does not match")
 	}
 	switch r.Header.Get("X-Gitlab-Event") {

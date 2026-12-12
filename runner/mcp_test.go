@@ -30,7 +30,7 @@ func TestRouteMCP(t *testing.T) {
 	var te *taskError
 	require.ErrorAs(t, err, &te)
 	require.Equal(t, "mcp_failed", te.code, "a missing credential fails closed")
-	require.Contains(t, te.msg, "$TEST_JIRA_AUTH")
+	require.Contains(t, te.msg, "needs secret TEST_JIRA_AUTH")
 
 	t.Setenv("TEST_JIRA_AUTH", "Bearer s3")
 	release, err := x.routeMCP(t.Context())

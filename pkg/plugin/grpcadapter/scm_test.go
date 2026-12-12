@@ -41,7 +41,9 @@ func TestSCMWebhookCrossesTheBoundary(t *testing.T) {
 		Payload: map[string]any{"sha": "abc"}}
 	for name, ev := range map[string]scm.InboundEvent{"issue": want, "signal": signal} {
 		t.Run(name, func(t *testing.T) {
-			p := grpcadapter.Connect(t, func(plugin.Config) (scm.Provider, error) { return echoSCM{event: ev}, nil }, nil)
+			p := grpcadapter.Connect(t, func(context.Context, plugin.Config, plugin.Host) (scm.Provider, error) {
+				return echoSCM{event: ev}, nil
+			}, nil)
 			r := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/hooks/echo/p", strings.NewReader(`{"x":1}`))
 			r.Header.Set("X-Event", "issue_comment")
 			got, err := p.VerifyInboundWebhook(r)

@@ -35,6 +35,8 @@ cấp cho nó Docker socket và đặt `sandbox: {plugin: docker}`.
 - TLS phía trước server; SCM phải gọi tới được `/hooks/`.
 - Khóa `signer` nằm trên đĩa chỉ server đọc được (hoặc plugin dùng HSM).
 - Chỉ đặt `pluginTrust.publicKeys` nếu bạn cài plugin bằng resource.
+- Token, khóa và secret webhook nằm trong [secret store](#secret-store),
+  không nằm trong biến môi trường của bản triển khai.
 - Runner chạy trên host tách khỏi server, dùng sandbox `docker` hoặc mạnh
   hơn; đặt `sandbox.minIsolation: container` ở chính sách organization.
 - Đặt OTLP endpoint trong `telemetry` để có trace.
@@ -214,6 +216,76 @@ khôi phục bị mất hay bị sửa dòng nào sẽ lộ ra ở mục hỏng 
 tục từ chỗ cũ: các wakeup và timer đang chờ của chúng là các dòng trong
 database, còn lease mà runner giữ lúc sao lưu sẽ hết hạn và được giao lại.
 
+## Secret store
+
+Cấu hình chỉ nêu tên secret, không chứa giá trị: `tokenEnv: GITHUB_TOKEN`,
+`secretEnv`, `masterKeyEnv`, `clientSecretEnv`, `providerKey.env` của
+runner, `headersFromEnv` của MCP, và danh sách `env:` của plugin ngoài
+tiến trình. Mặc định mỗi tên là một biến môi trường. Khối `secrets:` trong
+server.yaml hoặc runner.yaml ánh xạ tên sang một store (ADR 0038); tên
+không có trong khối vẫn lấy từ biến môi trường, nên có thể chuyển từng
+secret một.
+
+```yaml
+secrets:
+  refresh: 5m             # một giá trị được dùng bao lâu trước khi đọc lại
+  maxStale: 1h            # giữ giá trị bao lâu khi store lỗi
+  stores:
+    vault:
+      plugin: vault
+      config:
+        address: https://vault.internal:8200
+        namespace: platform               # Vault Enterprise / HCP; không bắt buộc
+        caCert: /etc/bloomery/vault-ca.pem # không bắt buộc
+        auth: {kubernetes: {role: bloomery-server}}
+  values:
+    GITHUB_APP_PRIVATE_KEY: {store: vault, path: secret/data/bloomery/github, key: privateKey}
+    GITHUB_WEBHOOK_SECRET:  {store: vault, path: secret/data/bloomery/github, key: webhookSecret}
+    SLACK_BOT_TOKEN:        {store: vault, path: secret/data/bloomery/slack, key: botToken}
+```
+
+**`vault`** đọc mọi path: KV phiên bản 2 (`<mount>/data/<path>`), KV phiên
+bản 1, hoặc engine động như `database/creds/<role>`. `key` chọn một field;
+có thể bỏ khi secret chỉ có một field. Cách đăng nhập là một trong:
+
+- `kubernetes: {role, mount, jwtFile}`: token service account của pod
+  (mount mặc định `kubernetes`);
+- `appRole: {roleId, secretIdEnv, mount}`: secret id lấy từ biến môi
+  trường `secretIdEnv`;
+- `token: {env}` hoặc `token: {file}`: token do bên khác giữ cho mới, ví dụ
+  Vault Agent; không có `auth` thì dùng `VAULT_TOKEN`.
+
+Bloomery đăng nhập lại trước khi token hết hạn, và thêm một lần khi Vault
+từ chối token. Hãy gán cho role một policy chỉ đọc các path bạn liệt kê.
+
+**`file`** đọc mỗi secret một file trong `dir`, đúng cấu trúc của secret
+volume trong Kubernetes, Secrets Store CSI driver hoặc template của Vault
+Agent. File chứa một JSON object thì đọc được theo `key`. Path không ra
+ngoài được `dir`. Dùng store này cho AWS Secrets Manager, GCP Secret
+Manager và Azure Key Vault qua CSI driver cho tới khi chúng có store riêng.
+
+```yaml
+secrets:
+  stores: {mounted: {plugin: file, config: {dir: /var/run/secrets/bloomery}}}
+  values: {GITLAB_TOKEN: {store: mounted, path: gitlab-token}}
+```
+
+**Cách giá trị được đọc.** Mọi giá trị được ánh xạ đều được đọc lúc
+process khởi động; giá trị nào không đọc được thì process dừng, lỗi ghi
+tên, store và path (không bao giờ ghi giá trị). Sau đó một giá trị được
+dùng trong `refresh`, hoặc tới một phút trước khi lease của nó hết, rồi
+được đọc lại: token hay secret webhook đã xoay vòng được dùng mà không cần
+khởi động lại. Secret động được đọc lại trước khi lease hết; Bloomery không
+gia hạn hay thu hồi lease, nên hãy để TTL của chúng lớn hơn `refresh`. Khi
+store không truy cập được, giá trị cuối được dùng tới khi lease hết (hoặc
+trong `maxStale`) và có cảnh báo trong log; sau đó thao tác cần nó sẽ lỗi.
+Plugin ngoài tiến trình nhận giá trị `env:` lúc khởi động, nên chỉ thấy
+giá trị mới sau khi khởi động lại.
+
+Credential của chính store (token Vault, secret id của AppRole) luôn lấy
+từ biến môi trường hoặc file, cũng như database URL, join token của runner
+và users file.
+
 ## Xoay khóa
 
 **Khóa ký của server** (attestation, checkpoint audit). Dừng server, cất
@@ -231,10 +303,13 @@ bloomery runners revoke <runner-id>
 bloomery runner-token create --ttl 1h        # → ghi vào joinTokenFile
 ```
 
-**Master key của gateway, token SCM, secret của webhook.** Chúng chỉ đến từ
-biến môi trường có tên trong cấu hình (`masterKeyEnv`, `tokenEnv`,
-`webhookSecretEnv`, `secretEnv`). Đổi biến rồi khởi động lại. Model key và
-token SCM cấp cho từng task có thời hạn ngắn, không cần xoay.
+**Master key của gateway, token SCM, secret của webhook và OIDC client,
+khóa nhà cung cấp của runner.** Có [secret store](#secret-store) thì đổi
+giá trị trong store: nó được dùng trong vòng `refresh`, không cần khởi
+động lại. Với secret webhook, đổi cả ở phía gửi (GitHub, GitLab, Slack chỉ
+ký bằng một secret mỗi lúc). Tên đọc từ biến môi trường thì phải đổi biến
+rồi khởi động lại. Model key và token SCM cấp cho từng task có thời hạn
+ngắn, không cần xoay.
 
 **Token người dùng.** Với users file: sinh token mới (`bloomery users init
 --file new.yaml`, hoặc sửa file) rồi khởi động lại. Với OIDC: thu hồi API

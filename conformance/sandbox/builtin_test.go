@@ -1,6 +1,7 @@
 package sandbox
 
 import (
+	"context"
 	"flag"
 	"testing"
 
@@ -28,11 +29,13 @@ func TestBuiltinProviders(t *testing.T) {
 			continue
 		}
 		t.Run(name, func(t *testing.T) {
-			p, err := sandbox.Builtins.New(name, nil)
+			p, err := sandbox.Builtins.New(t.Context(), name, nil, plugin.Host{})
 			require.NoError(t, err)
 			Run(t, p)
 			t.Run("over grpc", func(t *testing.T) {
-				Run(t, grpcadapter.Connect(t, func(c plugin.Config) (sandbox.Provider, error) { return sandbox.Builtins.New(name, c) }, nil))
+				Run(t, grpcadapter.Connect(t, func(ctx context.Context, c plugin.Config, host plugin.Host) (sandbox.Provider, error) {
+					return sandbox.Builtins.New(ctx, name, c, host)
+				}, nil))
 			})
 		})
 	}

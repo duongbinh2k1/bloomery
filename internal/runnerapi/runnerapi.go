@@ -24,6 +24,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/resource"
 	"github.com/duongbinh2k1/bloomery/internal/store"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/artifact"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/gateway"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
@@ -66,6 +67,8 @@ type Options struct {
 	MaxLogBytes  int64
 	// Gateway issues per-task model keys (DESIGN §16); nil issues none.
 	Gateway gateway.Gateway
+	// Host reads the secrets server-side actions use (ADR 0038).
+	Host plugin.Host
 	// ActionWorkers is how many `action` tasks one server runs at once;
 	// zero means DefaultActionWorkers.
 	ActionWorkers int

@@ -43,7 +43,7 @@ const preparedTTL = 48 * time.Hour
 const absScript = `for v in $BLOOMERY_ABS_ENV; do eval "export $v=\"\$PWD/\${$v}\""; done; unset BLOOMERY_ABS_ENV; exec "$0" "$@"`
 
 func init() {
-	harness.Builtins.Register(Name, func(cfg plugin.Config) (harness.Harness, error) {
+	harness.Builtins.Register(Name, func(_ context.Context, cfg plugin.Config, _ plugin.Host) (harness.Harness, error) {
 		var p Profile
 		if err := cfg.Decode(&p); err != nil {
 			return nil, err

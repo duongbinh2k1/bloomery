@@ -36,12 +36,12 @@ func configs(t *testing.T) map[string]plugin.Config {
 }
 
 func TestBuiltinHarnesses(t *testing.T) {
-	sp, err := sandbox.Builtins.New("process", nil)
+	sp, err := sandbox.Builtins.New(t.Context(), "process", nil, plugin.Host{})
 	require.NoError(t, err)
 	cfgs := configs(t)
 	for _, name := range harness.Builtins.Names() {
 		t.Run(name, func(t *testing.T) {
-			h, err := harness.Builtins.New(name, cfgs[name])
+			h, err := harness.Builtins.New(t.Context(), name, cfgs[name], plugin.Host{})
 			require.NoError(t, err)
 			sb, err := sp.Create(t.Context(), sandbox.Spec{
 				Workdir: "/workspace", Mounts: []sandbox.Mount{{Source: t.TempDir(), Target: "/workspace"}},
@@ -50,7 +50,9 @@ func TestBuiltinHarnesses(t *testing.T) {
 			t.Cleanup(func() { _ = sb.Destroy(context.Background()) })
 			Run(t, h, sb)
 			t.Run("over grpc", func(t *testing.T) {
-				h := grpcadapter.Connect(t, func(c plugin.Config) (harness.Harness, error) { return harness.Builtins.New(name, c) }, cfgs[name])
+				h := grpcadapter.Connect(t, func(ctx context.Context, c plugin.Config, host plugin.Host) (harness.Harness, error) {
+					return harness.Builtins.New(ctx, name, c, host)
+				}, cfgs[name])
 				sb, err := sp.Create(t.Context(), sandbox.Spec{
 					Workdir: "/workspace", Mounts: []sandbox.Mount{{Source: t.TempDir(), Target: "/workspace"}},
 				})

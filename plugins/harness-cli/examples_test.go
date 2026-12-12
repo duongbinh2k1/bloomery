@@ -40,14 +40,14 @@ func TestExampleProfiles(t *testing.T) {
 	for _, f := range files {
 		name, cfg := example(t, f)
 		t.Run(name, func(t *testing.T) {
-			_, err := harness.Builtins.New(Name, cfg)
+			_, err := harness.Builtins.New(t.Context(), Name, cfg, plugin.Host{})
 			require.NoError(t, err)
 		})
 	}
 
 	_, cfg := example(t, "../../examples/harnesses/codex.yaml")
 	cfg["command"] = []any{fakeAgent(t)}
-	h, err := harness.Builtins.New(Name, cfg)
+	h, err := harness.Builtins.New(t.Context(), Name, cfg, plugin.Host{})
 	require.NoError(t, err)
 	require.True(t, h.Info().SupportsResume)
 	sb, ws := box(t)

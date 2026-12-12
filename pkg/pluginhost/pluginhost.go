@@ -45,6 +45,9 @@ type Options struct {
 	// CacheDir holds verified OCI plugin binaries by digest. Required when
 	// any plugin comes from OCI.
 	CacheDir string
+	// Secrets resolves the secrets plugins read (ADR 0038); nil reads the
+	// environment.
+	Secrets plugin.Secrets
 }
 
 // Host starts external plugins on demand. A nil *Host knows only builtins.
@@ -102,11 +105,11 @@ func New(ext map[string]External, opts ...Options) (*Host, error) {
 func Open[T any](ctx context.Context, h *Host, reg *plugin.Registry[T], name string, cfg plugin.Config) (T, error) {
 	var zero T
 	if h == nil {
-		return reg.New(name, cfg)
+		return reg.New(ctx, name, cfg, plugin.Host{})
 	}
 	e, ok := h.ext[name]
 	if !ok {
-		return reg.New(name, cfg)
+		return reg.New(ctx, name, cfg, h.plugin())
 	}
 	if slices.Contains(reg.Names(), name) {
 		return zero, fmt.Errorf("external plugin %q has the name of a builtin; rename it", name)
@@ -122,7 +125,7 @@ func Open[T any](ctx context.Context, h *Host, reg *plugin.Registry[T], name str
 		}
 		path = f.Path
 	}
-	p, closer, err := grpcadapter.Launch[T](ctx, path, cfg, grpcadapter.WithEnv(e.Env...))
+	p, closer, err := grpcadapter.Launch[T](ctx, path, cfg, grpcadapter.WithEnv(e.Env...), grpcadapter.WithHost(h.plugin()))
 	if err != nil {
 		return zero, fmt.Errorf("external plugin %q: %w", name, err)
 	}
@@ -131,6 +134,9 @@ func Open[T any](ctx context.Context, h *Host, reg *plugin.Registry[T], name str
 	h.mu.Unlock()
 	return p, nil
 }
+
+// plugin is what builtin and external plugins are built with.
+func (h *Host) plugin() plugin.Host { return plugin.Host{Secrets: h.opts.Secrets} }
 
 // Close stops every plugin process the host started.
 func (h *Host) Close() error {

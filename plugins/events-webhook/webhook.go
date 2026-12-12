@@ -21,7 +21,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -46,19 +45,20 @@ const Tolerance = 5 * time.Minute
 const defaultTimeout = 10 * time.Second
 
 func init() {
-	events.Builtins.Register(Name, func(cfg plugin.Config) (events.Sink, error) {
+	events.Builtins.Register(Name, func(ctx context.Context, cfg plugin.Config, host plugin.Host) (events.Sink, error) {
 		var c Config
 		if err := cfg.Decode(&c); err != nil {
 			return nil, err
 		}
-		return New(c)
+		return New(ctx, c, host)
 	})
 }
 
 // Config configures the sink.
 type Config struct {
 	URL string `json:"url"`
-	// SecretEnv names the environment variable holding the signing secret.
+	// SecretEnv names the signing secret, read through the host at each
+	// delivery (ADR 0038).
 	SecretEnv string `json:"secretEnv"`
 	// Timeout bounds one attempt; default 10s.
 	Timeout string `json:"timeout,omitempty"`
@@ -67,13 +67,13 @@ type Config struct {
 // Sink posts to one URL.
 type Sink struct {
 	url    string
-	secret []byte
+	secret plugin.SecretVar
 	http   *http.Client
 	now    func() time.Time
 }
 
-// New checks c and reads the secret.
-func New(c Config) (*Sink, error) {
+// New checks c and that the secret is set.
+func New(ctx context.Context, c Config, host plugin.Host) (*Sink, error) {
 	u, err := url.Parse(c.URL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return nil, fmt.Errorf("webhook: url %q must be an http(s) URL", c.URL)
@@ -81,9 +81,9 @@ func New(c Config) (*Sink, error) {
 	if c.SecretEnv == "" {
 		return nil, errors.New("webhook: secretEnv is required: every delivery is signed")
 	}
-	secret := os.Getenv(c.SecretEnv)
-	if secret == "" {
-		return nil, fmt.Errorf("webhook: environment variable %s with the signing secret is not set", c.SecretEnv)
+	secret := host.Var(c.SecretEnv)
+	if err := secret.Check(ctx); err != nil {
+		return nil, fmt.Errorf("webhook: signing secret: %w", err)
 	}
 	timeout := defaultTimeout
 	if c.Timeout != "" {
@@ -91,7 +91,7 @@ func New(c Config) (*Sink, error) {
 			return nil, fmt.Errorf("webhook: timeout %q is not a positive duration", c.Timeout)
 		}
 	}
-	return &Sink{url: c.URL, secret: []byte(secret), now: time.Now,
+	return &Sink{url: c.URL, secret: secret, now: time.Now,
 		http: &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
 
@@ -105,12 +105,16 @@ func (s *Sink) Deliver(ctx context.Context, deliveryID string, e events.Event) e
 	if err != nil {
 		return fmt.Errorf("webhook: encode event: %w: %w", err, events.ErrPermanent)
 	}
+	secret, err := s.secret.Get(ctx)
+	if err != nil {
+		return fmt.Errorf("webhook: signing secret: %w", err) // retried: the store may recover
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.url, bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("webhook: %w: %w", err, events.ErrPermanent)
 	}
 	req.Header.Set("Content-Type", "application/cloudevents+json")
-	req.Header.Set(HeaderSignature, Sign(s.secret, s.now(), body))
+	req.Header.Set(HeaderSignature, Sign([]byte(secret), s.now(), body))
 	req.Header.Set(HeaderDelivery, deliveryID)
 	req.Header.Set(HeaderEvent, e.Type)
 	resp, err := s.http.Do(req)

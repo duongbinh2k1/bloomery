@@ -36,6 +36,8 @@ container isolation give it the Docker socket and `sandbox: {plugin: docker}`.
 - TLS in front of the server; `/hooks/` must be reachable by your SCM.
 - `signer` key on a disk only the server reads (or an HSM-backed plugin).
 - `pluginTrust.publicKeys` set only if you install plugins by resource.
+- Tokens, keys and webhook secrets in a [secret store](#secret-stores),
+  not in the deployment's environment.
 - Runners on hosts separate from the server, with `docker` or a stronger
   sandbox; policy `sandbox.minIsolation: container` at the organization.
 - OTLP endpoint in `telemetry` for traces.
@@ -222,6 +224,77 @@ Runs resume where they were: their pending wakeups and timers are rows in
 the database, and leases held by runners at backup time expire and are
 handed out again.
 
+## Secret stores
+
+Settings name secrets rather than hold them: `tokenEnv: GITHUB_TOKEN`,
+`secretEnv`, `masterKeyEnv`, `clientSecretEnv`, a runner's
+`providerKey.env`, MCP `headersFromEnv`, and the `env:` list of an
+out-of-process plugin. By default each name is an environment variable. A
+`secrets:` block in server.yaml or runner.yaml maps names to a store
+instead (ADR 0038); names it does not list still come from the
+environment, so you can move one secret at a time.
+
+```yaml
+secrets:
+  refresh: 5m             # how long a value is used before it is read again
+  maxStale: 1h            # how long a value is kept while its store fails
+  stores:
+    vault:
+      plugin: vault
+      config:
+        address: https://vault.internal:8200
+        namespace: platform               # Vault Enterprise / HCP; optional
+        caCert: /etc/bloomery/vault-ca.pem # optional
+        auth: {kubernetes: {role: bloomery-server}}
+  values:
+    GITHUB_APP_PRIVATE_KEY: {store: vault, path: secret/data/bloomery/github, key: privateKey}
+    GITHUB_WEBHOOK_SECRET:  {store: vault, path: secret/data/bloomery/github, key: webhookSecret}
+    SLACK_BOT_TOKEN:        {store: vault, path: secret/data/bloomery/slack, key: botToken}
+```
+
+**`vault`** reads any path: KV version 2 (`<mount>/data/<path>`), KV
+version 1, or a dynamic engine such as `database/creds/<role>`. `key`
+picks a field; it may be left out when the secret has one field. Auth is
+one of:
+
+- `kubernetes: {role, mount, jwtFile}`: the pod's service account token
+  (default mount `kubernetes`);
+- `appRole: {roleId, secretIdEnv, mount}`: the secret id comes from the
+  environment variable `secretIdEnv`;
+- `token: {env}` or `token: {file}`: a token kept current by someone else,
+  such as Vault Agent; with no `auth` at all, `VAULT_TOKEN`.
+
+Bloomery logs in again before its token expires, and once more when Vault
+refuses it. Give the role a policy that only reads the paths you list.
+
+**`file`** reads one file per secret under `dir`, the layout of a Kubernetes
+secret volume, the Secrets Store CSI driver or a Vault Agent template. A
+file holding a JSON object can be read by `key`. Paths cannot leave `dir`.
+Use it for AWS Secrets Manager, GCP Secret Manager and Azure Key Vault
+through the CSI driver until those have stores of their own.
+
+```yaml
+secrets:
+  stores: {mounted: {plugin: file, config: {dir: /var/run/secrets/bloomery}}}
+  values: {GITLAB_TOKEN: {store: mounted, path: gitlab-token}}
+```
+
+**How values are read.** Every mapped value is read when the process
+starts; one that cannot be read stops it, with the name, store and path in
+the error (never the value). After that a value is used for `refresh`, or
+until a minute before its lease ends, and then read again: a rotated token
+or webhook secret is picked up without a restart. A dynamic secret is read
+again before its lease ends; Bloomery does not renew or revoke leases, so
+keep their TTL above `refresh`. If the store is down, the last value is
+used until its lease ends (or for `maxStale`) and a warning is logged;
+after that, the operation that needs it fails. Out-of-process plugins get
+their `env:` values when they start, so they see a rotation after a
+restart.
+
+The store's own credentials (the Vault token, AppRole secret id) always
+come from the environment or a file, and so do the database URL, the
+runner join token and the users file.
+
 ## Key rotation
 
 **Server signing key** (attestations, audit checkpoints). Stop the server,
@@ -240,10 +313,13 @@ bloomery runners revoke <runner-id>
 bloomery runner-token create --ttl 1h        # → put it in joinTokenFile
 ```
 
-**Gateway master key, SCM tokens, webhook secrets.** They come only from
-environment variables named in the config (`masterKeyEnv`, `tokenEnv`,
-`webhookSecretEnv`, `secretEnv`). Change the variable and restart. Per-task
-model keys and SCM tokens are short-lived and need no rotation.
+**Gateway master key, SCM tokens, webhook and OIDC client secrets, a
+runner's provider key.** With a [secret store](#secret-stores), change the
+value in the store: it is used within `refresh`, without a restart. For a
+webhook secret, update the sender too (GitHub, GitLab, Slack sign with
+one secret at a time). A name read from the environment needs the
+variable changed and a restart. Per-task model keys and SCM tokens are
+short-lived and need no rotation.
 
 **User tokens.** With a users file, generate new tokens (`bloomery users
 init --file new.yaml`, or edit the file) and restart. With OIDC, personal

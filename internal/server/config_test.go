@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/duongbinh2k1/bloomery/internal/authn"
+	"github.com/duongbinh2k1/bloomery/internal/secrets"
 )
 
 func TestResolveConfig(t *testing.T) {
@@ -53,6 +54,14 @@ func TestResolveConfig(t *testing.T) {
 			env:   map[string]string{EnvDatabaseURL: "postgres://env"},
 			flags: Overrides{NoAuth: true},
 			want:  Config{Listen: DefaultListen, Database: DatabaseConfig{URL: "postgres://env"}, Auth: AuthConfig{Disabled: true}},
+		},
+		{
+			name: "secret stores",
+			file: "database: {url: postgres://file}\nauth: {disabled: true}\nsecrets:\n  refresh: 2m\n  stores: {vault: {plugin: vault, config: {address: 'https://vault:8200'}}}\n  values: {GITHUB_TOKEN: {store: vault, path: secret/data/github, key: token}}\n",
+			want: Config{Listen: DefaultListen, Database: DatabaseConfig{URL: "postgres://file"}, Auth: AuthConfig{Disabled: true},
+				Secrets: secrets.Config{Refresh: 2 * time.Minute,
+					Stores: map[string]secrets.StoreConfig{"vault": {Plugin: "vault", Config: map[string]any{"address": "https://vault:8200"}}},
+					Values: map[string]secrets.Ref{"GITHUB_TOKEN": {Store: "vault", Path: "secret/data/github", Key: "token"}}}},
 		},
 		{
 			name: "plugin configs pass through",

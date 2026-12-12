@@ -1,9 +1,14 @@
 package scmgithub
 
 import (
+	"context"
 	"crypto/hmac"
+	"crypto/rand"
+	"crypto/rsa"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/hex"
+	"encoding/pem"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +20,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 	"github.com/duongbinh2k1/bloomery/plugins/scm-github/githubtest"
 )
@@ -32,7 +38,7 @@ func tokenProvider(t *testing.T) (*Provider, *githubtest.Server) {
 	fake := githubtest.New("ghp_test")
 	t.Cleanup(fake.Close)
 	fake.AddRepo(testRepo, map[string]string{"main": "m1", "bloomery/run-1": "f1"})
-	p, err := New(Config{APIURL: fake.URL + "/", TokenEnv: "T_GITHUB_TOKEN", WebhookSecretEnv: "T_GITHUB_SECRET"})
+	p, err := New(t.Context(), Config{APIURL: fake.URL + "/", TokenEnv: "T_GITHUB_TOKEN", WebhookSecretEnv: "T_GITHUB_SECRET"}, plugin.Host{})
 	require.NoError(t, err)
 	return p, fake
 }
@@ -49,7 +55,7 @@ func appProvider(t *testing.T) (*Provider, *githubtest.Server) {
 	fake.AddRepo("acme/other", map[string]string{"main": "o1"})
 	fake.Install(testRepo, 7)
 	fake.Install("acme/other", 7)
-	p, err := New(Config{APIURL: fake.URL, AppID: testApp, PrivateKeyEnv: "T_GITHUB_APP_KEY"})
+	p, err := New(t.Context(), Config{APIURL: fake.URL, AppID: testApp, PrivateKeyEnv: "T_GITHUB_APP_KEY"}, plugin.Host{})
 	require.NoError(t, err)
 	return p, fake
 }
@@ -79,23 +85,23 @@ func TestRepoPath(t *testing.T) {
 
 func TestNewChecksConfig(t *testing.T) {
 	t.Setenv("T_EMPTY", "")
-	_, err := New(Config{APIURL: "ftp://x", TokenEnv: "T_EMPTY"})
+	_, err := New(t.Context(), Config{APIURL: "ftp://x", TokenEnv: "T_EMPTY"}, plugin.Host{})
 	require.ErrorContains(t, err, "http(s)")
-	_, err = New(Config{TokenEnv: "T_EMPTY"})
+	_, err = New(t.Context(), Config{TokenEnv: "T_EMPTY"}, plugin.Host{})
 	require.ErrorContains(t, err, "T_EMPTY", "names the variable, not its value")
 	t.Setenv("T_SET", "tok")
-	_, err = New(Config{TokenEnv: "T_SET", Timeout: "-1s"})
+	_, err = New(t.Context(), Config{TokenEnv: "T_SET", Timeout: "-1s"}, plugin.Host{})
 	require.ErrorContains(t, err, "timeout")
-	_, err = New(Config{AppID: 1, PrivateKeyEnv: "T_EMPTY"})
+	_, err = New(t.Context(), Config{AppID: 1, PrivateKeyEnv: "T_EMPTY"}, plugin.Host{})
 	require.ErrorContains(t, err, "T_EMPTY")
-	_, err = New(Config{AppID: 1, PrivateKeyEnv: "T_SET"})
+	_, err = New(t.Context(), Config{AppID: 1, PrivateKeyEnv: "T_SET"}, plugin.Host{})
 	require.ErrorContains(t, err, "not PEM")
-	_, err = New(Config{AppID: -1, PrivateKeyEnv: "T_SET"})
+	_, err = New(t.Context(), Config{AppID: -1, PrivateKeyEnv: "T_SET"}, plugin.Host{})
 	require.ErrorContains(t, err, "appId")
 
 	key, _ := githubtest.AppKey()
 	t.Setenv("T_ONE_LINE_KEY", strings.ReplaceAll(key, "\n", `\n`))
-	_, err = New(Config{AppID: 1, PrivateKeyEnv: "T_ONE_LINE_KEY"})
+	_, err = New(t.Context(), Config{AppID: 1, PrivateKeyEnv: "T_ONE_LINE_KEY"}, plugin.Host{})
 	require.NoError(t, err, "a key pasted on one line with literal \\n is accepted")
 }
 
@@ -278,7 +284,7 @@ func TestVerifyInboundWebhook(t *testing.T) {
 	require.Error(t, err)
 
 	t.Setenv("T_NO_SECRET", "")
-	q, err := New(Config{TokenEnv: "T_GITHUB_TOKEN", WebhookSecretEnv: "T_NO_SECRET"})
+	q, err := New(t.Context(), Config{TokenEnv: "T_GITHUB_TOKEN", WebhookSecretEnv: "T_NO_SECRET"}, plugin.Host{})
 	require.NoError(t, err)
 	_, err = q.VerifyInboundWebhook(httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil))
 	require.ErrorIs(t, err, scm.ErrNotSupported, "no secret configured: no webhooks")
@@ -328,7 +334,7 @@ func TestRealGitHub(t *testing.T) {
 	if os.Getenv("GITHUB_TOKEN") == "" || repo == "" {
 		t.Skip("set GITHUB_TOKEN and GITHUB_TEST_REPO to run against a real GitHub")
 	}
-	p, err := New(Config{APIURL: os.Getenv("GITHUB_API_URL")})
+	p, err := New(t.Context(), Config{APIURL: os.Getenv("GITHUB_API_URL")}, plugin.Host{})
 	require.NoError(t, err)
 	r := scm.RepoRef{Provider: Name, URL: "https://github.com/" + repo + ".git"}
 	branch := os.Getenv("GITHUB_TEST_BRANCH")
@@ -419,4 +425,48 @@ func TestWorkflowRunsNeedActionsRead(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, scm.SignalPipelineSucceeded, ev.Signal)
 	require.Equal(t, "read", fake.Grants()[0].Permissions["actions"])
+}
+
+type mapSecrets map[string]string
+
+func (m mapSecrets) Secret(_ context.Context, name string) (string, error) {
+	if v, ok := m[name]; ok {
+		return v, nil
+	}
+	return "", plugin.ErrSecretNotSet
+}
+
+// ADR 0038: secrets are read where they are used, so rotating one in the
+// store needs no new provider.
+func TestSecretsRotate(t *testing.T) {
+	secrets := mapSecrets{"TOKEN": "first", "HOOK": "s1"}
+	p, err := New(t.Context(), Config{TokenEnv: "TOKEN", WebhookSecretEnv: "HOOK"}, plugin.Host{Secrets: secrets})
+	require.NoError(t, err)
+	tok, err := p.creds.apiToken(t.Context(), repoPath{})
+	require.NoError(t, err)
+	require.Equal(t, "first", tok)
+	secrets["TOKEN"] = "second"
+	tok, err = p.creds.apiToken(t.Context(), repoPath{})
+	require.NoError(t, err)
+	require.Equal(t, "second", tok)
+
+	delete(secrets, "HOOK")
+	_, err = p.VerifyInboundWebhook(httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", strings.NewReader("{}")))
+	require.ErrorIs(t, err, scm.ErrNotSupported, "no webhook secret: no inbound webhooks")
+
+	key1, _ := githubtest.AppKey()
+	secrets["KEY"] = key1
+	app, err := newAppAuth(t.Context(), &client{}, 7, plugin.Host{Secrets: secrets}.Var("KEY"), time.Now)
+	require.NoError(t, err)
+	k1, err := app.signingKey(t.Context())
+	require.NoError(t, err)
+	again, err := app.signingKey(t.Context())
+	require.NoError(t, err)
+	require.Same(t, k1, again, "an unchanged key is parsed once")
+	rotated, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	secrets["KEY"] = string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(rotated)}))
+	k2, err := app.signingKey(t.Context())
+	require.NoError(t, err)
+	require.True(t, k2.Equal(rotated), "a rotated key is used")
 }

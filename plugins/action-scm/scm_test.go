@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/action"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 	scmlocal "github.com/duongbinh2k1/bloomery/plugins/scm-local"
@@ -38,7 +39,7 @@ func TestOpenMergeRequestAndComment(t *testing.T) {
 	gitT(t, w, "push", "origin", "HEAD:main", "HEAD:refs/heads/bloomery/run-1")
 	head := gitT(t, w, "rev-parse", "HEAD")
 
-	open, err := action.Builtins.New(OpenMergeRequest, nil)
+	open, err := action.Builtins.New(t.Context(), OpenMergeRequest, nil, plugin.Host{})
 	require.NoError(t, err)
 	require.Equal(t, OpenMergeRequest, open.Info().Name)
 	repo := scm.RepoRef{Provider: scmlocal.Name, URL: bare}
@@ -54,7 +55,7 @@ func TestOpenMergeRequestAndComment(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, mr["id"], again.Outputs[OutputMergeRequest].(map[string]any)["id"], "idempotent per key")
 
-	c, err := action.Builtins.New(Comment, nil)
+	c, err := action.Builtins.New(t.Context(), Comment, nil, plugin.Host{})
 	require.NoError(t, err)
 	require.Equal(t, Comment, c.Info().Name)
 	_, err = c.Execute(ctx, action.Request{Repo: repo, SCM: req.SCM, With: map[string]any{"mergeRequest": mr["id"], "body": "hi"}})

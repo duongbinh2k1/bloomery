@@ -17,7 +17,7 @@ import (
 const Name = "passthrough"
 
 func init() {
-	gateway.Builtins.Register(Name, func(cfg plugin.Config) (gateway.Gateway, error) {
+	gateway.Builtins.Register(Name, func(_ context.Context, cfg plugin.Config, _ plugin.Host) (gateway.Gateway, error) {
 		if err := cfg.Decode(&struct{}{}); err != nil {
 			return nil, err
 		}

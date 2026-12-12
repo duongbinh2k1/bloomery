@@ -179,7 +179,7 @@ func (x *execution) scanSecrets(ctx context.Context, dir string, allow []string)
 			files = append(files, scanFile{Path: p, Content: content})
 		}
 	}
-	found, err := x.r.secrets.scan(ctx, files)
+	found, err := x.r.scanner.scan(ctx, files)
 	if err != nil {
 		return fail("runner_error", "secret scan: %v", err)
 	}

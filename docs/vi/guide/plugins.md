@@ -80,13 +80,15 @@ Chỉ dùng `pkg/` và serve phần hiện thực của bạn:
 package main
 
 import (
+	"context"
+
 	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/grpcadapter"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
 )
 
 func main() {
-	grpcadapter.Serve(func(cfg plugin.Config) (sandbox.Provider, error) {
+	grpcadapter.Serve(func(ctx context.Context, cfg plugin.Config, host plugin.Host) (sandbox.Provider, error) {
 		var c MyConfig
 		if err := cfg.Decode(&c); err != nil {
 			return nil, err
@@ -95,6 +97,11 @@ func main() {
 	})
 }
 ```
+
+Đọc secret bằng `host.Var(c.TokenEnv).Get(ctx)` ở chỗ dùng nó. Trong
+process plugin, các tên liệt kê ở `env:` trong cấu hình của host đến dưới
+dạng biến môi trường, đã được giải từ [secret store](operations.md#secret-store)
+của host.
 
 `examples/plugins/sandbox-echo` là một plugin sandbox hoàn chỉnh.
 

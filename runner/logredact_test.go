@@ -81,7 +81,7 @@ func TestRedactTextsLongestFirst(t *testing.T) {
 func TestRedactedReport(t *testing.T) {
 	tok := fakeGitHubToken()
 	x, _, _ := newExec(t, jobSpec{TaskID: "t1"})
-	x.r.secrets = sharedScanner(t)
+	x.r.scanner = sharedScanner(t)
 	x.report = &verifyReport{Result: "failed", Checks: []checkResult{
 		{Name: "test", Status: "failed", Output: "FAIL: token " + tok + " rejected\n"},
 		{Name: "build", Status: "passed"},

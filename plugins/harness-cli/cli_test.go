@@ -63,11 +63,11 @@ func codexLike(t *testing.T) Profile {
 }
 
 func TestRegisteredAndValidatedFromConfig(t *testing.T) {
-	_, err := harness.Builtins.New(Name, plugin.Config{"command": []any{"agent"}, "output": map[string]any{"format": "xml"}})
+	_, err := harness.Builtins.New(t.Context(), Name, plugin.Config{"command": []any{"agent"}, "output": map[string]any{"format": "xml"}}, plugin.Host{})
 	require.ErrorContains(t, err, `output.format "xml"`)
-	_, err = harness.Builtins.New(Name, plugin.Config{"command": []any{"agent"}, "output": map[string]any{"format": "text"}, "extra": 1})
+	_, err = harness.Builtins.New(t.Context(), Name, plugin.Config{"command": []any{"agent"}, "output": map[string]any{"format": "text"}, "extra": 1}, plugin.Host{})
 	require.ErrorContains(t, err, "extra")
-	h, err := harness.Builtins.New(Name, plugin.Config{"command": []any{"agent"}, "output": map[string]any{"format": "text"}})
+	h, err := harness.Builtins.New(t.Context(), Name, plugin.Config{"command": []any{"agent"}, "output": map[string]any{"format": "text"}}, plugin.Host{})
 	require.NoError(t, err)
 	require.Equal(t, harness.Info{Name: Name, Version: "0"}, h.Info())
 }

@@ -27,7 +27,7 @@ import (
 const Name = "file"
 
 func init() {
-	signer.Builtins.Register(Name, func(cfg plugin.Config) (signer.Signer, error) {
+	signer.Builtins.Register(Name, func(_ context.Context, cfg plugin.Config, _ plugin.Host) (signer.Signer, error) {
 		var c Config
 		if err := cfg.Decode(&c); err != nil {
 			return nil, err

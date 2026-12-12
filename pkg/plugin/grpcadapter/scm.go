@@ -44,8 +44,8 @@ func repoFrom(r *pb.RepoRef) scm.RepoRef {
 }
 func repoTo(r scm.RepoRef) *pb.RepoRef { return &pb.RepoRef{Provider: r.Provider, Url: r.URL} }
 
-func (s *scmServer) Init(_ context.Context, req *pb.InitRequest) (*pb.InitResponse, error) {
-	return s.gate.init(req)
+func (s *scmServer) Init(ctx context.Context, req *pb.InitRequest) (*pb.InitResponse, error) {
+	return s.gate.init(ctx, req)
 }
 
 func (s *scmServer) Info(context.Context, *pb.Empty) (*pb.SCMInfo, error) {

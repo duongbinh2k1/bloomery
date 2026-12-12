@@ -23,6 +23,7 @@ import (
 
 	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
 	"github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
+	"github.com/duongbinh2k1/bloomery/internal/secrets"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
@@ -59,8 +60,10 @@ type Runner struct {
 	mcpOnce sync.Once
 	mcp     *mcpGateway
 	mcpErr  error
-	// secrets scans every change before it is pushed (ADR 0032).
-	secrets secretScanner
+	// scanner scans every change before it is pushed (ADR 0032).
+	scanner secretScanner
+	// host reads the secrets the runner and its plugins use (ADR 0038).
+	host plugin.Host
 }
 
 // mcpGateway returns the runner's MCP gateway, starting it once.
@@ -84,20 +87,30 @@ func New(ctx context.Context, cfg Config, log *slog.Logger) (*Runner, error) {
 			return nil, fmt.Errorf("runner: %w", err)
 		}
 	}
-	sg, err := signer.Builtins.New("file", plugin.Config{"path": cfg.KeyFile, "create": true})
-	if err != nil {
-		return nil, fmt.Errorf("runner key: %w", err)
-	}
-	plugins, err := pluginhost.New(cfg.Plugins, pluginhost.Options{CacheDir: filepath.Join(cfg.CacheDir, "plugins")})
+	res, err := secrets.New(ctx, cfg.Secrets, log)
 	if err != nil {
 		return nil, fmt.Errorf("runner: %w", err)
 	}
-	secrets, err := newBetterleaks()
+	host := res.Host()
+	if p := cfg.ProviderKey; p.Env != "" {
+		if err := host.Var(p.Env).Check(ctx); err != nil {
+			return nil, fmt.Errorf("runner config: providerKey.env: %w", err)
+		}
+	}
+	sg, err := signer.Builtins.New(ctx, "file", plugin.Config{"path": cfg.KeyFile, "create": true}, host)
+	if err != nil {
+		return nil, fmt.Errorf("runner key: %w", err)
+	}
+	plugins, err := pluginhost.New(cfg.Plugins, pluginhost.Options{CacheDir: filepath.Join(cfg.CacheDir, "plugins"), Secrets: res})
+	if err != nil {
+		return nil, fmt.Errorf("runner: %w", err)
+	}
+	scanner, err := newBetterleaks()
 	if err != nil {
 		_ = plugins.Close()
 		return nil, err
 	}
-	r := &Runner{cfg: cfg, signer: sg, plugins: plugins, log: log, heartbeat: heartbeatEvery, secrets: secrets}
+	r := &Runner{cfg: cfg, signer: sg, plugins: plugins, log: log, heartbeat: heartbeatEvery, scanner: scanner, host: host}
 	if err := r.openPlugins(ctx); err != nil {
 		_ = plugins.Close()
 		return nil, err
@@ -281,7 +294,7 @@ func (r *Runner) execute(ctx context.Context, l *bloomeryv1.Lease) {
 
 	logCtx, stopLogs := context.WithCancel(context.WithoutCancel(ctx))
 	x := &execution{r: r, lease: l, spec: spec, log: log, started: time.Now(),
-		logs: newLogShipper(logCtx, r.client, l.GetTaskId(), l.GetLeaseId(), log, r.secrets)}
+		logs: newLogShipper(logCtx, r.client, l.GetTaskId(), l.GetLeaseId(), log, r.scanner)}
 	out, err := x.run(taskCtx)
 	cancel(nil)
 	<-hbDone

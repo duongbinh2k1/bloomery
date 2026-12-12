@@ -27,7 +27,7 @@ func TestDeliver(t *testing.T) {
 		w.WriteHeader(status)
 	}))
 	t.Cleanup(srv.Close)
-	s, err := events.Builtins.New(Name, plugin.Config{"url": srv.URL, "secretEnv": "WH_TEST_SECRET", "timeout": "2s"})
+	s, err := events.Builtins.New(t.Context(), Name, plugin.Config{"url": srv.URL, "secretEnv": "WH_TEST_SECRET", "timeout": "2s"}, plugin.Host{})
 	require.NoError(t, err)
 	require.Equal(t, Name, s.Info().Name)
 

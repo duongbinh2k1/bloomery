@@ -34,7 +34,7 @@ import (
 )
 
 func main() {
-	grpcadapter.Serve(func(cfg plugin.Config) (sandbox.Provider, error) {
+	grpcadapter.Serve(func(_ context.Context, cfg plugin.Config, _ plugin.Host) (sandbox.Provider, error) {
 		var c struct{}
 		if err := cfg.Decode(&c); err != nil {
 			return nil, err

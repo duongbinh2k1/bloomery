@@ -4,6 +4,7 @@ package plugin
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -32,8 +33,9 @@ func (c Config) Decode(out any) error {
 	return nil
 }
 
-// Factory builds a plugin instance from its configuration.
-type Factory[T any] func(cfg Config) (T, error)
+// Factory builds a plugin instance from its configuration. Building may
+// read secrets through host (ADR 0038).
+type Factory[T any] func(ctx context.Context, cfg Config, host Host) (T, error)
 
 // Registry maps names to factories for one interface. Builtin plugins
 // register themselves in init(); this is the one stateful global the
@@ -64,7 +66,7 @@ func (r *Registry[T]) Register(name string, f Factory[T]) {
 }
 
 // New builds the named plugin.
-func (r *Registry[T]) New(name string, cfg Config) (T, error) {
+func (r *Registry[T]) New(ctx context.Context, name string, cfg Config, host Host) (T, error) {
 	r.mu.RLock()
 	f, ok := r.m[name]
 	r.mu.RUnlock()
@@ -72,7 +74,7 @@ func (r *Registry[T]) New(name string, cfg Config) (T, error) {
 		var zero T
 		return zero, fmt.Errorf("unknown %s plugin %q (have %v)", r.kind, name, r.Names())
 	}
-	p, err := f(cfg)
+	p, err := f(ctx, cfg, host)
 	if err != nil {
 		var zero T
 		return zero, fmt.Errorf("%s plugin %q: %w", r.kind, name, err)

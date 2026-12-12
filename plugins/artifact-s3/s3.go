@@ -12,7 +12,6 @@ import (
 	"hash"
 	"io"
 	"net/url"
-	"os"
 	"strings"
 
 	"github.com/minio/minio-go/v7"
@@ -26,16 +25,17 @@ import (
 const Name = "s3"
 
 func init() {
-	artifact.Builtins.Register(Name, func(cfg plugin.Config) (artifact.Store, error) {
+	artifact.Builtins.Register(Name, func(ctx context.Context, cfg plugin.Config, host plugin.Host) (artifact.Store, error) {
 		var c Config
 		if err := cfg.Decode(&c); err != nil {
 			return nil, err
 		}
-		return New(context.Background(), c)
+		return New(ctx, c, host)
 	})
 }
 
-// Config configures the store. Credentials come only from the environment.
+// Config configures the store. The credentials are named and read through
+// the host for each request (ADR 0038).
 type Config struct {
 	// Endpoint is the S3 API URL, e.g. https://s3.eu-west-1.amazonaws.com
 	// or http://minio:9000.
@@ -44,8 +44,9 @@ type Config struct {
 	// Prefix is prepended to every key (no leading slash).
 	Prefix string `json:"prefix"`
 	Region string `json:"region"`
-	// AccessKeyEnv and SecretKeyEnv name the variables holding the
-	// credentials (default AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY).
+	// AccessKeyEnv and SecretKeyEnv name the credentials (default
+	// AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY). With neither set,
+	// requests are anonymous.
 	AccessKeyEnv string `json:"accessKeyEnv"`
 	SecretKeyEnv string `json:"secretKeyEnv"`
 	// CreateBucket creates the bucket when it does not exist (development
@@ -63,7 +64,7 @@ type Store struct {
 }
 
 // New connects to the endpoint and checks the bucket.
-func New(ctx context.Context, cfg Config) (*Store, error) {
+func New(ctx context.Context, cfg Config, host plugin.Host) (*Store, error) {
 	if cfg.Endpoint == "" || cfg.Bucket == "" {
 		return nil, errors.New("artifact s3: endpoint and bucket are required")
 	}
@@ -74,13 +75,17 @@ func New(ctx context.Context, cfg Config) (*Store, error) {
 	if strings.HasPrefix(cfg.Prefix, "/") {
 		return nil, errors.New("artifact s3: prefix must not start with /")
 	}
-	ak, sk := envOr(cfg.AccessKeyEnv, "AWS_ACCESS_KEY_ID"), envOr(cfg.SecretKeyEnv, "AWS_SECRET_ACCESS_KEY")
+	creds := hostCredentials{
+		access: host.Var(envOr(cfg.AccessKeyEnv, "AWS_ACCESS_KEY_ID")), secret: host.Var(envOr(cfg.SecretKeyEnv, "AWS_SECRET_ACCESS_KEY"))}
+	if _, err := creds.RetrieveWithCredContext(&credentials.CredContext{Context: ctx}); err != nil {
+		return nil, err
+	}
 	lookup := minio.BucketLookupAuto
 	if cfg.PathStyle {
 		lookup = minio.BucketLookupPath
 	}
 	c, err := minio.New(u.Host, &minio.Options{
-		Creds: credentials.NewStaticV4(os.Getenv(ak), os.Getenv(sk), ""), Secure: u.Scheme == "https",
+		Creds: credentials.New(creds), Secure: u.Scheme == "https",
 		Region: cfg.Region, BucketLookup: lookup,
 	})
 	if err != nil {
@@ -190,3 +195,34 @@ func mapErr(key string, err error) error {
 	}
 	return fmt.Errorf("artifact s3: %s: %w", key, err)
 }
+
+// hostCredentials reads the key pair through the host on every request;
+// the host caches, so a rotated pair is used without a restart.
+type hostCredentials struct {
+	access, secret plugin.SecretVar
+}
+
+// RetrieveWithCredContext implements credentials.Provider.
+func (h hostCredentials) RetrieveWithCredContext(cc *credentials.CredContext) (credentials.Value, error) {
+	ctx := context.Background() // minio's deprecated Retrieve passes none
+	if cc != nil && cc.Context != nil {
+		ctx = cc.Context
+	}
+	ak, akErr := h.access.Get(ctx)
+	sk, skErr := h.secret.Get(ctx)
+	switch {
+	case errors.Is(akErr, plugin.ErrSecretNotSet) && errors.Is(skErr, plugin.ErrSecretNotSet):
+		return credentials.Value{SignerType: credentials.SignatureAnonymous}, nil
+	case akErr != nil:
+		return credentials.Value{}, fmt.Errorf("artifact s3: access key: %w", akErr)
+	case skErr != nil:
+		return credentials.Value{}, fmt.Errorf("artifact s3: secret key: %w", skErr)
+	}
+	return credentials.Value{AccessKeyID: ak, SecretAccessKey: sk, SignerType: credentials.SignatureV4}, nil
+}
+
+// Retrieve implements credentials.Provider.
+func (h hostCredentials) Retrieve() (credentials.Value, error) { return h.RetrieveWithCredContext(nil) }
+
+// IsExpired implements credentials.Provider: always ask the host again.
+func (h hostCredentials) IsExpired() bool { return true }

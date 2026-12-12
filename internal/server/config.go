@@ -4,16 +4,18 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"github.com/duongbinh2k1/bloomery/pkg/pluginhost"
 	"io"
 	"net/url"
 	"os"
 	"strings"
 	"time"
 
+	"github.com/duongbinh2k1/bloomery/pkg/pluginhost"
+
 	"go.yaml.in/yaml/v3"
 
 	"github.com/duongbinh2k1/bloomery/internal/authn"
+	"github.com/duongbinh2k1/bloomery/internal/secrets"
 	"github.com/duongbinh2k1/bloomery/pkg/telemetry"
 )
 
@@ -60,6 +62,10 @@ type Config struct {
 	// PluginTrust holds the keys PluginInstall artifacts must be signed
 	// with, and where verified binaries are cached.
 	PluginTrust PluginTrustConfig `yaml:"pluginTrust"`
+	// Secrets maps the secret names other settings use (tokenEnv, ...)
+	// to secret stores (ADR 0038); unmapped names are read from the
+	// environment.
+	Secrets secrets.Config `yaml:"secrets"`
 }
 
 // PluginTrustConfig configures OCI plugin installs (DESIGN §23.3).

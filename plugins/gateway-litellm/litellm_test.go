@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/gateway"
 	"github.com/duongbinh2k1/bloomery/plugins/gateway-litellm/litellmtest"
 )
@@ -20,7 +21,7 @@ func TestNewRejectsBadConfig(t *testing.T) {
 		"zero timeout": {URL: "http://x", MasterKeyEnv: "LLM_KEY", Timeout: "0s"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := New(c)
+			_, err := New(t.Context(), c, plugin.Host{})
 			require.Error(t, err)
 		})
 	}
@@ -30,7 +31,7 @@ func TestIssueKeySendsBudgetAndModels(t *testing.T) {
 	f := litellmtest.New("m")
 	t.Cleanup(f.Close)
 	t.Setenv("LLM_KEY", "m")
-	g, err := New(Config{URL: f.URL, PublicURL: "http://gateway.internal:4000/", MasterKeyEnv: "LLM_KEY"})
+	g, err := New(t.Context(), Config{URL: f.URL, PublicURL: "http://gateway.internal:4000/", MasterKeyEnv: "LLM_KEY"}, plugin.Host{})
 	require.NoError(t, err)
 	k, err := g.IssueKey(t.Context(), gateway.KeyRequest{TaskID: "t", RunID: "r", MaxBudgetUSD: 0.75,
 		Models: []string{"m1"}, TTL: 90 * time.Second})
@@ -58,14 +59,14 @@ func TestErrorsAreReported(t *testing.T) {
 	f := litellmtest.New("m")
 	t.Cleanup(f.Close)
 	t.Setenv("LLM_KEY", "wrong")
-	g, err := New(Config{URL: f.URL, MasterKeyEnv: "LLM_KEY"})
+	g, err := New(t.Context(), Config{URL: f.URL, MasterKeyEnv: "LLM_KEY"}, plugin.Host{})
 	require.NoError(t, err)
 	_, err = g.IssueKey(t.Context(), gateway.KeyRequest{TaskID: "t"})
 	require.ErrorContains(t, err, "HTTP 401")
 	require.NotContains(t, err.Error(), "wrong", "the master key is not echoed")
 
 	t.Setenv("LLM_KEY", "m")
-	g, err = New(Config{URL: f.URL, MasterKeyEnv: "LLM_KEY"})
+	g, err = New(t.Context(), Config{URL: f.URL, MasterKeyEnv: "LLM_KEY"}, plugin.Host{})
 	require.NoError(t, err)
 	f.FailNext = 1
 	_, err = g.Usage(t.Context(), "x")

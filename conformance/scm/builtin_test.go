@@ -1,6 +1,7 @@
 package scm
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -99,12 +100,14 @@ func TestBuiltinProviders(t *testing.T) {
 			fx, ok := fixtures[name]
 			require.True(t, ok, "add a conformance fixture for builtin scm %q", name)
 			f, cfg := fx(t)
-			p, err := scm.Builtins.New(name, cfg)
+			p, err := scm.Builtins.New(t.Context(), name, cfg, plugin.Host{})
 			require.NoError(t, err)
 			Run(t, p, f)
 			t.Run("over grpc", func(t *testing.T) {
 				f, cfg := fx(t)
-				Run(t, grpcadapter.Connect(t, func(c plugin.Config) (scm.Provider, error) { return scm.Builtins.New(name, c) }, cfg), f)
+				Run(t, grpcadapter.Connect(t, func(ctx context.Context, c plugin.Config, host plugin.Host) (scm.Provider, error) {
+					return scm.Builtins.New(ctx, name, c, host)
+				}, cfg), f)
 			})
 		})
 	}
@@ -113,7 +116,7 @@ func TestBuiltinProviders(t *testing.T) {
 // TestGitHubAppMode runs the suite with GitHub App credentials.
 func TestGitHubAppMode(t *testing.T) {
 	f, cfg := githubFixture(true)(t)
-	p, err := scm.Builtins.New("github", cfg)
+	p, err := scm.Builtins.New(t.Context(), "github", cfg, plugin.Host{})
 	require.NoError(t, err)
 	Run(t, p, f)
 }

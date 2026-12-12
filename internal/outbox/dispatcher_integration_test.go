@@ -16,6 +16,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/devenv/pgtest"
 	"github.com/duongbinh2k1/bloomery/internal/store"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/events"
 	eventswebhook "github.com/duongbinh2k1/bloomery/plugins/events-webhook"
 )
@@ -80,7 +81,7 @@ func setupStore(t *testing.T) *store.Store {
 func webhookSink(t *testing.T, name, url string, types ...string) Sink {
 	t.Helper()
 	t.Setenv("TEST_WEBHOOK_SECRET", "whsec")
-	s, err := eventswebhook.New(eventswebhook.Config{URL: url, SecretEnv: "TEST_WEBHOOK_SECRET"})
+	s, err := eventswebhook.New(t.Context(), eventswebhook.Config{URL: url, SecretEnv: "TEST_WEBHOOK_SECRET"}, plugin.Host{})
 	require.NoError(t, err)
 	return Sink{Name: name, Sink: s, Types: types}
 }

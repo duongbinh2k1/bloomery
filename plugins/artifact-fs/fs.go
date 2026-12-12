@@ -22,7 +22,7 @@ import (
 const Name = "fs"
 
 func init() {
-	artifact.Builtins.Register(Name, func(cfg plugin.Config) (artifact.Store, error) {
+	artifact.Builtins.Register(Name, func(_ context.Context, cfg plugin.Config, _ plugin.Host) (artifact.Store, error) {
 		var c Config
 		if err := cfg.Decode(&c); err != nil {
 			return nil, err

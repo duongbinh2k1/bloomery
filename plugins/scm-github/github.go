@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -41,17 +40,18 @@ const (
 const idemMarker = "<!-- bloomery-idempotency-key: %s -->"
 
 func init() {
-	scm.Builtins.Register(Name, func(cfg plugin.Config) (scm.Provider, error) {
+	scm.Builtins.Register(Name, func(ctx context.Context, cfg plugin.Config, host plugin.Host) (scm.Provider, error) {
 		var c Config
 		if err := cfg.Decode(&c); err != nil {
 			return nil, err
 		}
-		return New(c)
+		return New(ctx, c, host)
 	})
 }
 
 // Config configures the provider. Setting AppID selects GitHub App
-// credentials; otherwise the token in TokenEnv is used.
+// credentials; otherwise the token in TokenEnv is used. Secrets are named
+// and read through the host where they are used (ADR 0038).
 type Config struct {
 	// APIURL is the REST endpoint: https://api.github.com (default) or
 	// https://HOST/api/v3 for GitHub Enterprise Server.
@@ -78,20 +78,21 @@ type Config struct {
 
 // Provider implements scm.Provider for one GitHub endpoint.
 type Provider struct {
-	api    *client
-	creds  credentials
-	secret string
-	ciApp  string
+	api   *client
+	creds credentials
+	// webhookSecret is optional: unset disables inbound webhooks.
+	webhookSecret plugin.SecretVar
+	ciApp         string
 	// ciWorkflows narrows the workflows that count; empty means all.
 	ciWorkflows []string
 }
 
-// New checks c and reads the secrets.
-func New(c Config) (*Provider, error) {
-	return newProvider(c, time.Now)
+// New checks c and that the credentials it names are set.
+func New(ctx context.Context, c Config, host plugin.Host) (*Provider, error) {
+	return newProvider(ctx, c, host, time.Now)
 }
 
-func newProvider(c Config, now func() time.Time) (*Provider, error) {
+func newProvider(ctx context.Context, c Config, host plugin.Host, now func() time.Time) (*Provider, error) {
 	base, err := url.Parse(strings.TrimRight(orDefault(c.APIURL, DefaultAPIURL), "/"))
 	if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.Host == "" {
 		return nil, fmt.Errorf("scm github: apiURL %q must be an http(s) URL", c.APIURL)
@@ -103,32 +104,26 @@ func newProvider(c Config, now func() time.Time) (*Provider, error) {
 		}
 	}
 	api := &client{base: base, http: &http.Client{Timeout: timeout}}
-	creds, err := newCredentials(c, api, now)
+	creds, err := newCredentials(ctx, c, host, api, now)
 	if err != nil {
 		return nil, err
 	}
-	return &Provider{api: api, creds: creds, secret: os.Getenv(orDefault(c.WebhookSecretEnv, DefaultWebhookSecretEnv)),
+	return &Provider{api: api, creds: creds, webhookSecret: host.Var(orDefault(c.WebhookSecretEnv, DefaultWebhookSecretEnv)),
 		ciApp: orDefault(c.CIApp, DefaultCIApp), ciWorkflows: c.CIWorkflows}, nil
 }
 
-func newCredentials(c Config, api *client, now func() time.Time) (credentials, error) {
+func newCredentials(ctx context.Context, c Config, host plugin.Host, api *client, now func() time.Time) (credentials, error) {
 	if c.AppID == 0 {
-		env := orDefault(c.TokenEnv, DefaultTokenEnv)
-		token := os.Getenv(env)
-		if token == "" {
-			return nil, fmt.Errorf("scm github: environment variable %s with the token is not set (or set appId)", env)
+		token := host.Var(orDefault(c.TokenEnv, DefaultTokenEnv))
+		if err := token.Check(ctx); err != nil {
+			return nil, fmt.Errorf("scm github: the token (or set appId): %w", err)
 		}
 		return tokenAuth{token: token, now: now}, nil
 	}
 	if c.AppID < 0 {
 		return nil, fmt.Errorf("scm github: appId %d is not a GitHub App id", c.AppID)
 	}
-	env := orDefault(c.PrivateKeyEnv, DefaultPrivateKeyEnv)
-	key := os.Getenv(env)
-	if key == "" {
-		return nil, fmt.Errorf("scm github: environment variable %s with the App private key is not set", env)
-	}
-	return newAppAuth(api, c.AppID, key, now)
+	return newAppAuth(ctx, api, c.AppID, host.Var(orDefault(c.PrivateKeyEnv, DefaultPrivateKeyEnv)), now)
 }
 
 func orDefault(s, d string) string {

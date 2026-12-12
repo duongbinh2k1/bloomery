@@ -29,8 +29,8 @@ const (
 )
 
 func init() {
-	data.Builtins.Register("none", func(plugin.Config) (data.Provider, error) { return None{}, nil })
-	data.Builtins.Register("seed", func(plugin.Config) (data.Provider, error) { return Seed{}, nil })
+	data.Builtins.Register("none", func(context.Context, plugin.Config, plugin.Host) (data.Provider, error) { return None{}, nil })
+	data.Builtins.Register("seed", func(context.Context, plugin.Config, plugin.Host) (data.Provider, error) { return Seed{}, nil })
 }
 
 // None is the `none` mode: no data.

@@ -10,11 +10,11 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"golang.org/x/oauth2"
 )
 
@@ -35,8 +35,8 @@ const DefaultClientSecretEnv = "BLOOMERY_OIDC_CLIENT_SECRET"
 type OIDCConfig struct {
 	Issuer   string `yaml:"issuer" json:"issuer"`
 	ClientID string `yaml:"clientId" json:"clientId"`
-	// ClientSecretEnv names the variable with the client secret; public
-	// clients (PKCE only) leave the variable unset.
+	// ClientSecretEnv names the client secret (ADR 0038); public clients
+	// (PKCE only) leave it unset.
 	ClientSecretEnv string `yaml:"clientSecretEnv" json:"clientSecretEnv"`
 	// RedirectURL is this server's /auth/callback as the provider sees it.
 	RedirectURL string   `yaml:"redirectUrl" json:"redirectUrl"`
@@ -54,13 +54,17 @@ type WebConfig struct {
 	// TokenLogin lets a browser sign in by pasting a users-file or personal
 	// API token (dev; off by default in production).
 	TokenLogin bool
-	Log        *slog.Logger
+	// Secrets reads the OIDC client secret at each sign-in, so a rotated
+	// secret needs no restart; nil reads the environment.
+	Secrets plugin.Secrets
+	Log     *slog.Logger
 }
 
 // Web serves sign-in, sign-out and the login options under /auth/.
 type Web struct {
 	cfg      WebConfig
-	oauth    *oauth2.Config
+	oauth    *oauth2.Config // without the client secret
+	secret   plugin.SecretVar
 	verifier *oidc.IDTokenVerifier
 	claim    string
 	secure   bool
@@ -84,13 +88,28 @@ func NewWeb(ctx context.Context, cfg WebConfig) (*Web, error) {
 		if len(scopes) == 0 {
 			scopes = []string{oidc.ScopeOpenID, "profile", "email"}
 		}
-		w.oauth = &oauth2.Config{ClientID: c.ClientID, ClientSecret: os.Getenv(orDefault(c.ClientSecretEnv, DefaultClientSecretEnv)),
-			Endpoint: p.Endpoint(), RedirectURL: c.RedirectURL, Scopes: scopes}
+		w.oauth = &oauth2.Config{ClientID: c.ClientID, Endpoint: p.Endpoint(), RedirectURL: c.RedirectURL, Scopes: scopes}
+		w.secret = plugin.Host{Secrets: cfg.Secrets}.Var(orDefault(c.ClientSecretEnv, DefaultClientSecretEnv))
+		if _, err := w.clientSecret(ctx); err != nil {
+			return nil, err
+		}
 		w.verifier = p.Verifier(&oidc.Config{ClientID: c.ClientID})
 		w.claim = orDefault(c.UsernameClaim, "preferred_username")
 		w.secure = strings.HasPrefix(c.RedirectURL, "https://")
 	}
 	return w, nil
+}
+
+// clientSecret is the current client secret; "" for a public client.
+func (w *Web) clientSecret(ctx context.Context) (string, error) {
+	v, err := w.secret.Get(ctx)
+	if errors.Is(err, plugin.ErrSecretNotSet) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("auth.oidc: client secret: %w", err)
+	}
+	return v, nil
 }
 
 func orDefault(s, d string) string {
@@ -173,7 +192,12 @@ func (w *Web) callback(rw http.ResponseWriter, r *http.Request) {
 		fail(http.StatusUnauthorized, "provider: "+e, nil)
 		return
 	}
-	tok, err := w.oauth.Exchange(r.Context(), q.Get("code"), oauth2.VerifierOption(f.Verifier))
+	oauth := *w.oauth
+	if oauth.ClientSecret, err = w.clientSecret(r.Context()); err != nil {
+		fail(http.StatusServiceUnavailable, "client secret", err)
+		return
+	}
+	tok, err := oauth.Exchange(r.Context(), q.Get("code"), oauth2.VerifierOption(f.Verifier))
 	if err != nil {
 		fail(http.StatusUnauthorized, "code exchange", err)
 		return

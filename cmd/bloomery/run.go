@@ -17,7 +17,9 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/metrics"
 	"github.com/duongbinh2k1/bloomery/internal/outbox"
 	"github.com/duongbinh2k1/bloomery/internal/outbox/deliveries"
+	"github.com/duongbinh2k1/bloomery/internal/secrets"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/pluginhost"
 	"github.com/duongbinh2k1/bloomery/pkg/telemetry"
 	_ "github.com/duongbinh2k1/bloomery/plugins/builtin" // register builtin plugins
@@ -64,6 +66,8 @@ type serveConfig struct {
 	// lets PluginInstall resources add more (§23.3).
 	Plugins     map[string]pluginhost.External
 	PluginTrust server.PluginTrustConfig
+	// Secrets maps secret names to stores (ADR 0038).
+	Secrets secrets.Config
 	// CheckpointInterval is how often audit checkpoints are signed; zero
 	// means audit.DefaultCheckpointInterval.
 	CheckpointInterval time.Duration
@@ -110,10 +114,15 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	} else {
 		log.WarnContext(ctx, "authentication is disabled: every caller may do everything")
 	}
+	secretsRes, err := secrets.New(ctx, cfg.Secrets, log)
+	if err != nil {
+		return err
+	}
+	host := secretsRes.Host()
 	if cfg.ArtifactStore.Plugin == "" {
 		cfg.ArtifactStore = server.PluginConfig{Plugin: "fs", Config: map[string]any{"dir": server.DefaultArtifactDir}}
 	}
-	arts, err := server.NewArtifactStore(cfg.ArtifactStore)
+	arts, err := server.NewArtifactStore(ctx, host, cfg.ArtifactStore)
 	if err != nil {
 		return err
 	}
@@ -123,7 +132,7 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	if cfg.Signer.Plugin == "" {
 		cfg.Signer = server.DefaultSigner(server.DefaultServerKey)
 	}
-	plugins, err := openPlugins(ctx, svc, cfg, log)
+	plugins, err := openPlugins(ctx, svc, cfg, secretsRes, log)
 	if err != nil {
 		return err
 	}
@@ -148,7 +157,7 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	cpDone := make(chan struct{})
 	go func() { audit.RunCheckpoints(cpCtx, st, sg, cfg.CheckpointInterval, log); close(cpDone) }()
 	defer func() { stopCheckpoints(); <-cpDone }()
-	sinks, err := server.NewEventSinks(cfg.EventSinks)
+	sinks, err := server.NewEventSinks(ctx, host, cfg.EventSinks)
 	if err != nil {
 		return err
 	}
@@ -172,18 +181,18 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	if err != nil {
 		return err
 	}
-	runners := runnerapi.New(st, az, arts, runnerapi.SCMResolver(scmFor), runnerapi.Options{Lease: cfg.RunnerLease, Gateway: gw}, log)
+	runners := runnerapi.New(st, az, arts, runnerapi.SCMResolver(scmFor), runnerapi.Options{Lease: cfg.RunnerLease, Gateway: gw, Host: host}, log)
 	var auth *authn.Auth
 	var authWeb http.Handler
 	if cfg.authEnabled() {
 		creds := authn.NewCredentials(st, cfg.SessionTTL)
 		auth = &authn.Auth{Users: cfg.Users, Credentials: creds}
 		if authWeb, err = authn.NewWeb(ctx, authn.WebConfig{Credentials: creds, Users: cfg.Users, OIDC: cfg.OIDC,
-			TokenLogin: cfg.TokenLogin, Log: log}); err != nil {
+			TokenLogin: cfg.TokenLogin, Secrets: secretsRes, Log: log}); err != nil {
 			return err
 		}
 	}
-	chatFor, err := server.NewChatResolver(cfg.Chat)
+	chatFor, err := server.NewChatResolver(ctx, host, cfg.Chat)
 	if err != nil {
 		return err
 	}
@@ -237,7 +246,7 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 
 // openPlugins merges the plugins declared in server.yaml with the
 // PluginInstall resources; a name may come from only one of them.
-func openPlugins(ctx context.Context, svc *resource.Service, cfg serveConfig, log *slog.Logger) (*pluginhost.Host, error) {
+func openPlugins(ctx context.Context, svc *resource.Service, cfg serveConfig, sec plugin.Secrets, log *slog.Logger) (*pluginhost.Host, error) {
 	installed, err := server.PluginInstalls(ctx, svc, cfg.PluginTrust.PublicKeys, log)
 	if err != nil {
 		return nil, err
@@ -254,5 +263,5 @@ func openPlugins(ctx context.Context, svc *resource.Service, cfg serveConfig, lo
 	if dir == "" {
 		dir = server.DefaultPluginCacheDir
 	}
-	return pluginhost.New(all, pluginhost.Options{CacheDir: dir})
+	return pluginhost.New(all, pluginhost.Options{CacheDir: dir, Secrets: sec})
 }

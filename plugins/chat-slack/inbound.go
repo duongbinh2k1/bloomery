@@ -48,9 +48,13 @@ func (p *Provider) verify(r *http.Request) ([]byte, error) {
 	if skew := p.now().Sub(time.Unix(sec, 0)); math.Abs(float64(skew)) > float64(maxSkew) {
 		return nil, fmt.Errorf("%w: stale timestamp", chat.ErrUnauthenticated)
 	}
+	secret, err := p.secret.Get(r.Context())
+	if err != nil {
+		return nil, fmt.Errorf("chat slack: signing secret: %w", err)
+	}
 	got, ok := strings.CutPrefix(r.Header.Get("X-Slack-Signature"), "v0=")
 	sig, err := hex.DecodeString(got)
-	if !ok || err != nil || !hmac.Equal(sig, Sign(p.secret, ts, body)) {
+	if !ok || err != nil || !hmac.Equal(sig, Sign(secret, ts, body)) {
 		return nil, fmt.Errorf("%w: bad signature", chat.ErrUnauthenticated)
 	}
 	return body, nil

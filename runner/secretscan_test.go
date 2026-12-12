@@ -77,7 +77,7 @@ func TestScanSecrets(t *testing.T) {
 	write("README.md", "# hello\n")
 
 	x, _, _ := newExec(t, jobSpec{TaskID: "t1"})
-	x.r.secrets = sharedScanner(t)
+	x.r.scanner = sharedScanner(t)
 	changed := []string{"app/config.go", "testdata/fixture.env", harness.StateDir + "/session.json", "image.bin", "README.md", "deleted.txt"}
 	x.changed = func(context.Context) ([]string, error) { return changed, nil }
 

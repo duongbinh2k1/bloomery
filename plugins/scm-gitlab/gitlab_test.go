@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 	"github.com/duongbinh2k1/bloomery/plugins/scm-gitlab/gitlabtest"
 )
@@ -21,7 +22,7 @@ func fakeProvider(t *testing.T, mode string) (*Provider, *gitlabtest.Server) {
 	fake := gitlabtest.New("glpat-test")
 	t.Cleanup(fake.Close)
 	fake.AddProject("acme/sub/app", map[string]string{"main": "m1", "run/x": "f1"})
-	p, err := New(Config{URL: fake.URL + "/", TokenEnv: "T_GITLAB_TOKEN", WebhookSecretEnv: "T_GITLAB_SECRET", TokenMode: mode})
+	p, err := New(t.Context(), Config{URL: fake.URL + "/", TokenEnv: "T_GITLAB_TOKEN", WebhookSecretEnv: "T_GITLAB_SECRET", TokenMode: mode}, plugin.Host{})
 	require.NoError(t, err)
 	return p, fake
 }
@@ -48,14 +49,14 @@ func TestProjectPath(t *testing.T) {
 
 func TestNewChecksConfig(t *testing.T) {
 	t.Setenv("T_EMPTY", "")
-	_, err := New(Config{URL: "ftp://x", TokenEnv: "T_EMPTY"})
+	_, err := New(t.Context(), Config{URL: "ftp://x", TokenEnv: "T_EMPTY"}, plugin.Host{})
 	require.ErrorContains(t, err, "http(s)")
-	_, err = New(Config{URL: "https://x", TokenEnv: "T_EMPTY"})
+	_, err = New(t.Context(), Config{URL: "https://x", TokenEnv: "T_EMPTY"}, plugin.Host{})
 	require.ErrorContains(t, err, "T_EMPTY", "names the variable, not its value")
 	t.Setenv("T_SET", "tok")
-	_, err = New(Config{URL: "https://x", TokenEnv: "T_SET", TokenMode: "bogus"})
+	_, err = New(t.Context(), Config{URL: "https://x", TokenEnv: "T_SET", TokenMode: "bogus"}, plugin.Host{})
 	require.ErrorContains(t, err, "tokenMode")
-	_, err = New(Config{URL: "https://x", TokenEnv: "T_SET", Timeout: "-1s"})
+	_, err = New(t.Context(), Config{URL: "https://x", TokenEnv: "T_SET", Timeout: "-1s"}, plugin.Host{})
 	require.ErrorContains(t, err, "timeout")
 }
 
@@ -149,7 +150,7 @@ func TestVerifyInboundWebhook(t *testing.T) {
 	require.Error(t, err)
 
 	t.Setenv("T_NO_SECRET", "")
-	q, err := New(Config{URL: "https://x", TokenEnv: "T_GITLAB_TOKEN", WebhookSecretEnv: "T_NO_SECRET"})
+	q, err := New(t.Context(), Config{URL: "https://x", TokenEnv: "T_GITLAB_TOKEN", WebhookSecretEnv: "T_NO_SECRET"}, plugin.Host{})
 	require.NoError(t, err)
 	_, err = q.VerifyInboundWebhook(httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil))
 	require.ErrorIs(t, err, scm.ErrNotSupported, "no secret configured: no webhooks")
@@ -162,7 +163,7 @@ func TestRealGitLab(t *testing.T) {
 	if url == "" || os.Getenv("GITLAB_TOKEN") == "" || proj == "" {
 		t.Skip("set GITLAB_URL, GITLAB_TOKEN and GITLAB_TEST_PROJECT to run against a real GitLab")
 	}
-	p, err := New(Config{URL: url})
+	p, err := New(t.Context(), Config{URL: url}, plugin.Host{})
 	require.NoError(t, err)
 	r := scm.RepoRef{Provider: Name, URL: strings.TrimRight(url, "/") + "/" + proj + ".git"}
 	branch := os.Getenv("GITLAB_TEST_BRANCH")

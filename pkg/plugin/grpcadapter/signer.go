@@ -33,8 +33,8 @@ type signerServer struct {
 	gate *initGate[signer.Signer]
 }
 
-func (s *signerServer) Init(_ context.Context, req *pb.InitRequest) (*pb.InitResponse, error) {
-	return s.gate.init(req)
+func (s *signerServer) Init(ctx context.Context, req *pb.InitRequest) (*pb.InitResponse, error) {
+	return s.gate.init(ctx, req)
 }
 
 func (s *signerServer) PublicKey(context.Context, *pb.Empty) (*pb.PublicKeyResponse, error) {

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/duongbinh2k1/bloomery/internal/secrets"
 	"github.com/duongbinh2k1/bloomery/pkg/pluginhost"
 
 	"github.com/duongbinh2k1/bloomery/pkg/telemetry"
@@ -69,6 +70,10 @@ type Config struct {
 	// gateway issues none, as with the passthrough gateway (DESIGN §16.1).
 	// Development only: nothing caps spend while a task runs.
 	ProviderKey ProviderKeyConfig `yaml:"providerKey"`
+	// Secrets maps the secret names this file uses (providerKey.env,
+	// headersFromEnv, plugin env) to secret stores (ADR 0038); unmapped
+	// names are read from the environment.
+	Secrets secrets.Config `yaml:"secrets"`
 }
 
 // ProviderKeyConfig names the environment variable that holds the provider
@@ -90,9 +95,6 @@ func (p ProviderKeyConfig) check() error {
 	}
 	if !envName.MatchString(p.Env) {
 		return fmt.Errorf("runner config: providerKey.env: %q is not an environment variable name", p.Env)
-	}
-	if os.Getenv(p.Env) == "" {
-		return fmt.Errorf("runner config: providerKey.env: %s is not set", p.Env)
 	}
 	if p.BaseURL != "" {
 		u, err := url.Parse(p.BaseURL)

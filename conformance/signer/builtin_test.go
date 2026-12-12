@@ -1,6 +1,7 @@
 package signer
 
 import (
+	"context"
 	"path/filepath"
 	"testing"
 
@@ -25,11 +26,13 @@ func TestBuiltinSigners(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			cfg, ok := cfgs[name]
 			require.True(t, ok, "add a conformance config for builtin signer %q", name)
-			s, err := signer.Builtins.New(name, cfg)
+			s, err := signer.Builtins.New(t.Context(), name, cfg, plugin.Host{})
 			require.NoError(t, err)
 			Run(t, s)
 			t.Run("over grpc", func(t *testing.T) {
-				Run(t, grpcadapter.Connect(t, func(c plugin.Config) (signer.Signer, error) { return signer.Builtins.New(name, c) }, cfg))
+				Run(t, grpcadapter.Connect(t, func(ctx context.Context, c plugin.Config, host plugin.Host) (signer.Signer, error) {
+					return signer.Builtins.New(ctx, name, c, host)
+				}, cfg))
 			})
 		})
 	}

@@ -25,8 +25,8 @@ const (
 const OutputMergeRequest = "mergeRequest"
 
 func init() {
-	action.Builtins.Register(OpenMergeRequest, func(plugin.Config) (action.Action, error) { return openMR{}, nil })
-	action.Builtins.Register(Comment, func(plugin.Config) (action.Action, error) { return comment{}, nil })
+	action.Builtins.Register(OpenMergeRequest, func(context.Context, plugin.Config, plugin.Host) (action.Action, error) { return openMR{}, nil })
+	action.Builtins.Register(Comment, func(context.Context, plugin.Config, plugin.Host) (action.Action, error) { return comment{}, nil })
 }
 
 type openMR struct{}

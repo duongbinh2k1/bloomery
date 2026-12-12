@@ -81,13 +81,15 @@ Use only `pkg/` and serve your implementation:
 package main
 
 import (
+	"context"
+
 	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/grpcadapter"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
 )
 
 func main() {
-	grpcadapter.Serve(func(cfg plugin.Config) (sandbox.Provider, error) {
+	grpcadapter.Serve(func(ctx context.Context, cfg plugin.Config, host plugin.Host) (sandbox.Provider, error) {
 		var c MyConfig
 		if err := cfg.Decode(&c); err != nil {
 			return nil, err
@@ -96,6 +98,11 @@ func main() {
 	})
 }
 ```
+
+Read secrets with `host.Var(c.TokenEnv).Get(ctx)` where you use them.
+In the plugin process the names listed under `env:` in the host's config
+arrive as environment variables, already resolved from the host's
+[secret stores](operations.md#secret-stores).
 
 `examples/plugins/sandbox-echo` is a complete sandbox plugin.
 

@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/stretchr/testify/require"
 )
 
@@ -45,7 +46,7 @@ func TestNewRejectsBadConfig(t *testing.T) {
 		"bad timeout": {URL: "http://h", SecretEnv: "WH_SECRET", Timeout: "x"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := New(c)
+			_, err := New(t.Context(), c, plugin.Host{})
 			require.Error(t, err)
 		})
 	}

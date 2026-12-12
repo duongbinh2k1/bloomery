@@ -23,7 +23,7 @@ func TestBuiltinSinks(t *testing.T) {
 			switch name {
 			case eventswebhook.Name:
 				cfg, target := webhookTarget(t)
-				s, err := events.Builtins.New(name, cfg)
+				s, err := events.Builtins.New(t.Context(), name, cfg, plugin.Host{})
 				require.NoError(t, err)
 				Run(t, s, target)
 			default:

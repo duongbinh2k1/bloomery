@@ -8,6 +8,16 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Secret stores (ADR 0038): a `secrets:` block in server.yaml and
+  runner.yaml maps the secret names settings use (`tokenEnv`,
+  `secretEnv`, `providerKey.env`, …) to HashiCorp Vault (KV, dynamic
+  secrets; token, Kubernetes or AppRole login) or to files mounted by a
+  Kubernetes secret volume or CSI driver. Values are cached, read again
+  after `refresh` or before a lease ends, and kept while the store is
+  down; a rotated secret is used without a restart. Unmapped names still
+  come from the environment. New plugin interface `pkg/plugin/secrets`
+  with conformance tests. Setup:
+  [Secret stores](docs/en/guide/operations.md#secret-stores).
 - Approvals in Slack (ADR 0037): with `Project.spec.chat` and a `chat:`
   provider in server.yaml, each waiting approval is posted to the
   channel, mentions the linked approvers, and is decided with Approve and
@@ -72,6 +82,10 @@ and may change between minor versions.
   taken together per commit (`ciWorkflows` narrows them).
 
 ### Changed
+- Plugin factories take `(ctx, cfg, host plugin.Host)`; plugins read
+  their secrets through `host` at each use (ADR 0038). Out-of-process
+  plugins rebuild against the new `grpcadapter.Serve` signature; the wire
+  protocol is unchanged.
 - `Pack.spec.workflows` holds inline workflows (`{name, spec}`) instead of
   file references, which nothing read (ADR 0031).
 - The `github` provider needs the **Actions: read** App permission and

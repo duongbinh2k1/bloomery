@@ -259,8 +259,7 @@ func (x *execution) sandbox(ctx context.Context, wsDir string) (sandbox.Sandbox,
 			}
 			spec.Template, x.baked = ref, true
 		}
-		gatewayURL, _ := x.modelEndpoint()
-		allow, dropped := resolveEgress(s.EgressAllow, x.r.cfg.EgressNames, x.spec.Repo.URL, gatewayURL)
+		allow, dropped := resolveEgress(s.EgressAllow, x.r.cfg.EgressNames, x.spec.Repo.URL, x.modelURL())
 		for _, d := range dropped {
 			x.system(ctx, "egress: %q has no address on this runner; left out of the allowlist", d)
 		}
@@ -282,7 +281,7 @@ func (x *execution) provisionData(ctx context.Context, sb sandbox.Sandbox) error
 	if p == nil || p.Mode == "" || p.Mode == "none" {
 		return nil
 	}
-	prov, err := data.Builtins.New(p.Mode, nil)
+	prov, err := data.Builtins.New(ctx, p.Mode, nil, x.r.host)
 	if err != nil {
 		return fail("unsupported", "data mode %q is not supported by this runner: %v", p.Mode, err)
 	}
@@ -325,7 +324,11 @@ func (x *execution) work(ctx context.Context, sb sandbox.Sandbox) (outcome, erro
 			return out, err
 		}
 		x.skills = skills
-		gatewayURL, key := x.modelEndpoint()
+		key, err := x.modelKey(ctx)
+		if err != nil {
+			return out, err
+		}
+		gatewayURL := x.modelURL()
 		if err := h.Prepare(ctx, sb, harness.Config{Model: a.Model, MaxTurns: a.MaxTurns, AllowedTools: a.AllowedTools, Skills: x.skills,
 			MCPServers: x.mcpServers(ctx), GatewayURL: gatewayURL, VirtualKey: key}); err != nil {
 			return out, fail("harness_failed", "prepare: %v", err)
@@ -442,14 +445,14 @@ func (x *execution) uploadReport(ctx context.Context) []*bloomeryv1.ArtifactRef 
 func (x *execution) redactedReport(ctx context.Context) verifyReport {
 	rep := *x.report
 	rep.Checks = slices.Clone(x.report.Checks)
-	if x.r.secrets == nil || len(rep.Checks) == 0 {
+	if x.r.scanner == nil || len(rep.Checks) == 0 {
 		return rep
 	}
 	texts := make([]string, len(rep.Checks))
 	for i, c := range rep.Checks {
 		texts[i] = c.Output
 	}
-	out, err := redactTexts(ctx, x.r.secrets, texts)
+	out, err := redactTexts(ctx, x.r.scanner, texts)
 	if err != nil {
 		x.log.WarnContext(ctx, "redact verify report; check output withheld", "task_id", x.spec.TaskID, "error", err)
 	}
@@ -510,18 +513,34 @@ type agentSection struct {
 	McpServers   []mcpRef   `json:"mcpServers"`
 }
 
-// modelEndpoint is where the agent calls the model and with which key: the
-// key the server's gateway issued for this lease, else the runner's own
-// provider key (passthrough, DESIGN §16.1), read when the task runs.
-func (x *execution) modelEndpoint() (url, key string) {
+// modelURL is where the agent calls the model: the server's gateway when
+// it issued a key for this lease, else the runner's provider endpoint
+// (passthrough, DESIGN §16.1).
+func (x *execution) modelURL() string {
+	c := x.lease.GetCredentials()
+	if c.GetGatewayKey() == "" && x.r.cfg.ProviderKey.Env != "" {
+		return x.r.cfg.ProviderKey.BaseURL
+	}
+	return c.GetGatewayUrl()
+}
+
+// modelKey is the key the agent calls the model with: the lease's gateway
+// key, else the runner's provider key, read when the task runs so a
+// rotated key is used (ADR 0038).
+func (x *execution) modelKey(ctx context.Context) (string, error) {
 	c := x.lease.GetCredentials()
 	if c.GetGatewayKey() != "" {
-		return c.GetGatewayUrl(), c.GetGatewayKey()
+		return c.GetGatewayKey(), nil
 	}
-	if p := x.r.cfg.ProviderKey; p.Env != "" {
-		return p.BaseURL, os.Getenv(p.Env)
+	p := x.r.cfg.ProviderKey
+	if p.Env == "" {
+		return "", nil
 	}
-	return c.GetGatewayUrl(), ""
+	key, err := x.r.host.Secret(ctx, p.Env)
+	if err != nil {
+		return "", fail("provider_key", "provider key %s: %v", p.Env, err)
+	}
+	return key, nil
 }
 
 // secretAllow is the project's verify.secretAllow from the JobSpec.

@@ -3,8 +3,8 @@
 // API, with `max_budget` and `models` set, so the proxy stops the agent at
 // the budget. The key's spend is the authoritative cost of the task.
 //
-// The master key is read from an environment variable, never from the
-// config file. It may only import pkg/.
+// The master key is named in the config and read through the host where
+// it is used (ADR 0038), never written in the config file. It may only import pkg/.
 package gatewaylitellm
 
 import (
@@ -16,7 +16,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 
@@ -33,12 +32,12 @@ const DefaultMasterKeyEnv = "LITELLM_MASTER_KEY"
 const defaultTimeout = 15 * time.Second
 
 func init() {
-	gateway.Builtins.Register(Name, func(cfg plugin.Config) (gateway.Gateway, error) {
+	gateway.Builtins.Register(Name, func(ctx context.Context, cfg plugin.Config, host plugin.Host) (gateway.Gateway, error) {
 		var c Config
 		if err := cfg.Decode(&c); err != nil {
 			return nil, err
 		}
-		return New(c)
+		return New(ctx, c, host)
 	})
 }
 
@@ -48,7 +47,7 @@ type Config struct {
 	URL string `json:"url"`
 	// PublicURL is the proxy as sandboxes reach it; defaults to URL.
 	PublicURL string `json:"publicUrl,omitempty"`
-	// MasterKeyEnv names the environment variable with the master key.
+	// MasterKeyEnv names the master key (default LITELLM_MASTER_KEY).
 	MasterKeyEnv string `json:"masterKeyEnv,omitempty"`
 	// Timeout bounds each admin call; default 15s.
 	Timeout string `json:"timeout,omitempty"`
@@ -57,12 +56,12 @@ type Config struct {
 // Gateway talks to one LiteLLM proxy.
 type Gateway struct {
 	base, public string
-	master       string
+	master       plugin.SecretVar
 	http         *http.Client
 }
 
-// New checks c and reads the master key.
-func New(c Config) (*Gateway, error) {
+// New checks c and that the master key is set.
+func New(ctx context.Context, c Config, host plugin.Host) (*Gateway, error) {
 	u, err := url.Parse(c.URL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return nil, fmt.Errorf("litellm: url %q must be an http(s) URL", c.URL)
@@ -71,9 +70,9 @@ func New(c Config) (*Gateway, error) {
 	if env == "" {
 		env = DefaultMasterKeyEnv
 	}
-	master := os.Getenv(env)
-	if master == "" {
-		return nil, fmt.Errorf("litellm: environment variable %s with the master key is not set", env)
+	master := host.Var(env)
+	if err := master.Check(ctx); err != nil {
+		return nil, fmt.Errorf("litellm: master key: %w", err)
 	}
 	timeout := defaultTimeout
 	if c.Timeout != "" {
@@ -170,11 +169,15 @@ func (g *Gateway) call(ctx context.Context, method, path string, in, out any) er
 		}
 		body = bytes.NewReader(raw)
 	}
+	master, err := g.master.Get(ctx)
+	if err != nil {
+		return fmt.Errorf("litellm: master key: %w", err)
+	}
 	req, err := http.NewRequestWithContext(ctx, method, g.base+path, body)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", "Bearer "+g.master)
+	req.Header.Set("Authorization", "Bearer "+master)
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

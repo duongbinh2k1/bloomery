@@ -19,8 +19,8 @@ func TestSlack(t *testing.T) {
 	t.Setenv("CONFORMANCE_SLACK_SECRET", "signing-secret")
 	fake := slacktest.New("xoxb-test", "signing-secret", "C1")
 	t.Cleanup(fake.Close)
-	p, err := chat.Builtins.New("slack", plugin.Config{"apiURL": fake.APIURL(),
-		"botTokenEnv": "CONFORMANCE_SLACK_TOKEN", "signingSecretEnv": "CONFORMANCE_SLACK_SECRET"})
+	p, err := chat.Builtins.New(t.Context(), "slack", plugin.Config{"apiURL": fake.APIURL(),
+		"botTokenEnv": "CONFORMANCE_SLACK_TOKEN", "signingSecretEnv": "CONFORMANCE_SLACK_SECRET"}, plugin.Host{})
 	require.NoError(t, err)
 	const target = "http://bloomery.test/chat/slack"
 	message := func(t *testing.T, ref chat.MessageRef) slacktest.Message {
