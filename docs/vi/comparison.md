@@ -38,6 +38,27 @@ nhà cung cấp.
 Dịch vụ là lựa chọn tốt hơn khi code của bạn đã nằm trên nền tảng đó, cấu
 hình mặc định của họ phù hợp, và bạn không muốn tự vận hành gì.
 
+## Quản trị agent có sẵn trong nền tảng
+
+GitLab Duo Agent Platform và GitHub Agent HQ đưa agent, cùng các cơ chế
+kiểm soát agent, vào chính nền tảng đang chứa code của bạn. Nếu toàn bộ
+code của bạn nằm trên một trong hai nền tảng đó và các cơ chế kiểm soát
+của nó là đủ, hãy bắt đầu từ đó.
+
+Bloomery phù hợp khi:
+
+- code của bạn nằm trên nhiều Git host, hoặc trên một host bạn tự vận
+  hành;
+- bạn muốn một policy chung mà từng team chỉ được siết thêm, được kiểm tra
+  ngay lúc apply ([Chính sách](guide/policies.md));
+- bạn muốn bằng chứng được ký trên runner của chính mình và tự kiểm được
+  mà không cần nhà cung cấp;
+- các team dùng agent CLI bất kỳ và model bất kỳ đứng sau gateway của
+  riêng bạn.
+
+Hai bên cũng có thể dùng cùng nhau: Bloomery mở merge request trên nền
+tảng đó và chờ CI của nó như mọi thay đổi khác.
+
 ## Nền tảng agent
 
 OpenHands và các nền tảng mở tương tự cung cấp agent cùng môi trường để

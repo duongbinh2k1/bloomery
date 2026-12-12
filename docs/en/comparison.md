@@ -37,6 +37,25 @@ infrastructure.
 A hosted agent is the better choice when your code already lives on that
 platform, its defaults suit you, and you do not want to operate anything.
 
+## Platform-native agent governance
+
+GitLab Duo Agent Platform and GitHub Agent HQ bring agents, and controls
+over them, into the platform that already hosts your code. If all your
+code lives on one of them and its controls are enough for you, start
+there.
+
+Bloomery fits when:
+
+- your code lives on several Git hosts, or on one you run yourself;
+- you want one policy that each team can tighten, checked when it is
+  applied ([Policies](guide/policies.md));
+- you want evidence signed on your own runners that you can verify
+  without the vendor;
+- your teams use any agent CLI and any model behind your own gateway.
+
+The two can also work together: Bloomery opens merge requests on the
+platform and waits for its CI like any other change.
+
 ## Agent platforms
 
 OpenHands and similar open platforms provide an agent and a runtime to run
