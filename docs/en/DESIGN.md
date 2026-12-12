@@ -182,7 +182,7 @@ spec: { ... }
 |---|---|---|
 | `Organization` | — | Root of the tree. One Organization per installation |
 | `Unit` | org/unit | A node in the org tree (center, department, team). Arbitrarily nested |
-| `Project` | unit | Bound to one repo. Has owners, members, job roles, budget, verify configuration, schedules (ADR 0036) |
+| `Project` | unit | Bound to one repo. Has owners, members, job roles, budget, verify configuration, schedules (ADR 0036), a chat channel for approval requests (ADR 0037) |
 | `Policy` | org/unit/project | Policy at one layer (section 10) |
 | `Pack` | org/unit | Methodology bundle: role definitions, artifact types, workflow templates, policy, skills (section 6.3) |
 | `Workflow` | project or inside a Pack | Process graph definition (section 8) |
@@ -412,7 +412,7 @@ spec:
 | `human` | server | Waits for approval or input (`form` with JSON Schema: approved through `SubmitForm` with matching values, which become `outputs.form`) |
 | `wait` | server | Waits for a signal (API or inbound webhook), with timeout; a `failOn` signal fails it |
 | `foreach` | server | Creates a child NodeInstance per item, bounded parallelism, then integrates |
-| `action` | server (plugin) | Calls a plugin action (`scm.openMergeRequest`, `notify.slack`…) |
+| `action` | server (plugin) | Calls a plugin action (`scm.openMergeRequest`, `scm.comment`…). Approval requests reach chat without an action node (ADR 0037) |
 | `subflow` | server | **v0.2.** Calls another workflow, max depth 3 |
 
 New node types are registered through the `NodeType` plugin interface (section 23).
@@ -971,11 +971,13 @@ type Signer interface {
   - `dev.bloomery.mcp.pin_mismatch`: the runner's MCP gateway refused an unpinned tool or saw a pinned tool change; also audited as `mcp.pin_mismatch`
   - `dev.bloomery.identity.linked`, `dev.bloomery.identity.unlinked` (ADR 0029)
   - `dev.bloomery.schedule.skipped`, `dev.bloomery.schedule.rejected` (ADR 0036)
+  - `dev.bloomery.approval.posted`: an approval request was posted to chat (ADR 0037); also audited as `chat.post`
 - **Transactional outbox:** events are inserted into `outbox` in the same transaction as the state change. The dispatcher reads with `SKIP LOCKED` and delivers to sinks.
 - **Outbound webhooks:** header `Bloomery-Signature: t=<unix>,v1=<hex(HMAC-SHA256(secret, t + "." + body))>` against forgery and replay (receivers check `t` within ±5 minutes). Retries with exponential backoff plus jitter, up to 24 hours. A `webhook_deliveries` table allows inspection and redelivery.
 - **Inbound hooks:** `POST /hooks/<provider>/<webhookId>` → `SCMProvider.VerifyInboundWebhook` → create a `signal` → wake up runs with a matching `wait` node. An event with `InboundEvent.MergedMR` also marks that merge request merged (§22.2, ADR 0022). A provider that sends a delivery id fills `InboundEvent.DeliveryID` (GitLab: `X-Gitlab-Event-UUID`); the server remembers ids for 30 days in `inbound_deliveries` and answers a repeated id with `202 {"duplicate":true}` without signaling again (M9).
 - **Issue triggers (ADR 0029):** a provider may map an issue or comment to `InboundEvent.Issue` instead of a signal (`github`: `issues` labeled, `issue_comment` created). Events from bots are ignored. A comment whose first line is `/bloomery link <code>` completes an identity link (§11.1); `/bloomery run <workflow>` starts that workflow, and adding a label starts every workflow of the project whose `spec.triggers.issue.label` matches (case-insensitive). The run's actor is the user linked to the sender, so authorization and separation of duties apply as for any `StartRun`; inputs come from the trigger's templates; the idempotency key is `<provider>:<delivery id>:<workflow>`. The server replies on the issue, best effort (`Provider.CommentIssue`), with the run (linked under `publicURL` when set) or the reason nothing started: an unlinked login, a workflow without `triggers.issue`, a rejected start. The hook answers `202 {"runs":[…]}`.
 - **Scheduled runs (ADR 0036):** `Project.spec.schedules` maps a name to `{workflow, cron, timezone, inputs}`: the project's own workflow or a pack's, five cron fields or `@hourly|@daily|@weekly|@monthly|@yearly` (no `@every`), an IANA zone (default UTC) and literal inputs. Admission checks names, expressions and zones, and requires whoever applies a project with schedules to be its member, because the runs start as the author of the project's current revision; authorization is checked again at each fire. Every server process ticks every 30 seconds and, per schedule, takes the latest slot due after its last recorded slot (or after the revision, for one never fired); missed slots are not replayed. The slot is claimed in `schedule_fires (project, schedule, slot)` in the transaction that creates the run, so replicas start it once. A slot whose previous run is still going is `skipped`; a missing workflow, invalid inputs or a refused start makes it `rejected`; both are audited (`schedule.skip`, `schedule.reject`) and evented. The run's `run.create` audit entry names the schedule. `RunService.ListSchedules` (`bloomery schedule list --project P`, project viewers) shows the owner, next slot and last outcome.
+- **Approvals in chat (ADR 0037):** `Project.spec.chat: {provider, channel}` sends the project's approval requests to a channel of a `chat.Provider` configured on the server (`chat:` in server.yaml; builtin `slack`). Every server process polls `chat_messages`: it posts one message per visit of a `human` node waiting for approval (claimed with `SKIP LOCKED`; a crash between posting and committing can post twice) and updates it when decisions arrive or the visit stops waiting, after which the row is closed. A missing channel, or ten failed attempts with backoff, closes the row with the error. Messages show the run, node, visit, the role and count still needed, decisions so far, a link under `publicURL`, and mention role holders who may still decide and have linked their chat id; a node with a form shows no buttons. Callbacks arrive at `POST /chat/<provider>`, authenticated by the provider (Slack: `X-Slack-Signature`, five-minute window). The sender's chat id must be linked to a Bloomery user through identity links (§11.1: `bloomery identity link slack --login <member id>`, then `/bloomery link <code>` in Slack); the decision is `RunService` approve or reject as that user with every API check, and only for the visit the message names (an earlier visit's message is answered "out of date"). Reject asks for the comment in a dialog. Replies go privately to the sender.
 - `EventSink` plugins: Kafka, NATS, Slack (community).
 - As built (M6): `events.Sink` is `Info()` plus `Deliver(ctx, deliveryID, Event) error`, one attempt per call; wrapping `events.ErrPermanent` stops retries (the webhook sink does so for 4xx other than 408/429). The dispatcher (in every server process) claims outbox rows with `SKIP LOCKED`, inserts one `webhook_deliveries` row per matching sink (`types` are `path.Match` patterns) and marks the row dispatched in the same transaction; due deliveries are claimed with a 2-minute attempt lease, so a crash mid-attempt retries. The n-th failure waits `min(retryBase·2^(n−1), retryMax)` ±20% jitter (defaults 30s, 1h) and the delivery fails once an attempt would start more than `retryFor` (24h) after the event. CloudEvents `id` is the outbox id (stable across retries, for dedupe), `source` defaults to `/bloomery`; headers `Bloomery-Delivery` and `Bloomery-Event` accompany the signature. The webhook secret comes from an environment variable (`secretEnv`). `bloomery events deliveries` and `bloomery events redeliver ID` (AdminService, org-admin) inspect and requeue deliveries; a redelivery is audited.
 - As built (M6), inbound: the webhook id is the **project name**; the project's repository must be on `<provider>`. The provider plugin authenticates the request (no Bloomery token; body ≤ 1 MiB) and maps it to `{signal, branch, payload}`. Every running run of the project on that branch (every running run when no branch is given) gets the signal, sent by `hook/<provider>`, audited and evented like `SendSignal`; the wait node's `match` decides whether it fires. Answers: 202 with the signal ids, 401 when verification fails, 404 for an unknown provider/project or a provider without webhooks, 400 for an event without a signal name. No builtin provider verifies webhooks yet (`local` has none; GitLab in M7).
@@ -1018,7 +1020,8 @@ As built (M8, ADR 0022): `MetricsService.ProcessMetrics` computes these over top
 | `sandbox.Provider` | v1alpha1 | `process`, `docker` |
 | `data.Provider` | v1alpha1 | `none`, `seed` |
 | `harness.Harness` | v1alpha1 | `mock`, `claude-code` |
-| `scm.Provider` | v1alpha1 | `local`, `gitlab` |
+| `scm.Provider` | v1alpha1 | `local`, `gitlab`, `github` |
+| `chat.Provider` | v1alpha1 | `slack` (builtin only: no gRPC adapter yet) |
 | `gateway.Gateway` | v1alpha1 | `passthrough`, `litellm` |
 | `signer.Signer` | v1alpha1 | `file` |
 | `artifact.Store` | v1alpha1 | `fs`, `s3` |
@@ -1050,7 +1053,7 @@ Beyond that, the no-code level is Packs, Workflows, Policies and Skills.
 
 - `conformance/<interface>/` is a test suite that runs against any implementation: `go test ./conformance/sandbox -args -provider=docker` or `-plugin=/path/to/binary` (as built: fetch an OCI plugin first with `bloomery plugin verify`). Every builtin of the out-of-process interfaces also runs its suite through the gRPC adapter.
 - Builtin plugins must pass conformance in CI.
-- The Go definitions in `pkg/plugin/<interface>/` are authoritative; the sketches in §13.1, §15.1, §18.2 and §19.3 summarize them. `harness.StateDir` (`.bloomery/harness`) is the workspace directory a harness may use for its own files; the runner never commits it. `sandbox.TemplateBuilder` is an optional interface for providers that bake templates into images (§13.4); conformance tests it when implemented. `sandbox.Attacher` is an optional interface for sandboxes that run helper services on their private network (§14). Two interfaces have no sketch elsewhere:
+- The Go definitions in `pkg/plugin/<interface>/` are authoritative; the sketches in §13.1, §15.1, §18.2 and §19.3 summarize them. `harness.StateDir` (`.bloomery/harness`) is the workspace directory a harness may use for its own files; the runner never commits it. `sandbox.TemplateBuilder` is an optional interface for providers that bake templates into images (§13.4); conformance tests it when implemented. `sandbox.Attacher` is an optional interface for sandboxes that run helper services on their private network (§14). Three interfaces have no sketch elsewhere:
 
 ```go
 // pkg/plugin/artifact
@@ -1064,6 +1067,14 @@ type Store interface {
 type Action interface {
     Info() Info
     Execute(ctx context.Context, req Request) (Result, error) // req: run, node, with, repo, run branch, SCM, idempotency key
+}
+// pkg/plugin/chat: approval requests in chat (ADR 0037)
+type Provider interface {
+    Info() Info
+    Post(ctx context.Context, channel string, a Approval) (MessageRef, error) // ErrNotFound for an unknown channel
+    Update(ctx context.Context, ref MessageRef, a Approval) error
+    ReadInbound(ctx context.Context, r *http.Request) (Interaction, error)     // approve, reject, link, help; ErrUnauthenticated, ErrHandled, ErrIgnored
+    WriteReply(ctx context.Context, w http.ResponseWriter, in Interaction, reply Reply)
 }
 ```
 
@@ -1347,6 +1358,7 @@ Recorded in `docs/adr/NNNN-<name>.md` using the template: Context, Decision, Con
 | 0034 | Documentation site built from docs/ in place |
 | 0035 | CI results for the run's own commit |
 | 0036 | Scheduled runs |
+| 0037 | Approvals in chat |
 
 ---
 

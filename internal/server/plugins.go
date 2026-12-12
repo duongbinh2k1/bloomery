@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
-	"sync"
 
 	"github.com/duongbinh2k1/bloomery/internal/outbox"
 	"github.com/duongbinh2k1/bloomery/internal/resource"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/artifact"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/chat"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/events"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/gateway"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
@@ -26,27 +26,39 @@ type SCMResolver func(provider string) (scm.Provider, error)
 // NewSCMResolver builds every configured SCM provider up front, so a bad
 // config fails at startup, and resolves them by name.
 func NewSCMResolver(ctx context.Context, h *pluginhost.Host, cfgs map[string]map[string]any) (SCMResolver, error) {
-	providers := make(map[string]scm.Provider, len(cfgs))
+	return resolver(cfgs, "SCM", func(name string, c plugin.Config) (scm.Provider, error) {
+		return pluginhost.Open(ctx, h, scm.Builtins, name, c)
+	})
+}
+
+// ChatResolver returns the chat provider configured under a name.
+type ChatResolver func(name string) (chat.Provider, error)
+
+// NewChatResolver builds every configured chat provider up front (ADR
+// 0037). Chat providers are builtin only: no gRPC adapter exists for them.
+func NewChatResolver(cfgs map[string]map[string]any) (ChatResolver, error) {
+	return resolver(cfgs, "chat", chat.Builtins.New)
+}
+
+// resolver opens every provider in cfgs and returns a lookup by name.
+func resolver[T any](cfgs map[string]map[string]any, what string, open func(string, plugin.Config) (T, error)) (func(string) (T, error), error) {
+	providers := make(map[string]T, len(cfgs))
+	names := make([]string, 0, len(cfgs))
 	for name, c := range cfgs {
-		p, err := pluginhost.Open(ctx, h, scm.Builtins, name, plugin.Config(c))
+		p, err := open(name, plugin.Config(c))
 		if err != nil {
-			return nil, fmt.Errorf("scm %s: %w", name, err)
+			return nil, fmt.Errorf("%s %s: %w", what, name, err)
 		}
 		providers[name] = p
+		names = append(names, name)
 	}
-	var once sync.Once
-	var names []string
-	return func(provider string) (scm.Provider, error) {
-		if p, ok := providers[provider]; ok {
+	slices.Sort(names)
+	return func(name string) (T, error) {
+		if p, ok := providers[name]; ok {
 			return p, nil
 		}
-		once.Do(func() {
-			for n := range providers {
-				names = append(names, n)
-			}
-			slices.Sort(names)
-		})
-		return nil, fmt.Errorf("SCM provider %q is not configured on this server (configured: %v)", provider, names)
+		var zero T
+		return zero, fmt.Errorf("%s provider %q is not configured on this server (configured: %v)", what, name, names)
 	}, nil
 }
 

@@ -51,6 +51,10 @@ type serveConfig struct {
 	// server defaults (local SCM, fs artifacts under ./.bloomery/artifacts).
 	SCM           map[string]map[string]any
 	ArtifactStore server.PluginConfig
+	// Chat configures chat providers for approval requests (ADR 0037).
+	Chat map[string]map[string]any
+	// ChatPoll overrides how often chat messages are checked (tests).
+	ChatPoll time.Duration
 	// Signer signs attestations; zero means the file signer at
 	// ./.bloomery/server-key.pem.
 	Signer server.PluginConfig
@@ -179,13 +183,21 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 			return err
 		}
 	}
+	chatFor, err := server.NewChatResolver(cfg.Chat)
+	if err != nil {
+		return err
+	}
 	ids := identity.New(st, az)
 	runSvc := runs.New(st, svc, az, nil, runs.WithSCM(runs.SCMResolver(scmFor)), runs.WithArtifacts(arts),
-		runs.WithIssueTriggers(ids, cfg.PublicURL, log))
+		runs.WithIssueTriggers(ids, cfg.PublicURL, log), runs.WithChat(runs.ChatResolver(chatFor)))
+	var chatDeps runs.ChatResolver
+	if len(cfg.Chat) > 0 {
+		chatDeps = runs.ChatResolver(chatFor)
+	}
 	srv, err := server.Listen(ctx, cfg.Listen, server.Deps{DB: st, Version: version, Log: log, Resources: svc, Skills: skillStore,
 		Auth: auth, AuthWeb: authWeb, Authorizer: az, Metrics: metrics.New(st, az), UI: webui.Handler(),
 		Runs: runSvc, Runners: runners,
-		Deliveries: deliveries.New(st, az), SCM: runs.SCMResolver(scmFor), Identity: ids})
+		Deliveries: deliveries.New(st, az), SCM: runs.SCMResolver(scmFor), Chat: chatDeps, Identity: ids})
 	if err != nil {
 		return err
 	}
@@ -193,6 +205,12 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	mrDone := make(chan struct{})
 	go func() { runs.NewMRCommenter(st, runs.SCMResolver(scmFor), 0, log).Run(mrCtx); close(mrDone) }()
 	defer func() { stopMR(); <-mrDone }()
+	if len(cfg.Chat) > 0 {
+		chatCtx, stopChat := context.WithCancel(ctx)
+		chatDone := make(chan struct{})
+		go func() { runs.NewChatNotifier(runSvc, cfg.ChatPoll, log).Run(chatCtx); close(chatDone) }()
+		defer func() { stopChat(); <-chatDone }()
+	}
 	schedCtx, stopSchedules := context.WithCancel(ctx)
 	schedDone := make(chan struct{})
 	go func() { runs.NewScheduler(runSvc, cfg.ScheduleTick, log).Run(schedCtx); close(schedDone) }()

@@ -6,6 +6,7 @@ import (
 	_ "github.com/duongbinh2k1/bloomery/plugins/action-scm"          // actions: scm.openMergeRequest, scm.comment
 	_ "github.com/duongbinh2k1/bloomery/plugins/artifact-fs"         // artifact: fs
 	_ "github.com/duongbinh2k1/bloomery/plugins/artifact-s3"         // artifact: s3
+	_ "github.com/duongbinh2k1/bloomery/plugins/chat-slack"          // chat: slack
 	_ "github.com/duongbinh2k1/bloomery/plugins/data-seed"           // data: none, seed
 	_ "github.com/duongbinh2k1/bloomery/plugins/gateway-litellm"     // gateway: litellm
 	_ "github.com/duongbinh2k1/bloomery/plugins/gateway-passthrough" // gateway: passthrough

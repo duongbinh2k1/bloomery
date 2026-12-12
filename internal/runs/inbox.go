@@ -21,7 +21,23 @@ import (
 
 // Approve records actor's approval of the waiting visit of nodeKey.
 func (s *Service) Approve(ctx context.Context, actor, runID, nodeKey, comment string) (View, error) {
-	return s.decide(ctx, actor, runID, nodeKey, engine.DecisionApprove, comment, nil)
+	return s.decide(ctx, actor, runID, nodeKey, 0, engine.DecisionApprove, comment, nil)
+}
+
+// DecideVisit records actor's decision on visit of nodeKey only: a
+// decision taken from a chat message about an earlier visit is out of
+// date (ADR 0037). Forms cannot be decided this way.
+func (s *Service) DecideVisit(ctx context.Context, actor, runID, nodeKey string, visit int, decision, comment string) (View, error) {
+	if decision != engine.DecisionApprove && decision != engine.DecisionReject {
+		return View{}, reject("run/"+runID, resource.ReasonInvalid, "decision", "unknown decision %q", decision)
+	}
+	if decision == engine.DecisionReject && strings.TrimSpace(comment) == "" {
+		return View{}, reject("run/"+runID, resource.ReasonInvalid, "comment", "a rejection needs a comment")
+	}
+	if visit < 1 {
+		return View{}, reject("run/"+runID, resource.ReasonInvalid, "visit", "must be at least 1")
+	}
+	return s.decide(ctx, actor, runID, nodeKey, visit, decision, comment, nil)
 }
 
 // SubmitForm approves a human node that has a form with the values actor
@@ -31,7 +47,7 @@ func (s *Service) SubmitForm(ctx context.Context, actor, runID, nodeKey string, 
 	if values == nil {
 		values = map[string]any{}
 	}
-	return s.decide(ctx, actor, runID, nodeKey, engine.DecisionApprove, comment, values)
+	return s.decide(ctx, actor, runID, nodeKey, 0, engine.DecisionApprove, comment, values)
 }
 
 // Reject records actor's rejection; the comment is required because it
@@ -40,10 +56,12 @@ func (s *Service) Reject(ctx context.Context, actor, runID, nodeKey, comment str
 	if strings.TrimSpace(comment) == "" {
 		return View{}, reject("run/"+runID, resource.ReasonInvalid, "comment", "a rejection needs a comment")
 	}
-	return s.decide(ctx, actor, runID, nodeKey, engine.DecisionReject, comment, nil)
+	return s.decide(ctx, actor, runID, nodeKey, 0, engine.DecisionReject, comment, nil)
 }
 
-func (s *Service) decide(ctx context.Context, actor, id, nodeKey, decision, comment string, form map[string]any) (View, error) {
+// decide records a decision on the waiting visit of nodeKey; visit 0
+// accepts whichever visit waits.
+func (s *Service) decide(ctx context.Context, actor, id, nodeKey string, visit int, decision, comment string, form map[string]any) (View, error) {
 	runID, err := engine.ParseID(id)
 	if err != nil {
 		return View{}, reject("run", resource.ReasonInvalid, "run_id", "%v", err)
@@ -62,6 +80,9 @@ func (s *Service) decide(ctx context.Context, actor, id, nodeKey, decision, comm
 		node, ok := waitingNode(st, nodeKey)
 		if !ok {
 			return reject("run/"+id, resource.ReasonConflict, "node_key", "node %q is not waiting for approval", nodeKey)
+		}
+		if visit != 0 && node.Visit != visit {
+			return reject("run/"+id, resource.ReasonConflict, "visit", "visit %d of %s is over; visit %d is waiting now", visit, nodeKey, node.Visit)
 		}
 		if err := s.mayDecide(ctx, actor, row, snap, st, node); err != nil {
 			return err

@@ -8,6 +8,14 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Approvals in Slack (ADR 0037): with `Project.spec.chat` and a `chat:`
+  provider in server.yaml, each waiting approval is posted to the
+  channel, mentions the linked approvers, and is decided with Approve and
+  Reject buttons (a dialog asks for the rejection comment). Decisions pass
+  the same checks as the API, only for the visit shown. People link their
+  Slack id with `bloomery identity link slack` and `/bloomery link <code>`.
+  New plugin interface `pkg/plugin/chat` with conformance tests. Setup:
+  [Approvals in Slack](docs/en/guide/operations.md#approvals-in-slack).
 - `github` SCM provider (ADR 0028): pull requests, comments and branch
   heads on GitHub or GitHub Enterprise Server, with a token or a GitHub
   App. In App mode a runner's token can only push to one repository for

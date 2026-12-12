@@ -123,6 +123,57 @@ unlink github` gỡ liên kết của mình; org-admin gỡ được của ngư�
 Nội dung issue do người mở issue viết và sẽ đi vào prompt của agent. Hãy
 đọc issue trước khi gắn nhãn, nhất là với repo công khai.
 
+## Duyệt trong Slack
+
+Bloomery có thể gửi yêu cầu duyệt của một project tới một kênh Slack,
+nơi người duyệt bấm Approve hoặc Reject (ADR 0037). Quyết định ở đó qua
+đúng các bước kiểm như trong UI: job role, tách biệt trách nhiệm, và
+mỗi lần reject phải có comment.
+
+1. Tạo một Slack app ở api.slack.com/apps:
+   - cấp cho bot scope `chat:write` và `commands`, rồi cài app vào
+     workspace;
+   - ở mục **Interactivity**, đặt request URL là
+     `https://<server>/chat/slack`;
+   - thêm slash command `/bloomery` với cùng URL đó.
+
+   Slack phải gọi được tới Bloomery ở địa chỉ này.
+2. Đưa bot token và signing secret cho server qua biến môi trường, rồi
+   bật provider trong server.yaml:
+
+   ```yaml
+   publicURL: https://bloomery.example.com   # tin nhắn có link tới run
+   chat:
+     slack:
+       botTokenEnv: SLACK_BOT_TOKEN          # giá trị mặc định
+       signingSecretEnv: SLACK_SIGNING_SECRET
+   ```
+
+3. Mời app vào một kênh (`/invite @tên-app`), chép channel id trong phần
+   thông tin kênh, rồi đặt vào project:
+
+   ```yaml
+   kind: Project
+   spec:
+     chat: {provider: slack, channel: C0123456789}
+   ```
+
+4. Mỗi người duyệt liên kết tài khoản Slack một lần. Gõ `/bloomery`
+   trong Slack để nhận member id của mình, rồi chạy:
+
+   ```bash
+   bloomery identity link slack --login U0123ABCD
+   ```
+
+   và gửi lệnh `/bloomery link <mã>` được in ra vào Slack trong vòng 15
+   phút.
+
+Mỗi lượt chờ duyệt của node `human` có một tin nhắn. Tin nhắn mention
+những người đã liên kết và còn được duyệt, và được cập nhật khi có quyết
+định mới. Khi node đã được quyết định hoặc run dừng, các nút biến mất.
+Tin của một lượt cũ (trước khi run quay lại) không quyết định được gì.
+Node có form chỉ hiện link, vì form phải điền trong UI.
+
 ## Kiểm một bản release
 
 File nén của bản release và container image được ký keyless trong GitHub

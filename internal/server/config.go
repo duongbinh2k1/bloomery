@@ -35,6 +35,10 @@ type Config struct {
 	// SCM maps repository provider names (Project spec.repo.provider) to
 	// their plugin configs. Unset means {local: {}}.
 	SCM map[string]map[string]any `yaml:"scm"`
+	// Chat maps chat provider names (Project spec.chat.provider) to their
+	// plugin configs, e.g. {slack: {botTokenEnv: SLACK_BOT_TOKEN}}
+	// (ADR 0037). Unset means no chat.
+	Chat map[string]map[string]any `yaml:"chat"`
 	// ArtifactStore holds task artifacts. Unset means the fs plugin under
 	// ./.bloomery/artifacts.
 	ArtifactStore PluginConfig `yaml:"artifactStore"`

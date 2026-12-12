@@ -60,6 +60,9 @@ type Deps struct {
 	// SCM resolves providers for inbound webhooks under /hooks/; nil leaves
 	// them unmounted.
 	SCM runs.SCMResolver
+	// Chat resolves providers for chat callbacks under /chat/ (ADR 0037);
+	// nil leaves them unmounted.
+	Chat runs.ChatResolver
 	// Identity serves IdentityService; nil leaves it unmounted.
 	Identity *identity.Service
 }
@@ -114,6 +117,11 @@ func Listen(ctx context.Context, listen string, deps Deps) (*Server, error) {
 		mux.Handle(api.HooksPrefix, api.NewHooksHandler(deps.Runs, deps.SCM, deps.Log))
 		public = append(public, api.HooksPrefix)
 	}
+	if deps.Runs != nil && deps.Chat != nil {
+		// Providers authenticate chat callbacks themselves (ADR 0037).
+		mux.Handle(api.ChatPrefix, api.NewChatHandler(deps.Runs, deps.Chat, deps.Log))
+		public = append(public, api.ChatPrefix)
+	}
 	if deps.Runners != nil {
 		// Runners authenticate with their own credential, not a user token.
 		path, h := bloomeryv1connect.NewRunnerServiceHandler(api.NewRunnerHandler(deps.Runners, deps.Log))
@@ -152,7 +160,7 @@ func withUI(ui, api http.Handler) http.Handler {
 
 // isUIPath is false for API, auth, webhook and gRPC paths.
 func isUIPath(p string) bool {
-	for _, prefix := range []string{"/bloomery.", "/grpc.", authn.AuthPrefix, api.HooksPrefix} {
+	for _, prefix := range []string{"/bloomery.", "/grpc.", authn.AuthPrefix, api.HooksPrefix, api.ChatPrefix} {
 		if strings.HasPrefix(p, prefix) {
 			return false
 		}

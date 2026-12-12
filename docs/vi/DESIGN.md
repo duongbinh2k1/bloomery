@@ -182,7 +182,7 @@ spec: { ... }
 |---|---|---|
 | `Organization` | — | Gốc của cây. Mỗi cài đặt có một Organization |
 | `Unit` | org/unit | Nút trong cây tổ chức (trung tâm, phòng, team). Lồng nhau tùy ý |
-| `Project` | unit | Gắn với một repo. Có owner, member, job role, budget, cấu hình verify, lịch chạy (ADR 0036) |
+| `Project` | unit | Gắn với một repo. Có owner, member, job role, budget, cấu hình verify, lịch chạy (ADR 0036), kênh chat nhận yêu cầu duyệt (ADR 0037) |
 | `Policy` | org/unit/project | Chính sách tại một tầng (mục 10) |
 | `Pack` | org/unit | Gói phương pháp luận: định nghĩa vai trò, kiểu artifact, workflow mẫu, chính sách, skill (mục 6.3) |
 | `Workflow` | project hoặc trong Pack | Định nghĩa đồ thị quy trình (mục 8) |
@@ -412,7 +412,7 @@ spec:
 | `human` | server | Chờ phê duyệt hoặc nhập liệu (`form` với JSON Schema: duyệt qua `SubmitForm` với giá trị khớp schema, giá trị thành `outputs.form`) |
 | `wait` | server | Chờ signal (API hoặc webhook vào), có timeout; signal trong `failOn` làm node thất bại |
 | `foreach` | server | Tạo NodeInstance con cho từng item, giới hạn song song, sau đó tích hợp |
-| `action` | server (plugin) | Gọi một hành động của plugin (`scm.openMergeRequest`, `notify.slack`…) |
+| `action` | server (plugin) | Gọi một hành động của plugin (`scm.openMergeRequest`, `scm.comment`…). Yêu cầu duyệt tới chat mà không cần node action (ADR 0037) |
 | `subflow` | server | **v0.2.** Gọi workflow khác, độ sâu tối đa 3 |
 
 Node type mới được đăng ký qua plugin interface `NodeType` (mục 23).
@@ -971,11 +971,13 @@ type Signer interface {
   - `dev.bloomery.mcp.pin_mismatch`: MCP gateway của runner từ chối một tool chưa ghim hoặc thấy một tool đã ghim bị đổi; đồng thời ghi audit `mcp.pin_mismatch`
   - `dev.bloomery.identity.linked`, `dev.bloomery.identity.unlinked` (ADR 0029)
   - `dev.bloomery.schedule.skipped`, `dev.bloomery.schedule.rejected` (ADR 0036)
+  - `dev.bloomery.approval.posted`: một yêu cầu duyệt đã được gửi lên chat (ADR 0037); cũng được audit là `chat.post`
 - **Transactional outbox:** event được chèn vào `outbox` trong cùng transaction với thay đổi trạng thái. Dispatcher đọc bằng `SKIP LOCKED` rồi giao cho các sink.
 - **Webhook ra:** header `Bloomery-Signature: t=<unix>,v1=<hex(HMAC-SHA256(secret, t + "." + body))>` để chống giả mạo và replay (người nhận kiểm tra `t` trong ±5 phút). Retry với exponential backoff kèm jitter, tối đa 24 giờ. Có bảng `webhook_deliveries` để xem lại hoặc gửi lại.
 - **Hook vào:** `POST /hooks/<provider>/<webhookId>` → `SCMProvider.VerifyInboundWebhook` → tạo `signal` → wakeup các run có node `wait` khớp. Sự kiện có `InboundEvent.MergedMR` còn đánh dấu merge request đó đã merge (§22.2, ADR 0022). Provider nào gửi kèm id của lần giao thì điền `InboundEvent.DeliveryID` (GitLab: `X-Gitlab-Event-UUID`); server nhớ các id này 30 ngày trong bảng `inbound_deliveries`, gặp lại id cũ thì trả `202 {"duplicate":true}` và không tạo signal nữa (M9).
 - **Trigger từ issue (ADR 0029):** provider có thể map một issue hoặc comment thành `InboundEvent.Issue` thay cho signal (`github`: `issues` khi gắn nhãn, `issue_comment` khi tạo). Sự kiện do bot gửi bị bỏ qua. Comment có dòng đầu `/bloomery link <mã>` hoàn tất liên kết danh tính (§11.1); `/bloomery run <workflow>` chạy workflow đó, còn gắn nhãn thì chạy mọi workflow của project có `spec.triggers.issue.label` trùng nhãn (không phân biệt hoa thường). Actor của run là user đã liên kết với sender, nên phân quyền và separation of duties áp dụng y như mọi lần `StartRun`; input lấy từ template của trigger; idempotency key là `<provider>:<delivery id>:<workflow>`. Server trả lời trên issue theo kiểu best effort (`Provider.CommentIssue`): báo run đã tạo (kèm link dưới `publicURL` nếu có cấu hình) hoặc lý do không chạy: login chưa liên kết, workflow không có `triggers.issue`, lần tạo run bị từ chối. Hook trả `202 {"runs":[…]}`.
 - **Run theo lịch (ADR 0036):** `Project.spec.schedules` ánh xạ một tên tới `{workflow, cron, timezone, inputs}`: workflow của chính project hoặc của pack, năm trường cron hoặc `@hourly|@daily|@weekly|@monthly|@yearly` (không có `@every`), múi giờ IANA (mặc định UTC) và input là giá trị cố định. Admission kiểm tên, biểu thức và múi giờ, và yêu cầu người apply project có lịch phải là thành viên project, vì run chạy dưới tên tác giả của revision hiện tại của project; quyền được kiểm lại mỗi lần chạy. Mọi process server tick mỗi 30 giây và, với từng lịch, lấy slot mới nhất đã tới hạn sau slot ghi nhận gần nhất (hoặc sau revision, nếu lịch chưa chạy lần nào); slot bị lỡ không chạy bù. Slot được giữ trong `schedule_fires (project, schedule, slot)` ở chính transaction tạo run, nên nhiều replica cũng chỉ chạy nó một lần. Slot mà run của slot trước vẫn đang chạy thì là `skipped`; workflow không tồn tại, input sai hoặc bị từ chối quyền thì là `rejected`; cả hai đều được audit (`schedule.skip`, `schedule.reject`) và phát event. Audit `run.create` của run ghi tên lịch. `RunService.ListSchedules` (`bloomery schedule list --project P`, viewer của project xem được) cho biết owner, slot kế tiếp và kết quả gần nhất.
+- **Duyệt trong chat (ADR 0037):** `Project.spec.chat: {provider, channel}` gửi yêu cầu duyệt của project tới một kênh của `chat.Provider` được cấu hình trên server (`chat:` trong server.yaml; builtin `slack`). Mọi process server quét `chat_messages`: gửi một tin cho mỗi lượt (visit) của node `human` đang chờ duyệt (giữ hàng bằng `SKIP LOCKED`; nếu crash giữa lúc gửi và lúc commit thì có thể gửi hai lần) và cập nhật tin khi có quyết định mới hoặc khi lượt đó thôi chờ, sau đó hàng được đóng. Kênh không tồn tại, hoặc thất bại mười lần (có backoff), thì hàng bị đóng kèm lỗi. Tin nhắn hiện run, node, lượt, role và số phiếu còn cần, các quyết định đã có, link dưới `publicURL`, và mention những người giữ role còn được quyết định và đã liên kết chat id; node có form thì không có nút. Callback tới `POST /chat/<provider>`, do provider xác thực (Slack: `X-Slack-Signature`, cửa sổ năm phút). Chat id của người gửi phải được liên kết với một user Bloomery qua identity link (§11.1: `bloomery identity link slack --login <member id>`, rồi `/bloomery link <mã>` trong Slack); quyết định là approve hoặc reject của `RunService` dưới tên user đó, với mọi kiểm tra như API, và chỉ cho đúng lượt mà tin nhắn ghi (tin của lượt cũ được trả lời là "đã cũ"). Reject hỏi comment trong một hộp thoại. Phản hồi chỉ người gửi thấy.
 - `EventSink` plugin: Kafka, NATS, Slack (cộng đồng).
 - Cách hiện thực (M6): `events.Sink` gồm `Info()` và `Deliver(ctx, deliveryID, Event) error`, mỗi lần gọi là một lần thử; bọc `events.ErrPermanent` thì không thử lại (sink webhook làm vậy với 4xx trừ 408/429). Dispatcher (chạy trong mọi process server) lấy dòng outbox bằng `SKIP LOCKED`, chèn một dòng `webhook_deliveries` cho mỗi sink khớp (`types` là pattern kiểu `path.Match`) và đánh dấu dòng đã dispatch trong cùng transaction; delivery đến hạn được nhận kèm lease 2 phút cho mỗi lần thử, nên crash giữa chừng sẽ được thử lại. Lần lỗi thứ n chờ `min(retryBase·2^(n−1), retryMax)` ±20% jitter (mặc định 30s, 1h), và delivery bị đánh dấu failed khi lần thử tiếp theo bắt đầu muộn hơn `retryFor` (24h) tính từ lúc có event. `id` của CloudEvents là id của outbox (giữ nguyên qua các lần thử, để dedupe), `source` mặc định `/bloomery`; header `Bloomery-Delivery` và `Bloomery-Event` đi kèm chữ ký. Secret của webhook lấy từ biến môi trường (`secretEnv`). `bloomery events deliveries` và `bloomery events redeliver ID` (AdminService, org-admin) để xem và xếp hàng gửi lại; việc gửi lại được ghi audit.
 - Cách hiện thực (M6), chiều vào: webhook id là **tên project**; repository của project phải thuộc `<provider>`. Plugin provider xác thực request (không cần token Bloomery; body ≤ 1 MiB) và ánh xạ thành `{signal, branch, payload}`. Mọi run đang chạy của project trên branch đó (mọi run đang chạy nếu không có branch) nhận signal, người gửi là `hook/<provider>`, được ghi audit và phát event như `SendSignal`; `match` của node wait quyết định có kích hoạt hay không. Mã trả về: 202 kèm id các signal, 401 khi xác thực thất bại, 404 khi provider/project không tồn tại hoặc provider không có webhook, 400 khi event không có tên signal. Chưa có provider builtin nào xác thực webhook (`local` không có; GitLab ở M7).
@@ -1018,7 +1020,8 @@ Cách hiện thực (M8, ADR 0022): `MetricsService.ProcessMetrics` tính các c
 | `sandbox.Provider` | v1alpha1 | `process`, `docker` |
 | `data.Provider` | v1alpha1 | `none`, `seed` |
 | `harness.Harness` | v1alpha1 | `mock`, `claude-code` |
-| `scm.Provider` | v1alpha1 | `local`, `gitlab` |
+| `scm.Provider` | v1alpha1 | `local`, `gitlab`, `github` |
+| `chat.Provider` | v1alpha1 | `slack` (chỉ builtin: chưa có gRPC adapter) |
 | `gateway.Gateway` | v1alpha1 | `passthrough`, `litellm` |
 | `signer.Signer` | v1alpha1 | `file` |
 | `artifact.Store` | v1alpha1 | `fs`, `s3` |
@@ -1050,7 +1053,7 @@ Ngoài ra, mức không cần code là Pack, Workflow, Policy, Skill.
 
 - `conformance/<interface>/` là bộ test chạy được với mọi hiện thực: `go test ./conformance/sandbox -args -provider=docker` hoặc `-plugin=/đường/dẫn/binary` (cách hiện thực: plugin OCI thì tải trước bằng `bloomery plugin verify`). Mọi builtin của các interface ngoài tiến trình cũng chạy bộ test qua adapter gRPC.
 - Plugin builtin bắt buộc phải qua conformance trong CI.
-- Định nghĩa Go trong `pkg/plugin/<interface>/` là bản chuẩn; các phác thảo ở §13.1, §15.1, §18.2 và §19.3 chỉ tóm tắt. `harness.StateDir` (`.bloomery/harness`) là thư mục trong workspace mà harness được dùng cho file riêng của nó; runner không bao giờ commit thư mục này. `sandbox.TemplateBuilder` là interface tùy chọn cho provider đóng template vào image (§13.4); conformance kiểm tra nó khi provider có hiện thực. `sandbox.Attacher` là interface tùy chọn cho sandbox chạy service phụ trên mạng riêng của nó (§14). Hai interface chưa có phác thảo ở chỗ khác:
+- Định nghĩa Go trong `pkg/plugin/<interface>/` là bản chuẩn; các phác thảo ở §13.1, §15.1, §18.2 và §19.3 chỉ tóm tắt. `harness.StateDir` (`.bloomery/harness`) là thư mục trong workspace mà harness được dùng cho file riêng của nó; runner không bao giờ commit thư mục này. `sandbox.TemplateBuilder` là interface tùy chọn cho provider đóng template vào image (§13.4); conformance kiểm tra nó khi provider có hiện thực. `sandbox.Attacher` là interface tùy chọn cho sandbox chạy service phụ trên mạng riêng của nó (§14). Ba interface chưa có phác thảo ở chỗ khác:
 
 ```go
 // pkg/plugin/artifact
@@ -1064,6 +1067,14 @@ type Store interface {
 type Action interface {
     Info() Info
     Execute(ctx context.Context, req Request) (Result, error) // req: run, node, with, repo, nhánh run, SCM, khóa idempotency
+}
+// pkg/plugin/chat: yêu cầu duyệt trong chat (ADR 0037)
+type Provider interface {
+    Info() Info
+    Post(ctx context.Context, channel string, a Approval) (MessageRef, error) // ErrNotFound nếu không có kênh
+    Update(ctx context.Context, ref MessageRef, a Approval) error
+    ReadInbound(ctx context.Context, r *http.Request) (Interaction, error)     // approve, reject, link, help; ErrUnauthenticated, ErrHandled, ErrIgnored
+    WriteReply(ctx context.Context, w http.ResponseWriter, in Interaction, reply Reply)
 }
 ```
 
@@ -1347,6 +1358,7 @@ Ghi trong `docs/adr/NNNN-<tên>.md` theo mẫu: Context, Decision, Consequences,
 | 0034 | Trang tài liệu dựng từ docs/ tại chỗ |
 | 0035 | Kết quả CI cho đúng commit của run |
 | 0036 | Run theo lịch |
+| 0037 | Duyệt trong chat |
 
 ---
 

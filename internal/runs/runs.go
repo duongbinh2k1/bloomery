@@ -61,6 +61,8 @@ type Service struct {
 	identities Identities
 	publicURL  string
 	log        *slog.Logger
+	// Chat providers for approval requests (ADR 0037).
+	chat ChatResolver
 }
 
 // Option configures the service.

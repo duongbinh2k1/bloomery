@@ -79,6 +79,21 @@ type AuditLog struct {
 	Hash     []byte
 }
 
+type ChatMessage struct {
+	NodeID        pgtype.UUID
+	RunID         pgtype.UUID
+	Provider      string
+	Channel       string
+	MessageID     pgtype.Text
+	Approvals     int32
+	Closed        bool
+	Attempts      int32
+	NextAttemptAt pgtype.Timestamptz
+	LastError     string
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+}
+
 type IdempotencyKey struct {
 	Actor       string
 	Method      string

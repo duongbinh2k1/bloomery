@@ -14,6 +14,9 @@ type Querier interface {
 	AddNodeCost(ctx context.Context, arg AddNodeCostParams) error
 	AddRunCost(ctx context.Context, arg AddRunCostParams) (pgtype.UUID, error)
 	CancelTask(ctx context.Context, arg CancelTaskParams) (int64, error)
+	// An open message that is not posted yet or no longer shows its node:
+	// the node stopped waiting, the run stopped, or decisions arrived.
+	ClaimChatMessage(ctx context.Context, now pgtype.Timestamptz) (ChatMessage, error)
 	// Due deliveries; next_attempt_at moves to lease_until so a dispatcher that
 	// dies mid-attempt leaves them to be retried.
 	ClaimDeliveries(ctx context.Context, arg ClaimDeliveriesParams) ([]ClaimDeliveriesRow, error)
@@ -31,6 +34,7 @@ type Querier interface {
 	CountLiveExceptKind(ctx context.Context, kind string) (int64, error)
 	// Live resources whose scope is exactly s or nested below s (s/...).
 	CountLiveInScope(ctx context.Context, s string) (int64, error)
+	CountNodeApprovals(ctx context.Context, nodeID pgtype.UUID) (int32, error)
 	// The engine's single clock (ADR 0010): transaction start time.
 	DBNow(ctx context.Context) (pgtype.Timestamptz, error)
 	DeleteExpiredSessions(ctx context.Context, before pgtype.Timestamptz) error
@@ -42,6 +46,10 @@ type Querier interface {
 	// anyone are dropped along the way.
 	DeleteLinkCodesOf(ctx context.Context, arg DeleteLinkCodesOfParams) error
 	DeleteWakeup(ctx context.Context, runID pgtype.UUID) error
+	// Waiting human nodes of running runs in projects with spec.chat that have
+	// no message yet.
+	EnqueueChatMessages(ctx context.Context, now pgtype.Timestamptz) (int64, error)
+	FailChatMessage(ctx context.Context, arg FailChatMessageParams) error
 	// Live resources of a kind with a name, in any of the given scopes.
 	FindLiveByKindName(ctx context.Context, arg FindLiveByKindNameParams) ([]Resource, error)
 	// Live resources of a kind with a name, in every scope (ADR 0025 sharedWith).
@@ -74,6 +82,7 @@ type Querier interface {
 	GetTaskForUpdate(ctx context.Context, id pgtype.UUID) (Task, error)
 	// Extends a live lease; returns no row if the lease is gone.
 	HeartbeatTask(ctx context.Context, arg HeartbeatTaskParams) (Task, error)
+	IdentitiesOfUsers(ctx context.Context, arg IdentitiesOfUsersParams) ([]IdentitiesOfUsersRow, error)
 	InsertAPIToken(ctx context.Context, arg InsertAPITokenParams) (ApiToken, error)
 	InsertApproval(ctx context.Context, arg InsertApprovalParams) (Approval, error)
 	InsertArtifact(ctx context.Context, arg InsertArtifactParams) (pgtype.UUID, error)
@@ -134,6 +143,7 @@ type Querier interface {
 	// Artifacts with their node, for the API.
 	ListRunArtifacts(ctx context.Context, runID pgtype.UUID) ([]ListRunArtifactsRow, error)
 	ListRunAttestations(ctx context.Context, runID pgtype.UUID) ([]Attestation, error)
+	ListRunChatMessages(ctx context.Context, runID pgtype.UUID) ([]ChatMessage, error)
 	ListRunners(ctx context.Context) ([]Runner, error)
 	// Newest first; keyset on (created_at, id). Empty filters match everything.
 	ListRuns(ctx context.Context, arg ListRunsParams) ([]Run, error)
@@ -158,6 +168,7 @@ type Querier interface {
 	LockResourceWrites(ctx context.Context) error
 	// Serializes changes to one run between API calls and engine workers.
 	LockRun(ctx context.Context, runID pgtype.UUID) error
+	MarkChatMessage(ctx context.Context, arg MarkChatMessageParams) error
 	MarkMergeRequestCommented(ctx context.Context, arg MarkMergeRequestCommentedParams) error
 	// Records that a project's merge request was merged; returns the rows changed.
 	MarkMergeRequestMerged(ctx context.Context, arg MarkMergeRequestMergedParams) ([]MarkMergeRequestMergedRow, error)

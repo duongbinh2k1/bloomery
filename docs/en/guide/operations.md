@@ -128,6 +128,58 @@ An issue body is written by whoever opened the issue and reaches the
 agent's prompt. Read an issue before labeling it, above all on public
 repositories.
 
+## Approvals in Slack
+
+Bloomery can post a project's approval requests to a Slack channel, where
+approvers press Approve or Reject (ADR 0037). Decisions made there pass
+the same checks as in the UI: job role, separation of duties, and a
+comment for every rejection.
+
+1. Create a Slack app at api.slack.com/apps:
+   - give the bot the `chat:write` and `commands` scopes, then install
+     the app to your workspace;
+   - under **Interactivity**, set the request URL to
+     `https://<server>/chat/slack`;
+   - add a slash command `/bloomery` with the same URL.
+
+   Bloomery must be reachable from Slack at that address.
+2. Give the server the bot token and the signing secret through the
+   environment, and enable the provider in server.yaml:
+
+   ```yaml
+   publicURL: https://bloomery.example.com   # messages link to the run
+   chat:
+     slack:
+       botTokenEnv: SLACK_BOT_TOKEN          # the defaults
+       signingSecretEnv: SLACK_SIGNING_SECRET
+   ```
+
+3. Invite the app to a channel (`/invite @your-app`), copy the channel
+   id from the channel details, and set it on the project:
+
+   ```yaml
+   kind: Project
+   spec:
+     chat: {provider: slack, channel: C0123456789}
+   ```
+
+4. Each approver links their Slack account once. `/bloomery` in Slack
+   replies with their member id. Then they run:
+
+   ```bash
+   bloomery identity link slack --login U0123ABCD
+   ```
+
+   and send the printed `/bloomery link <code>` in Slack within 15
+   minutes.
+
+Each visit of a waiting `human` node gets one message. The message
+mentions the linked people who may still approve, and it is updated as
+decisions arrive. Once the node is decided or the run stops, the buttons
+go away. A message from an earlier visit (before the run looped back)
+decides nothing. A node with a form shows only a link, because forms are
+filled in the UI.
+
 ## Verify a release
 
 Release archives and the container image are signed keylessly in GitHub

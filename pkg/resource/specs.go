@@ -43,6 +43,18 @@ type ProjectSpec struct {
 	// Schedules start workflows at times given by cron expressions, as
 	// the user who applied the project (ADR 0036).
 	Schedules map[string]Schedule `json:"schedules,omitempty"`
+	// Chat posts the project's approval requests to a chat channel where
+	// people can decide them (ADR 0037).
+	Chat *ProjectChat `json:"chat,omitempty"`
+}
+
+// ProjectChat names where approval requests go.
+type ProjectChat struct {
+	// Provider is a chat provider configured on the server, such as slack.
+	Provider string `json:"provider" jsonschema:"required,maxLength=32,pattern=^[a-z0-9][a-z0-9-]*$"`
+	// Channel is the provider's channel id (for Slack, C0123456789; the
+	// app must be a member of it).
+	Channel string `json:"channel" jsonschema:"required,maxLength=80,pattern=^[A-Za-z0-9][A-Za-z0-9_.-]*$"`
 }
 
 // IsMember reports whether user may run work in the project: an owner,
