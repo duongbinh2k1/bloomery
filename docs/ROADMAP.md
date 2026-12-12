@@ -49,6 +49,10 @@ governed.
   review.
 - **Reviewing artifacts in the Inbox.** The spec or design an approver
   is asked to sign off, rendered next to the decision.
+- **Safer runs from issues.** Runs record where they came from, and policy
+  can tighten what an issue-started run may reach.
+- **An AI inventory report.** Harnesses, models, Skills and MCP servers in
+  use, with who approved them, from the signed evidence.
 - **Postgres behind PgBouncer.** Documented requirements and settings
   for transaction-mode poolers.
 - **Consistent code from parallel agents.** Checks on the integrated branch, review routed by the files a
