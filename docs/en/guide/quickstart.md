@@ -139,6 +139,12 @@ change is a placeholder file. For real changes:
 3. With a GitHub or GitLab project, label an issue `bloomery` to start
    `fix-issue` from it ([Operations](operations.md#starting-runs-from-issues)).
 
+For a whole flow with a real model first, `examples/real-run/` has a
+business analyst, an architect and a developer (three agent tasks, a
+person approving between each) build a small web app with Claude Code on
+DeepSeek, in podman or docker sandboxes; its README has the steps and what
+one run cost.
+
 ## Next
 
 - [Writing workflows](workflows.md)

@@ -1,0 +1,34 @@
+# Runner for the real-run example: container sandboxes through podman (or
+# docker), the claude-code harness pointed at DeepSeek's Anthropic-format
+# endpoint with the runner's own key (passthrough gateway, development
+# only: nothing caps spend while a task runs, so keep maxTurns low).
+# Paths are relative to the repository root; run from there.
+server: "http://127.0.0.1:8080"
+name: real-run
+joinTokenFile: .bloomery/real-run/join-token
+credentialFile: .bloomery/real-run/runner/credential
+keyFile: .bloomery/real-run/runner/runner.key
+workDir: .bloomery/real-run/runner/work
+cacheDir: .bloomery/real-run/runner/cache
+capacity: 1
+sandbox:
+  plugin: docker
+  config:
+    defaultImage: localhost/bloomery-agent:dev
+    # A linux build of bloomery runs the egress proxy sidecar (ADR 0016):
+    #   GOOS=linux CGO_ENABLED=0 go build -o .bloomery/real-run/bloomery-linux ./cmd/bloomery
+    egressProxyBinary: .bloomery/real-run/bloomery-linux
+    egressImage: docker.io/library/busybox:1.37
+harnesses: [claude-code]
+harnessConfig:
+  claude-code:
+    env:
+      # Claude Code's background calls use these names; DeepSeek serves
+      # them all with deepseek-flash.
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: deepseek-flash
+      ANTHROPIC_DEFAULT_SONNET_MODEL: deepseek-flash
+      ANTHROPIC_DEFAULT_OPUS_MODEL: deepseek-flash
+      CLAUDE_CODE_SUBAGENT_MODEL: deepseek-flash
+providerKey:
+  env: DEEPSEEK_API_KEY
+  baseURL: https://api.deepseek.com/anthropic

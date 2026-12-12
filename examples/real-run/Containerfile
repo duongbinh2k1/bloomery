@@ -1,0 +1,15 @@
+# Sandbox image for real agent runs: the Claude Code CLI (which also talks
+# to Anthropic-compatible endpoints such as DeepSeek's), Python 3 for the
+# project's checks, and git. Build it once:
+#
+#   podman build -t localhost/bloomery-agent:dev -f examples/real-run/Containerfile .
+#
+# The CLI version is pinned so runs are repeatable; bump it on purpose.
+FROM docker.io/library/node:22-bookworm-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 git ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+RUN npm install -g @anthropic-ai/claude-code@2.1.116 && npm cache clean --force
+RUN useradd --create-home --uid 10001 agent
+USER agent
+WORKDIR /home/agent

@@ -1,0 +1,30 @@
+//go:build integration
+
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+// examples/real-run (a BA → SA → developer flow with a real agent) passes
+// admission as shipped, once its repository placeholder is filled in, and
+// the policy it names reaches the workflow.
+func TestRealRunExampleApplies(t *testing.T) {
+	server, users := startServerWithUsers(t)
+	r := runner{t: t, server: server, users: users}
+	raw, err := os.ReadFile("../../examples/real-run/resources.yaml")
+	require.NoError(t, err)
+	require.Contains(t, string(raw), "__REPO__")
+	dir := t.TempDir()
+	res := strings.ReplaceAll(string(raw), "__REPO__", e2eRepo(t, ""))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "resources.yaml"), []byte(res), 0o600))
+
+	r.must("admin", "apply", "-f", dir)
+	got := r.must("admin", "policy", "explain", "--project", "todo-web", "--workflow", "build-feature")
+	require.Contains(t, got, "deepseek-flash")
+}

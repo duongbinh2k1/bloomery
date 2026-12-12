@@ -1,0 +1,137 @@
+# A real run, end to end, with a cheap model: a business analyst, an
+# architect and a developer (three agent tasks) build a small web app,
+# with a person approving between each step. See README.md for how to run
+# it. __REPO__ is replaced with a bare copy of examples/real-run/todo-web.
+#
+# Flow: analyze (BA) → requirements-review (ProductOwner)
+#   → design (SA) → design-review (Architect)
+#   → build (developer, self-verification loop) → code-review (Reviewer)
+#   → test (script, fresh sandbox) → open-mr (action)
+apiVersion: bloomery.dev/v1alpha1
+kind: Organization
+metadata: {name: acme}
+spec: {admins: [admin]}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Unit
+metadata: {name: web, scope: org}
+spec: {}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Project
+metadata: {name: todo-web, scope: unit/web}
+spec:
+  repo: {provider: local, url: __REPO__}
+  defaultBranch: main
+  owners: [admin]
+  members: [alice, bob]
+  jobRoles: {ProductOwner: [alice], Architect: [bob], Reviewer: [bob]}
+  verify:
+    commands: {test: "python3 -m unittest discover -s tests -t . -v"}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Policy
+metadata: {name: todo-web, scope: project/todo-web}
+spec:
+  mandatory:
+    # The sandbox reaches the model endpoint and nothing else.
+    sandbox: {minIsolation: container, egressAllow: [gateway]}
+    agent: {allowedHarnesses: [claude-code], maxTurns: 30}
+    models: {allowed: [deepseek-flash]}
+    task: {timeoutMinutes: 20}
+  defaults:
+    verify: {maxFixRounds: 2}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: SandboxTemplate
+metadata: {name: agent, scope: org}
+spec: {image: "localhost/bloomery-agent:dev", isolation: container, memoryMB: 2048}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: AgentProfile
+metadata: {name: analyst, scope: unit/web}
+spec: {harness: claude-code, model: deepseek-flash, maxTurns: 12, allowedTools: [Read, Write, Edit, Glob, Grep]}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: AgentProfile
+metadata: {name: architect, scope: unit/web}
+spec: {harness: claude-code, model: deepseek-flash, maxTurns: 12, allowedTools: [Read, Write, Edit, Glob, Grep]}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: AgentProfile
+metadata: {name: developer, scope: unit/web}
+spec: {harness: claude-code, model: deepseek-flash, maxTurns: 30, allowedTools: [Read, Write, Edit, Glob, Grep, Bash]}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Workflow
+metadata: {name: build-feature, scope: project/todo-web}
+spec:
+  inputs:
+    request: {type: string, required: true}
+  start: analyze
+  nodes:
+    analyze:
+      type: agent
+      agent: analyst
+      sandbox: agent
+      prompt: |
+        You are the business analyst. Turn this request into requirements:
+
+        ${{ inputs.request }}
+
+        Write docs/requirements.md: who uses it, at most three user
+        stories, and for each story two to four acceptance criteria a test
+        can check. Keep it under one page. Do not write code.
+        ${{ feedback != "" ? "\nThe product owner asked for changes: " + feedback : "" }}
+      produces: [docs/requirements.md]
+      next: requirements-review
+    requirements-review:
+      type: human
+      approvers: {role: ProductOwner, count: 1}
+      onReject: {goto: analyze, maxRejects: 1}
+      next: design
+    design:
+      type: agent
+      agent: architect
+      sandbox: agent
+      prompt: |
+        You are the solution architect. Read docs/requirements.md and
+        AGENTS.md, then write docs/design.md: the modules and files under
+        app/, the HTTP routes with their JSON shapes, how data is kept, and
+        which tests cover which acceptance criterion. Keep it under one
+        page and within AGENTS.md's rules. Do not write code.
+        ${{ feedback != "" ? "\nThe architect reviewing asked for changes: " + feedback : "" }}
+      produces: [docs/design.md]
+      next: design-review
+    design-review:
+      type: human
+      approvers: {role: Architect, count: 1}
+      onReject: {goto: design, maxRejects: 1}
+      next: build
+    build:
+      type: agent
+      agent: developer
+      sandbox: agent
+      verify: true
+      prompt: |
+        You are the developer. Implement docs/design.md so that every
+        acceptance criterion in docs/requirements.md holds, following
+        AGENTS.md. Write the tests first, then the code, and run the tests
+        with `python3 -m unittest discover -s tests -t . -v` until they
+        pass. Do not change docs/requirements.md or docs/design.md.
+        ${{ feedback != "" ? "\nThe code reviewer asked for changes: " + feedback : "" }}
+      next: code-review
+    code-review:
+      type: human
+      approvers: {role: Reviewer, count: 1}
+      onReject: {goto: build, maxRejects: 1}
+      next: test
+    test:
+      type: script
+      sandbox: agent
+      run: python3 -m unittest discover -s tests -t . -v
+      next: open-mr
+    open-mr:
+      type: action
+      action: scm.openMergeRequest
+      with: {title: "Team todo list"}

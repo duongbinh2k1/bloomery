@@ -138,6 +138,12 @@ giữ chỗ. Để có thay đổi thật:
 3. Với project trên GitHub hoặc GitLab, gắn nhãn `bloomery` cho một issue
    để chạy `fix-issue` từ đó ([Vận hành](operations.md#chay-run-tu-issue)).
 
+Muốn thử trọn một luồng với model thật trước, xem `examples/real-run/`:
+một business analyst, một kiến trúc sư và một lập trình viên (ba task
+agent, có người duyệt giữa mỗi bước) cùng xây một web app nhỏ bằng Claude
+Code chạy trên DeepSeek, trong sandbox podman hoặc docker. README của ví
+dụ có các bước chạy và chi phí của một lần chạy.
+
 ## Tiếp theo
 
 - [Viết workflow](workflows.md)
