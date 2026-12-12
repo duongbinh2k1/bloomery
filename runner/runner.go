@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/duongbinh2k1/bloomery/pkg/pluginhost"
 	"log/slog"
 	"net/http"
 	"os"
@@ -16,11 +15,11 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
-	"go.opentelemetry.io/otel/attribute"
-
 	"connectrpc.com/connect"
+	"go.opentelemetry.io/otel/attribute"
 
 	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
 	"github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
@@ -28,6 +27,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/signer"
+	"github.com/duongbinh2k1/bloomery/pkg/pluginhost"
 	"github.com/duongbinh2k1/bloomery/pkg/telemetry"
 )
 
@@ -363,6 +363,10 @@ func transient(err error) bool {
 	switch connect.CodeOf(err) {
 	case connect.CodeUnavailable, connect.CodeUnknown, connect.CodeDeadlineExceeded, connect.CodeAborted, connect.CodeResourceExhausted:
 		return true
+	case connect.CodeCanceled:
+		// connect reports a connection the server reset (a restart) as
+		// canceled; our own cancellation is checked through ctx instead.
+		return errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)
 	}
 	return false
 }

@@ -51,6 +51,9 @@ and may change between minor versions.
   file references, which nothing read (ADR 0031).
 
 ### Fixed
+- The runner retries a call the server reset by restarting. connect-go
+  reports a reset connection as `canceled`, so an artifact upload during
+  a server restart failed its task.
 - Approvers of a pack workflow come from that pack's `roleMapping` only;
   another pack mapping a role of the same name no longer counts.
 - The `realagent` test of the claude-code harness passes

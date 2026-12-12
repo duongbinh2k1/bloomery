@@ -1,12 +1,17 @@
 package runner
 
 import (
+	"context"
+	"errors"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
+	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
@@ -181,4 +186,19 @@ func TestHarnessPlugins(t *testing.T) {
 	bad.HarnessPlugins = map[string]string{"codex": "cli"}
 	_, err = bad.withDefaults()
 	require.ErrorContains(t, err, "harnessPlugins.codex: codex is not listed in harnesses")
+}
+
+func TestTransient(t *testing.T) {
+	reset := &net.OpError{Op: "read", Net: "tcp", Err: os.NewSyscallError("read", syscall.ECONNRESET)}
+	for name, tc := range map[string]struct {
+		err  error
+		want bool
+	}{
+		"unavailable":          {connect.NewError(connect.CodeUnavailable, errors.New("x")), true},
+		"reset seen as cancel": {connect.NewError(connect.CodeCanceled, reset), true},
+		"our own cancellation": {connect.NewError(connect.CodeCanceled, context.Canceled), false},
+		"permission denied":    {connect.NewError(connect.CodePermissionDenied, errors.New("x")), false},
+	} {
+		t.Run(name, func(t *testing.T) { require.Equal(t, tc.want, transient(tc.err)) })
+	}
 }
