@@ -109,6 +109,7 @@ func (h *RunHandler) ListSchedules(ctx context.Context, req *connect.Request[blo
 			sc.Last = &bloomeryv1.ScheduleFire{Slot: timestamppb.New(f.Slot.Time), Outcome: f.Outcome, Detail: f.Detail}
 			if f.RunID.Valid {
 				sc.Last.RunId = audit.UUIDString(f.RunID)
+				sc.Last.RunStatus = f.RunStatus
 			}
 		}
 		resp.Schedules = append(resp.Schedules, sc)

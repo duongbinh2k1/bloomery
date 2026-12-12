@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { stringify } from "yaml";
 import { api } from "../api";
 import { SearchIcon } from "../components/icons";
+import { ProjectSchedules } from "../components/ProjectSchedules";
 import { Empty, ErrorNote, PageHead } from "../components/ui";
 import { ago, when } from "../lib/format";
 import { tokens } from "../lib/yamlTokens";
@@ -65,6 +66,7 @@ export function ResourcesPage() {
                 updated {ago(current.status?.updateTime)}
               </span>
             </div>
+            {current.kind === "Project" && current.metadata?.name && <ProjectSchedules project={current.metadata.name} />}
             <pre className="code-view" aria-label="YAML">
               {yaml.replace(/\n$/, "").split("\n").map((line, i) => (
                 <span key={i} className="code-line">

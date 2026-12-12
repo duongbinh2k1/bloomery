@@ -27,6 +27,11 @@ and may change between minor versions.
   a per-project secret (`Project.spec.ci.webhookSecretEnv`) and no
   Bloomery token; it becomes the same `ci.pipeline.*` signal GitLab and
   GitHub send. The outbound webhook signature moved to `pkg/webhooksig`.
+- Schedules in the web UI: a project's page (Resources → Project) lists
+  its schedules with workflow, cron and time zone, owner, next slot and
+  the latest outcome (the run it started and its status, or why the slot
+  was skipped or rejected). `ScheduleFire.run_status` carries the run's
+  status, which `bloomery schedule list` now shows too.
 - Guide "Keeping many agents consistent" (en, vi): the same starting point,
   instructions and checks for agents working in parallel, the merged
   result, and a policy to start from.

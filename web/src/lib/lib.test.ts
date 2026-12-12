@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { duration, percent, usd } from "./format";
+import { timestampFromDate } from "@bufbuild/protobuf/wkt";
+import { duration, percent, until, usd } from "./format";
 import { layout } from "./graph";
 import { fields, values } from "./schemaForm";
 import { terminal, tone } from "./status";
@@ -73,6 +74,10 @@ describe("schema forms", () => {
 describe("format", () => {
   it("formats durations, money and shares", () => {
     expect(duration(42)).toBe("42s");
+    const now = new Date("2026-12-12T10:00:00Z");
+    expect(until(timestampFromDate(new Date("2026-12-12T12:04:00Z")), now)).toBe("in 2h 4m");
+    expect(until(timestampFromDate(new Date("2026-12-12T09:59:00Z")), now)).toBe("due");
+    expect(until(undefined, now)).toBe("—");
     expect(duration(185)).toBe("3m 5s");
     expect(duration(7440)).toBe("2h 4m");
     expect(duration(90000)).toBe("1d 1h");

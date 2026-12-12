@@ -93,8 +93,10 @@ func TestSchedules(t *testing.T) {
 	broken, hourly := list[0], list[1]
 	require.Equal(t, "bootstrap", hourly.Owner, "runs belong to who applied the project")
 	require.Equal(t, OutcomeStarted, hourly.Last.Outcome, hourly.Last.Detail)
+	require.NotEmpty(t, hourly.Last.RunStatus, "the started run's status")
 	require.Equal(t, OutcomeRejected, broken.Last.Outcome)
 	require.Contains(t, broken.Last.Detail, "missing")
+	require.Empty(t, broken.Last.RunStatus, "a rejected slot has no run")
 	require.True(t, hourly.Next.After(time.Now()) && hourly.Next.Equal(hourly.Next.Truncate(time.Hour)), "the next full hour")
 	runID := audit.UUIDString(hourly.Last.RunID)
 	v, err := f.svc.GetRun(ctx, "olga", runID)
@@ -117,6 +119,7 @@ func TestSchedules(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, OutcomeSkipped, list[1].Last.Outcome)
 	require.Contains(t, list[1].Last.Detail, runID)
+	require.Empty(t, list[1].Last.RunStatus, "a skipped slot has no run")
 	require.Contains(t, f.events(t), EventScheduleSkipped)
 
 	_, err = f.svc.SendSignal(ctx, "olga", "", runID, "go", nil)
@@ -133,6 +136,9 @@ func TestSchedules(t *testing.T) {
 	require.Equal(t, OutcomeStarted, list[1].Last.Outcome)
 	require.Equal(t, now.Truncate(time.Hour), list[1].Last.Slot.Time.UTC())
 	require.NotEqual(t, runID, audit.UUIDString(list[1].Last.RunID))
+	latest, err := f.svc.GetRun(ctx, "olga", audit.UUIDString(list[1].Last.RunID))
+	require.NoError(t, err)
+	require.Equal(t, latest.Row.Status, list[1].Last.RunStatus, "the started run's current status")
 
 	_, err = f.svc.ListSchedules(ctx, "mia", "other")
 	require.Equal(t, resource.ReasonForbidden, code(err), "only those who may read the project's runs")

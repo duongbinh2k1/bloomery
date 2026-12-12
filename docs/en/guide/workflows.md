@@ -462,6 +462,12 @@ is wrong) is recorded as rejected and emitted as
 bloomery schedule list --project shop     # owner, next slot, last outcome
 ```
 
+The web UI shows the same list on the project's page (Resources →
+Project → the project), above its YAML: each schedule's workflow, cron and
+time zone, owner and next slot, and the latest slot's outcome, a link to
+the run it started with that run's status, or why it was skipped or
+rejected.
+
 ## Example
 
 `examples/workflows/demo.yaml` uses every node type except `script`'s data
