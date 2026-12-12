@@ -1069,8 +1069,11 @@ type TaskResult struct {
 	// Protected paths the agent changed under verify.onProtectedChange:
 	// review (ADR 0040); the node then waits for their approval.
 	ProtectedChanges []string `protobuf:"bytes,13,rep,name=protected_changes,json=protectedChanges,proto3" json:"protected_changes,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// What the task's commits changed, listed by the runner with git outside
+	// the sandbox and attested (ADR 0046).
+	Changes       *ChangeSet `protobuf:"bytes,14,opt,name=changes,proto3" json:"changes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *TaskResult) Reset() {
@@ -1190,6 +1193,13 @@ func (x *TaskResult) GetLessons() []*LessonProposal {
 func (x *TaskResult) GetProtectedChanges() []string {
 	if x != nil {
 		return x.ProtectedChanges
+	}
+	return nil
+}
+
+func (x *TaskResult) GetChanges() *ChangeSet {
+	if x != nil {
+		return x.Changes
 	}
 	return nil
 }
@@ -1891,7 +1901,7 @@ var File_bloomery_v1_runner_proto protoreflect.FileDescriptor
 
 const file_bloomery_v1_runner_proto_rawDesc = "" +
 	"\n" +
-	"\x18bloomery/v1/runner.proto\x12\vbloomery.v1\x1a\x1bbloomery/v1/knowledge.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xb9\x01\n" +
+	"\x18bloomery/v1/runner.proto\x12\vbloomery.v1\x1a\x1bbloomery/v1/knowledge.proto\x1a\x15bloomery/v1/run.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xb9\x01\n" +
 	"\x12RunnerCapabilities\x12\x1c\n" +
 	"\tharnesses\x18\x01 \x03(\tR\tharnesses\x12)\n" +
 	"\x10sandbox_provider\x18\x02 \x01(\tR\x0fsandboxProvider\x12\x1c\n" +
@@ -1969,7 +1979,7 @@ const file_bloomery_v1_runner_proto_rawDesc = "" +
 	"\x05Usage\x12!\n" +
 	"\finput_tokens\x18\x01 \x01(\x03R\vinputTokens\x12#\n" +
 	"\routput_tokens\x18\x02 \x01(\x03R\foutputTokens\x12\x19\n" +
-	"\bcost_usd\x18\x03 \x01(\x01R\acostUsd\"\xbb\x04\n" +
+	"\bcost_usd\x18\x03 \x01(\x01R\acostUsd\"\xed\x04\n" +
 	"\n" +
 	"TaskResult\x12\x1c\n" +
 	"\tsucceeded\x18\x01 \x01(\bR\tsucceeded\x12\x1d\n" +
@@ -1989,7 +1999,8 @@ const file_bloomery_v1_runner_proto_rawDesc = "" +
 	"finishedAt\x12#\n" +
 	"\rreused_commit\x18\v \x01(\bR\freusedCommit\x125\n" +
 	"\alessons\x18\f \x03(\v2\x1b.bloomery.v1.LessonProposalR\alessons\x12+\n" +
-	"\x11protected_changes\x18\r \x03(\tR\x10protectedChanges\"Y\n" +
+	"\x11protected_changes\x18\r \x03(\tR\x10protectedChanges\x120\n" +
+	"\achanges\x18\x0e \x01(\v2\x16.bloomery.v1.ChangeSetR\achanges\"Y\n" +
 	"\x0eLessonProposal\x12\x14\n" +
 	"\x05title\x18\x01 \x01(\tR\x05title\x12\x12\n" +
 	"\x04body\x18\x02 \x01(\tR\x04body\x12\x1d\n" +
@@ -2094,7 +2105,8 @@ var file_bloomery_v1_runner_proto_goTypes = []any{
 	(*GetKnowledgeDocumentResponse)(nil),   // 28: bloomery.v1.GetKnowledgeDocumentResponse
 	(*timestamppb.Timestamp)(nil),          // 29: google.protobuf.Timestamp
 	(*structpb.Struct)(nil),                // 30: google.protobuf.Struct
-	(*KnowledgePassage)(nil),               // 31: bloomery.v1.KnowledgePassage
+	(*ChangeSet)(nil),                      // 31: bloomery.v1.ChangeSet
+	(*KnowledgePassage)(nil),               // 32: bloomery.v1.KnowledgePassage
 }
 var file_bloomery_v1_runner_proto_depIdxs = []int32{
 	0,  // 0: bloomery.v1.RegisterRequest.capabilities:type_name -> bloomery.v1.RunnerCapabilities
@@ -2111,36 +2123,37 @@ var file_bloomery_v1_runner_proto_depIdxs = []int32{
 	29, // 11: bloomery.v1.TaskResult.started_at:type_name -> google.protobuf.Timestamp
 	29, // 12: bloomery.v1.TaskResult.finished_at:type_name -> google.protobuf.Timestamp
 	17, // 13: bloomery.v1.TaskResult.lessons:type_name -> bloomery.v1.LessonProposal
-	16, // 14: bloomery.v1.CompleteTaskRequest.result:type_name -> bloomery.v1.TaskResult
-	31, // 15: bloomery.v1.KnowledgeResult.passages:type_name -> bloomery.v1.KnowledgePassage
-	23, // 16: bloomery.v1.FetchKnowledgeResponse.results:type_name -> bloomery.v1.KnowledgeResult
-	31, // 17: bloomery.v1.SearchKnowledgeForTaskResponse.passages:type_name -> bloomery.v1.KnowledgePassage
-	31, // 18: bloomery.v1.GetKnowledgeDocumentResponse.passages:type_name -> bloomery.v1.KnowledgePassage
-	1,  // 19: bloomery.v1.RunnerService.Register:input_type -> bloomery.v1.RegisterRequest
-	3,  // 20: bloomery.v1.RunnerService.LeaseTask:input_type -> bloomery.v1.LeaseTaskRequest
-	7,  // 21: bloomery.v1.RunnerService.Heartbeat:input_type -> bloomery.v1.HeartbeatRequest
-	10, // 22: bloomery.v1.RunnerService.StreamLogs:input_type -> bloomery.v1.StreamLogsRequest
-	12, // 23: bloomery.v1.RunnerService.UploadArtifact:input_type -> bloomery.v1.UploadArtifactRequest
-	18, // 24: bloomery.v1.RunnerService.CompleteTask:input_type -> bloomery.v1.CompleteTaskRequest
-	20, // 25: bloomery.v1.RunnerService.FetchSkillBundle:input_type -> bloomery.v1.FetchSkillBundleRequest
-	22, // 26: bloomery.v1.RunnerService.FetchKnowledge:input_type -> bloomery.v1.FetchKnowledgeRequest
-	25, // 27: bloomery.v1.RunnerService.SearchKnowledgeForTask:input_type -> bloomery.v1.SearchKnowledgeForTaskRequest
-	27, // 28: bloomery.v1.RunnerService.GetKnowledgeDocument:input_type -> bloomery.v1.GetKnowledgeDocumentRequest
-	2,  // 29: bloomery.v1.RunnerService.Register:output_type -> bloomery.v1.RegisterResponse
-	4,  // 30: bloomery.v1.RunnerService.LeaseTask:output_type -> bloomery.v1.LeaseTaskResponse
-	8,  // 31: bloomery.v1.RunnerService.Heartbeat:output_type -> bloomery.v1.HeartbeatResponse
-	11, // 32: bloomery.v1.RunnerService.StreamLogs:output_type -> bloomery.v1.StreamLogsResponse
-	13, // 33: bloomery.v1.RunnerService.UploadArtifact:output_type -> bloomery.v1.UploadArtifactResponse
-	19, // 34: bloomery.v1.RunnerService.CompleteTask:output_type -> bloomery.v1.CompleteTaskResponse
-	21, // 35: bloomery.v1.RunnerService.FetchSkillBundle:output_type -> bloomery.v1.FetchSkillBundleResponse
-	24, // 36: bloomery.v1.RunnerService.FetchKnowledge:output_type -> bloomery.v1.FetchKnowledgeResponse
-	26, // 37: bloomery.v1.RunnerService.SearchKnowledgeForTask:output_type -> bloomery.v1.SearchKnowledgeForTaskResponse
-	28, // 38: bloomery.v1.RunnerService.GetKnowledgeDocument:output_type -> bloomery.v1.GetKnowledgeDocumentResponse
-	29, // [29:39] is the sub-list for method output_type
-	19, // [19:29] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	31, // 14: bloomery.v1.TaskResult.changes:type_name -> bloomery.v1.ChangeSet
+	16, // 15: bloomery.v1.CompleteTaskRequest.result:type_name -> bloomery.v1.TaskResult
+	32, // 16: bloomery.v1.KnowledgeResult.passages:type_name -> bloomery.v1.KnowledgePassage
+	23, // 17: bloomery.v1.FetchKnowledgeResponse.results:type_name -> bloomery.v1.KnowledgeResult
+	32, // 18: bloomery.v1.SearchKnowledgeForTaskResponse.passages:type_name -> bloomery.v1.KnowledgePassage
+	32, // 19: bloomery.v1.GetKnowledgeDocumentResponse.passages:type_name -> bloomery.v1.KnowledgePassage
+	1,  // 20: bloomery.v1.RunnerService.Register:input_type -> bloomery.v1.RegisterRequest
+	3,  // 21: bloomery.v1.RunnerService.LeaseTask:input_type -> bloomery.v1.LeaseTaskRequest
+	7,  // 22: bloomery.v1.RunnerService.Heartbeat:input_type -> bloomery.v1.HeartbeatRequest
+	10, // 23: bloomery.v1.RunnerService.StreamLogs:input_type -> bloomery.v1.StreamLogsRequest
+	12, // 24: bloomery.v1.RunnerService.UploadArtifact:input_type -> bloomery.v1.UploadArtifactRequest
+	18, // 25: bloomery.v1.RunnerService.CompleteTask:input_type -> bloomery.v1.CompleteTaskRequest
+	20, // 26: bloomery.v1.RunnerService.FetchSkillBundle:input_type -> bloomery.v1.FetchSkillBundleRequest
+	22, // 27: bloomery.v1.RunnerService.FetchKnowledge:input_type -> bloomery.v1.FetchKnowledgeRequest
+	25, // 28: bloomery.v1.RunnerService.SearchKnowledgeForTask:input_type -> bloomery.v1.SearchKnowledgeForTaskRequest
+	27, // 29: bloomery.v1.RunnerService.GetKnowledgeDocument:input_type -> bloomery.v1.GetKnowledgeDocumentRequest
+	2,  // 30: bloomery.v1.RunnerService.Register:output_type -> bloomery.v1.RegisterResponse
+	4,  // 31: bloomery.v1.RunnerService.LeaseTask:output_type -> bloomery.v1.LeaseTaskResponse
+	8,  // 32: bloomery.v1.RunnerService.Heartbeat:output_type -> bloomery.v1.HeartbeatResponse
+	11, // 33: bloomery.v1.RunnerService.StreamLogs:output_type -> bloomery.v1.StreamLogsResponse
+	13, // 34: bloomery.v1.RunnerService.UploadArtifact:output_type -> bloomery.v1.UploadArtifactResponse
+	19, // 35: bloomery.v1.RunnerService.CompleteTask:output_type -> bloomery.v1.CompleteTaskResponse
+	21, // 36: bloomery.v1.RunnerService.FetchSkillBundle:output_type -> bloomery.v1.FetchSkillBundleResponse
+	24, // 37: bloomery.v1.RunnerService.FetchKnowledge:output_type -> bloomery.v1.FetchKnowledgeResponse
+	26, // 38: bloomery.v1.RunnerService.SearchKnowledgeForTask:output_type -> bloomery.v1.SearchKnowledgeForTaskResponse
+	28, // 39: bloomery.v1.RunnerService.GetKnowledgeDocument:output_type -> bloomery.v1.GetKnowledgeDocumentResponse
+	30, // [30:40] is the sub-list for method output_type
+	20, // [20:30] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_bloomery_v1_runner_proto_init() }
@@ -2149,6 +2162,7 @@ func file_bloomery_v1_runner_proto_init() {
 		return
 	}
 	file_bloomery_v1_knowledge_proto_init()
+	file_bloomery_v1_run_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

@@ -3,6 +3,7 @@ syntax = "proto3";
 package bloomery.v1;
 
 import "bloomery/v1/knowledge.proto";
+import "bloomery/v1/run.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -178,7 +179,11 @@ message TaskResult {
   // Protected paths the agent changed under verify.onProtectedChange:
   // review (ADR 0040); the node then waits for their approval.
   repeated string protected_changes = 13;
+  // What the task's commits changed, listed by the runner with git outside
+  // the sandbox and attested (ADR 0046).
+  ChangeSet changes = 14;
 }
+
 
 // LessonProposal is a lesson an agent proposes for people to review.
 message LessonProposal {

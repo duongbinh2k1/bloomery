@@ -18,6 +18,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/knowledge"
 	"github.com/duongbinh2k1/bloomery/internal/outbox/deliveries"
 	"github.com/duongbinh2k1/bloomery/internal/runnerapi"
+	"github.com/duongbinh2k1/bloomery/pkg/evidence"
 )
 
 // RunnerHandler implements bloomery.v1.RunnerService.
@@ -197,6 +198,13 @@ func (h *RunnerHandler) CompleteTask(ctx context.Context, req *connect.Request[b
 			SHA256: a.GetSha256(), Size: a.GetSize(), MediaType: a.GetMediaType()})
 	}
 	res.ProtectedChanges = r.GetProtectedChanges()
+	if c := r.GetChanges(); c != nil {
+		res.Changes = &evidence.Changes{Files: c.GetFiles(), FileCount: int(c.GetFileCount()), Added: c.GetAdded(),
+			Deleted: c.GetDeleted(), Truncated: c.GetTruncated()}
+		if res.Changes.Files == nil {
+			res.Changes.Files = []string{}
+		}
+	}
 	for _, l := range r.GetLessons() {
 		res.Lessons = append(res.Lessons, knowledge.Proposal{Title: l.GetTitle(), Body: l.GetBody(), AppliesTo: l.GetAppliesTo()})
 	}

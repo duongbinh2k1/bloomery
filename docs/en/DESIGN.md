@@ -431,11 +431,11 @@ As built (ADR 0044), `subflow`: `workflow` names a workflow of the same project 
 - Built-in variables:
   - `inputs`
   - `run` (id, branch, triggeredBy)
-  - `nodes['<key>']` (outputs, artifacts, status of the node's **most recent run**)
+  - `nodes['<key>']` (outputs, artifacts, status of the node's **most recent run**, and `changes`: `{files, fileCount, added, deleted, truncated}`, what its latest succeeded task's commits changed, listed by the runner with git outside the sandbox and attested; ADR 0046)
   - `item`, `index` (inside foreach)
   - `feedback` (comments from a rejection)
   - `signal` (inside a wait's `match`)
-- Extension functions: `artifact(name)`, `now()` (plus CEL's built-in `duration()`). Plugins may register more. `now()` and `artifact()` read values passed into the evaluation, so evaluating an expression never does I/O.
+- Extension functions: `artifact(name)`, `now()`, `touches(changes, glob)` (true when a changed path matches the protected-path glob, or when the list was truncated past 2000 files, so it fails closed; ADR 0046) (plus CEL's built-in `duration()`). Plugins may register more. `now()` and `artifact()` read values passed into the evaluation, so evaluating an expression never does I/O.
 - Use CEL's own operators where they exist: `'spec' in nodes['spec'].artifacts` tests for an artifact, and `feedback` is always declared (`""` when there is no feedback), so test it with `feedback != ""`. (`has()` only accepts field selections, and a member `exists(name)` would clash with CEL's `exists` macro; see ADR 0005.)
 - Expressions are compiled and type-checked at admission. Evaluation has a cost limit (CEL cost limit) to guard against overly heavy expressions.
 
@@ -920,7 +920,7 @@ type SCMProvider interface {
 
 | Predicate type | Signed by | Subject | Predicate (summary) |
 |---|---|---|---|
-| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), artifacts (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness and version, model, `attempts`, `verifyReport` (digest + summary), `usage`, `startedAt/finishedAt`, `protectedPathsCheck`, `protectedChanges` (ADR 0040), `secretScan`, `skills` (name, digest), `knowledge` (documents read: source, scope, document, version, digest), `mcp` (calls per tool) |
+| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), artifacts (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness and version, model, `attempts`, `verifyReport` (digest + summary), `usage`, `startedAt/finishedAt`, `protectedPathsCheck`, `protectedChanges` (ADR 0040), `secretScan`, `changes` (files, counts, truncated; ADR 0046: the server rejects a result that differs), `skills` (name, digest), `knowledge` (documents read: source, scope, document, version, digest), `mcp` (calls per tool) |
 | `https://bloomery.dev/attestation/node/v0.1` | Server | digests of task attestations | `runId`, `nodeKey`, `visit`, `approvals[]` (user, decision, time), `effectivePolicyDigest`, `budget` |
 | `https://bloomery.dev/attestation/run/v0.1` | Server | digests of node attestations, final commit, MR | `workflowRevision`, `snapshotDigest`, `source` (ADR 0041), `ciResult`, `cost`, `outcome` |
 
@@ -1424,6 +1424,7 @@ Recorded in `docs/adr/NNNN-<name>.md` using the template: Context, Decision, Con
 | 0043 | Roles from identity provider groups |
 | 0044 | Subflows |
 | 0045 | Verify the integrated branch |
+| 0046 | Changed files from the trusted side |
 
 ---
 

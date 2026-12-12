@@ -268,8 +268,13 @@ func toRun(v runs.View) *bloomeryv1.Run {
 	out := toRunRow(v.Row)
 	out.CostUsd, out.BudgetUsd = v.State.Run.CostUSD, v.State.Run.BudgetUSD
 	latest := map[string]engine.Task{} // tasks are in creation order
+	changes := map[string]*bloomeryv1.ChangeSet{}
 	for _, t := range v.State.Tasks {
 		latest[t.NodeID] = t
+		if c := t.Changes; t.Status == engine.TaskSucceeded && c != nil {
+			changes[t.NodeID] = &bloomeryv1.ChangeSet{Files: c.Files, FileCount: int32(c.FileCount), //nolint:gosec // at most the repository's files
+				Added: c.Added, Deleted: c.Deleted, Truncated: c.Truncated}
+		}
 	}
 	children := map[string]string{}
 	for _, c := range v.State.Children {
@@ -279,7 +284,7 @@ func toRun(v runs.View) *bloomeryv1.Run {
 		pn := &bloomeryv1.NodeInstance{
 			Id: n.ID, Key: n.Key, Visit: int32(n.Visit), Type: n.Type, Status: string(n.Status),
 			Error: toRunError(n.Error), Feedback: n.Feedback, ReadyAt: timestamppb.New(n.ReadyAt),
-			CostUsd: n.CostUSD, BudgetUsd: n.BudgetUSD, ParentId: n.ParentID, ChildRunId: children[n.ID],
+			CostUsd: n.CostUSD, BudgetUsd: n.BudgetUSD, ParentId: n.ParentID, ChildRunId: children[n.ID], Changes: changes[n.ID],
 		}
 		if n.ItemIndex != nil {
 			i := int32(*n.ItemIndex) //nolint:gosec // bounded by engine.MaxForeachItems

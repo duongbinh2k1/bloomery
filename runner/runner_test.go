@@ -14,6 +14,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
+	"github.com/duongbinh2k1/bloomery/pkg/evidence"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
 	"github.com/duongbinh2k1/bloomery/pkg/pluginhost"
 	_ "github.com/duongbinh2k1/bloomery/plugins/harness-cli"
@@ -139,6 +140,10 @@ func TestWorkspaceCommitPushAndReuse(t *testing.T) {
 	require.Equal(t, "feature.txt", files, "the outputs file is not committed")
 	msg := gitT(t, repo, "log", "-1", "--format=%B", sha)
 	require.Contains(t, msg, "Bloomery-Task: task-1")
+	changes, err := ws.taskChanges(ctx, "task-1", sha)
+	require.NoError(t, err)
+	require.Equal(t, &evidence.Changes{Files: []string{"feature.txt"}, FileCount: 1, Added: 1}, changes,
+		"listed from the commit, without the outputs file")
 
 	// A second lease of the same task finds the commit and reuses it.
 	ws2, err := prepareWorkspace(ctx, g, filepath.Join(t.TempDir(), "t1b"), repo, mirror, base, branch, branch)
@@ -148,6 +153,9 @@ func TestWorkspaceCommitPushAndReuse(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, ok)
 	require.Equal(t, sha, got)
+	again, err := ws2.taskChanges(ctx, "task-1", got)
+	require.NoError(t, err)
+	require.Equal(t, changes, again, "a re-leased task reports the same change")
 	require.Equal(t, map[string]any{"a": 1.0}, outputs)
 	_, _, ok, err = ws2.previous(ctx, "task-2")
 	require.NoError(t, err)
@@ -158,6 +166,9 @@ func TestWorkspaceCommitPushAndReuse(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, changed)
 	require.Equal(t, sha, head)
+	none, err := ws2.taskChanges(ctx, "task-2", head)
+	require.NoError(t, err)
+	require.Equal(t, &evidence.Changes{Files: []string{}}, none, "a task that committed nothing changed nothing")
 	require.Equal(t, "2", gitT(t, repo, "rev-list", "--count", branch))
 }
 

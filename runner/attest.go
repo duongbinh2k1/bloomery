@@ -58,6 +58,13 @@ func (x *execution) statement(res *bloomeryv1.TaskResult) (evidence.Statement, e
 				Passed: x.report.Result == "passed", FixRounds: x.report.FixRounds}
 		}
 	}
+	if c := res.GetChanges(); c != nil {
+		p.Changes = &evidence.Changes{Files: c.GetFiles(), FileCount: int(c.GetFileCount()), Added: c.GetAdded(),
+			Deleted: c.GetDeleted(), Truncated: c.GetTruncated()}
+		if p.Changes.Files == nil {
+			p.Changes.Files = []string{}
+		}
+	}
 	if a := x.spec.Agent; a != nil {
 		p.Harness, p.Model = a.Harness, a.Model
 		for _, sk := range x.skills {

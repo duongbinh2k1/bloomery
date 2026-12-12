@@ -14,6 +14,7 @@ import (
 
 	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
 	"github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
+	"github.com/duongbinh2k1/bloomery/pkg/evidence"
 	sandboxprocess "github.com/duongbinh2k1/bloomery/plugins/sandbox-process"
 )
 
@@ -84,6 +85,8 @@ func TestIntegrateVerifiesMergedCommit(t *testing.T) {
 	out, err := x.integrate(t.Context(), ws)
 	require.NoError(t, err)
 	require.Equal(t, out.commit, gitT(t, repo, "rev-parse", "bloomery/run-1"), "the checked commit is the one pushed")
+	require.Equal(t, &evidence.Changes{Files: []string{"a.txt", "b.txt"}, FileCount: 2, Added: 2}, out.changes,
+		"the merged stories, against the run branch before integration")
 	require.Len(t, out.artifacts, 1)
 	require.Equal(t, VerifyReportArtifact, out.artifacts[0].GetName())
 	rep := uploadedReport(t, up)

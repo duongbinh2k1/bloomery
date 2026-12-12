@@ -89,11 +89,15 @@ func (x *execution) integrate(ctx context.Context, ws *workspace) (outcome, erro
 		return outcome{}, fail("push_failed", "%v", err)
 	}
 	x.system(ctx, "pushed %s at %s", ws.PushRef, head)
+	changes, err := x.listChanges(ctx, ws, head)
+	if err != nil {
+		return outcome{}, err
+	}
 	merged := make([]any, len(in.Branches))
 	for i, b := range in.Branches {
 		merged[i] = b
 	}
-	out := outcome{commit: head, outputs: map[string]any{"merged": merged}, artifacts: report}
+	out := outcome{commit: head, outputs: map[string]any{"merged": merged}, artifacts: report, changes: changes}
 	if moved != nil {
 		out.outputs["baseMoved"] = moved
 	}

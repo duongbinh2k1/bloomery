@@ -60,6 +60,8 @@ lại node) và `policy` (tầng chính sách Node, xem [Chính sách](policies.
   nhánh run sau lần đẩy gần nhất;
 - `nodes['<key>'].outputs`, `nodes['<key>'].artifacts` — kết quả của các
   node đã xong;
+- `nodes['<key>'].changes` — các file mà commit của node đã thay đổi (xem
+  [Rẽ nhánh theo file thay đổi](#re-nhanh-theo-file-thay-đoi));
 - `feedback` — nhận xét của người duyệt sau khi từ chối, rỗng nếu không có;
 - `artifact('<tên>').path` — artifact đã tạo trước đó;
 - `now()`;
@@ -200,6 +202,30 @@ check thất bại thì không push gì và foreach thất bại với
 `integrate_verify_failed`; dù đạt hay không, verify report vẫn được gắn
 vào task. Policy `verify.afterIntegrate: true` bật việc này cho mọi
 foreach ở dưới tầng đó.
+
+## Rẽ nhánh theo file thay đổi
+
+`outputs` của agent là những gì agent tự khai. `nodes['<key>'].changes`
+là những gì commit của node thực sự thay đổi: runner liệt kê bằng git
+ngoài sandbox, ký trong attestation của task, và server từ chối kết quả
+không khớp (ADR 0046). Gồm `files` (đã sắp xếp, tối đa 2000),
+`fileCount`, số dòng `added` và `deleted`, và `truncated`. Với foreach,
+đó là kết quả đã merge.
+
+`touches(changes, glob)` so các file với một glob theo cú pháp protected
+path, nên một gate có thể gửi thay đổi sổ cái cho kiến trúc sư:
+
+```yaml
+needs-sa:
+  type: gate
+  when: "touches(nodes['build'].changes, 'core/ledger/**')"
+  then: sa-review
+  else: open-mr
+```
+
+Khi danh sách bị cắt, `touches` trả về true: một đường dẫn có thể nằm
+trong phần không được liệt kê. Các trường hợp khác thì dùng CEL trên danh
+sách, ví dụ `nodes['build'].changes.files.exists(f, f.endsWith('.sql'))`.
 
 ## Gọi workflow khác
 

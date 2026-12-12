@@ -431,11 +431,11 @@ Bản đã làm (ADR 0044), `subflow`: `workflow` là tên một workflow của 
 - Biến có sẵn:
   - `inputs`
   - `run` (id, branch, triggeredBy)
-  - `nodes['<key>']` (outputs, artifacts, status của **lần chạy gần nhất** của node đó)
+  - `nodes['<key>']` (outputs, artifacts, status của **lần chạy gần nhất** của node đó, và `changes`: `{files, fileCount, added, deleted, truncated}`, những gì commit của task thành công gần nhất đã thay đổi, do runner liệt kê bằng git ngoài sandbox và có attestation; ADR 0046)
   - `item`, `index` (trong foreach)
   - `feedback` (góp ý khi bị reject)
   - `signal` (trong `match` của wait)
-- Hàm mở rộng: `artifact(name)`, `now()` (cùng hàm có sẵn `duration()` của CEL). Plugin được đăng ký thêm hàm. `now()` và `artifact()` đọc giá trị được truyền vào lúc đánh giá, nên đánh giá biểu thức không bao giờ có I/O.
+- Hàm mở rộng: `artifact(name)`, `now()`, `touches(changes, glob)` (đúng khi một đường dẫn thay đổi khớp glob theo cú pháp protected path, hoặc khi danh sách bị cắt vì quá 2000 file, tức là fail closed; ADR 0046) (cùng hàm có sẵn `duration()` của CEL). Plugin được đăng ký thêm hàm. `now()` và `artifact()` đọc giá trị được truyền vào lúc đánh giá, nên đánh giá biểu thức không bao giờ có I/O.
 - Dùng toán tử có sẵn của CEL khi có: `'spec' in nodes['spec'].artifacts` để kiểm tra artifact; `feedback` luôn được khai báo (là `""` khi không có góp ý), nên kiểm tra bằng `feedback != ""`. (`has()` chỉ nhận truy cập trường, và hàm member `exists(name)` sẽ trùng với macro `exists` của CEL; xem ADR 0005.)
 - Biên dịch và kiểm tra kiểu biểu thức ngay lúc admission. Có giới hạn chi phí đánh giá (CEL cost limit) để chống biểu thức quá nặng.
 
@@ -920,7 +920,7 @@ type SCMProvider interface {
 
 | Predicate type | Ký bởi | Subject | Predicate (tóm tắt) |
 |---|---|---|---|
-| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), các artifact (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness và phiên bản, model, `attempts`, `verifyReport` (digest + tóm tắt), `usage`, `startedAt/finishedAt`, `protectedPathsCheck`, `protectedChanges` (ADR 0040), `secretScan`, `skills` (tên, digest), `knowledge` (tài liệu đã đọc: source, scope, tài liệu, version, digest), `mcp` (số lần gọi mỗi tool) |
+| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), các artifact (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness và phiên bản, model, `attempts`, `verifyReport` (digest + tóm tắt), `usage`, `startedAt/finishedAt`, `protectedPathsCheck`, `protectedChanges` (ADR 0040), `secretScan`, `changes` (file, số dòng, truncated; ADR 0046: server từ chối kết quả khác với attestation), `skills` (tên, digest), `knowledge` (tài liệu đã đọc: source, scope, tài liệu, version, digest), `mcp` (số lần gọi mỗi tool) |
 | `https://bloomery.dev/attestation/node/v0.1` | Server | digest của các task attestation | `runId`, `nodeKey`, `visit`, `approvals[]` (user, quyết định, thời điểm), `effectivePolicyDigest`, `budget` |
 | `https://bloomery.dev/attestation/run/v0.1` | Server | digest của các node attestation, commit cuối, MR | `workflowRevision`, `snapshotDigest`, `source` (ADR 0041), `ciResult`, `cost`, `outcome` |
 
@@ -1424,6 +1424,7 @@ Ghi trong `docs/adr/NNNN-<tên>.md` theo mẫu: Context, Decision, Consequences,
 | 0043 | Vai trò từ nhóm của identity provider |
 | 0044 | Subflow |
 | 0045 | Kiểm tra nhánh đã tích hợp |
+| 0046 | Danh sách file thay đổi từ phía tin cậy |
 
 ---
 

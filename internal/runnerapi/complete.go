@@ -151,6 +151,8 @@ type Result struct {
 	ProtectedChanges []string
 	// review is ProtectedChanges checked against the leased JobSpec.
 	review *engine.ProtectedReview
+	// Changes are what the task's commits changed, as attested (ADR 0046).
+	Changes *evidence.Changes
 }
 
 // verifyArtifacts checks each named artifact is in the store with the
@@ -237,7 +239,10 @@ func (s *Service) complete(ctx context.Context, r *Runner, taskID, leaseID, key 
 		return "", err
 	}
 	if !res.Succeeded {
-		res.Lessons, res.ProtectedChanges = nil, nil
+		res.Lessons, res.ProtectedChanges, res.Changes = nil, nil, nil
+	}
+	if err := checkChanges(res.Changes); err != nil {
+		return "", err
 	}
 	if err := s.checkLessons(first, res.Lessons); err != nil {
 		return "", err
@@ -338,6 +343,9 @@ func (s *Service) record(ctx context.Context, q *db.Queries, r *Runner, t db.Tas
 	}
 	if res.review != nil {
 		result["protectedReview"] = res.review
+	}
+	if res.Changes != nil {
+		result["changes"] = res.Changes
 	}
 	costUSD := res.Usage.CostUSD
 	if gwUsage != nil {

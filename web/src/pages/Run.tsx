@@ -190,6 +190,19 @@ function NodePanel({ nodes, nodeKey }: { nodes: NodeInstance[]; nodeKey: string 
       </dl>
       {n.feedback && <p className="feedback">{n.feedback}</p>}
       {n.queuedOn && <p className="hint">{waitingFor(n.queuedOn)}</p>}
+      {n.changes && n.changes.fileCount > 0 && (
+        <details className="hint">
+          <summary>
+            Changed {n.changes.fileCount} file{n.changes.fileCount === 1 ? "" : "s"} · +{String(n.changes.added)} −{String(n.changes.deleted)}
+          </summary>
+          <ul className="mono">
+            {n.changes.files.map((f) => (
+              <li key={f}>{f}</li>
+            ))}
+            {n.changes.truncated && <li>…</li>}
+          </ul>
+        </details>
+      )}
       {n.childRunId && (
         <p className="hint">
           Runs as <Link className="mono" to={`/runs/${n.childRunId}`}>{shortId(n.childRunId)}</Link>

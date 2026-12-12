@@ -12,6 +12,7 @@ import (
 
 	"github.com/duongbinh2k1/bloomery/internal/audit"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
+	"github.com/duongbinh2k1/bloomery/pkg/evidence"
 )
 
 // ErrConflict means an optimistic version check failed: someone else changed
@@ -228,10 +229,11 @@ func taskFromRow(t db.Task) (Task, error) {
 		return Task{}, fmt.Errorf("decode task error: %w", err)
 	}
 	var res struct {
-		Outputs         map[string]any   `json:"outputs"`
-		Commit          string           `json:"commit"`
-		Branch          string           `json:"branch"`
-		ProtectedReview *ProtectedReview `json:"protectedReview"`
+		Outputs         map[string]any    `json:"outputs"`
+		Commit          string            `json:"commit"`
+		Branch          string            `json:"branch"`
+		ProtectedReview *ProtectedReview  `json:"protectedReview"`
+		Changes         *evidence.Changes `json:"changes"`
 	}
 	if len(t.Result) > 0 {
 		if err := json.Unmarshal(t.Result, &res); err != nil {
@@ -239,7 +241,7 @@ func taskFromRow(t db.Task) (Task, error) {
 		}
 	}
 	return Task{ID: idString(t.ID), NodeID: idString(t.NodeID), Kind: t.Kind, Status: TaskStatus(t.Status),
-		Attempt: int(t.Attempt), Outputs: res.Outputs, Error: terr, ProtectedReview: res.ProtectedReview,
+		Attempt: int(t.Attempt), Outputs: res.Outputs, Error: terr, ProtectedReview: res.ProtectedReview, Changes: res.Changes,
 		Commit: res.Commit, Branch: res.Branch, FinishedAt: t.FinishedAt.Time, Pool: t.Pool, ReqLabels: t.ReqLabels}, nil
 }
 

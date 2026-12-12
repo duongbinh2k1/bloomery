@@ -223,6 +223,19 @@ message NodeInstance {
   RunnerPlacement queued_on = 16;
   // Set on a subflow node: the run it started (ADR 0044).
   string child_run_id = 17;
+  // What the node's latest succeeded task changed (ADR 0046).
+  ChangeSet changes = 18;
+}
+
+// ChangeSet is the files a task's commits changed against the commit it
+// started from.
+message ChangeSet {
+  // Sorted, at most 2000; truncated when there were more.
+  repeated string files = 1;
+  int32 file_count = 2;
+  int64 added = 3;
+  int64 deleted = 4;
+  bool truncated = 5;
 }
 
 message StartRunRequest {

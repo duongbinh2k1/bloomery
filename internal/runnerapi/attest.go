@@ -70,6 +70,9 @@ func checkAttestation(r *Runner, t db.Task, res Result, arts []ArtifactRef) (*ta
 	if p.Succeeded != res.Succeeded {
 		return nil, rejectAttestation(tid, "predicate succeeded=%v does not match the result", p.Succeeded)
 	}
+	if !sameChanges(p.Changes, res.Changes) {
+		return nil, rejectAttestation(tid, "predicate changes do not match the result")
+	}
 	if err := checkSubjects(st.Subject, res.Commit, arts); err != nil {
 		return nil, rejectAttestation(tid, "%v", err)
 	}

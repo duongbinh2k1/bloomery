@@ -302,6 +302,10 @@ func runJSON(r *bloomeryv1.Run) map[string]any {
 		if c := n.GetChildRunId(); c != "" {
 			node["childRunId"] = c
 		}
+		if c := n.GetChanges(); c != nil {
+			node["changes"] = map[string]any{"files": nonNilStrings(c.GetFiles()), "fileCount": c.GetFileCount(),
+				"added": c.GetAdded(), "deleted": c.GetDeleted(), "truncated": c.GetTruncated()}
+		}
 		if q := n.GetQueuedOn(); q != nil {
 			node["queuedOn"] = map[string]any{"pool": q.GetPool(), "labels": q.GetLabels()}
 		}
@@ -453,4 +457,11 @@ func newInboxDecideCmd(approve bool) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&comment, "comment", "", "comment (required to reject; becomes the feedback)")
 	return cmd
+}
+
+func nonNilStrings(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
 }

@@ -114,6 +114,25 @@ type TaskPredicate struct {
 	// change for secrets before pushing it, "" when it did not get that
 	// far (ADR 0032).
 	SecretScan string `json:"secretScan,omitempty"`
+	// Changes are the files the task's commits changed, listed by the
+	// runner with git outside the sandbox (ADR 0046).
+	Changes *Changes `json:"changes,omitempty"`
+}
+
+// MaxChangedFiles is how many paths Changes lists; past it the list is
+// truncated and FileCount keeps the total (ADR 0046).
+const MaxChangedFiles = 2000
+
+// Changes is what a task's commits changed against the commit it started
+// from.
+type Changes struct {
+	// Files are the changed paths, sorted, at most MaxChangedFiles.
+	Files     []string `json:"files"`
+	FileCount int      `json:"fileCount"`
+	// Added and Deleted count lines; binary files count none.
+	Added     int64 `json:"added"`
+	Deleted   int64 `json:"deleted"`
+	Truncated bool  `json:"truncated"`
 }
 
 // SkillRef names an installed skill bundle by digest ("sha256:<hex>").

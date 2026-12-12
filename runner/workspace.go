@@ -12,9 +12,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 
+	"github.com/duongbinh2k1/bloomery/pkg/evidence"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
 )
 
@@ -258,4 +261,70 @@ func (w *workspace) commitAndPush(ctx context.Context, ci commitInfo) (string, b
 		return "", false, err
 	}
 	return head, changed, nil
+}
+
+// maxTaskCommits bounds the walk back over this task's commits: an
+// integrate task makes one merge commit per foreach item.
+const maxTaskCommits = 1000
+
+// taskChanges is what this task's commits changed (ADR 0046): from the
+// parent of the oldest first-parent commit carrying the task's trailer up
+// to head. It covers an agent or script commit, an integrate task's merge
+// commits and a commit a previous lease pushed. git runs outside the
+// sandbox, on the task's own git directory.
+func (w *workspace) taskChanges(ctx context.Context, taskID, head string) (*evidence.Changes, error) {
+	empty := &evidence.Changes{Files: []string{}}
+	if head == "" {
+		return empty, nil
+	}
+	log, err := w.g(ctx, "log", "--first-parent", "-n", strconv.Itoa(maxTaskCommits), "--format=%H%x1f%B%x1e", head)
+	if err != nil {
+		return nil, fmt.Errorf("list commits: %w", err)
+	}
+	oldest := ""
+	for _, rec := range strings.Split(log, "\x1e") {
+		sha, msg, ok := strings.Cut(strings.TrimLeft(rec, "\n"), "\x1f")
+		if !ok || trailers(msg)[TrailerTask] != taskID {
+			break
+		}
+		oldest = sha
+	}
+	if oldest == "" {
+		return empty, nil // the task committed nothing
+	}
+	base, err := w.rev(ctx, oldest+"^1")
+	if err != nil {
+		return nil, fmt.Errorf("parent of %s: %w", oldest, err)
+	}
+	out, err := w.g(ctx, "diff", "--numstat", "-z", "--no-renames", base, head)
+	if err != nil {
+		return nil, fmt.Errorf("diff %s..%s: %w", base, head, err)
+	}
+	return parseNumstat(out), nil
+}
+
+// parseNumstat reads `git diff --numstat -z`: "added\tdeleted\tpath\x00"
+// per file, "-" for the counts of a binary file.
+func parseNumstat(out string) *evidence.Changes {
+	c := &evidence.Changes{Files: []string{}}
+	for _, rec := range strings.Split(out, "\x00") {
+		added, rest, ok := strings.Cut(rec, "\t")
+		if !ok {
+			continue
+		}
+		deleted, path, ok := strings.Cut(rest, "\t")
+		if !ok || path == "" {
+			continue
+		}
+		a, _ := strconv.ParseInt(added, 10, 64)
+		d, _ := strconv.ParseInt(deleted, 10, 64)
+		c.Added, c.Deleted = c.Added+a, c.Deleted+d
+		c.Files = append(c.Files, path)
+	}
+	slices.Sort(c.Files)
+	c.FileCount = len(c.Files)
+	if len(c.Files) > evidence.MaxChangedFiles {
+		c.Files, c.Truncated = c.Files[:evidence.MaxChangedFiles], true
+	}
+	return c
 }

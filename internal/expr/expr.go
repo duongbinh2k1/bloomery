@@ -96,6 +96,7 @@ func NewEnv(ctx Context) (*Env, error) {
 			}),
 		),
 		cel.ParserExpressionSizeLimit(MaxExpressionLength),
+		touchesFunction(),
 	}
 	switch ctx {
 	case ContextNode:

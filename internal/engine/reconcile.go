@@ -9,6 +9,7 @@ import (
 
 	"github.com/duongbinh2k1/bloomery/internal/expr"
 	"github.com/duongbinh2k1/bloomery/internal/policy"
+	"github.com/duongbinh2k1/bloomery/pkg/evidence"
 	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
@@ -566,6 +567,12 @@ func (b *builder) vars(n Node) expr.Vars {
 		artifactsByNode[a.NodeID][a.Name] = entry
 		latestArtifact[a.Name] = entry
 	}
+	changesByNode := map[string]*evidence.Changes{}
+	for _, t := range b.st.Tasks { // in creation order: the latest succeeded task wins
+		if t.Status == TaskSucceeded && t.Changes != nil {
+			changesByNode[t.NodeID] = t.Changes
+		}
+	}
 	latest := map[string]Node{}
 	for _, x := range b.st.Nodes {
 		if x.Child() {
@@ -583,7 +590,7 @@ func (b *builder) vars(n Node) expr.Vars {
 		}
 		nodes[key] = map[string]any{
 			"status": string(x.Status), "visit": int64(x.Visit),
-			"outputs": orEmpty(x.Outputs), "artifacts": arts,
+			"outputs": orEmpty(x.Outputs), "artifacts": arts, "changes": changesVar(changesByNode[x.ID]),
 		}
 	}
 	var item any
@@ -602,6 +609,16 @@ func (b *builder) vars(n Node) expr.Vars {
 		Artifacts: latestArtifact,
 		Now:       b.now,
 	}
+}
+
+// changesVar is what a node's latest succeeded task changed, as CEL sees
+// it (ADR 0046): empty for a node that ran no task or changed nothing.
+func changesVar(c *evidence.Changes) map[string]any {
+	if c == nil {
+		c = &evidence.Changes{}
+	}
+	return map[string]any{"files": toAny(nonNil(c.Files)), "fileCount": int64(c.FileCount),
+		"added": c.Added, "deleted": c.Deleted, "truncated": c.Truncated}
 }
 
 func orEmpty(m map[string]any) map[string]any {

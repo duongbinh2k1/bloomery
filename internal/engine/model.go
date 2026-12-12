@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/duongbinh2k1/bloomery/internal/policy"
+	"github.com/duongbinh2k1/bloomery/pkg/evidence"
 	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
@@ -280,6 +281,9 @@ type Task struct {
 	// approval (ADR 0040).
 	ProtectedReview *ProtectedReview
 	Error           *Error
+	// Changes are what a succeeded task's commits changed, as attested
+	// (ADR 0046); nil when the task reported none.
+	Changes *evidence.Changes
 	// Commit is the head of Branch after the task pushed (ADR 0035).
 	Commit     string
 	Branch     string

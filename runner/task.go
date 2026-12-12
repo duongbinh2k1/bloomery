@@ -167,6 +167,8 @@ type outcome struct {
 	lessons   []*bloomeryv1.LessonProposal
 	// protected are the protected paths changed under review (ADR 0040).
 	protected []string
+	// changes are the files the task's commits changed (ADR 0046).
+	changes *evidence.Changes
 }
 
 // run executes the pipeline (DESIGN §12.4; no signing before M5). The
@@ -193,7 +195,11 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 		return outcome{}, fail("workspace_failed", "%v", err)
 	} else if ok {
 		x.system(ctx, "this task's commit %s is already on %s; reusing it", sha, ws.PushRef)
-		return outcome{commit: sha, reused: true, outputs: outputs}, nil
+		changes, err := x.listChanges(ctx, ws, sha)
+		if err != nil {
+			return outcome{}, err
+		}
+		return outcome{commit: sha, reused: true, outputs: outputs, changes: changes}, nil
 	}
 	if x.spec.Kind == kindIntegrate {
 		return x.integrate(ctx, ws)
@@ -243,6 +249,9 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 		x.system(ctx, "no changes to commit")
 	}
 	out.commit = sha
+	if out.changes, err = x.listChanges(ctx, ws, sha); err != nil {
+		return outcome{}, err
+	}
 	uctx, end := startSpan(ctx, "artifacts.upload")
 	out.artifacts, err = x.upload(uctx, ws.Dir)
 	end(err)
@@ -254,6 +263,24 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 		out.artifacts = append(out.artifacts, x.uploadProtectedDiff(ctx, ws, sha, out.protected)...)
 	}
 	return out, nil
+}
+
+// changeSet is c as sent in the task result; nil when nothing was listed.
+func changeSet(c *evidence.Changes) *bloomeryv1.ChangeSet {
+	if c == nil {
+		return nil
+	}
+	return &bloomeryv1.ChangeSet{Files: c.Files, FileCount: int32(c.FileCount), //nolint:gosec // bounded by the repository's file count
+		Added: c.Added, Deleted: c.Deleted, Truncated: c.Truncated}
+}
+
+// listChanges lists what the task's commits up to head changed (ADR 0046).
+func (x *execution) listChanges(ctx context.Context, ws *workspace, head string) (*evidence.Changes, error) {
+	c, err := ws.taskChanges(ctx, x.spec.TaskID, head)
+	if err != nil {
+		return nil, fail("workspace_failed", "list changes: %v", err)
+	}
+	return c, nil
 }
 
 func (x *execution) system(ctx context.Context, format string, a ...any) {
@@ -509,7 +536,7 @@ func (x *execution) result(out outcome, err error) *bloomeryv1.TaskResult {
 		Usage: &bloomeryv1.Usage{InputTokens: out.usage.InputTokens, OutputTokens: out.usage.OutputTokens, CostUsd: out.usage.CostUSD},
 	}
 	if err == nil {
-		res.Lessons, res.ProtectedChanges = out.lessons, out.protected
+		res.Lessons, res.ProtectedChanges, res.Changes = out.lessons, out.protected, changeSet(out.changes)
 	}
 	if err != nil {
 		var te *taskError

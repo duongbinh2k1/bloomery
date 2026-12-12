@@ -8,6 +8,13 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Changed files from the trusted side (ADR 0046): the runner lists the
+  files a task's commits changed with git outside the sandbox and signs
+  them in the task attestation; the server rejects a result that differs.
+  CEL sees `nodes['x'].changes` (`files`, `fileCount`, `added`,
+  `deleted`, `truncated`) and `touches(changes, glob)`, so a gate can
+  route `core/ledger/**` to a review. `bloomery run get`, the API and the
+  UI show each node's changes.
 - Verify the integrated branch (ADR 0045): `integrate: {verify: true}` on
   a foreach, or policy `verify.afterIntegrate`, runs the project's checks
   on the merged commit in the children's sandbox before the run branch is

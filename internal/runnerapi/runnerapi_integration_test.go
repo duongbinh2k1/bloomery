@@ -187,7 +187,7 @@ func signResult(t *testing.T, by Runner, l *Lease, res Result, edit func(*eviden
 	}
 	p := evidence.TaskPredicate{TaskID: audit.UUIDString(l.Task.ID), RunID: audit.UUIDString(l.Task.RunID),
 		RunnerID: audit.UUIDString(by.ID), JobSpecDigest: hex.EncodeToString(l.JobSpecHash), Isolation: by.Isolation,
-		Succeeded: res.Succeeded, Attempts: 1}
+		Succeeded: res.Succeeded, Attempts: 1, Changes: res.Changes}
 	if edit != nil {
 		edit(&p)
 	}
@@ -319,7 +319,8 @@ func TestLeaseCompleteAndOpenMergeRequest(t *testing.T) {
 
 	commit := f.pushRunBranch(t, v.Row.Branch)
 	res := Result{Succeeded: true, Commit: commit, Branch: v.Row.Branch, Outputs: map[string]any{"summary": "done"},
-		Artifacts: []ArtifactRef{{Path: "docs/design.md", SHA256: csum[:], Size: int64(len(content))}}, Usage: Usage{CostUSD: 0.25}}
+		Artifacts: []ArtifactRef{{Path: "docs/design.md", SHA256: csum[:], Size: int64(len(content))}}, Usage: Usage{CostUSD: 0.25},
+		Changes: &evidence.Changes{Files: []string{"docs/design.md"}, FileCount: 1, Added: 1}}
 
 	_, err = f.svc.Complete(ctx, r1, tid, l.LeaseID, "k1", []byte("bad"), res)
 	require.Equal(t, resource.ReasonInvalid, reason(err))
@@ -330,6 +331,16 @@ func TestLeaseCompleteAndOpenMergeRequest(t *testing.T) {
 		"other runner id": signResult(t, r1, l, res, func(p *evidence.TaskPredicate) { p.RunnerID = audit.UUIDString(r2.ID) }),
 		"wrong digest":    signResult(t, r1, l, res, func(p *evidence.TaskPredicate) { p.JobSpecDigest = "00" }),
 		"wrong outcome":   signResult(t, r1, l, res, func(p *evidence.TaskPredicate) { p.Succeeded = false }),
+		// ADR 0046: the change list must be the attested one, and well formed.
+		"changes not attested": signResult(t, r1, l, res, func(p *evidence.TaskPredicate) { p.Changes = nil }),
+		"other changes": signResult(t, r1, l, res, func(p *evidence.TaskPredicate) {
+			p.Changes = &evidence.Changes{Files: []string{"README"}, FileCount: 1}
+		}),
+		"changes leave the repository": func() Result {
+			other := res
+			other.Changes = &evidence.Changes{Files: []string{"../etc/passwd"}, FileCount: 1}
+			return signResult(t, r1, l, other, nil)
+		}(),
 		"other commit": func() Result {
 			other := res
 			other.Commit = "0000000000000000000000000000000000000000"
@@ -364,6 +375,9 @@ func TestLeaseCompleteAndOpenMergeRequest(t *testing.T) {
 	require.Equal(t, r1.KeyID, atts[0].KeyID)
 
 	q := f.st.Queries()
+	stored, err := f.runs.GetRun(ctx, "cody", audit.UUIDString(v.Row.ID))
+	require.NoError(t, err)
+	require.Equal(t, res.Changes, stored.State.Tasks[0].Changes, "the attested changes are kept with the result")
 	arts, err := q.ListTaskArtifacts(ctx, l.Task.ID)
 	require.NoError(t, err)
 	require.Len(t, arts, 1)

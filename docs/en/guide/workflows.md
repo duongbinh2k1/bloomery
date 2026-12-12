@@ -60,6 +60,8 @@ it) and `policy` (the Node policy layer, see [Policies](policies.md)).
   branch's head after the last push;
 - `nodes['<key>'].outputs`, `nodes['<key>'].artifacts` — results of
   finished nodes;
+- `nodes['<key>'].changes` — the files the node's commits changed (see
+  [Routing by what changed](#routing-by-what-changed));
 - `feedback` — the reviewer's comment after a rejection, empty otherwise;
 - `artifact('<name>').path` — an artifact produced earlier;
 - `now()`;
@@ -201,6 +203,30 @@ fails, nothing is pushed and the foreach fails with
 `integrate_verify_failed`; the verify report is attached to the task
 either way. Policy `verify.afterIntegrate: true` turns it on for every
 foreach below that layer.
+
+## Routing by what changed
+
+An agent's `outputs` say what the agent claims. `nodes['<key>'].changes`
+says what its commits really changed: the runner lists them with git
+outside the sandbox, signs them in the task attestation, and the server
+rejects a result that does not match (ADR 0046). It holds `files`
+(sorted, at most 2000), `fileCount`, `added` and `deleted` lines, and
+`truncated`. A foreach's changes are its merged result.
+
+`touches(changes, glob)` tests the files against a glob in the
+protected-path syntax, so a gate can send ledger changes to an architect:
+
+```yaml
+needs-sa:
+  type: gate
+  when: "touches(nodes['build'].changes, 'core/ledger/**')"
+  then: sa-review
+  else: open-mr
+```
+
+When the list was truncated, `touches` is true: a path could be hiding in
+the files not listed. For anything else, use CEL on the list, for example
+`nodes['build'].changes.files.exists(f, f.endsWith('.sql'))`.
 
 ## Calling another workflow
 
