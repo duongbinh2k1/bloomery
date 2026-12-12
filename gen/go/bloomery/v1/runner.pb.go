@@ -450,8 +450,11 @@ type Credentials struct {
 	GatewayUrl          string                 `protobuf:"bytes,3,opt,name=gateway_url,json=gatewayUrl,proto3" json:"gateway_url,omitempty"`
 	GatewayKey          string                 `protobuf:"bytes,4,opt,name=gateway_key,json=gatewayKey,proto3" json:"gateway_key,omitempty"`
 	GatewayKeyExpiresAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=gateway_key_expires_at,json=gatewayKeyExpiresAt,proto3" json:"gateway_key_expires_at,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// The user name git sends with scm_token over HTTPS (HTTP Basic); empty
+	// from servers before ADR 0061, which means oauth2.
+	ScmTokenUser  string `protobuf:"bytes,6,opt,name=scm_token_user,json=scmTokenUser,proto3" json:"scm_token_user,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Credentials) Reset() {
@@ -517,6 +520,13 @@ func (x *Credentials) GetGatewayKeyExpiresAt() *timestamppb.Timestamp {
 		return x.GatewayKeyExpiresAt
 	}
 	return nil
+}
+
+func (x *Credentials) GetScmTokenUser() string {
+	if x != nil {
+		return x.ScmTokenUser
+	}
+	return ""
 }
 
 type HeartbeatRequest struct {
@@ -2077,7 +2087,7 @@ const file_bloomery_v1_runner_proto_rawDesc = "" +
 	"\x10lease_expires_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x0eleaseExpiresAt\x12:\n" +
 	"\vcredentials\x18\x06 \x01(\v2\x18.bloomery.v1.CredentialsR\vcredentials\x12\x1b\n" +
 	"\trunner_id\x18\a \x01(\tR\brunnerId\x12'\n" +
-	"\x0fmodel_providers\x18\b \x03(\tR\x0emodelProviders\"\x8a\x02\n" +
+	"\x0fmodel_providers\x18\b \x03(\tR\x0emodelProviders\"\xb0\x02\n" +
 	"\vCredentials\x12\x1b\n" +
 	"\tscm_token\x18\x01 \x01(\tR\bscmToken\x12K\n" +
 	"\x14scm_token_expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x11scmTokenExpiresAt\x12\x1f\n" +
@@ -2085,7 +2095,8 @@ const file_bloomery_v1_runner_proto_rawDesc = "" +
 	"gatewayUrl\x12\x1f\n" +
 	"\vgateway_key\x18\x04 \x01(\tR\n" +
 	"gatewayKey\x12O\n" +
-	"\x16gateway_key_expires_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x13gatewayKeyExpiresAt\"b\n" +
+	"\x16gateway_key_expires_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x13gatewayKeyExpiresAt\x12$\n" +
+	"\x0escm_token_user\x18\x06 \x01(\tR\fscmTokenUser\"b\n" +
 	"\x10HeartbeatRequest\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x19\n" +
 	"\blease_id\x18\x02 \x01(\tR\aleaseId\x12\x1a\n" +

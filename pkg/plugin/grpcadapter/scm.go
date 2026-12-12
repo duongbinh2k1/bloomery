@@ -70,7 +70,7 @@ func (s *scmServer) IssueToken(ctx context.Context, req *pb.IssueTokenRequest) (
 	if err != nil {
 		return nil, toStatus(err)
 	}
-	return &pb.SCMToken{Value: t.Value, ExpiresAtUnixMs: unixMs(t.ExpiresAt)}, nil
+	return &pb.SCMToken{Value: t.Value, ExpiresAtUnixMs: unixMs(t.ExpiresAt), GitUser: t.GitUser}, nil
 }
 
 func (s *scmServer) OpenMergeRequest(ctx context.Context, req *pb.OpenMergeRequestRequest) (*pb.MergeRequest, error) {
@@ -176,7 +176,7 @@ func (c *scmClient) IssueToken(ctx context.Context, repo scm.RepoRef, scope scm.
 	if err != nil {
 		return scm.Token{}, fromStatus(err)
 	}
-	return scm.Token{Value: t.GetValue(), ExpiresAt: fromUnixMs(t.GetExpiresAtUnixMs())}, nil
+	return scm.Token{Value: t.GetValue(), ExpiresAt: fromUnixMs(t.GetExpiresAtUnixMs()), GitUser: t.GetGitUser()}, nil
 }
 
 func (c *scmClient) OpenMergeRequest(ctx context.Context, req scm.MRRequest) (scm.MR, error) {

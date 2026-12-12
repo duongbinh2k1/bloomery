@@ -90,9 +90,10 @@ the configuration and read through the host (ADR 0038).
   `BITBUCKET_WEBHOOK_SECRET`); unset, inbound webhooks answer
   `ErrNotSupported` (404), as for the other providers.
 
-**Credentials:** access tokens only, sent as a bearer token. App passwords
-are being retired and API tokens are a person's credential, so neither is
-supported. `IssueToken` hands the configured token to the runner, like
+**Credentials:** access tokens only, sent to the API as a bearer token
+and to git as the password of user `x-token-auth` (`scm.Token.GitUser`).
+App passwords are being retired and API tokens are a person's credential,
+so neither is supported. `IssueToken` hands the configured token to the runner, like
 GitLab's `service` mode: Bitbucket has no documented API to mint a
 narrower one. `Info().BranchScopedTokens` is false; protect the main
 branch with branch restrictions.
@@ -170,12 +171,18 @@ branch with branch restrictions.
   `bitbucket`. Each repository gets a webhook to
   `/hooks/bitbucket/<project>` with a secret, for **Build status
   created**, **Build status updated** and pull request **Merged**.
-- The runner sends any SCM token to git as HTTP Basic with the user name
-  `oauth2`. Atlassian documents `x-token-auth` as the user name for access
-  tokens over HTTPS; whether Bitbucket also accepts another user name is
-  not documented. If it does not, pushes fail with 401 and the token needs
-  to carry its git user name (a field on `scm.Token` and the lease
-  credentials, which is a `pkg/` and protocol change of its own).
+- The runner used to send every SCM token to git as HTTP Basic with the
+  fixed user name `oauth2`. Atlassian documents `x-token-auth` as the user
+  name for access tokens over HTTPS ([Using access
+  tokens](https://support.atlassian.com/bitbucket-cloud/docs/using-access-tokens/):
+  `git clone https://x-token-auth:{repository_access_token}@bitbucket.org/…`).
+  So the provider names it: `scm.Token` gains `GitUser` (empty means
+  `scm.DefaultGitUser`, `oauth2`, what GitLab and GitHub accept), the
+  plugin protocol carries it as `SCMToken.git_user`, the lease as
+  `Credentials.scm_token_user`, and the runner sends that user name. A
+  plugin or server from before this change sends none, and the runner
+  keeps using `oauth2`. The SCM conformance suite checks the user name
+  each builtin's tokens carry, in process and over gRPC.
 - Tests use the in-memory API (`bitbuckettest`), which overwrites statuses
   by key and shows pull request hashes shortened, as Bitbucket does. The
   SCM conformance suite runs against it in process and over gRPC; an

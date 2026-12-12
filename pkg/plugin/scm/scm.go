@@ -39,6 +39,22 @@ type TokenScope struct {
 type Token struct {
 	Value     string
 	ExpiresAt time.Time
+	// GitUser is the user name git sends with Value over HTTPS (HTTP
+	// Basic); empty means DefaultGitUser. Bitbucket Cloud access tokens
+	// need x-token-auth (ADR 0061).
+	GitUser string
+}
+
+// DefaultGitUser is the git user name for a token that names none: GitLab
+// documents it for OAuth tokens, and GitHub accepts any user name.
+const DefaultGitUser = "oauth2"
+
+// GitUsername is the user name git sends with the token.
+func (t Token) GitUsername() string {
+	if t.GitUser == "" {
+		return DefaultGitUser
+	}
+	return t.GitUser
 }
 
 // MRRequest opens a merge request.

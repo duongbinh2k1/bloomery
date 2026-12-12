@@ -89,21 +89,31 @@ func (h *RunnerHandler) LeaseTask(ctx context.Context, req *connect.Request[bloo
 		resp.Lease = &bloomeryv1.Lease{
 			TaskId: audit.UUIDString(l.Task.ID), LeaseId: l.LeaseID, Jobspec: l.JobSpec, JobspecDigest: l.JobSpecHash,
 			LeaseExpiresAt: timestamppb.New(l.ExpiresAt), RunnerId: audit.UUIDString(runnerFrom(ctx).ID),
-			Credentials:    &bloomeryv1.Credentials{ScmToken: l.SCMToken.Value},
+			Credentials:    leaseCredentials(l),
 			ModelProviders: l.GatewayKey.Providers,
-		}
-		if !l.SCMToken.ExpiresAt.IsZero() {
-			resp.Lease.Credentials.ScmTokenExpiresAt = timestamppb.New(l.SCMToken.ExpiresAt)
-		}
-		if k := l.GatewayKey; k.Value != "" {
-			resp.Lease.Credentials.GatewayUrl, resp.Lease.Credentials.GatewayKey = k.BaseURL, k.Value
-			if !k.ExpiresAt.IsZero() {
-				resp.Lease.Credentials.GatewayKeyExpiresAt = timestamppb.New(k.ExpiresAt)
-			}
 		}
 		h.log.InfoContext(ctx, "task leased", "task_id", resp.Lease.TaskId, "runner_id", audit.UUIDString(runnerFrom(ctx).ID))
 	}
 	return connect.NewResponse(resp), nil
+}
+
+// leaseCredentials are the short-lived credentials a lease carries: the
+// SCM token with the user name git sends it under, and the model key.
+func leaseCredentials(l *runnerapi.Lease) *bloomeryv1.Credentials {
+	c := &bloomeryv1.Credentials{ScmToken: l.SCMToken.Value}
+	if l.SCMToken.Value != "" {
+		c.ScmTokenUser = l.SCMToken.GitUsername()
+	}
+	if !l.SCMToken.ExpiresAt.IsZero() {
+		c.ScmTokenExpiresAt = timestamppb.New(l.SCMToken.ExpiresAt)
+	}
+	if k := l.GatewayKey; k.Value != "" {
+		c.GatewayUrl, c.GatewayKey = k.BaseURL, k.Value
+		if !k.ExpiresAt.IsZero() {
+			c.GatewayKeyExpiresAt = timestamppb.New(k.ExpiresAt)
+		}
+	}
+	return c
 }
 
 // Heartbeat implements RunnerService.Heartbeat.

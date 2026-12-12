@@ -20,6 +20,9 @@ type Fixture struct {
 	// Issue is the number of an existing issue, or "" for a provider
 	// without issues.
 	Issue string
+	// GitUser is the user name git must send with the provider's tokens
+	// (scm.Token.GitUsername).
+	GitUser string
 }
 
 // Run checks p against the provider contract.
@@ -37,8 +40,9 @@ func Run(t *testing.T, p scm.Provider, fx Fixture) {
 	_, err = p.GetBranchHead(ctx, fx.Repo, "no-such-branch")
 	require.ErrorIs(t, err, scm.ErrBranchNotFound)
 
-	_, err = p.IssueToken(ctx, fx.Repo, scm.TokenScope{PushPrefix: "bloomery/run-1"})
+	tok, err := p.IssueToken(ctx, fx.Repo, scm.TokenScope{PushPrefix: "bloomery/run-1"})
 	require.NoError(t, err)
+	require.Equal(t, fx.GitUser, tok.GitUsername(), "the user name git sends with the token")
 
 	req := scm.MRRequest{
 		Repo: fx.Repo, SourceBranch: "feature", TargetBranch: "main",

@@ -104,7 +104,7 @@ func bare(t *testing.T) (string, string) {
 func TestWorkspaceCommitPushAndReuse(t *testing.T) {
 	ctx := t.Context()
 	repo, base := bare(t)
-	g := newGit("Bloomery Runner", "runner@bloomery.invalid", "")
+	g := newGit("Bloomery Runner", "runner@bloomery.invalid", "", "")
 	cache := t.TempDir()
 	mirror, err := g.mirror(ctx, cache, repo)
 	require.NoError(t, err)

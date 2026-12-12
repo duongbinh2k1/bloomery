@@ -37,6 +37,10 @@ const (
 	pageLen                 = "50"
 )
 
+// GitUser is the user name git sends with an access token over HTTPS
+// (https://support.atlassian.com/bitbucket-cloud/docs/using-access-tokens/).
+const GitUser = "x-token-auth"
+
 // idemMarker hides a pull request's idempotency key in its description.
 const idemMarker = "<!-- bloomery-idempotency-key: %s -->"
 
@@ -253,8 +257,8 @@ func (p *Provider) GetBranchHead(ctx context.Context, ref scm.RepoRef, branch st
 }
 
 // IssueToken implements scm.Provider: the configured access token, valid
-// for the lease's TTL as far as Bloomery is concerned. Bitbucket offers no
-// API to mint access tokens.
+// for the lease's TTL as far as Bloomery is concerned, for git as user
+// x-token-auth. Bitbucket offers no API to mint access tokens.
 func (p *Provider) IssueToken(ctx context.Context, ref scm.RepoRef, scope scm.TokenScope) (scm.Token, error) {
 	if _, err := parseRepo(ref.URL); err != nil {
 		return scm.Token{}, err
@@ -267,7 +271,7 @@ func (p *Provider) IssueToken(ctx context.Context, ref scm.RepoRef, scope scm.To
 	if err != nil {
 		return scm.Token{}, fmt.Errorf("scm bitbucket: access token: %w", err)
 	}
-	return scm.Token{Value: token, ExpiresAt: p.now().Add(ttl)}, nil
+	return scm.Token{Value: token, ExpiresAt: p.now().Add(ttl), GitUser: GitUser}, nil
 }
 
 type pullRequest struct {

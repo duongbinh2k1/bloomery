@@ -89,7 +89,8 @@ func TestBranchHeadAndToken(t *testing.T) {
 	p.now = func() time.Time { return now }
 	tok, err := p.IssueToken(t.Context(), ref(), scm.TokenScope{PushPrefix: "bloomery/run-1", TTL: time.Minute})
 	require.NoError(t, err)
-	require.Equal(t, scm.Token{Value: testToken, ExpiresAt: now.Add(time.Minute)}, tok)
+	require.Equal(t, scm.Token{Value: testToken, ExpiresAt: now.Add(time.Minute), GitUser: "x-token-auth"}, tok,
+		"Bitbucket takes access tokens over HTTPS as user x-token-auth")
 	_, err = p.IssueToken(t.Context(), scm.RepoRef{URL: "https://bitbucket.org/app.git"}, scm.TokenScope{})
 	require.Error(t, err)
 }

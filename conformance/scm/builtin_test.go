@@ -47,7 +47,8 @@ func localFixture(t *testing.T) Fixture {
 	run(t, work, "add", ".")
 	run(t, work, "commit", "-m", "feature")
 	run(t, work, "push", "origin", "feature")
-	return Fixture{Repo: scm.RepoRef{Provider: "local", URL: bare}, MainSHA: mainSHA, FeatureSHA: run(t, work, "rev-parse", "HEAD")}
+	return Fixture{Repo: scm.RepoRef{Provider: "local", URL: bare}, MainSHA: mainSHA, FeatureSHA: run(t, work, "rev-parse", "HEAD"),
+		GitUser: scm.DefaultGitUser}
 }
 
 // gitlabFixture serves the repository from a fake GitLab API.
@@ -58,8 +59,8 @@ func gitlabFixture(t *testing.T) (Fixture, plugin.Config) {
 	main, feature := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	fake.AddProject("acme/app", map[string]string{"main": main, "feature": feature})
 	issue := strconv.Itoa(fake.AddIssue("acme/app", "Add search"))
-	return Fixture{Repo: scm.RepoRef{Provider: "gitlab", URL: fake.URL + "/acme/app.git"}, MainSHA: main, FeatureSHA: feature, Issue: issue},
-		plugin.Config{"url": fake.URL, "tokenEnv": "CONFORMANCE_GITLAB_TOKEN"}
+	return Fixture{Repo: scm.RepoRef{Provider: "gitlab", URL: fake.URL + "/acme/app.git"}, MainSHA: main, FeatureSHA: feature, Issue: issue,
+		GitUser: scm.DefaultGitUser}, plugin.Config{"url": fake.URL, "tokenEnv": "CONFORMANCE_GITLAB_TOKEN"}
 }
 
 // bitbucketFixture serves the repository from a fake Bitbucket Cloud API.
@@ -70,7 +71,8 @@ func bitbucketFixture(t *testing.T) (Fixture, plugin.Config) {
 	t.Cleanup(fake.Close)
 	main, feature := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	fake.AddRepo("acme/app", map[string]string{"main": main, "feature": feature})
-	return Fixture{Repo: scm.RepoRef{Provider: "bitbucket", URL: "https://bitbucket.org/acme/app.git"}, MainSHA: main, FeatureSHA: feature},
+	return Fixture{Repo: scm.RepoRef{Provider: "bitbucket", URL: "https://bitbucket.org/acme/app.git"}, MainSHA: main, FeatureSHA: feature,
+			GitUser: "x-token-auth"},
 		plugin.Config{"apiURL": fake.URL, "tokenEnv": "CONFORMANCE_BITBUCKET_TOKEN"}
 }
 
@@ -98,7 +100,7 @@ func githubFixture(app bool) func(*testing.T) (Fixture, plugin.Config) {
 		issue := strconv.Itoa(fake.AddIssue("acme/app", "Add search"))
 		cfg["apiURL"] = fake.URL
 		return Fixture{Repo: scm.RepoRef{Provider: "github", URL: "https://github.com/acme/app.git"}, MainSHA: main, FeatureSHA: feature,
-			Issue: issue}, cfg
+			Issue: issue, GitUser: scm.DefaultGitUser}, cfg
 	}
 }
 

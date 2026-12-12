@@ -16,6 +16,11 @@ and may change between minor versions.
   to the same signals as GitLab and GitHub. No issue triggers: Bitbucket
   Cloud removed its issue tracker. Setup:
   [Connecting Bitbucket Cloud](docs/en/guide/operations.md#connecting-bitbucket-cloud).
+- `scm.Token.GitUser` (ADR 0061): a provider names the user name git sends
+  its token under over HTTPS (Bitbucket: `x-token-auth`); empty means
+  `oauth2` as before. Carried as `SCMToken.git_user` in the plugin
+  protocol and `Credentials.scm_token_user` in leases; plugins, servers
+  and runners from before keep using `oauth2`.
 - Holdout checks (ADR 0058): `Pack.spec.holdout: {digest, run}` and
   `bloomery holdout push`; the runner runs them on an agent task's commit in
   a fresh sandbox after the agent's is gone, keeps only passed or failed,

@@ -11,13 +11,24 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
+	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
 	"github.com/duongbinh2k1/bloomery/pkg/evidence"
 )
 
 func TestGitTokenAuth(t *testing.T) {
-	g := newGit("a", "a@x", "glpat-x")
-	require.Contains(t, g.env, "GIT_CONFIG_VALUE_0=Authorization: Basic "+base64.StdEncoding.EncodeToString([]byte("oauth2:glpat-x")))
-	require.NotContains(t, strings.Join(newGit("a", "a@x", "").env, " "), "Authorization", "no token, no header")
+	g := newGit("a", "a@x", "glpat-x", "")
+	require.Contains(t, g.env, "GIT_CONFIG_VALUE_0=Authorization: Basic "+base64.StdEncoding.EncodeToString([]byte("oauth2:glpat-x")),
+		"a server that names no user: oauth2")
+	g = newGit("a", "a@x", "bb-x", "x-token-auth")
+	require.Contains(t, g.env, "GIT_CONFIG_VALUE_0=Authorization: Basic "+base64.StdEncoding.EncodeToString([]byte("x-token-auth:bb-x")),
+		"the user the SCM provider names (ADR 0061)")
+	require.NotContains(t, strings.Join(newGit("a", "a@x", "", "x-token-auth").env, " "), "Authorization", "no token, no header")
+}
+
+// The task's git uses the lease's token under the user the server names.
+func TestExecutionGitFromLease(t *testing.T) {
+	x := &execution{r: &Runner{}, lease: &bloomeryv1.Lease{Credentials: &bloomeryv1.Credentials{ScmToken: "bb-x", ScmTokenUser: "x-token-auth"}}}
+	require.Contains(t, x.git().env, "GIT_CONFIG_VALUE_0=Authorization: Basic "+base64.StdEncoding.EncodeToString([]byte("x-token-auth:bb-x")))
 }
 
 func TestRetryTransient(t *testing.T) {
