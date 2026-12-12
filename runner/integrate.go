@@ -3,7 +3,10 @@ package runner
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
+
+	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
 )
 
 // integrateSpec is a foreach's integrate task (DESIGN §18.1).
@@ -21,10 +24,14 @@ const (
 	// CodeBaseMoved fails a task whose default branch moved under
 	// onBaseMoved: fail.
 	CodeBaseMoved = "base_moved"
+	// CodeIntegrateVerify fails an integrate task whose merged commit did
+	// not pass the checks; nothing was pushed (ADR 0045).
+	CodeIntegrateVerify = "integrate_verify_failed"
 )
 
 // integrate merges the children's branches into the run branch, in order,
-// with --no-ff, and pushes it. A conflict aborts the merge and fails the
+// with --no-ff, checks the merged commit when the JobSpec has verify on
+// (ADR 0045), and pushes it. A conflict aborts the merge and fails the
 // task with the conflicting files (onConflict: fail; agentFix is v0.2).
 // Each merge commit carries the task trailers, so a re-leased task that
 // already pushed is recognised by previous().
@@ -70,6 +77,14 @@ func (x *execution) integrate(ctx context.Context, ws *workspace) (outcome, erro
 	if err != nil {
 		return outcome{}, fail(codeIntegrate, "%v", err)
 	}
+	var report []*bloomeryv1.ArtifactRef
+	if v := x.spec.Verify; v != nil && v.Enabled {
+		err := x.verifyMerged(ctx, ws, v)
+		report = x.uploadReport(ctx)
+		if err != nil {
+			return outcome{artifacts: report}, err
+		}
+	}
 	if _, err := ws.g(ctx, "push", "--quiet", "origin", "HEAD:refs/heads/"+ws.PushRef); err != nil {
 		return outcome{}, fail("push_failed", "%v", err)
 	}
@@ -78,7 +93,7 @@ func (x *execution) integrate(ctx context.Context, ws *workspace) (outcome, erro
 	for i, b := range in.Branches {
 		merged[i] = b
 	}
-	out := outcome{commit: head, outputs: map[string]any{"merged": merged}}
+	out := outcome{commit: head, outputs: map[string]any{"merged": merged}, artifacts: report}
 	if moved != nil {
 		out.outputs["baseMoved"] = moved
 	}
@@ -100,4 +115,36 @@ func (x *execution) baseMoved(ctx context.Context, ws *workspace) (map[string]an
 		return nil, nil
 	}
 	return map[string]any{"defaultBranch": r.DefaultBranch, "baseCommit": r.BaseCommit, "head": head}, nil
+}
+
+// verifyMerged runs the checks on the merged commit in a sandbox built
+// like the children's (ADR 0045). There is no fix round: no agent runs in
+// an integrate task.
+func (x *execution) verifyMerged(ctx context.Context, ws *workspace, v *verifySpec) error {
+	sb, err := x.sandbox(ctx, ws.Dir)
+	if err != nil {
+		return fail("sandbox_failed", "%v", err)
+	}
+	defer func() {
+		if err := sb.Destroy(context.WithoutCancel(ctx)); err != nil {
+			x.log.WarnContext(ctx, "destroy sandbox", "error", err)
+		}
+	}()
+	if err := x.provisionData(ctx, sb); err != nil {
+		return err
+	}
+	if err := x.setup(ctx, sb); err != nil {
+		return err
+	}
+	checks, err := x.runChecks(ctx, sb, v)
+	if err != nil {
+		return err
+	}
+	x.report = &verifyReport{Result: statusPassed, Checks: checks}
+	if slices.ContainsFunc(checks, func(c checkResult) bool { return c.Status == statusFailed }) {
+		x.report.Result = statusFailed
+		return fail(CodeIntegrateVerify, "the merged commit fails %s; nothing was pushed", failedNames(checks))
+	}
+	x.system(ctx, "the merged commit passed the checks")
+	return nil
 }

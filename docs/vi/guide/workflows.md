@@ -181,6 +181,26 @@ Secret được in ra trong lúc task chạy, bởi agent, check hay bước d�
 sandbox, hiện thành `[REDACTED]` trong log task và trong verify report
 (ADR 0033).
 
+## Kiểm tra kết quả merge của foreach
+
+Từng story có thể qua check riêng của nó mà vẫn hỏng khi merge với các
+story khác. `integrate.verify: true` chạy các check của project trên
+merge commit trước khi push nhánh của run (ADR 0045):
+
+```yaml
+build:
+  type: foreach
+  items: "inputs.stories"
+  template: {type: agent, agent: dev, sandbox: node20, prompt: "..."}
+  integrate: {verify: true}
+```
+
+Các check chạy trong sandbox của template, cùng data plan của nó. Một
+check thất bại thì không push gì và foreach thất bại với
+`integrate_verify_failed`; dù đạt hay không, verify report vẫn được gắn
+vào task. Policy `verify.afterIntegrate: true` bật việc này cho mọi
+foreach ở dưới tầng đó.
+
 ## Gọi workflow khác
 
 Node `subflow` chạy một workflow khác của cùng project (hoặc của pack của

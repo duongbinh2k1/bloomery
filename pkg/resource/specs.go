@@ -390,6 +390,9 @@ type OnReject struct {
 type Integrate struct {
 	Strategy   string `json:"strategy,omitempty" jsonschema:"enum=sequential,default=sequential"`
 	OnConflict string `json:"onConflict,omitempty" jsonschema:"enum=fail,default=fail"`
+	// Verify runs the project's checks on the merged commit before it is
+	// pushed (ADR 0045).
+	Verify bool `json:"verify,omitempty"`
 }
 
 // AgentProfileSpec binds a harness, model, tools, MCP servers and skills.

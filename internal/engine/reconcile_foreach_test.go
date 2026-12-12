@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/duongbinh2k1/bloomery/internal/policy"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
 	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
@@ -100,6 +102,39 @@ func TestReconcileForeach(t *testing.T) {
 				require.Equal(t, api.DefaultRunnerPool, task.Pool)
 				require.Equal(t, map[string]any{"pool": "default", "labels": []any{}}, task.JobSpec["runner"])
 			}},
+		{name: "integrate without verify runs no checks and no sandbox", state: RunState{Run: runWithStories(1),
+			Nodes: []Node{fanRunning(1), child("c0", 0, NodeSucceeded)}},
+			check: func(t *testing.T, d Decision) {
+				task := d.EnqueueTasks[0]
+				require.NotContains(t, task.JobSpec, "verify")
+				require.NotContains(t, task.JobSpec, "sandbox")
+				require.Zero(t, task.ReqIsolation)
+			}},
+		{name: "integrate.verify checks the merged commit in the children's sandbox", snap: verifiedFan(),
+			state: RunState{Run: runWithStories(1), Nodes: []Node{fanRunning(1), child("c0", 0, NodeSucceeded)}},
+			check: func(t *testing.T, d Decision) {
+				task := d.EnqueueTasks[0]
+				require.Equal(t, map[string]any{"enabled": true, "maxFixRounds": int64(0), "checks": []any{"lint"},
+					"commands": map[string]any{"test": "make test"}}, task.JobSpec["verify"])
+				sbx := task.JobSpec["sandbox"].(map[string]any)
+				require.Equal(t, "py", sbx["template"])
+				require.Equal(t, "container", sbx["minIsolation"])
+				require.Equal(t, sandbox.IsolationContainer.Rank(), task.ReqIsolation)
+				require.Equal(t, "seed", task.JobSpec["dataPlan"].(map[string]any)["name"])
+				require.Equal(t, []any{}, task.JobSpec["produces"], "the merged commit produces no artifacts")
+			}},
+		{name: "policy verify.afterIntegrate turns it on", snap: func(s *Snapshot) {
+			verifiedFan()(s)
+			fan := s.Spec.Nodes["fan"]
+			fan.Integrate = nil
+			withNode("fan", fan)(s)
+			s.PolicyLayers = append(s.PolicyLayers, policy.Layer{Name: "unit", Body: api.PolicyBody{
+				Mandatory: map[string]any{"verify": map[string]any{"afterIntegrate": true, "requiredChecks": []any{"lint"}}}}})
+		},
+			state: RunState{Run: runWithStories(1), Nodes: []Node{fanRunning(1), child("c0", 0, NodeSucceeded)}},
+			check: func(t *testing.T, d Decision) {
+				require.Equal(t, true, d.EnqueueTasks[0].JobSpec["verify"].(map[string]any)["enabled"])
+			}},
 		{name: "integrated: foreach succeeds with the children's outputs", state: RunState{Run: runWithStories(2),
 			Nodes: []Node{fanRunning(2),
 				func() Node { c := child("c0", 0, NodeSucceeded); c.Outputs = map[string]any{"ok": true}; return c }(),
@@ -151,5 +186,20 @@ func TestReconcileForeach(t *testing.T) {
 			}
 			tc.check(t, reconcile(t, snap, tc.state, now))
 		})
+	}
+}
+
+// verifiedFan turns on integrate.verify for the fan foreach, whose
+// children run in the py sandbox with the seed data plan, with lint
+// required.
+func verifiedFan() func(*Snapshot) {
+	return func(s *Snapshot) {
+		fan := s.Spec.Nodes["fan"]
+		tmpl := *fan.Template
+		tmpl.Sandbox, tmpl.DataPlan, tmpl.Produces = "py", "seed", []string{"docs/story.md"}
+		fan.Template, fan.Integrate = &tmpl, &api.Integrate{Verify: true}
+		withNode("fan", fan)(s)
+		s.PolicyLayers = append(s.PolicyLayers, policy.Layer{Name: "unit", Body: api.PolicyBody{
+			Mandatory: map[string]any{"verify": map[string]any{"requiredChecks": []any{"lint"}}}}})
 	}
 }

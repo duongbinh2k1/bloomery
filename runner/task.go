@@ -314,19 +314,31 @@ func (x *execution) provisionData(ctx context.Context, sb sandbox.Sandbox) error
 	return nil
 }
 
+// setup runs the sandbox template's setup commands, unless the template
+// was baked with them.
+func (x *execution) setup(ctx context.Context, sb sandbox.Sandbox) error {
+	s := x.spec.Sandbox
+	if s == nil || x.baked {
+		return nil
+	}
+	stdout, stderr := x.logs.stream("stdout"), x.logs.stream("stderr")
+	for _, c := range s.Setup {
+		res, err := sb.Exec(ctx, sandbox.ExecRequest{Cmd: []string{"sh", "-c", c}, Env: x.dataEnv, Stdout: stdout, Stderr: stderr})
+		if err != nil {
+			return fail("setup_failed", "%q: %v", c, err)
+		}
+		if res.ExitCode != 0 {
+			return fail("setup_failed", "%q exited with %d", c, res.ExitCode)
+		}
+	}
+	return nil
+}
+
 // work runs setup and then the agent or the script inside the sandbox.
 func (x *execution) work(ctx context.Context, sb sandbox.Sandbox) (outcome, error) {
 	stdout, stderr := x.logs.stream("stdout"), x.logs.stream("stderr")
-	if s := x.spec.Sandbox; s != nil && !x.baked {
-		for _, c := range s.Setup {
-			res, err := sb.Exec(ctx, sandbox.ExecRequest{Cmd: []string{"sh", "-c", c}, Env: x.dataEnv, Stdout: stdout, Stderr: stderr})
-			if err != nil {
-				return outcome{}, fail("setup_failed", "%q: %v", c, err)
-			}
-			if res.ExitCode != 0 {
-				return outcome{}, fail("setup_failed", "%q exited with %d", c, res.ExitCode)
-			}
-		}
+	if err := x.setup(ctx, sb); err != nil {
+		return outcome{}, err
 	}
 	var out outcome
 	switch x.spec.Kind {

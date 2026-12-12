@@ -146,6 +146,8 @@ func DefaultFields() []Field {
 		{Path: "verify.required", Op: StickyTrue, Type: TypeBool},
 		{Path: "verify.maxFixRounds", Op: Ceiling, Type: TypeInt},
 		{Path: "verify.requiredChecks", Op: Superset, Type: TypeStringList},
+		// Checks on a foreach's merged commit before it is pushed (ADR 0045).
+		{Path: "verify.afterIntegrate", Op: StickyTrue, Type: TypeBool},
 		// Protected paths and what touching one does (ADR 0040): fail is
 		// stricter than review, and each listed role must approve.
 		{Path: "verify.protectedPaths", Op: Superset, Type: TypeStringList},

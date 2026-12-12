@@ -45,6 +45,8 @@ governed.
   role to approve it.
 - Subflows: a workflow step that runs another workflow, for shared steps
   such as a security review and for chains from an epic to features.
+- Checks on the integrated branch: stories built in parallel are merged
+  and checked together before the run branch is pushed.
 
 ### Planned
 
@@ -56,7 +58,7 @@ governed.
   use, with who approved them, from the signed evidence.
 - **Postgres behind PgBouncer.** Documented requirements and settings
   for transaction-mode poolers.
-- **Consistent code from parallel agents.** Checks on the integrated branch, review routed by the files a
+- **Consistent code from parallel agents.** Review routed by the files a
   change touches, agents that resolve merge conflicts, and check rules
   shipped read-only in the Pack.
 - **Verify in a fresh sandbox.** Run the checks again in a clean sandbox

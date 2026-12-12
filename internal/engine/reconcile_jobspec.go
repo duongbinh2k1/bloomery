@@ -111,10 +111,7 @@ func (b *builder) jobSpec(n Node, spec api.Node, attempt int) (job, *Error) {
 		withMap, _ := with.(map[string]any)
 		j.spec["action"] = map[string]any{"name": spec.Action, "with": orEmpty(withMap)}
 	}
-	if sb, ok := j.spec["sandbox"].(map[string]any); ok {
-		iso, _ := sb["minIsolation"].(string)
-		j.reqIsolation = sandbox.Isolation(iso).Rank()
-	}
+	j.reqIsolation = requiredIsolation(j.spec)
 	if spec.Type == api.NodeAgent || spec.Type == api.NodeScript {
 		p, e := b.placement(spec, pv)
 		if e != nil {
@@ -342,27 +339,33 @@ func (b *builder) knowledgeSection(c *api.NodeContext, vars expr.Vars, pv policy
 }
 
 func (b *builder) verifySection(spec api.Node, pv policyView) map[string]any {
-	commands := map[string]any{}
 	protected := []string{}
+	if b.snap.Verify != nil {
+		protected = nonNil(b.snap.Verify.ProtectedPaths)
+	}
+	fromPolicy, _ := pv.list("verify.protectedPaths")
+	mode, roles := protectedChange(pv)
+	section := b.checksSection(pv)
+	section["enabled"] = spec.Verify || pv.bool("verify.required")
+	section["maxFixRounds"] = pv.int("verify.maxFixRounds", 0)
+	// Checked after every agent round, whether or not verify is enabled.
+	section["protectedPaths"] = toAny(unionSorted(protected, fromPolicy))
+	section["onProtectedChange"] = mode
+	section["reviewRoles"] = toAny(roles)
+	return section
+}
+
+// checksSection is the checks a verify runs: the required checks with the
+// project's commands.
+func (b *builder) checksSection(pv policyView) map[string]any {
+	commands := map[string]any{}
 	if b.snap.Verify != nil {
 		for k, v := range b.snap.Verify.Commands {
 			commands[k] = v
 		}
-		protected = nonNil(b.snap.Verify.ProtectedPaths)
 	}
 	checks, _ := pv.list("verify.requiredChecks")
-	fromPolicy, _ := pv.list("verify.protectedPaths")
-	mode, roles := protectedChange(pv)
-	return map[string]any{
-		"enabled":      spec.Verify || pv.bool("verify.required"),
-		"maxFixRounds": pv.int("verify.maxFixRounds", 0),
-		"checks":       toAny(nonNil(checks)),
-		"commands":     commands,
-		// Checked after every agent round, whether or not verify is enabled.
-		"protectedPaths":    toAny(unionSorted(protected, fromPolicy)),
-		"onProtectedChange": mode,
-		"reviewRoles":       toAny(roles),
-	}
+	return map[string]any{"checks": toAny(nonNil(checks)), "commands": commands}
 }
 
 // protectedChange is what touching a protected path does (ADR 0040):
@@ -532,6 +535,17 @@ func (b *builder) parse(tmpl string) (*expr.Template, *Error) {
 		return nil, &Error{Code: ErrCodeExpression, Message: err.Error()}
 	}
 	return t, nil
+}
+
+// requiredIsolation is the sandbox isolation rank a runner must offer to
+// lease the job: none when it runs no sandbox.
+func requiredIsolation(spec map[string]any) int {
+	sb, ok := spec["sandbox"].(map[string]any)
+	if !ok {
+		return 0
+	}
+	iso, _ := sb["minIsolation"].(string)
+	return sandbox.Isolation(iso).Rank()
 }
 
 // nodePolicy is the effective policy with the Node layer added (DESIGN

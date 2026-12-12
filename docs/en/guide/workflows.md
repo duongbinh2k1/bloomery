@@ -182,6 +182,26 @@ Secrets printed during the task, by the agent, a check or the sandbox
 setup, show up as `[REDACTED]` in the task log and in the verify report
 (ADR 0033).
 
+## Checking a foreach's merged result
+
+Each story can pass its own checks and still break when merged with the
+others. `integrate.verify: true` runs the project's checks on the merged
+commit before the run branch is pushed (ADR 0045):
+
+```yaml
+build:
+  type: foreach
+  items: "inputs.stories"
+  template: {type: agent, agent: dev, sandbox: node20, prompt: "..."}
+  integrate: {verify: true}
+```
+
+The checks run in the template's sandbox, with its data plan. If one
+fails, nothing is pushed and the foreach fails with
+`integrate_verify_failed`; the verify report is attached to the task
+either way. Policy `verify.afterIntegrate: true` turns it on for every
+foreach below that layer.
+
 ## Calling another workflow
 
 A `subflow` node runs another workflow of the same project (or of its

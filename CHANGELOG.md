@@ -8,6 +8,11 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Verify the integrated branch (ADR 0045): `integrate: {verify: true}` on
+  a foreach, or policy `verify.afterIntegrate`, runs the project's checks
+  on the merged commit in the children's sandbox before the run branch is
+  pushed. A failure pushes nothing and fails the foreach with
+  `integrate_verify_failed`; the verify report is attested either way.
 - Subflows (ADR 0044): a `subflow` node runs another workflow of the
   project as a child run with `with` as its inputs, and takes the child's
   `outputs`, which a workflow now declares as templates rendered when a

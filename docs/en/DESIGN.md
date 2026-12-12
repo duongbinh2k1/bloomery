@@ -575,7 +575,7 @@ for field in effective.mandatory:
 
 ### 10.4 Policy fields in v0.1
 
-`agent.allowedHarnesses`, `agent.allowedTools`, `agent.maxTurns`, `models.allowed`, `task.timeoutMinutes`, `verify.required`, `verify.maxFixRounds`, `verify.requiredChecks`, `verify.protectedPaths` (superset), `verify.onProtectedChange` (ordered `review` < `fail`; unset means `fail`), `verify.protectedReviewRoles` (superset; ADR 0040), `budget.runUsdMax`, `budget.nodeUsdMax`, `approval.requiredForNodeTypes`, `approval.minApprovers`, `approval.separationOfDuties`, `sandbox.minIsolation`, `sandbox.egressAllow`, `evidence.required`, `artifacts.required`, `mcp.allowedServers`, `skills.allowed`, `skills.required`, `skills.maxRiskTier`, `skills.maxActive` (default 20), `knowledge.allowedSources` (subset), `knowledge.maxClassification` (ordered, `public` the strictest: a lower layer may only lower it), `knowledge.requirePinned` (stickyTrue: no on-demand search), `runner.allowedPools` (subset), `runner.requiredLabels` (superset; ADR 0042).
+`agent.allowedHarnesses`, `agent.allowedTools`, `agent.maxTurns`, `models.allowed`, `task.timeoutMinutes`, `verify.required`, `verify.maxFixRounds`, `verify.requiredChecks`, `verify.afterIntegrate` (stickyTrue; ADR 0045), `verify.protectedPaths` (superset), `verify.onProtectedChange` (ordered `review` < `fail`; unset means `fail`), `verify.protectedReviewRoles` (superset; ADR 0040), `budget.runUsdMax`, `budget.nodeUsdMax`, `approval.requiredForNodeTypes`, `approval.minApprovers`, `approval.separationOfDuties`, `sandbox.minIsolation`, `sandbox.egressAllow`, `evidence.required`, `artifacts.required`, `mcp.allowedServers`, `skills.allowed`, `skills.required`, `skills.maxRiskTier`, `skills.maxActive` (default 20), `knowledge.allowedSources` (subset), `knowledge.maxClassification` (ordered, `public` the strictest: a lower layer may only lower it), `knowledge.requirePinned` (stickyTrue: no on-demand search), `runner.allowedPools` (subset), `runner.requiredLabels` (superset; ADR 0042).
 
 ---
 
@@ -880,6 +880,7 @@ Runner results serve **fast fixing**. The source of truth is **independent CI** 
 - Once every foreach child succeeds, the engine enqueues a **system task `integrate`**. The runner merges the child branches into the run branch sequentially (`git merge --no-ff`, in index order).
   - On conflict, per `integrate.onConflict`: `fail` (node failed, report conflicting files) or `agentFix` (v0.2: run an agent to fix conflicts with a standard prompt).
   - As built (M7): the integrate task runs on a runner without a sandbox (git only). Each merge commit carries the task trailers, so a re-leased task that already pushed reuses its result. A conflict aborts the merge, nothing is pushed, and the task fails with code `merge_conflict` and the message `merging <branch> into <run branch> conflicts in: <files>`, which becomes the foreach's and the run's error.
+  - **Verify after integrate (ADR 0045):** with `integrate.verify: true` on the foreach, or policy `verify.afterIntegrate`, the integrate task runs the checks on the merged commit before pushing it: build, test, contract (skipped: nothing is produced), then `verify.requiredChecks`, with the project's `verify.commands`, in a sandbox built from the foreach template's `sandbox` and `dataPlan` under the foreach's effective policy (its isolation also places the task). No fix round runs. A failed check fails the task with `integrate_verify_failed` and pushes nothing; the verify report is uploaded and summarised in the task attestation either way.
 - **Base drift detection:** before integrating and before opening an MR, compare the current `defaultBranch` with `baseCommit`. If they differ, emit a `branch.moved` event and apply `spec.onBaseMoved: ignore | rebase | fail` (default `ignore`; the MR will report conflicts itself).
   - As built (M7): checked by the integrate task (on the runner, against the fetched default branch) and by `scm.openMergeRequest` (on the server, via `GetBranchHead`). The task reports `outputs.baseMoved {defaultBranch, baseCommit, head}` and the server emits `dev.bloomery.branch.moved` when it records the result. `onBaseMoved: fail` fails the task (and the node and run) with code `base_moved`; `ignore` goes on. `rebase` is not in v0.1 (the schema accepts `ignore | fail`; BACKLOG).
 
@@ -1422,6 +1423,7 @@ Recorded in `docs/adr/NNNN-<name>.md` using the template: Context, Decision, Con
 | 0042 | Runner pools and placement |
 | 0043 | Roles from identity provider groups |
 | 0044 | Subflows |
+| 0045 | Verify the integrated branch |
 
 ---
 

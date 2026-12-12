@@ -575,7 +575,7 @@ for field in effective.mandatory:
 
 ### 10.4 Trường chính sách v0.1
 
-`agent.allowedHarnesses`, `agent.allowedTools`, `agent.maxTurns`, `models.allowed`, `task.timeoutMinutes`, `verify.required`, `verify.maxFixRounds`, `verify.requiredChecks`, `verify.protectedPaths` (superset), `verify.onProtectedChange` (ordered `review` < `fail`; không đặt nghĩa là `fail`), `verify.protectedReviewRoles` (superset; ADR 0040), `budget.runUsdMax`, `budget.nodeUsdMax`, `approval.requiredForNodeTypes`, `approval.minApprovers`, `approval.separationOfDuties`, `sandbox.minIsolation`, `sandbox.egressAllow`, `evidence.required`, `artifacts.required`, `mcp.allowedServers`, `skills.allowed`, `skills.required`, `skills.maxRiskTier`, `skills.maxActive` (mặc định 20), `knowledge.allowedSources` (subset), `knowledge.maxClassification` (ordered, `public` là chặt nhất: tầng dưới chỉ được hạ xuống), `knowledge.requirePinned` (stickyTrue: cấm tìm kiếm on-demand), `runner.allowedPools` (subset), `runner.requiredLabels` (superset; ADR 0042).
+`agent.allowedHarnesses`, `agent.allowedTools`, `agent.maxTurns`, `models.allowed`, `task.timeoutMinutes`, `verify.required`, `verify.maxFixRounds`, `verify.requiredChecks`, `verify.afterIntegrate` (stickyTrue; ADR 0045), `verify.protectedPaths` (superset), `verify.onProtectedChange` (ordered `review` < `fail`; không đặt nghĩa là `fail`), `verify.protectedReviewRoles` (superset; ADR 0040), `budget.runUsdMax`, `budget.nodeUsdMax`, `approval.requiredForNodeTypes`, `approval.minApprovers`, `approval.separationOfDuties`, `sandbox.minIsolation`, `sandbox.egressAllow`, `evidence.required`, `artifacts.required`, `mcp.allowedServers`, `skills.allowed`, `skills.required`, `skills.maxRiskTier`, `skills.maxActive` (mặc định 20), `knowledge.allowedSources` (subset), `knowledge.maxClassification` (ordered, `public` là chặt nhất: tầng dưới chỉ được hạ xuống), `knowledge.requirePinned` (stickyTrue: cấm tìm kiếm on-demand), `runner.allowedPools` (subset), `runner.requiredLabels` (superset; ADR 0042).
 
 ---
 
@@ -880,6 +880,7 @@ Kết quả của runner phục vụ **sửa nhanh**. Nguồn sự thật là **
 - Sau khi mọi con của foreach thành công, engine enqueue một **task hệ thống `integrate`**. Runner merge tuần tự các nhánh con vào nhánh run (`git merge --no-ff`, theo thứ tự index).
   - Có xung đột: theo `integrate.onConflict`: `fail` (node failed, report các file xung đột) hoặc `agentFix` (v0.2: chạy agent sửa xung đột với prompt chuẩn).
   - Cách hiện thực (M7): task integrate chạy trên runner, không cần sandbox (chỉ git). Mỗi merge commit mang trailer của task, nên task bị lease lại sau khi đã push sẽ dùng lại kết quả. Khi conflict, merge bị hủy, không push gì, và task thất bại với mã `merge_conflict` và thông điệp `merging <branch> into <run branch> conflicts in: <files>`, thông điệp này thành lỗi của foreach và của run.
+  - **Kiểm tra sau integrate (ADR 0045):** khi foreach đặt `integrate.verify: true`, hoặc policy bật `verify.afterIntegrate`, task integrate chạy các check trên merge commit trước khi push: build, test, contract (bỏ qua vì không tạo artifact), rồi `verify.requiredChecks`, với `verify.commands` của project, trong sandbox dựng từ `sandbox` và `dataPlan` của template foreach, theo policy hiệu lực của foreach (mức isolation của nó cũng quyết định runner nào nhận task). Không có vòng sửa. Check thất bại thì task thất bại với `integrate_verify_failed` và không push gì; dù đạt hay không, verify report vẫn được tải lên và tóm tắt trong attestation của task.
 - **Phát hiện trôi nhánh:** trước khi integrate và trước khi mở MR, so sánh `defaultBranch` hiện tại với `baseCommit`. Khác nhau thì phát event `branch.moved` và áp `spec.onBaseMoved: ignore | rebase | fail` (mặc định `ignore`, MR sẽ tự báo xung đột).
   - Cách hiện thực (M7): được kiểm bởi task integrate (trên runner, so với default branch vừa fetch) và bởi `scm.openMergeRequest` (trên server, qua `GetBranchHead`). Task báo `outputs.baseMoved {defaultBranch, baseCommit, head}` và server phát `dev.bloomery.branch.moved` khi ghi kết quả. `onBaseMoved: fail` làm task (và node, run) thất bại với mã `base_moved`; `ignore` thì tiếp tục. `rebase` chưa có ở v0.1 (schema chỉ nhận `ignore | fail`; BACKLOG).
 
@@ -1422,6 +1423,7 @@ Ghi trong `docs/adr/NNNN-<tên>.md` theo mẫu: Context, Decision, Consequences,
 | 0042 | Runner pool và nơi chạy task |
 | 0043 | Vai trò từ nhóm của identity provider |
 | 0044 | Subflow |
+| 0045 | Kiểm tra nhánh đã tích hợp |
 
 ---
 

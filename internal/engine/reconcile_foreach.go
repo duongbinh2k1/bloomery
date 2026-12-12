@@ -56,12 +56,16 @@ func (b *builder) stepForeach(n Node, spec api.Node) error {
 			b.failNode(n, e)
 			return nil
 		}
-		job := b.integrateJob(n, spec, kids)
+		job, e := b.integrateJob(n, spec, kids)
+		if e != nil {
+			b.failNode(n, e)
+			return nil
+		}
 		job["runner"] = place.section()
 		b.d.EnqueueTasks = append(b.d.EnqueueTasks, TaskSpec{
 			NodeID: n.ID, Kind: TaskKindIntegrate, Attempt: 1,
 			IdempotencyKey: fmt.Sprintf("%s/%s/integrate/1", b.st.Run.ID, n.ID), JobSpec: job,
-			Pool: place.pool, ReqLabels: place.labels,
+			ReqIsolation: requiredIsolation(job), Pool: place.pool, ReqLabels: place.labels,
 		})
 		return nil
 	}
@@ -175,8 +179,10 @@ func childResults(kids []Node) []any {
 }
 
 // integrateJob is the JobSpec of a foreach's integrate task: merge the
-// children's branches into the run branch in item order.
-func (b *builder) integrateJob(n Node, spec api.Node, kids []Node) map[string]any {
+// children's branches into the run branch in item order and, when the
+// workflow or policy asks, run the checks on the merged commit before it
+// is pushed (ADR 0045).
+func (b *builder) integrateJob(n Node, spec api.Node, kids []Node) (map[string]any, *Error) {
 	branches := make([]any, len(kids))
 	for i, k := range kids {
 		branches[i] = ChildBranch(b.st.Run.Branch, k.Key, k.Visit, *k.ItemIndex)
@@ -190,9 +196,13 @@ func (b *builder) integrateJob(n Node, spec api.Node, kids []Node) map[string]an
 			onConflict = in.OnConflict
 		}
 	}
-	pv := policyView(b.snap.Policy.Values)
+	eff, e := b.nodePolicy(n, spec)
+	if e != nil {
+		return nil, e
+	}
+	pv := policyView(eff.Values)
 	repo := b.snap.Repo
-	return map[string]any{
+	j := job{spec: map[string]any{
 		"runId": b.st.Run.ID, "nodeKey": n.Key, "visit": int64(n.Visit), "attempt": int64(1), "kind": TaskKindIntegrate,
 		"repo": map[string]any{
 			"provider": repo.Provider, "url": repo.URL, "defaultBranch": repo.DefaultBranch,
@@ -202,5 +212,19 @@ func (b *builder) integrateJob(n Node, spec api.Node, kids []Node) map[string]an
 		"timeouts":  map[string]any{"taskMinutes": pv.int("task.timeoutMinutes", DefaultTaskMinutes)},
 		"evidence":  map[string]any{"required": pv.bool("evidence.required")},
 		"integrate": map[string]any{"strategy": strategy, "onConflict": onConflict, "branches": branches},
+	}}
+	verify := (spec.Integrate != nil && spec.Integrate.Verify) || pv.bool("verify.afterIntegrate")
+	if !verify {
+		return j.spec, nil
 	}
+	checks := b.checksSection(pv)
+	checks["enabled"], checks["maxFixRounds"] = true, int64(0)
+	j.spec["verify"] = checks
+	// The children's sandbox and data, without their artifacts: the merged
+	// commit is checked, not produced.
+	where := api.Node{Sandbox: spec.Template.Sandbox, DataPlan: spec.Template.DataPlan}
+	if e := b.workspaceSections(j, where, pv); e != nil {
+		return nil, e
+	}
+	return j.spec, nil
 }
