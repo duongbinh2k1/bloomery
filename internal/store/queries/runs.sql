@@ -55,6 +55,8 @@ SET status = sqlc.arg(status), error = sqlc.narg(error),
     outputs = COALESCE(sqlc.narg(outputs), outputs),
     started_at = COALESCE(started_at, sqlc.narg(started_at)),
     finished_at = COALESCE(finished_at, sqlc.narg(finished_at)),
+    -- The first time a visit waits for approval (ADR 0059).
+    waiting_since = COALESCE(waiting_since, sqlc.narg(waiting_since)),
     version = version + 1
 WHERE id = sqlc.arg(id) AND version = sqlc.arg(version)
 RETURNING *;

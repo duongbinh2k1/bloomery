@@ -11,8 +11,11 @@ import (
 // Action ids of the message buttons.
 const (
 	actionApprove = "bloomery.approve"
-	actionReject  = "bloomery.reject"
-	actionOpen    = "bloomery.open"
+	// actionApproveComment opens a modal for the comment an approval needs
+	// (Approval.CommentRequired, ADR 0059).
+	actionApproveComment = "bloomery.approve-comment"
+	actionReject         = "bloomery.reject"
+	actionOpen           = "bloomery.open"
 )
 
 // maxComment bounds a decision comment shown in a message.
@@ -106,8 +109,12 @@ func approvalBlocks(a chat.Approval) ([]map[string]any, error) {
 
 	var buttons []any
 	if a.State == chat.StateWaiting && !a.FormOnly {
+		approve := actionApprove
+		if a.CommentRequired {
+			approve = actionApproveComment
+		}
 		buttons = append(buttons,
-			map[string]any{"type": "button", "action_id": actionApprove, "style": "primary", "value": string(value), "text": text("plain_text", "Approve")},
+			map[string]any{"type": "button", "action_id": approve, "style": "primary", "value": string(value), "text": text("plain_text", "Approve")},
 			map[string]any{"type": "button", "action_id": actionReject, "style": "danger", "value": string(value), "text": text("plain_text", "Reject")})
 	}
 	if a.State == chat.StateWaiting && a.FormOnly {
@@ -122,29 +129,34 @@ func approvalBlocks(a chat.Approval) ([]map[string]any, error) {
 	return blocks, nil
 }
 
-// Rejection modal identifiers.
+// Modal identifiers.
 const (
-	rejectCallback = "bloomery.reject"
-	commentBlock   = "comment"
-	commentAction  = "comment"
+	approveCallback = "bloomery.approve"
+	rejectCallback  = "bloomery.reject"
+	commentBlock    = "comment"
+	commentAction   = "comment"
 )
 
-// rejectModal asks for the comment a rejection needs.
-func rejectModal(m modalMeta) (map[string]any, error) {
+// decisionModal asks for the comment a decision needs: every rejection,
+// and an approval when the policy requires one (ADR 0059).
+func decisionModal(callback string, m modalMeta) (map[string]any, error) {
 	ref := m.Ref
 	meta, err := json.Marshal(m)
 	if err != nil {
 		return nil, fmt.Errorf("chat slack: encode approval ref: %w", err)
 	}
+	verb, intro, label := "Reject", "Rejecting *%s* (visit %d) of run `%s`. The run goes back with your comment as feedback.", "Why?"
+	if callback == approveCallback {
+		verb, intro, label = "Approve", "Approving *%s* (visit %d) of run `%s`. This project asks for a comment with each approval.", "What did you check?"
+	}
 	return map[string]any{
-		"type": "modal", "callback_id": rejectCallback, "private_metadata": string(meta),
-		"title":  text("plain_text", "Reject"),
-		"submit": text("plain_text", "Reject"),
+		"type": "modal", "callback_id": callback, "private_metadata": string(meta),
+		"title":  text("plain_text", verb),
+		"submit": text("plain_text", verb),
 		"close":  text("plain_text", "Cancel"),
 		"blocks": []any{
-			map[string]any{"type": "section", "text": text("mrkdwn", fmt.Sprintf("Rejecting *%s* (visit %d) of run `%s`. The run goes back with your comment as feedback.",
-				escape(ref.NodeKey), ref.Visit, shortID(ref.RunID)))},
-			map[string]any{"type": "input", "block_id": commentBlock, "label": text("plain_text", "Why?"),
+			map[string]any{"type": "section", "text": text("mrkdwn", fmt.Sprintf(intro, escape(ref.NodeKey), ref.Visit, shortID(ref.RunID)))},
+			map[string]any{"type": "input", "block_id": commentBlock, "label": text("plain_text", label),
 				"element": map[string]any{"type": "plain_text_input", "action_id": commentAction, "multiline": true, "max_length": 4000}},
 		},
 	}, nil

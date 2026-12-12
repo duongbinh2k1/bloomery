@@ -1,0 +1,42 @@
+{
+  "values": {
+    "approval.commentRequired": true,
+    "approval.minReviewSeconds": 120
+  },
+  "mandatory": {
+    "approval.commentRequired": true,
+    "approval.minReviewSeconds": 120
+  },
+  "explain": {
+    "approval.commentRequired": {
+      "value": true,
+      "valueLayer": "org",
+      "mandatory": true,
+      "mandatoryLayer": "org"
+    },
+    "approval.minReviewSeconds": {
+      "value": 120,
+      "valueLayer": "unit/dev",
+      "mandatory": 120,
+      "mandatoryLayer": "unit/dev"
+    }
+  },
+  "violations": [
+    {
+      "field": "approval.commentRequired",
+      "layer": "project/core-gl",
+      "value": false,
+      "limit": true,
+      "limitLayer": "org",
+      "op": "stickyTrue"
+    },
+    {
+      "field": "approval.minReviewSeconds",
+      "layer": "project/core-gl",
+      "value": 60,
+      "limit": 120,
+      "limitLayer": "unit/dev",
+      "op": "floor"
+    }
+  ]
+}

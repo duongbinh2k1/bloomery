@@ -597,7 +597,7 @@ func (q *Queries) InsertIdempotency(ctx context.Context, arg InsertIdempotencyPa
 const insertNode = `-- name: InsertNode :one
 INSERT INTO node_instances (run_id, node_key, visit, item_index, parent_node_id, type, status, feedback, triggered_by, ready_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-RETURNING id, run_id, node_key, visit, item_index, parent_node_id, type, status, outputs, error, feedback, triggered_by, cost_usd, budget_usd, ready_at, started_at, finished_at, version
+RETURNING id, run_id, node_key, visit, item_index, parent_node_id, type, status, outputs, error, feedback, triggered_by, cost_usd, budget_usd, ready_at, started_at, finished_at, version, waiting_since
 `
 
 type InsertNodeParams struct {
@@ -646,6 +646,7 @@ func (q *Queries) InsertNode(ctx context.Context, arg InsertNodeParams) (NodeIns
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.Version,
+		&i.WaitingSince,
 	)
 	return i, err
 }
@@ -1088,7 +1089,7 @@ func (q *Queries) ListExpiredLeaseIDs(ctx context.Context, arg ListExpiredLeaseI
 }
 
 const listInboxNodes = `-- name: ListInboxNodes :many
-SELECT n.id, n.run_id, n.node_key, n.visit, n.item_index, n.parent_node_id, n.type, n.status, n.outputs, n.error, n.feedback, n.triggered_by, n.cost_usd, n.budget_usd, n.ready_at, n.started_at, n.finished_at, n.version, r.project, r.workflow, r.triggered_by AS run_triggered_by
+SELECT n.id, n.run_id, n.node_key, n.visit, n.item_index, n.parent_node_id, n.type, n.status, n.outputs, n.error, n.feedback, n.triggered_by, n.cost_usd, n.budget_usd, n.ready_at, n.started_at, n.finished_at, n.version, n.waiting_since, r.project, r.workflow, r.triggered_by AS run_triggered_by
 FROM node_instances n JOIN runs r ON r.id = n.run_id
 WHERE (n.status = 'waiting_approval' OR (n.status = 'blocked' AND n.error->>'code' = 'budget_exceeded'))
   AND r.status = 'running'
@@ -1116,6 +1117,7 @@ type ListInboxNodesRow struct {
 	StartedAt      pgtype.Timestamptz
 	FinishedAt     pgtype.Timestamptz
 	Version        int64
+	WaitingSince   pgtype.Timestamptz
 	Project        string
 	Workflow       string
 	RunTriggeredBy string
@@ -1150,6 +1152,7 @@ func (q *Queries) ListInboxNodes(ctx context.Context, project string) ([]ListInb
 			&i.StartedAt,
 			&i.FinishedAt,
 			&i.Version,
+			&i.WaitingSince,
 			&i.Project,
 			&i.Workflow,
 			&i.RunTriggeredBy,
@@ -1165,7 +1168,7 @@ func (q *Queries) ListInboxNodes(ctx context.Context, project string) ([]ListInb
 }
 
 const listNodes = `-- name: ListNodes :many
-SELECT id, run_id, node_key, visit, item_index, parent_node_id, type, status, outputs, error, feedback, triggered_by, cost_usd, budget_usd, ready_at, started_at, finished_at, version FROM node_instances WHERE run_id = $1 ORDER BY ready_at, node_key, visit
+SELECT id, run_id, node_key, visit, item_index, parent_node_id, type, status, outputs, error, feedback, triggered_by, cost_usd, budget_usd, ready_at, started_at, finished_at, version, waiting_since FROM node_instances WHERE run_id = $1 ORDER BY ready_at, node_key, visit
 `
 
 func (q *Queries) ListNodes(ctx context.Context, runID pgtype.UUID) ([]NodeInstance, error) {
@@ -1196,6 +1199,7 @@ func (q *Queries) ListNodes(ctx context.Context, runID pgtype.UUID) ([]NodeInsta
 			&i.StartedAt,
 			&i.FinishedAt,
 			&i.Version,
+			&i.WaitingSince,
 		); err != nil {
 			return nil, err
 		}
@@ -1756,19 +1760,22 @@ SET status = $1, error = $2,
     outputs = COALESCE($3, outputs),
     started_at = COALESCE(started_at, $4),
     finished_at = COALESCE(finished_at, $5),
+    -- The first time a visit waits for approval (ADR 0059).
+    waiting_since = COALESCE(waiting_since, $6),
     version = version + 1
-WHERE id = $6 AND version = $7
-RETURNING id, run_id, node_key, visit, item_index, parent_node_id, type, status, outputs, error, feedback, triggered_by, cost_usd, budget_usd, ready_at, started_at, finished_at, version
+WHERE id = $7 AND version = $8
+RETURNING id, run_id, node_key, visit, item_index, parent_node_id, type, status, outputs, error, feedback, triggered_by, cost_usd, budget_usd, ready_at, started_at, finished_at, version, waiting_since
 `
 
 type UpdateNodeStateParams struct {
-	Status     string
-	Error      []byte
-	Outputs    []byte
-	StartedAt  pgtype.Timestamptz
-	FinishedAt pgtype.Timestamptz
-	ID         pgtype.UUID
-	Version    int64
+	Status       string
+	Error        []byte
+	Outputs      []byte
+	StartedAt    pgtype.Timestamptz
+	FinishedAt   pgtype.Timestamptz
+	WaitingSince pgtype.Timestamptz
+	ID           pgtype.UUID
+	Version      int64
 }
 
 // Optimistic: matches only the expected version.
@@ -1779,6 +1786,7 @@ func (q *Queries) UpdateNodeState(ctx context.Context, arg UpdateNodeStateParams
 		arg.Outputs,
 		arg.StartedAt,
 		arg.FinishedAt,
+		arg.WaitingSince,
 		arg.ID,
 		arg.Version,
 	)
@@ -1802,6 +1810,7 @@ func (q *Queries) UpdateNodeState(ctx context.Context, arg UpdateNodeStateParams
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.Version,
+		&i.WaitingSince,
 	)
 	return i, err
 }

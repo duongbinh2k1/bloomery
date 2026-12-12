@@ -38,10 +38,10 @@ Each field has one merge operator:
 | operator | meaning | fields |
 |---|---|---|
 | `ceiling` | the lowest number wins | `agent.maxTurns`, `task.timeoutMinutes`, `verify.maxFixRounds`, `budget.runUsdMax`, `budget.nodeUsdMax`, `skills.maxRiskTier`, `skills.maxActive` |
-| `floor` | the highest number wins | `approval.minApprovers` |
+| `floor` | the highest number wins | `approval.minApprovers`, `approval.minReviewSeconds` |
 | `subset` | lists can only shrink | `agent.allowedHarnesses`, `agent.allowedTools`, `models.allowed`, `sandbox.egressAllow`, `mcp.allowedServers`, `skills.allowed`, `runner.allowedPools` |
 | `superset` | lists can only grow | `verify.requiredChecks`, `verify.protectedPaths`, `verify.protectedReviewRoles`, `approval.requiredForNodeTypes`, `artifacts.required`, `skills.required`, `runner.requiredLabels`, `knowledge.required` |
-| `stickyTrue` | once true, stays true | `verify.required`, `verify.afterIntegrate`, `verify.freshSandbox`, `approval.separationOfDuties`, `evidence.required` |
+| `stickyTrue` | once true, stays true | `verify.required`, `verify.afterIntegrate`, `verify.freshSandbox`, `approval.separationOfDuties`, `approval.commentRequired`, `evidence.required` |
 | `ordered` | can only move to a stricter level | `sandbox.minIsolation` (`process < container < microvm`), `verify.onProtectedChange` (`review < fail`), `scan.onBaseSecret` (`off < warn < fail`) |
 
 The effective policy is computed when a run starts (and again for each task,
@@ -84,6 +84,35 @@ source layers above it. See the result with:
 ```bash
 bloomery policy explain --project core-gl --workflow fix-issue --source issue
 ```
+
+## Approvals that get looked at
+
+Two fields ask more of every approval in their scope (ADR 0059):
+
+```yaml
+kind: Policy
+metadata: {name: review-rules, scope: unit/payments}
+spec:
+  mandatory:
+    approval:
+      minReviewSeconds: 120    # no approval in the first two minutes
+      commentRequired: true    # say what you checked
+```
+
+- `minReviewSeconds` counts from the moment the visit started waiting for
+  approval, the time the Inbox shows. An approval before then is refused
+  with the seconds left. Keep it short: someone who already read the
+  change elsewhere waits too.
+- `commentRequired` refuses an approval whose comment is empty. Form
+  values do not count as a comment.
+- Both apply wherever a decision is made: the web Inbox, `bloomery inbox
+  approve` (add `--comment`), forms, Slack (Approve opens a box for the
+  comment) and reviews of protected changes.
+- Rejections are never delayed: they stop the change, and they always need
+  a comment anyway.
+
+To see whether a step needs these, org-admins can read how approvals were
+decided on the Metrics page (operations guide, "Reviewer attention").
 
 ## Examples
 

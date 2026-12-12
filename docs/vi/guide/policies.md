@@ -38,10 +38,10 @@ Mỗi trường có một toán tử gộp:
 | toán tử | ý nghĩa | trường |
 |---|---|---|
 | `ceiling` | số nhỏ nhất thắng | `agent.maxTurns`, `task.timeoutMinutes`, `verify.maxFixRounds`, `budget.runUsdMax`, `budget.nodeUsdMax`, `skills.maxRiskTier`, `skills.maxActive` |
-| `floor` | số lớn nhất thắng | `approval.minApprovers` |
+| `floor` | số lớn nhất thắng | `approval.minApprovers`, `approval.minReviewSeconds` |
 | `subset` | danh sách chỉ được thu hẹp | `agent.allowedHarnesses`, `agent.allowedTools`, `models.allowed`, `sandbox.egressAllow`, `mcp.allowedServers`, `skills.allowed`, `runner.allowedPools` |
 | `superset` | danh sách chỉ được mở rộng | `verify.requiredChecks`, `verify.protectedPaths`, `verify.protectedReviewRoles`, `approval.requiredForNodeTypes`, `artifacts.required`, `skills.required`, `runner.requiredLabels`, `knowledge.required` |
-| `stickyTrue` | đã true thì giữ true | `verify.required`, `verify.afterIntegrate`, `verify.freshSandbox`, `approval.separationOfDuties`, `evidence.required` |
+| `stickyTrue` | đã true thì giữ true | `verify.required`, `verify.afterIntegrate`, `verify.freshSandbox`, `approval.separationOfDuties`, `approval.commentRequired`, `evidence.required` |
 | `ordered` | chỉ được chuyển sang mức chặt hơn | `sandbox.minIsolation` (`process < container < microvm`), `verify.onProtectedChange` (`review < fail`), `scan.onBaseSecret` (`off < warn < fail`) |
 
 Chính sách hiệu lực được tính lúc run bắt đầu (và lại lúc tạo mỗi task,
@@ -83,6 +83,35 @@ nguồn phía trên nó. Xem kết quả bằng:
 ```bash
 bloomery policy explain --project core-gl --workflow fix-issue --source issue
 ```
+
+## Duyệt có xem xét thật
+
+Hai trường đòi hỏi nhiều hơn ở mọi lần duyệt trong scope của chúng (ADR 0059):
+
+```yaml
+kind: Policy
+metadata: {name: review-rules, scope: unit/payments}
+spec:
+  mandatory:
+    approval:
+      minReviewSeconds: 120    # không duyệt trong hai phút đầu
+      commentRequired: true    # ghi lại đã kiểm những gì
+```
+
+- `minReviewSeconds` tính từ lúc lượt đó bắt đầu chờ duyệt, tức thời điểm
+  Hộp việc hiển thị. Duyệt sớm hơn bị từ chối, kèm số giây còn lại. Nên để
+  ngắn: người đã đọc thay đổi ở chỗ khác cũng phải chờ.
+- `commentRequired` từ chối lần duyệt có comment rỗng. Giá trị của form
+  không được tính là comment.
+- Cả hai áp dụng ở mọi nơi ra quyết định: Hộp việc trên web, `bloomery
+  inbox approve` (thêm `--comment`), form, Slack (Approve mở hộp nhập
+  comment) và duyệt thay đổi được bảo vệ.
+- Reject không bao giờ bị trì hoãn: nó dừng thay đổi, và vốn luôn phải có
+  comment.
+
+Để biết một bước có cần các trường này không, org-admin xem cách các lần
+duyệt đã được quyết định trên trang Metrics (hướng dẫn vận hành, "Mức chú
+tâm của người duyệt").
 
 ## Ví dụ
 

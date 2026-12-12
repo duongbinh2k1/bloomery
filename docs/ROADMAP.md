@@ -80,6 +80,9 @@ governed.
   a signed per-project webhook instead of a Bloomery token.
 - The evidence next to the merge button: a `bloomery/evidence` check run
   or commit status on each merge request, linking to the run's evidence.
+- Approvals that get looked at: policy can require a comment and a
+  minimum time before approving, and org-admins see how approval steps
+  are decided, to calibrate them.
 
 ### Planned
 

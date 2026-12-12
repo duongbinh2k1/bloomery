@@ -316,6 +316,7 @@ table.ledger { width: 100%; border-collapse: separate; border-spacing: 0; font-s
 .ledger tr.selected td { background: var(--ember-tint); }
 .ledger .sub { display: block; color: var(--faint); font-size: var(--text-xs); }
 .ledger .strong { color: var(--text); font-weight: 500; }
+.ledger tfoot th, .ledger tfoot td { border-top: 1px solid var(--border); border-bottom: 0; color: var(--text); }
 .num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 
 /* ---------- state chips ---------- */
@@ -755,3 +756,8 @@ button.linkish:disabled { cursor: default; }
 .ledger tr.detail td { background: var(--sunk); padding: var(--space-4); }
 .tool-pins { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .tool-pins li { padding: 4px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--sunk); font-size: var(--text-sm); }
+
+/* ---------- reviewer attention (ADR 0059) ---------- */
+.attention { margin-top: var(--space-6); }
+.attention .panel-head { margin-bottom: var(--space-2); }
+.attention-lede { max-width: 72ch; margin: 0 0 var(--space-4); }

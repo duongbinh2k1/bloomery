@@ -559,6 +559,259 @@ func (x *InventoryApproval) GetApprovedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+// ApproverMetricsRequest is the filter of ProcessMetricsRequest.
+type ApproverMetricsRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Project  string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	Workflow string                 `protobuf:"bytes,2,opt,name=workflow,proto3" json:"workflow,omitempty"`
+	Pack     string                 `protobuf:"bytes,3,opt,name=pack,proto3" json:"pack,omitempty"`
+	// Top-level runs created in [since, until); unset means unbounded.
+	Since         *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=since,proto3" json:"since,omitempty"`
+	Until         *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=until,proto3" json:"until,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ApproverMetricsRequest) Reset() {
+	*x = ApproverMetricsRequest{}
+	mi := &file_bloomery_v1_metrics_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApproverMetricsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApproverMetricsRequest) ProtoMessage() {}
+
+func (x *ApproverMetricsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_metrics_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApproverMetricsRequest.ProtoReflect.Descriptor instead.
+func (*ApproverMetricsRequest) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_metrics_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ApproverMetricsRequest) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *ApproverMetricsRequest) GetWorkflow() string {
+	if x != nil {
+		return x.Workflow
+	}
+	return ""
+}
+
+func (x *ApproverMetricsRequest) GetPack() string {
+	if x != nil {
+		return x.Pack
+	}
+	return ""
+}
+
+func (x *ApproverMetricsRequest) GetSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Since
+	}
+	return nil
+}
+
+func (x *ApproverMetricsRequest) GetUntil() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Until
+	}
+	return nil
+}
+
+type ApproverMetricsResponse struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Approvers []*ApproverMetrics     `protobuf:"bytes,1,rep,name=approvers,proto3" json:"approvers,omitempty"`
+	// An approval is in quick succession when the same person recorded
+	// another decision at most this many seconds before it.
+	QuickSuccessionSeconds int64 `protobuf:"varint,2,opt,name=quick_succession_seconds,json=quickSuccessionSeconds,proto3" json:"quick_succession_seconds,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *ApproverMetricsResponse) Reset() {
+	*x = ApproverMetricsResponse{}
+	mi := &file_bloomery_v1_metrics_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApproverMetricsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApproverMetricsResponse) ProtoMessage() {}
+
+func (x *ApproverMetricsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_metrics_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApproverMetricsResponse.ProtoReflect.Descriptor instead.
+func (*ApproverMetricsResponse) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_metrics_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ApproverMetricsResponse) GetApprovers() []*ApproverMetrics {
+	if x != nil {
+		return x.Approvers
+	}
+	return nil
+}
+
+func (x *ApproverMetricsResponse) GetQuickSuccessionSeconds() int64 {
+	if x != nil {
+		return x.QuickSuccessionSeconds
+	}
+	return 0
+}
+
+// ApproverMetrics are one person's decisions in the period.
+type ApproverMetrics struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	User       string                 `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
+	Decisions  int64                  `protobuf:"varint,2,opt,name=decisions,proto3" json:"decisions,omitempty"`
+	Approvals  int64                  `protobuf:"varint,3,opt,name=approvals,proto3" json:"approvals,omitempty"`
+	Rejections int64                  `protobuf:"varint,4,opt,name=rejections,proto3" json:"rejections,omitempty"`
+	// Median seconds from the visit waiting for approval to the decision.
+	DecideSeconds *MetricValue `protobuf:"bytes,5,opt,name=decide_seconds,json=decideSeconds,proto3" json:"decide_seconds,omitempty"`
+	// Share of decisions that were rejections.
+	RejectRate *MetricValue `protobuf:"bytes,6,opt,name=reject_rate,json=rejectRate,proto3" json:"reject_rate,omitempty"`
+	// Share of approvals with no comment.
+	NoCommentRate *MetricValue `protobuf:"bytes,7,opt,name=no_comment_rate,json=noCommentRate,proto3" json:"no_comment_rate,omitempty"`
+	// Share of approvals in quick succession.
+	QuickRate               *MetricValue `protobuf:"bytes,8,opt,name=quick_rate,json=quickRate,proto3" json:"quick_rate,omitempty"`
+	ApprovalsWithoutComment int64        `protobuf:"varint,9,opt,name=approvals_without_comment,json=approvalsWithoutComment,proto3" json:"approvals_without_comment,omitempty"`
+	QuickApprovals          int64        `protobuf:"varint,10,opt,name=quick_approvals,json=quickApprovals,proto3" json:"quick_approvals,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
+}
+
+func (x *ApproverMetrics) Reset() {
+	*x = ApproverMetrics{}
+	mi := &file_bloomery_v1_metrics_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApproverMetrics) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApproverMetrics) ProtoMessage() {}
+
+func (x *ApproverMetrics) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_metrics_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApproverMetrics.ProtoReflect.Descriptor instead.
+func (*ApproverMetrics) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_metrics_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ApproverMetrics) GetUser() string {
+	if x != nil {
+		return x.User
+	}
+	return ""
+}
+
+func (x *ApproverMetrics) GetDecisions() int64 {
+	if x != nil {
+		return x.Decisions
+	}
+	return 0
+}
+
+func (x *ApproverMetrics) GetApprovals() int64 {
+	if x != nil {
+		return x.Approvals
+	}
+	return 0
+}
+
+func (x *ApproverMetrics) GetRejections() int64 {
+	if x != nil {
+		return x.Rejections
+	}
+	return 0
+}
+
+func (x *ApproverMetrics) GetDecideSeconds() *MetricValue {
+	if x != nil {
+		return x.DecideSeconds
+	}
+	return nil
+}
+
+func (x *ApproverMetrics) GetRejectRate() *MetricValue {
+	if x != nil {
+		return x.RejectRate
+	}
+	return nil
+}
+
+func (x *ApproverMetrics) GetNoCommentRate() *MetricValue {
+	if x != nil {
+		return x.NoCommentRate
+	}
+	return nil
+}
+
+func (x *ApproverMetrics) GetQuickRate() *MetricValue {
+	if x != nil {
+		return x.QuickRate
+	}
+	return nil
+}
+
+func (x *ApproverMetrics) GetApprovalsWithoutComment() int64 {
+	if x != nil {
+		return x.ApprovalsWithoutComment
+	}
+	return 0
+}
+
+func (x *ApproverMetrics) GetQuickApprovals() int64 {
+	if x != nil {
+		return x.QuickApprovals
+	}
+	return 0
+}
+
 var File_bloomery_v1_metrics_proto protoreflect.FileDescriptor
 
 const file_bloomery_v1_metrics_proto_rawDesc = "" +
@@ -610,10 +863,36 @@ const file_bloomery_v1_metrics_proto_rawDesc = "" +
 	"\vapproved_by\x18\x02 \x01(\tR\n" +
 	"approvedBy\x12;\n" +
 	"\vapproved_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"approvedAt2\xc7\x01\n" +
+	"approvedAt\"\xc6\x01\n" +
+	"\x16ApproverMetricsRequest\x12\x18\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\x12\x1a\n" +
+	"\bworkflow\x18\x02 \x01(\tR\bworkflow\x12\x12\n" +
+	"\x04pack\x18\x03 \x01(\tR\x04pack\x120\n" +
+	"\x05since\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x120\n" +
+	"\x05until\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\"\x8f\x01\n" +
+	"\x17ApproverMetricsResponse\x12:\n" +
+	"\tapprovers\x18\x01 \x03(\v2\x1c.bloomery.v1.ApproverMetricsR\tapprovers\x128\n" +
+	"\x18quick_succession_seconds\x18\x02 \x01(\x03R\x16quickSuccessionSeconds\"\xdd\x03\n" +
+	"\x0fApproverMetrics\x12\x12\n" +
+	"\x04user\x18\x01 \x01(\tR\x04user\x12\x1c\n" +
+	"\tdecisions\x18\x02 \x01(\x03R\tdecisions\x12\x1c\n" +
+	"\tapprovals\x18\x03 \x01(\x03R\tapprovals\x12\x1e\n" +
+	"\n" +
+	"rejections\x18\x04 \x01(\x03R\n" +
+	"rejections\x12?\n" +
+	"\x0edecide_seconds\x18\x05 \x01(\v2\x18.bloomery.v1.MetricValueR\rdecideSeconds\x129\n" +
+	"\vreject_rate\x18\x06 \x01(\v2\x18.bloomery.v1.MetricValueR\n" +
+	"rejectRate\x12@\n" +
+	"\x0fno_comment_rate\x18\a \x01(\v2\x18.bloomery.v1.MetricValueR\rnoCommentRate\x127\n" +
+	"\n" +
+	"quick_rate\x18\b \x01(\v2\x18.bloomery.v1.MetricValueR\tquickRate\x12:\n" +
+	"\x19approvals_without_comment\x18\t \x01(\x03R\x17approvalsWithoutComment\x12'\n" +
+	"\x0fquick_approvals\x18\n" +
+	" \x01(\x03R\x0equickApprovals2\xaa\x02\n" +
 	"\x0eMetricsService\x12^\n" +
 	"\x0eProcessMetrics\x12\".bloomery.v1.ProcessMetricsRequest\x1a#.bloomery.v1.ProcessMetricsResponse\"\x03\x90\x02\x01\x12U\n" +
-	"\vAIInventory\x12\x1f.bloomery.v1.AIInventoryRequest\x1a .bloomery.v1.AIInventoryResponse\"\x03\x90\x02\x01B\xac\x01\n" +
+	"\vAIInventory\x12\x1f.bloomery.v1.AIInventoryRequest\x1a .bloomery.v1.AIInventoryResponse\"\x03\x90\x02\x01\x12a\n" +
+	"\x0fApproverMetrics\x12#.bloomery.v1.ApproverMetricsRequest\x1a$.bloomery.v1.ApproverMetricsResponse\"\x03\x90\x02\x01B\xac\x01\n" +
 	"\x0fcom.bloomery.v1B\fMetricsProtoP\x01Z>github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1;bloomeryv1\xa2\x02\x03BXX\xaa\x02\vBloomery.V1\xca\x02\vBloomery\\V1\xe2\x02\x17Bloomery\\V1\\GPBMetadata\xea\x02\fBloomery::V1b\x06proto3"
 
 var (
@@ -628,42 +907,54 @@ func file_bloomery_v1_metrics_proto_rawDescGZIP() []byte {
 	return file_bloomery_v1_metrics_proto_rawDescData
 }
 
-var file_bloomery_v1_metrics_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_bloomery_v1_metrics_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_bloomery_v1_metrics_proto_goTypes = []any{
-	(*ProcessMetricsRequest)(nil),  // 0: bloomery.v1.ProcessMetricsRequest
-	(*MetricValue)(nil),            // 1: bloomery.v1.MetricValue
-	(*ProcessMetricsResponse)(nil), // 2: bloomery.v1.ProcessMetricsResponse
-	(*AIInventoryRequest)(nil),     // 3: bloomery.v1.AIInventoryRequest
-	(*AIInventoryResponse)(nil),    // 4: bloomery.v1.AIInventoryResponse
-	(*InventoryItem)(nil),          // 5: bloomery.v1.InventoryItem
-	(*InventoryApproval)(nil),      // 6: bloomery.v1.InventoryApproval
-	(*timestamppb.Timestamp)(nil),  // 7: google.protobuf.Timestamp
+	(*ProcessMetricsRequest)(nil),   // 0: bloomery.v1.ProcessMetricsRequest
+	(*MetricValue)(nil),             // 1: bloomery.v1.MetricValue
+	(*ProcessMetricsResponse)(nil),  // 2: bloomery.v1.ProcessMetricsResponse
+	(*AIInventoryRequest)(nil),      // 3: bloomery.v1.AIInventoryRequest
+	(*AIInventoryResponse)(nil),     // 4: bloomery.v1.AIInventoryResponse
+	(*InventoryItem)(nil),           // 5: bloomery.v1.InventoryItem
+	(*InventoryApproval)(nil),       // 6: bloomery.v1.InventoryApproval
+	(*ApproverMetricsRequest)(nil),  // 7: bloomery.v1.ApproverMetricsRequest
+	(*ApproverMetricsResponse)(nil), // 8: bloomery.v1.ApproverMetricsResponse
+	(*ApproverMetrics)(nil),         // 9: bloomery.v1.ApproverMetrics
+	(*timestamppb.Timestamp)(nil),   // 10: google.protobuf.Timestamp
 }
 var file_bloomery_v1_metrics_proto_depIdxs = []int32{
-	7,  // 0: bloomery.v1.ProcessMetricsRequest.since:type_name -> google.protobuf.Timestamp
-	7,  // 1: bloomery.v1.ProcessMetricsRequest.until:type_name -> google.protobuf.Timestamp
+	10, // 0: bloomery.v1.ProcessMetricsRequest.since:type_name -> google.protobuf.Timestamp
+	10, // 1: bloomery.v1.ProcessMetricsRequest.until:type_name -> google.protobuf.Timestamp
 	1,  // 2: bloomery.v1.ProcessMetricsResponse.first_pass_rate:type_name -> bloomery.v1.MetricValue
 	1,  // 3: bloomery.v1.ProcessMetricsResponse.rework_avg:type_name -> bloomery.v1.MetricValue
 	1,  // 4: bloomery.v1.ProcessMetricsResponse.approval_wait_seconds:type_name -> bloomery.v1.MetricValue
 	1,  // 5: bloomery.v1.ProcessMetricsResponse.lead_time_seconds:type_name -> bloomery.v1.MetricValue
 	1,  // 6: bloomery.v1.ProcessMetricsResponse.cost_per_accepted_usd:type_name -> bloomery.v1.MetricValue
 	1,  // 7: bloomery.v1.ProcessMetricsResponse.auto_rate:type_name -> bloomery.v1.MetricValue
-	7,  // 8: bloomery.v1.AIInventoryRequest.since:type_name -> google.protobuf.Timestamp
-	7,  // 9: bloomery.v1.AIInventoryRequest.until:type_name -> google.protobuf.Timestamp
+	10, // 8: bloomery.v1.AIInventoryRequest.since:type_name -> google.protobuf.Timestamp
+	10, // 9: bloomery.v1.AIInventoryRequest.until:type_name -> google.protobuf.Timestamp
 	5,  // 10: bloomery.v1.AIInventoryResponse.items:type_name -> bloomery.v1.InventoryItem
-	7,  // 11: bloomery.v1.InventoryItem.first_used:type_name -> google.protobuf.Timestamp
-	7,  // 12: bloomery.v1.InventoryItem.last_used:type_name -> google.protobuf.Timestamp
+	10, // 11: bloomery.v1.InventoryItem.first_used:type_name -> google.protobuf.Timestamp
+	10, // 12: bloomery.v1.InventoryItem.last_used:type_name -> google.protobuf.Timestamp
 	6,  // 13: bloomery.v1.InventoryItem.approvals:type_name -> bloomery.v1.InventoryApproval
-	7,  // 14: bloomery.v1.InventoryApproval.approved_at:type_name -> google.protobuf.Timestamp
-	0,  // 15: bloomery.v1.MetricsService.ProcessMetrics:input_type -> bloomery.v1.ProcessMetricsRequest
-	3,  // 16: bloomery.v1.MetricsService.AIInventory:input_type -> bloomery.v1.AIInventoryRequest
-	2,  // 17: bloomery.v1.MetricsService.ProcessMetrics:output_type -> bloomery.v1.ProcessMetricsResponse
-	4,  // 18: bloomery.v1.MetricsService.AIInventory:output_type -> bloomery.v1.AIInventoryResponse
-	17, // [17:19] is the sub-list for method output_type
-	15, // [15:17] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	10, // 14: bloomery.v1.InventoryApproval.approved_at:type_name -> google.protobuf.Timestamp
+	10, // 15: bloomery.v1.ApproverMetricsRequest.since:type_name -> google.protobuf.Timestamp
+	10, // 16: bloomery.v1.ApproverMetricsRequest.until:type_name -> google.protobuf.Timestamp
+	9,  // 17: bloomery.v1.ApproverMetricsResponse.approvers:type_name -> bloomery.v1.ApproverMetrics
+	1,  // 18: bloomery.v1.ApproverMetrics.decide_seconds:type_name -> bloomery.v1.MetricValue
+	1,  // 19: bloomery.v1.ApproverMetrics.reject_rate:type_name -> bloomery.v1.MetricValue
+	1,  // 20: bloomery.v1.ApproverMetrics.no_comment_rate:type_name -> bloomery.v1.MetricValue
+	1,  // 21: bloomery.v1.ApproverMetrics.quick_rate:type_name -> bloomery.v1.MetricValue
+	0,  // 22: bloomery.v1.MetricsService.ProcessMetrics:input_type -> bloomery.v1.ProcessMetricsRequest
+	3,  // 23: bloomery.v1.MetricsService.AIInventory:input_type -> bloomery.v1.AIInventoryRequest
+	7,  // 24: bloomery.v1.MetricsService.ApproverMetrics:input_type -> bloomery.v1.ApproverMetricsRequest
+	2,  // 25: bloomery.v1.MetricsService.ProcessMetrics:output_type -> bloomery.v1.ProcessMetricsResponse
+	4,  // 26: bloomery.v1.MetricsService.AIInventory:output_type -> bloomery.v1.AIInventoryResponse
+	8,  // 27: bloomery.v1.MetricsService.ApproverMetrics:output_type -> bloomery.v1.ApproverMetricsResponse
+	25, // [25:28] is the sub-list for method output_type
+	22, // [22:25] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_bloomery_v1_metrics_proto_init() }
@@ -677,7 +968,7 @@ func file_bloomery_v1_metrics_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bloomery_v1_metrics_proto_rawDesc), len(file_bloomery_v1_metrics_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

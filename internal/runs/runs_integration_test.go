@@ -80,6 +80,8 @@ type fx struct {
 	eng *engine.Engine
 	st  *store.Store
 	res *resource.Service
+	// url is the database's, for tests that set up rows no query writes.
+	url string
 }
 
 func setup(t *testing.T, opts ...Option) fx {
@@ -108,7 +110,7 @@ func setup(t *testing.T, opts ...Option) fx {
 	}
 	eng, err := engine.New(st, engine.Options{})
 	require.NoError(t, err)
-	return fx{svc: New(st, res, rbac, nil, opts...), eng: eng, st: st, res: res}
+	return fx{svc: New(st, res, rbac, nil, opts...), eng: eng, st: st, res: res, url: url}
 }
 
 func (f fx) settle(t *testing.T) {

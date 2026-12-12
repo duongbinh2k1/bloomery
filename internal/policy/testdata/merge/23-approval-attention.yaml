@@ -1,0 +1,10 @@
+# Reviewer attention (ADR 0059): the longest minimum review time wins and
+# a comment, once required, stays required; a lower layer loosening either
+# is a violation.
+layers:
+  - name: org
+    mandatory: {approval: {minReviewSeconds: 30, commentRequired: true}}
+  - name: unit/dev
+    mandatory: {approval: {minReviewSeconds: 120}}
+  - name: project/core-gl
+    mandatory: {approval: {minReviewSeconds: 60, commentRequired: false}}

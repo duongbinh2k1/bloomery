@@ -96,7 +96,7 @@ type payload struct {
 	} `json:"view"`
 }
 
-// modalMeta round-trips through the rejection modal.
+// modalMeta round-trips through the decision modal.
 type modalMeta struct {
 	Ref         chat.ApprovalRef `json:"ref"`
 	ResponseURL string           `json:"responseURL,omitempty"`
@@ -142,36 +142,44 @@ func (p *Provider) interaction(ctx context.Context, pl payload) (chat.Interactio
 			return chat.Interaction{}, chat.ErrIgnored
 		}
 		a := pl.Actions[0]
-		if a.ActionID != actionApprove && a.ActionID != actionReject {
+		if a.ActionID != actionApprove && a.ActionID != actionApproveComment && a.ActionID != actionReject {
 			return chat.Interaction{}, chat.ErrIgnored // the Open run link
 		}
 		var ref chat.ApprovalRef
 		if err := json.Unmarshal([]byte(a.Value), &ref); err != nil {
 			return chat.Interaction{}, fmt.Errorf("chat slack: button value: %w", err)
 		}
-		if a.ActionID == actionReject {
-			return chat.Interaction{}, p.openReject(ctx, pl.TriggerID, modalMeta{Ref: ref, ResponseURL: pl.ResponseURL})
+		switch a.ActionID {
+		case actionReject:
+			return chat.Interaction{}, p.openModal(ctx, rejectCallback, pl.TriggerID, modalMeta{Ref: ref, ResponseURL: pl.ResponseURL})
+		case actionApproveComment:
+			return chat.Interaction{}, p.openModal(ctx, approveCallback, pl.TriggerID, modalMeta{Ref: ref, ResponseURL: pl.ResponseURL})
 		}
 		return chat.Interaction{Kind: chat.KindApprove, Sender: pl.User.ID, Ref: ref,
 			Reply: map[string]string{replyVia: viaAction, replyResponse: pl.ResponseURL}}, nil
 	case "view_submission":
-		if pl.View.CallbackID != rejectCallback {
+		kind := chat.KindReject
+		switch pl.View.CallbackID {
+		case rejectCallback:
+		case approveCallback:
+			kind = chat.KindApprove
+		default:
 			return chat.Interaction{}, chat.ErrIgnored
 		}
 		var meta modalMeta
 		if err := json.Unmarshal([]byte(pl.View.PrivateMetadata), &meta); err != nil {
 			return chat.Interaction{}, fmt.Errorf("chat slack: modal metadata: %w", err)
 		}
-		return chat.Interaction{Kind: chat.KindReject, Sender: pl.User.ID, Ref: meta.Ref,
+		return chat.Interaction{Kind: kind, Sender: pl.User.ID, Ref: meta.Ref,
 			Comment: pl.View.State.Values[commentBlock][commentAction].Value,
 			Reply:   map[string]string{replyVia: viaView, replyResponse: meta.ResponseURL}}, nil
 	}
 	return chat.Interaction{}, chat.ErrIgnored
 }
 
-// openReject opens the modal that asks for a rejection comment.
-func (p *Provider) openReject(ctx context.Context, trigger string, meta modalMeta) error {
-	view, err := rejectModal(meta)
+// openModal opens the modal that asks for a decision's comment.
+func (p *Provider) openModal(ctx context.Context, callback, trigger string, meta modalMeta) error {
+	view, err := decisionModal(callback, meta)
 	if err != nil {
 		return err
 	}

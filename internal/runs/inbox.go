@@ -103,6 +103,9 @@ func (s *Service) decide(ctx context.Context, actor, id, nodeKey string, visit i
 			return fmt.Errorf("load approval: %w", err)
 		}
 		now := s.now()
+		if err := checkAttention("run/"+id, snap.Policy, node, decision, comment, now); err != nil {
+			return err
+		}
 		if _, err := q.InsertApproval(ctx, db.InsertApprovalParams{NodeID: nodeID, RunID: runID, UserID: actor,
 			Decision: decision, Comment: comment, CreatedAt: pgtype.Timestamptz{Time: now, Valid: true}, Form: formJSON, Role: role}); err != nil {
 			return fmt.Errorf("insert approval: %w", err)
@@ -366,8 +369,12 @@ func requiredApprovals(snap engine.Snapshot, spec api.Node) int {
 	return need
 }
 
-// WaitingSince is when the node started waiting.
+// WaitingSince is when the node started waiting: for approval, else
+// (blocked on budget) since it started.
 func WaitingSince(n engine.Node) time.Time {
+	if n.WaitingSince != nil {
+		return *n.WaitingSince
+	}
 	if n.StartedAt != nil {
 		return *n.StartedAt
 	}

@@ -242,6 +242,7 @@ type NodeInstance struct {
 	StartedAt    pgtype.Timestamptz
 	FinishedAt   pgtype.Timestamptz
 	Version      int64
+	WaitingSince pgtype.Timestamptz
 }
 
 type Outbox struct {

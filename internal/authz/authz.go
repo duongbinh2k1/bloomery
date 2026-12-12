@@ -58,6 +58,11 @@ const (
 	// ActionIdentityAdmin lists everyone's SCM identity links and removes
 	// them; nobody can create a link for someone else (ADR 0029).
 	ActionIdentityAdmin Action = "identity.admin"
+	// ActionApproverMetrics reads how each person decided approvals (ADR
+	// 0059). It is org-admin only, whatever the project: the figures are
+	// for calibrating approval steps, not for project owners to rate the
+	// people they work with.
+	ActionApproverMetrics Action = "metrics.approvers"
 )
 
 // System roles (DESIGN §11.2).
@@ -204,6 +209,11 @@ func Evaluate(dir Directory, sub Subject, action Action, t Target) Decision {
 			return allow("%s", admin)
 		}
 		return deny("managing other users' identity links needs org-admin")
+	case ActionApproverMetrics:
+		if admin == RoleOrgAdmin {
+			return allow("%s", admin)
+		}
+		return deny("per-approver metrics need org-admin")
 	}
 
 	// Run actions need a project.

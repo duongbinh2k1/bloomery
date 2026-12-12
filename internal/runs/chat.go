@@ -180,6 +180,7 @@ func (s *Service) approval(ctx context.Context, q *db.Queries, m db.ChatMessage,
 		Project: row.Project, Workflow: row.Workflow, Title: node.Key, TriggeredBy: row.TriggeredBy,
 		Needed: requiredApprovals(snap, spec), Approved: approvals(st, node.ID), FormOnly: spec.Form != nil,
 		State: chatState(row, node)}
+	a.CommentRequired, _ = snap.Policy.Values[policyCommentRequired].(bool)
 	if node.Visit > 1 {
 		a.Title = fmt.Sprintf("%s (visit %d)", node.Key, node.Visit)
 	}
