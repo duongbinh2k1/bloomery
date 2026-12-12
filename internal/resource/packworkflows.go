@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -129,6 +130,17 @@ func (w ResolvedWorkflow) unmappedRoles(proj api.ProjectSpec) []string {
 }
 
 func packSource(name, version string) string { return fmt.Sprintf("pack/%s@%s", name, version) }
+
+// SourcePack returns the pack named in a workflow source, or "" for a
+// project workflow.
+func SourcePack(source string) string {
+	rest, ok := strings.CutPrefix(source, "pack/")
+	if !ok {
+		return ""
+	}
+	name, _, _ := strings.Cut(rest, "@")
+	return name
+}
 
 // projectWorkflowRows returns the live Workflow resources at scope, or only
 // the one named name.

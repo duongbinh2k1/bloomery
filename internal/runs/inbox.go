@@ -117,7 +117,7 @@ func (s *Service) mayDecide(ctx context.Context, actor string, row db.Run, snap 
 	ref := "run/" + audit.UUIDString(row.ID)
 	spec := snap.Spec.Nodes[node.Key]
 	if spec.Approvers != nil && spec.Approvers.Role != "" {
-		holders, err := s.roleHolders(ctx, row.Project, spec.Approvers.Role)
+		holders, err := s.roleHolders(ctx, row.Project, resource.SourcePack(snap.WorkflowSource), spec.Approvers.Role)
 		if err != nil {
 			return err
 		}
@@ -152,8 +152,10 @@ func previousNode(st engine.RunState, node engine.Node) (engine.Node, bool) {
 	return best, found
 }
 
-// roleHolders resolves a job role in project, following pack role mappings.
-func (s *Service) roleHolders(ctx context.Context, project, role string) ([]string, error) {
+// roleHolders resolves a job role in project. A role of a workflow shipped
+// in pack follows that pack's roleMapping only (ADR 0031): another pack may
+// map a role of the same name to other people.
+func (s *Service) roleHolders(ctx context.Context, project, pack, role string) ([]string, error) {
 	proj, err := s.projectSpec(ctx, project)
 	if err != nil {
 		return nil, err
@@ -162,6 +164,9 @@ func (s *Service) roleHolders(ctx context.Context, project, role string) ([]stri
 		return users, nil
 	}
 	for _, use := range proj.Packs {
+		if use.Name != pack {
+			continue
+		}
 		if mapped, ok := use.RoleMapping[role]; ok {
 			return proj.JobRoles[mapped], nil
 		}

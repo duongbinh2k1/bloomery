@@ -279,13 +279,19 @@ func TestListRunsPagesAndFilters(t *testing.T) {
 
 func TestPackRoleMapping(t *testing.T) {
 	f := setup(t)
-	holders, err := f.svc.roleHolders(t.Context(), "p", "Reviewer")
+	holders, err := f.svc.roleHolders(t.Context(), "p", "review-pack", "Reviewer")
 	require.NoError(t, err)
 	require.Equal(t, []string{"lea", "lou"}, holders)
-	holders, err = f.svc.roleHolders(t.Context(), "p", "Nobody")
+	holders, err = f.svc.roleHolders(t.Context(), "p", "", "Reviewer")
 	require.NoError(t, err)
-	require.Empty(t, holders)
-	_, err = f.svc.roleHolders(t.Context(), "ghost", "Lead")
+	require.Empty(t, holders, "a project workflow does not borrow a pack's mapping")
+	holders, err = f.svc.roleHolders(t.Context(), "p", "other-pack", "Reviewer")
+	require.NoError(t, err)
+	require.Empty(t, holders, "only the workflow's own pack maps its roles")
+	holders, err = f.svc.roleHolders(t.Context(), "p", "review-pack", "Lead")
+	require.NoError(t, err)
+	require.Equal(t, []string{"lea", "lou"}, holders, "job roles resolve directly")
+	_, err = f.svc.roleHolders(t.Context(), "ghost", "", "Lead")
 	require.ErrorIs(t, err, resource.ErrNotFound)
 }
 
