@@ -65,7 +65,7 @@ type MRRef struct {
 
 // Issue event kinds (ADR 0029).
 const (
-	// IssueLabeled: a label was added to an issue or pull request.
+	// IssueLabeled: labels were added to an issue or pull request.
 	IssueLabeled = "labeled"
 	// IssueCommented: a comment was posted on an issue or pull request.
 	IssueCommented = "commented"
@@ -87,8 +87,10 @@ type IssueEvent struct {
 	URL         string
 	Author      string // login of the issue's author
 	Labels      []string
-	// Label is the label added (IssueLabeled).
-	Label string
+	// AddedLabels are the labels added (IssueLabeled): one for GitHub,
+	// which reports each label, several when GitLab reports one change
+	// that adds more (ADR 0056).
+	AddedLabels []string
 	// Comment is the comment's text (IssueCommented).
 	Comment string
 }

@@ -266,7 +266,7 @@ func issueEvent(body []byte) (scm.InboundEvent, error) {
 	}
 	switch {
 	case h.Action == "labeled" && h.Label.Name != "":
-		ev.Kind, ev.Label = scm.IssueLabeled, h.Label.Name
+		ev.Kind, ev.AddedLabels = scm.IssueLabeled, []string{h.Label.Name}
 	case h.Action == "created" && h.Comment.Body != "":
 		ev.Kind, ev.Comment = scm.IssueCommented, h.Comment.Body
 	default:

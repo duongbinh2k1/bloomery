@@ -15,6 +15,10 @@ linters:
     - sloglint
     - unconvert
   settings:
+    misspell:
+      # GitLab's webhook payloads spell it so (noteable_type).
+      ignore-rules:
+        - noteable
     depguard:
       rules:
         # pkg/ is the public, stable API for plugin authors.

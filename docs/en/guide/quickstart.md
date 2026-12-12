@@ -136,8 +136,8 @@ change is a placeholder file. For real changes:
    provider key with `providerKey: {env: ANTHROPIC_API_KEY}` in
    runner.yaml (no spend cap while a task runs); for a team, put LiteLLM
    in front ([Operations](operations.md)).
-3. With a GitHub project, label an issue `bloomery` to start `fix-issue`
-   from GitHub ([Operations](operations.md#connecting-github)).
+3. With a GitHub or GitLab project, label an issue `bloomery` to start
+   `fix-issue` from it ([Operations](operations.md#starting-runs-from-issues)).
 
 ## Next
 

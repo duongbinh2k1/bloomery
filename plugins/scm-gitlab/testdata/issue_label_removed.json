@@ -1,0 +1,23 @@
+{
+  "object_kind": "issue",
+  "event_type": "issue",
+  "user": {"id": 7, "name": "Octo Cat", "username": "octocat", "avatar_url": "https://gitlab.example.com/uploads/u/7.png", "email": "[REDACTED]"},
+  "project": {"id": 14, "name": "shop", "web_url": "https://gitlab.example.com/acme/shop", "path_with_namespace": "acme/shop", "default_branch": "main"},
+  "object_attributes": {
+    "id": 301, "title": "Add search", "author_id": 51, "project_id": 14, "description": "Users need it", "confidential": false,
+    "type": "Issue", "iid": 23, "url": "https://gitlab.example.com/acme/shop/-/issues/23", "state": "opened", "action": "update",
+    "labels": [{"id": 206, "title": "API", "color": "#ffffff", "project_id": 14, "template": false, "type": "ProjectLabel", "group_id": null}]
+  },
+  "labels": [{"id": 206, "title": "API", "color": "#ffffff", "project_id": 14, "template": false, "type": "ProjectLabel", "group_id": null}],
+  "changes": {
+    "labels": {
+      "previous": [
+        {"id": 206, "title": "API", "color": "#ffffff", "project_id": 14, "template": false, "type": "ProjectLabel", "group_id": null},
+        {"id": 207, "title": "Bloomery", "color": "#428bca", "project_id": 14, "template": false, "type": "ProjectLabel", "group_id": null}
+      ],
+      "current": [
+        {"id": 206, "title": "API", "color": "#ffffff", "project_id": 14, "template": false, "type": "ProjectLabel", "group_id": null}
+      ]
+    }
+  }
+}

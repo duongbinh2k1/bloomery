@@ -56,12 +56,13 @@ type Server struct {
 	token    string
 	mu       sync.Mutex
 	projects map[string]*Project
+	users    map[int64]string // id → username
 	seq      int
 }
 
 // New starts a fake GitLab that accepts PRIVATE-TOKEN token.
 func New(token string) *Server {
-	s := &Server{token: token, projects: map[string]*Project{}}
+	s := &Server{token: token, projects: map[string]*Project{}, users: map[int64]string{}}
 	s.Server = httptest.NewServer(http.HandlerFunc(s.serve))
 	return s
 }
@@ -80,6 +81,13 @@ func (s *Server) AddIssue(path, title string) int {
 	p := s.projects[path]
 	p.Issues = append(p.Issues, &Issue{Title: title})
 	return len(p.Issues)
+}
+
+// AddUser makes a user known to GET /users/:id.
+func (s *Server) AddUser(id int64, username string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.users[id] = username
 }
 
 // SetBranch moves or creates a branch.
@@ -112,6 +120,10 @@ func (s *Server) Project(path string) Project {
 func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("PRIVATE-TOKEN") != s.token {
 		http.Error(w, `{"message":"401 Unauthorized"}`, http.StatusUnauthorized)
+		return
+	}
+	if id, ok := strings.CutPrefix(r.URL.EscapedPath(), "/api/v4/users/"); ok && r.Method == http.MethodGet {
+		s.serveUser(w, id)
 		return
 	}
 	rest, ok := strings.CutPrefix(r.URL.EscapedPath(), "/api/v4/projects/")
@@ -211,6 +223,18 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+func (s *Server) serveUser(w http.ResponseWriter, id string) {
+	n, _ := strconv.ParseInt(id, 10, 64)
+	s.mu.Lock()
+	name, ok := s.users[n]
+	s.mu.Unlock()
+	if !ok {
+		http.Error(w, `{"message":"404 User Not Found"}`, http.StatusNotFound)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": n, "username": name})
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

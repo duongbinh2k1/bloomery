@@ -16,6 +16,12 @@ and may change between minor versions.
   harness imports the repository's `AGENTS.md` from the user-level
   `CLAUDE.md` in its own config directory when the repository has no
   `CLAUDE.md`; newer CLIs read it themselves, so it is not loaded twice.
+- GitLab issue triggers (ADR 0056): the `gitlab` SCM provider maps labels
+  added to an issue (Issue Hook) and new issue comments (Note Hook),
+  confidential ones included, to issue events, so labels and
+  `/bloomery run|link` comments start runs and link identities as on
+  GitHub; one label change that adds several labels starts every matching
+  workflow.
 - Guide "Keeping many agents consistent" (en, vi): the same starting point,
   instructions and checks for agents working in parallel, the merged
   result, and a policy to start from.
@@ -242,6 +248,9 @@ and may change between minor versions.
   taken together per commit (`ciWorkflows` narrows them).
 
 ### Changed
+- `scm.IssueEvent.Label` is replaced by `AddedLabels` (ADR 0056): Go SCM
+  plugins set the list of labels added. Built plugins keep working: the
+  wire keeps `label` beside the new `added_labels`.
 - `RunnerPool.spec.labels` is removed (ADR 0042): it was never read, and
   runners declare their own labels. Remove it from RunnerPool manifests.
 - Plugin factories take `(ctx, cfg, host plugin.Host)`; plugins read

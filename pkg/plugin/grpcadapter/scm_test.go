@@ -36,10 +36,12 @@ func (e echoSCM) VerifyInboundWebhook(r *http.Request) (scm.InboundEvent, error)
 func TestSCMWebhookCrossesTheBoundary(t *testing.T) {
 	want := scm.InboundEvent{DeliveryID: "d-1", Issue: &scm.IssueEvent{Kind: scm.IssueCommented, Sender: "alice",
 		SenderIsBot: true, Number: "12", Title: "T", Body: "B", URL: "https://x/12", Author: "carol",
-		Labels: []string{"bug"}, Label: "", Comment: "/bloomery run feature"}}
+		Labels: []string{"bug"}, Comment: "/bloomery run feature"}}
+	labeled := scm.InboundEvent{DeliveryID: "d-2", Issue: &scm.IssueEvent{Kind: scm.IssueLabeled, Sender: "alice", Number: "12",
+		Labels: []string{"bug", "bloomery", "ui"}, AddedLabels: []string{"bloomery", "ui"}}}
 	signal := scm.InboundEvent{Signal: scm.SignalPipelineSucceeded, Branch: "b", MergedMR: "3",
 		Payload: map[string]any{"sha": "abc"}}
-	for name, ev := range map[string]scm.InboundEvent{"issue": want, "signal": signal} {
+	for name, ev := range map[string]scm.InboundEvent{"issue": want, "labeled": labeled, "signal": signal} {
 		t.Run(name, func(t *testing.T) {
 			p := grpcadapter.Connect(t, func(context.Context, plugin.Config, plugin.Host) (scm.Provider, error) {
 				return echoSCM{event: ev}, nil

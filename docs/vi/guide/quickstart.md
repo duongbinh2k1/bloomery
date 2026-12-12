@@ -135,8 +135,8 @@ giữ chỗ. Để có thay đổi thật:
    cho runner bằng `providerKey: {env: ANTHROPIC_API_KEY}` trong
    runner.yaml (không có trần chi phí trong lúc task chạy); khi dùng cho
    nhóm, đặt LiteLLM phía trước ([Vận hành](operations.md)).
-3. Với project trên GitHub, gắn nhãn `bloomery` cho một issue để chạy
-   `fix-issue` từ GitHub ([Vận hành](operations.md#kết-nối-github)).
+3. Với project trên GitHub hoặc GitLab, gắn nhãn `bloomery` cho một issue
+   để chạy `fix-issue` từ đó ([Vận hành](operations.md#chay-run-tu-issue)).
 
 ## Tiếp theo
 

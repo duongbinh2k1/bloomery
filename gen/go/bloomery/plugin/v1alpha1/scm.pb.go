@@ -804,18 +804,23 @@ func (x *InboundEvent) GetIssue() *IssueEvent {
 }
 
 type IssueEvent struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
-	Sender        string                 `protobuf:"bytes,2,opt,name=sender,proto3" json:"sender,omitempty"`
-	SenderIsBot   bool                   `protobuf:"varint,3,opt,name=sender_is_bot,json=senderIsBot,proto3" json:"sender_is_bot,omitempty"`
-	Number        string                 `protobuf:"bytes,4,opt,name=number,proto3" json:"number,omitempty"`
-	Title         string                 `protobuf:"bytes,5,opt,name=title,proto3" json:"title,omitempty"`
-	Body          string                 `protobuf:"bytes,6,opt,name=body,proto3" json:"body,omitempty"`
-	Url           string                 `protobuf:"bytes,7,opt,name=url,proto3" json:"url,omitempty"`
-	Author        string                 `protobuf:"bytes,8,opt,name=author,proto3" json:"author,omitempty"`
-	Labels        []string               `protobuf:"bytes,9,rep,name=labels,proto3" json:"labels,omitempty"`
-	Label         string                 `protobuf:"bytes,10,opt,name=label,proto3" json:"label,omitempty"`
-	Comment       string                 `protobuf:"bytes,11,opt,name=comment,proto3" json:"comment,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Kind        string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	Sender      string                 `protobuf:"bytes,2,opt,name=sender,proto3" json:"sender,omitempty"`
+	SenderIsBot bool                   `protobuf:"varint,3,opt,name=sender_is_bot,json=senderIsBot,proto3" json:"sender_is_bot,omitempty"`
+	Number      string                 `protobuf:"bytes,4,opt,name=number,proto3" json:"number,omitempty"`
+	Title       string                 `protobuf:"bytes,5,opt,name=title,proto3" json:"title,omitempty"`
+	Body        string                 `protobuf:"bytes,6,opt,name=body,proto3" json:"body,omitempty"`
+	Url         string                 `protobuf:"bytes,7,opt,name=url,proto3" json:"url,omitempty"`
+	Author      string                 `protobuf:"bytes,8,opt,name=author,proto3" json:"author,omitempty"`
+	Labels      []string               `protobuf:"bytes,9,rep,name=labels,proto3" json:"labels,omitempty"`
+	// label is the one label added, from plugins built before ADR 0056;
+	// hosts read it when added_labels is empty, and plugins still fill it
+	// when they add exactly one.
+	Label   string `protobuf:"bytes,10,opt,name=label,proto3" json:"label,omitempty"`
+	Comment string `protobuf:"bytes,11,opt,name=comment,proto3" json:"comment,omitempty"`
+	// added_labels are the labels added (kind "labeled"; ADR 0056).
+	AddedLabels   []string `protobuf:"bytes,12,rep,name=added_labels,json=addedLabels,proto3" json:"added_labels,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -927,6 +932,13 @@ func (x *IssueEvent) GetComment() string {
 	return ""
 }
 
+func (x *IssueEvent) GetAddedLabels() []string {
+	if x != nil {
+		return x.AddedLabels
+	}
+	return nil
+}
+
 var File_bloomery_plugin_v1alpha1_scm_proto protoreflect.FileDescriptor
 
 const file_bloomery_plugin_v1alpha1_scm_proto_rawDesc = "" +
@@ -986,7 +998,7 @@ const file_bloomery_plugin_v1alpha1_scm_proto_rawDesc = "" +
 	"\tmerged_mr\x18\x04 \x01(\tR\bmergedMr\x12\x1f\n" +
 	"\vdelivery_id\x18\x05 \x01(\tR\n" +
 	"deliveryId\x12:\n" +
-	"\x05issue\x18\x06 \x01(\v2$.bloomery.plugin.v1alpha1.IssueEventR\x05issue\"\x90\x02\n" +
+	"\x05issue\x18\x06 \x01(\v2$.bloomery.plugin.v1alpha1.IssueEventR\x05issue\"\xb3\x02\n" +
 	"\n" +
 	"IssueEvent\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x16\n" +
@@ -1000,7 +1012,8 @@ const file_bloomery_plugin_v1alpha1_scm_proto_rawDesc = "" +
 	"\x06labels\x18\t \x03(\tR\x06labels\x12\x14\n" +
 	"\x05label\x18\n" +
 	" \x01(\tR\x05label\x12\x18\n" +
-	"\acomment\x18\v \x01(\tR\acomment2\xa8\x06\n" +
+	"\acomment\x18\v \x01(\tR\acomment\x12!\n" +
+	"\fadded_labels\x18\f \x03(\tR\vaddedLabels2\xa8\x06\n" +
 	"\vSCMProvider\x12U\n" +
 	"\x04Init\x12%.bloomery.plugin.v1alpha1.InitRequest\x1a&.bloomery.plugin.v1alpha1.InitResponse\x12J\n" +
 	"\x04Info\x12\x1f.bloomery.plugin.v1alpha1.Empty\x1a!.bloomery.plugin.v1alpha1.SCMInfo\x12]\n" +

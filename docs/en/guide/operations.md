@@ -114,10 +114,12 @@ spec:
 ```
 
 Runs are started as the Bloomery user linked to whoever labels or
-comments, so each person links their GitHub login once:
+comments, so each person links their GitHub login (or GitLab username,
+with [GitLab](#connecting-gitlab)) once:
 
 ```bash
 bloomery identity link github --login octocat
+bloomery identity link gitlab --login octocat   # a GitLab project
 ```
 
 It prints a `/bloomery link <code>` command. Post it as that login in a
@@ -126,8 +128,8 @@ code only works for that login. Afterwards, adding the label or
 commenting `/bloomery run <workflow>` starts the workflow, and Bloomery
 replies with the run. Set `publicURL` in server.yaml so replies link to
 the UI. `bloomery identity list` shows your links and
-`bloomery identity unlink github` removes yours; an org-admin can remove
-anyone's with `--user`.
+`bloomery identity unlink github` (or `gitlab`) removes yours; an
+org-admin can remove anyone's with `--user`.
 
 An issue body is written by whoever opened the issue and reaches the
 agent's prompt. Read an issue before labeling it, above all on public
@@ -143,6 +145,52 @@ The marking makes injection harder but cannot stop it; the policy is the
 control. Give runs from issues less with `whenStartedBy` (see
 [Policies](policies.md#rules-for-runs-from-issues)). `bloomery run get`
 shows where a run came from.
+
+## Connecting GitLab
+
+The `gitlab` SCM provider works with GitLab.com and self-managed GitLab
+through a service account's token (`tokenMode: service`) or a project
+access token per task (`tokenMode: projectToken`).
+
+1. Configure the server and give it the token and a random webhook
+   secret:
+
+   ```yaml
+   scm:
+     gitlab: {url: https://gitlab.example.com}   # tokenMode: projectToken
+   ```
+
+   ```bash
+   export GITLAB_TOKEN=…            # api scope
+   export GITLAB_WEBHOOK_SECRET=…
+   ```
+
+2. In each project (Settings → Webhooks), add a webhook to
+   `https://<bloomery>/hooks/gitlab/<project>` with that secret as its
+   **Secret token**, for **Pipeline events** and **Merge request events**,
+   and for issue triggers the issue events (**Work item events**;
+   **Issues events** in older versions) and **Comments**. Bloomery checks
+   `X-Gitlab-Token` and ignores a redelivered `X-Gitlab-Event-UUID`.
+3. Point the Bloomery project at the repository:
+   `repo: {provider: gitlab, url: https://gitlab.example.com/acme/shop.git}`.
+
+Finished pipelines become `ci.pipeline.succeeded` or `ci.pipeline.failed`
+and a merged merge request marks it accepted. Issues start runs as
+[on GitHub](#starting-runs-from-issues) (ADR 0056), with these
+differences:
+
+- GitLab reports a label change as one event, so adding several labels
+  at once starts every workflow whose label is among them; removing a
+  label starts nothing.
+- Only new comments on issues count. Comments on merge requests, edited
+  comments and system notes are ignored.
+- Confidential issues reach Bloomery only if the webhook also enables
+  the confidential variants of those events. Enable them only if the
+  people who can read the runs may read those issues: an issue's title
+  and body become the run's inputs.
+- GitLab does not mark bot users in webhooks. Bloomery's own replies never
+  start with `/bloomery`, so they start nothing; do not link the service
+  account to a Bloomery user.
 
 ## Approvals in Slack
 

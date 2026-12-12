@@ -1,0 +1,13 @@
+{
+  "object_kind": "issue",
+  "event_type": "issue",
+  "user": {"id": 7, "name": "Octo Cat", "username": "octocat", "avatar_url": "https://gitlab.example.com/uploads/u/7.png", "email": "[REDACTED]"},
+  "project": {"id": 14, "name": "shop", "path_with_namespace": "acme/shop"},
+  "object_attributes": {
+    "id": 301, "title": "Add search (v2)", "author_id": 51, "project_id": 14, "description": "Users need it", "confidential": false,
+    "type": "Issue", "iid": 23, "url": "https://gitlab.example.com/acme/shop/-/issues/23", "state": "opened", "action": "update",
+    "labels": [{"id": 207, "title": "Bloomery", "type": "ProjectLabel"}]
+  },
+  "labels": [{"id": 207, "title": "Bloomery", "type": "ProjectLabel"}],
+  "changes": {"title": {"previous": "Add search", "current": "Add search (v2)"}}
+}
