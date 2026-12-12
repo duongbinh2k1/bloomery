@@ -70,6 +70,8 @@ governed.
   a shared foundation first, a required reuse-first skill, duplication
   and size checks no agent can loosen, a consolidation step and a weekly
   architecture health review.
+- The repository's AGENTS.md reaches Claude Code agents on every CLI
+  version, without a CLAUDE.md in the repository.
 
 ### Planned
 

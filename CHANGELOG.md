@@ -8,6 +8,11 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- AGENTS.md for Claude Code (ADR 0055): with a CLI older than v2.1.281,
+  which does not read it itself in Bloomery's sessions, the `claude-code`
+  harness imports the repository's `AGENTS.md` from the user-level
+  `CLAUDE.md` in its own config directory when the repository has no
+  `CLAUDE.md`; newer CLIs read it themselves, so it is not loaded twice.
 - Guide "Keeping many agents consistent" (en, vi): the same starting point,
   instructions and checks for agents working in parallel, the merged
   result, and a policy to start from.

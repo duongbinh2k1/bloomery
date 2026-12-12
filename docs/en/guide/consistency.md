@@ -63,6 +63,15 @@ it is committed, reviewed and checked.
 
 ## The same instructions
 
+**AGENTS.md.** Guidance that belongs to the repository (how to build it,
+its layout, its conventions) goes in its `AGENTS.md`, which travels with
+the code and is in every agent's workspace. With the `claude-code`
+harness the agent reads it whatever the Claude Code version, unless the
+repository has its own `CLAUDE.md`; then Claude Code reads that instead,
+so import the shared file there with a line `@AGENTS.md`. With a `cli`
+profile it depends on the agent: see the notes in `examples/harnesses/`
+(ADR 0055).
+
 **Skills.** Policy `skills.required` makes every agent profile used below
 a scope load the named skills; a run whose profile lacks one fails when
 its task is created. A skill such as `reuse-first` (in the

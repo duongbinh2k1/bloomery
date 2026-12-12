@@ -64,6 +64,14 @@ nơi nó được commit, được duyệt và được kiểm.
 
 ## Cùng một bộ chỉ dẫn
 
+**AGENTS.md.** Chỉ dẫn thuộc về repo (cách build, bố cục, quy ước) nằm
+trong `AGENTS.md` của repo, đi cùng code và có trong workspace của mọi
+agent. Với harness `claude-code`, agent đọc nó bất kể phiên bản Claude Code,
+trừ khi repo có `CLAUDE.md` riêng; khi đó Claude Code đọc file kia thay
+thế, nên hãy import file dùng chung vào đó bằng một dòng `@AGENTS.md`. Với
+profile `cli` thì tùy agent: xem ghi chú trong `examples/harnesses/`
+(ADR 0055).
+
 **Skill.** Policy `skills.required` buộc mọi agent profile dùng dưới một
 scope phải nạp các skill được nêu tên; run có profile thiếu skill sẽ fail
 khi task được tạo. Một skill như `reuse-first` (trong pack
