@@ -255,6 +255,16 @@ type Runner struct {
 	RevokedAt      pgtype.Timestamptz
 }
 
+type ScheduleFire struct {
+	ProjectID pgtype.UUID
+	Schedule  string
+	Slot      pgtype.Timestamptz
+	Outcome   string
+	RunID     pgtype.UUID
+	Detail    string
+	CreatedAt pgtype.Timestamptz
+}
+
 type ScmIdentity struct {
 	Provider string
 	Login    string

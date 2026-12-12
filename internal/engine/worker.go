@@ -392,6 +392,8 @@ type NewRun struct {
 	Snapshot                        Snapshot
 	Inputs                          map[string]any
 	TriggeredBy                     string
+	// Schedule names the project schedule that started the run (ADR 0036).
+	Schedule string
 }
 
 // CreateRun inserts a pending run with its frozen snapshot, audits it and
@@ -418,8 +420,11 @@ func CreateRun(ctx context.Context, q *db.Queries, nr NewRun, now time.Time) (db
 	if err != nil {
 		return row, fmt.Errorf("insert run: %w", err)
 	}
-	raw, _ := json.Marshal(map[string]any{"project": nr.Project, "workflow": nr.Workflow,
-		"generation": nr.Snapshot.WorkflowGeneration})
+	data := map[string]any{"project": nr.Project, "workflow": nr.Workflow, "generation": nr.Snapshot.WorkflowGeneration}
+	if nr.Schedule != "" {
+		data["schedule"] = nr.Schedule
+	}
+	raw, _ := json.Marshal(data)
 	if _, err := audit.Append(ctx, q, audit.Entry{OrgID: nr.OrgID, Time: now, Actor: nr.TriggeredBy,
 		Action: "run.create", Target: "run/" + idString(id), Data: raw}); err != nil {
 		return row, err

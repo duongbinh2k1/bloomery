@@ -135,6 +135,36 @@ thất bại ngay, không chờ tới `timeout`. Gửi
 `bloomery run signal <run-id> ci.pipeline.succeeded` không kèm payload để
 vượt qua CI bằng tay.
 
+## Chạy theo lịch
+
+Project có thể chạy workflow theo lịch (ADR 0036). Lịch nằm trong project,
+nên project cũng đặt lịch được cho workflow lấy từ pack:
+
+```yaml
+kind: Project
+metadata: {name: shop, scope: unit/dev}
+spec:
+  repo: {provider: github, url: https://github.com/acme/shop}
+  members: [alice]
+  schedules:
+    weekly-deps:
+      workflow: upgrade-deps
+      cron: "0 6 * * 1"          # năm trường, hoặc @hourly, @daily, @weekly, @monthly, @yearly
+      timezone: Europe/Berlin    # mặc định UTC
+      inputs: {}                 # giá trị cố định
+```
+
+Run chạy dưới tên người đã apply project, nên người đó phải là thành viên
+project; họ không tự duyệt được run theo lịch của mình. Mỗi lịch chỉ chạy
+một run một lúc: slot tới khi run trước còn chạy sẽ bị bỏ qua. Slot bị lỡ
+lúc server tắt không chạy bù. Slot không chạy được (workflow không tồn
+tại, input sai) được ghi là bị từ chối và phát event
+`dev.bloomery.schedule.rejected`.
+
+```bash
+bloomery schedule list --project shop     # owner, slot kế tiếp, kết quả gần nhất
+```
+
 ## Ví dụ
 
 `examples/workflows/demo.yaml` dùng mọi loại node trừ data plan của

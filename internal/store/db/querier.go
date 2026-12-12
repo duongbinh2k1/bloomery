@@ -20,6 +20,8 @@ type Querier interface {
 	// Uses a join token once; returns no row if it is unknown, used or expired.
 	ClaimJoinToken(ctx context.Context, arg ClaimJoinTokenParams) (JoinToken, error)
 	ClaimOutbox(ctx context.Context, max int32) ([]Outbox, error)
+	// Claims a slot; zero rows means another replica claimed it first.
+	ClaimScheduleSlot(ctx context.Context, arg ClaimScheduleSlotParams) (int64, error)
 	// A merge request whose run has a run attestation and whose verification
 	// result is not commented yet; locked so replicas comment each once.
 	ClaimUncommentedMergeRequest(ctx context.Context) (MergeRequest, error)
@@ -65,6 +67,7 @@ type Querier interface {
 	GetRunArtifact(ctx context.Context, arg GetRunArtifactParams) (GetRunArtifactRow, error)
 	GetRunner(ctx context.Context, id pgtype.UUID) (Runner, error)
 	GetRunnerByCredential(ctx context.Context, credentialHash []byte) (Runner, error)
+	GetScheduledProject(ctx context.Context, name string) (GetScheduledProjectRow, error)
 	GetSkillApproval(ctx context.Context, arg GetSkillApprovalParams) (SkillApproval, error)
 	GetSkillBundle(ctx context.Context, digest string) (SkillBundle, error)
 	GetTask(ctx context.Context, id pgtype.UUID) (Task, error)
@@ -101,6 +104,12 @@ type Querier interface {
 	LastAudit(ctx context.Context, orgID pgtype.UUID) (LastAuditRow, error)
 	LastAuditCheckpoint(ctx context.Context, orgID pgtype.UUID) (AuditCheckpoint, error)
 	LastAuditHash(ctx context.Context, orgID pgtype.UUID) ([]byte, error)
+	// The latest claimed slot of each schedule of a project, with the status
+	// of the run it started.
+	LastScheduleFires(ctx context.Context, projectID pgtype.UUID) ([]LastScheduleFiresRow, error)
+	// The status of the run the schedule started last, for skipping a slot
+	// while it is still going.
+	LastStartedScheduleRun(ctx context.Context, arg LastStartedScheduleRunParams) (LastStartedScheduleRunRow, error)
 	// Who wrote the current generation of a live resource.
 	LatestRevisionAuthor(ctx context.Context, arg LatestRevisionAuthorParams) (string, error)
 	LeaseTask(ctx context.Context, arg LeaseTaskParams) (Task, error)
@@ -131,6 +140,9 @@ type Querier interface {
 	// Running runs of a project an inbound webhook may signal; an empty branch
 	// matches every run of the project.
 	ListRunsForInbound(ctx context.Context, arg ListRunsForInboundParams) ([]pgtype.UUID, error)
+	// Live projects with schedules, with who applied their current revision
+	// and when (ADR 0036).
+	ListScheduledProjects(ctx context.Context) ([]ListScheduledProjectsRow, error)
 	ListServerKeys(ctx context.Context) ([]ServerKey, error)
 	ListSignals(ctx context.Context, runID pgtype.UUID) ([]Signal, error)
 	ListSkillApprovals(ctx context.Context, scopes []string) ([]SkillApproval, error)

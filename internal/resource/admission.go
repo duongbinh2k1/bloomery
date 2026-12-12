@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/duongbinh2k1/bloomery/internal/policy"
+	"github.com/duongbinh2k1/bloomery/internal/schedule"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
 	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
@@ -26,18 +27,20 @@ type AdmissionHook interface {
 // admitter runs the semantic and policy steps of the admission pipeline for
 // one pending resource, inside the apply transaction.
 type admitter struct {
+	// actor applies the resource.
+	actor  string
 	l      *loader
 	policy *policy.Registry
 	obj    api.Object
 	scope  api.Scope
 }
 
-func (s *Service) admit(ctx context.Context, q *db.Queries, obj api.Object) error {
+func (s *Service) admit(ctx context.Context, q *db.Queries, actor string, obj api.Object) error {
 	scope, err := api.ParseScope(obj.Metadata.Scope)
 	if err != nil {
 		return reject(obj.Ref(), ReasonInvalid, "metadata.scope", "%v", err)
 	}
-	a := &admitter{l: &loader{q: q, pending: &obj}, policy: s.policy, obj: obj, scope: scope}
+	a := &admitter{actor: actor, l: &loader{q: q, pending: &obj}, policy: s.policy, obj: obj, scope: scope}
 	if err := a.checkScopeExists(ctx); err != nil {
 		return err
 	}
@@ -144,6 +147,11 @@ func (a *admitter) project(ctx context.Context) error {
 			reason = ReasonReferenceNotFound
 		}
 		layers = append(layers, packLayer(use.Name))
+	}
+	problems = append(problems, checkSchedules(spec.Schedules)...)
+	if len(spec.Schedules) > 0 && !spec.IsMember(a.actor) {
+		problems = append(problems, Problem{Path: "spec.schedules", Message: fmt.Sprintf(
+			"scheduled runs start as the user who applies the project (ADR 0036), and %s is not a member of it: add them to owners or members", a.actor)})
 	}
 	if len(problems) > 0 {
 		return &AdmissionError{Ref: ref, Reason: reason, Problems: problems}
@@ -431,4 +439,29 @@ func (a *admitter) mcpServer() error {
 		}
 	}
 	return a.checkOwners(spec.Owners)
+}
+
+// checkSchedules validates a project's schedules (ADR 0036). The workflow
+// and inputs are checked when a schedule fires: the workflow may be
+// applied after the project.
+func checkSchedules(schedules map[string]api.Schedule) []Problem {
+	var problems []Problem
+	for _, name := range sortedMapKeys(schedules) {
+		sc, path := schedules[name], "spec.schedules."+name
+		if !api.ValidName(name) {
+			problems = append(problems, Problem{Path: path, Message: "schedule names are lowercase letters, digits and '-', at most 63 characters"})
+		}
+		if sc.Workflow == "" {
+			problems = append(problems, Problem{Path: path + ".workflow", Message: "is required"})
+		}
+		loc, err := schedule.Location(sc.Timezone)
+		if err != nil {
+			problems = append(problems, Problem{Path: path + ".timezone", Message: err.Error()})
+			continue
+		}
+		if _, err := schedule.ParseIn(sc.Cron, loc); err != nil {
+			problems = append(problems, Problem{Path: path + ".cron", Message: err.Error()})
+		}
+	}
+	return problems
 }

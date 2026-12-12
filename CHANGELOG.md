@@ -50,6 +50,12 @@ and may change between minor versions.
 - Runner setting `providerKey: {env, baseURL}`: the provider key agents use
   with the `passthrough` gateway, which DESIGN §16.1 described but the
   runner could not be given.
+- Scheduled runs (ADR 0036): `Project.spec.schedules` starts a workflow
+  (the project's own or a pack's) on a cron schedule in a time zone, as
+  the member who applied the project. One run per slot across replicas,
+  one run at a time per schedule, missed slots not replayed; skipped and
+  rejected slots are audited and evented. `bloomery schedule list`
+  shows the owner, next slot and last outcome.
 - CI results for the run's own commit (ADR 0035): the engine tracks the
   run branch's head (`run.commit`), and a `ci.*` signal for another commit
   no longer satisfies a `wait`. New `failOn` on `wait` nodes fails the

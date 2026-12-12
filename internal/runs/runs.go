@@ -110,11 +110,27 @@ func (s *Service) authorize(ctx context.Context, actor string, action authz.Acti
 // StartRun freezes the workflow and policy and creates a pending run.
 // idemKey, if set, makes retries return the same run.
 func (s *Service) StartRun(ctx context.Context, actor, idemKey, project, workflow string, inputs map[string]any) (View, error) {
+	runID, err := s.startRun(ctx, actor, idemKey, project, workflow, inputs, startHooks{})
+	if err != nil {
+		return View{}, err
+	}
+	return s.view(ctx, runID)
+}
+
+// startHooks extend run creation for scheduled runs (ADR 0036).
+type startHooks struct {
+	// schedule names the schedule in the run's audit entry.
+	schedule string
+	// created runs in the creating transaction; an error rolls it back.
+	created func(q *db.Queries, runID pgtype.UUID) error
+}
+
+func (s *Service) startRun(ctx context.Context, actor, idemKey, project, workflow string, inputs map[string]any, hooks startHooks) (pgtype.UUID, error) {
 	if project == "" || workflow == "" {
-		return View{}, reject("run", resource.ReasonInvalid, "project", "project and workflow are required")
+		return pgtype.UUID{}, reject("run", resource.ReasonInvalid, "project", "project and workflow are required")
 	}
 	if err := s.authorize(ctx, actor, authz.ActionRunStart, project, ""); err != nil {
-		return View{}, err
+		return pgtype.UUID{}, err
 	}
 	req, _ := json.Marshal([]any{project, workflow, inputs})
 	var runID pgtype.UUID
@@ -142,17 +158,19 @@ func (s *Service) StartRun(ctx context.Context, actor, idemKey, project, workflo
 				}
 			}
 			row, err := engine.CreateRun(ctx, q, engine.NewRun{OrgID: in.OrgID, ProjectID: in.ProjectID, WorkflowRevID: in.WorkflowRevID,
-				Project: project, Workflow: workflow, Snapshot: snap, Inputs: inputs, TriggeredBy: actor}, s.now())
+				Project: project, Workflow: workflow, Snapshot: snap, Inputs: inputs, TriggeredBy: actor, Schedule: hooks.schedule}, s.now())
 			if err != nil {
 				return nil, err
+			}
+			if hooks.created != nil {
+				if err := hooks.created(q, row.ID); err != nil {
+					return nil, err
+				}
 			}
 			return row.ID, nil
 		})
 	})
-	if err != nil {
-		return View{}, err
-	}
-	return s.view(ctx, runID)
+	return runID, err
 }
 
 func defaultBranch(p api.ProjectSpec) string {

@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/gowebpki/jcs"
 )
@@ -39,6 +40,36 @@ type ProjectSpec struct {
 	JobRoles map[string][]string `json:"jobRoles,omitempty"`
 	Packs    []PackUse           `json:"packs,omitempty"`
 	Verify   *ProjectVerify      `json:"verify,omitempty"`
+	// Schedules start workflows at times given by cron expressions, as
+	// the user who applied the project (ADR 0036).
+	Schedules map[string]Schedule `json:"schedules,omitempty"`
+}
+
+// IsMember reports whether user may run work in the project: an owner,
+// member or job-role holder (DESIGN §11.2).
+func (p ProjectSpec) IsMember(user string) bool {
+	if slices.Contains(p.Owners, user) || slices.Contains(p.Members, user) {
+		return true
+	}
+	for _, users := range p.JobRoles {
+		if slices.Contains(users, user) {
+			return true
+		}
+	}
+	return false
+}
+
+// Schedule starts a workflow of the project on a cron schedule (ADR 0036).
+type Schedule struct {
+	// Workflow is the project's own workflow or one of its packs'.
+	Workflow string `json:"workflow" jsonschema:"required,minLength=1"`
+	// Cron has five fields (minute hour day-of-month month day-of-week) or
+	// is @hourly, @daily, @weekly, @monthly or @yearly.
+	Cron string `json:"cron" jsonschema:"required,minLength=1"`
+	// Timezone is an IANA name such as Europe/Berlin (default UTC).
+	Timezone string `json:"timezone,omitempty"`
+	// Inputs are the run's inputs, as literal values.
+	Inputs map[string]any `json:"inputs,omitempty"`
 }
 
 // RepoRef points at the project's repository.

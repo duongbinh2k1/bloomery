@@ -43,6 +43,11 @@ service RunService {
   rpc SendSignal(SendSignalRequest) returns (SendSignalResponse);
   // WatchRun streams the run each time it changes, until it finishes.
   rpc WatchRun(WatchRunRequest) returns (stream WatchRunResponse);
+  // ListSchedules returns a project's schedules with their next and last
+  // slots (ADR 0036).
+  rpc ListSchedules(ListSchedulesRequest) returns (ListSchedulesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
 }
 
 // InboxService holds what waits for people: approvals for now (DESIGN §11.3).
@@ -353,4 +358,37 @@ message GetArtifactRequest {
 message GetArtifactResponse {
   Artifact artifact = 1;
   bytes content = 2;
+}
+
+message ListSchedulesRequest {
+  string project = 1;
+}
+
+message ListSchedulesResponse {
+  repeated Schedule schedules = 1;
+}
+
+// Schedule is a project schedule (ADR 0036).
+message Schedule {
+  string name = 1;
+  string workflow = 2;
+  string cron = 3;
+  // IANA time zone; empty is UTC.
+  string timezone = 4;
+  // The user whose runs these are: who applied the project's current
+  // revision.
+  string owner = 5;
+  google.protobuf.Timestamp next_slot = 6;
+  // The latest claimed slot, if any.
+  ScheduleFire last = 7;
+}
+
+message ScheduleFire {
+  google.protobuf.Timestamp slot = 1;
+  // started, skipped or rejected.
+  string outcome = 2;
+  // The run a started slot created.
+  string run_id = 3;
+  // Why a slot was skipped or rejected.
+  string detail = 4;
 }

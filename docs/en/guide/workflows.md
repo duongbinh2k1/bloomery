@@ -134,6 +134,37 @@ at once instead of waiting for `timeout`. Sending
 `bloomery run signal <run-id> ci.pipeline.succeeded` without a payload
 overrides CI by hand.
 
+## Running on a schedule
+
+A project can start workflows on a schedule (ADR 0036). Schedules live in
+the project, so it can schedule its packs' workflows too:
+
+```yaml
+kind: Project
+metadata: {name: shop, scope: unit/dev}
+spec:
+  repo: {provider: github, url: https://github.com/acme/shop}
+  members: [alice]
+  schedules:
+    weekly-deps:
+      workflow: upgrade-deps
+      cron: "0 6 * * 1"          # five fields, or @hourly, @daily, @weekly, @monthly, @yearly
+      timezone: Europe/Berlin    # default UTC
+      inputs: {}                 # literal values
+```
+
+The runs start as the person who applied the project, who must therefore
+be one of its members; they cannot approve their own scheduled runs.
+A schedule runs one run at a time: a slot that comes while the previous
+run is still going is skipped. Slots missed while the server was down are
+not replayed. A slot that cannot start (the workflow is missing, an input
+is wrong) is recorded as rejected and emitted as
+`dev.bloomery.schedule.rejected`.
+
+```bash
+bloomery schedule list --project shop     # owner, next slot, last outcome
+```
+
 ## Example
 
 `examples/workflows/demo.yaml` uses every node type except `script`'s data

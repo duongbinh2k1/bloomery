@@ -104,15 +104,7 @@ type ProjectRoles struct {
 
 // IsMember reports whether user is an owner, member or job-role holder.
 func (p ProjectRoles) IsMember(user string) bool {
-	if slices.Contains(p.Owners, user) || slices.Contains(p.Members, user) {
-		return true
-	}
-	for _, users := range p.JobRoles {
-		if slices.Contains(users, user) {
-			return true
-		}
-	}
-	return false
+	return api.ProjectSpec{Owners: p.Owners, Members: p.Members, JobRoles: p.JobRoles}.IsMember(user)
 }
 
 // DirectorySource loads the current Directory.

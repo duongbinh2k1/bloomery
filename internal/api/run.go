@@ -92,6 +92,30 @@ func (h *RunHandler) ListRuns(ctx context.Context, req *connect.Request[bloomery
 	return connect.NewResponse(resp), nil
 }
 
+// ListSchedules implements RunService (ADR 0036).
+func (h *RunHandler) ListSchedules(ctx context.Context, req *connect.Request[bloomeryv1.ListSchedulesRequest]) (*connect.Response[bloomeryv1.ListSchedulesResponse], error) {
+	views, err := h.svc.ListSchedules(ctx, actor(ctx), req.Msg.GetProject())
+	if err != nil {
+		return nil, h.fail(ctx, err)
+	}
+	resp := &bloomeryv1.ListSchedulesResponse{}
+	for _, v := range views {
+		sc := &bloomeryv1.Schedule{Name: v.Name, Workflow: v.Schedule.Workflow, Cron: v.Schedule.Cron,
+			Timezone: v.Schedule.Timezone, Owner: v.Owner}
+		if !v.Next.IsZero() {
+			sc.NextSlot = timestamppb.New(v.Next)
+		}
+		if f := v.Last; f != nil {
+			sc.Last = &bloomeryv1.ScheduleFire{Slot: timestamppb.New(f.Slot.Time), Outcome: f.Outcome, Detail: f.Detail}
+			if f.RunID.Valid {
+				sc.Last.RunId = audit.UUIDString(f.RunID)
+			}
+		}
+		resp.Schedules = append(resp.Schedules, sc)
+	}
+	return connect.NewResponse(resp), nil
+}
+
 // CancelRun implements RunService.
 func (h *RunHandler) CancelRun(ctx context.Context, req *connect.Request[bloomeryv1.CancelRunRequest]) (*connect.Response[bloomeryv1.CancelRunResponse], error) {
 	v, err := h.svc.CancelRun(ctx, actor(ctx), req.Msg.GetId(), req.Msg.GetReason())

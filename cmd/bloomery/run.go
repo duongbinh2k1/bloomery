@@ -69,6 +69,8 @@ type serveConfig struct {
 	Telemetry  telemetry.Config
 	// RunnerLease overrides the lease duration (tests and demos).
 	RunnerLease time.Duration
+	// ScheduleTick overrides how often schedules are checked (tests).
+	ScheduleTick time.Duration
 	// OIDC enables browser sign-in with an OpenID Connect provider.
 	OIDC *authn.OIDCConfig
 	// TokenLogin lets browsers sign in by pasting a token (dev).
@@ -178,10 +180,11 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 		}
 	}
 	ids := identity.New(st, az)
+	runSvc := runs.New(st, svc, az, nil, runs.WithSCM(runs.SCMResolver(scmFor)), runs.WithArtifacts(arts),
+		runs.WithIssueTriggers(ids, cfg.PublicURL, log))
 	srv, err := server.Listen(ctx, cfg.Listen, server.Deps{DB: st, Version: version, Log: log, Resources: svc, Skills: skillStore,
 		Auth: auth, AuthWeb: authWeb, Authorizer: az, Metrics: metrics.New(st, az), UI: webui.Handler(),
-		Runs: runs.New(st, svc, az, nil, runs.WithSCM(runs.SCMResolver(scmFor)), runs.WithArtifacts(arts),
-			runs.WithIssueTriggers(ids, cfg.PublicURL, log)), Runners: runners,
+		Runs: runSvc, Runners: runners,
 		Deliveries: deliveries.New(st, az), SCM: runs.SCMResolver(scmFor), Identity: ids})
 	if err != nil {
 		return err
@@ -190,6 +193,10 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	mrDone := make(chan struct{})
 	go func() { runs.NewMRCommenter(st, runs.SCMResolver(scmFor), 0, log).Run(mrCtx); close(mrDone) }()
 	defer func() { stopMR(); <-mrDone }()
+	schedCtx, stopSchedules := context.WithCancel(ctx)
+	schedDone := make(chan struct{})
+	go func() { runs.NewScheduler(runSvc, cfg.ScheduleTick, log).Run(schedCtx); close(schedDone) }()
+	defer func() { stopSchedules(); <-schedDone }()
 	actionsCtx, stopActions := context.WithCancel(ctx)
 	actionsDone := make(chan struct{})
 	go func() { runners.RunActions(actionsCtx); close(actionsDone) }()

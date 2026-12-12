@@ -34,6 +34,9 @@ const namePattern = `^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`
 
 var nameRE = regexp.MustCompile(namePattern)
 
+// ValidName reports whether s is a valid resource name (a DNS label).
+func ValidName(s string) bool { return nameRE.MatchString(s) }
+
 // Metadata identifies a resource. (Kind, Scope, Name) is unique.
 type Metadata struct {
 	Name   string            `json:"name" jsonschema:"required,maxLength=63,pattern=^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"`

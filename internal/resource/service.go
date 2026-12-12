@@ -120,7 +120,7 @@ func (s *Service) Apply(ctx context.Context, actor string, obj api.Object, dryRu
 			res = ApplyResult{Stored: toStored(cur), Operation: OperationUnchanged}
 			return nil
 		}
-		if err := s.admit(ctx, q, obj); err != nil {
+		if err := s.admit(ctx, q, actor, obj); err != nil {
 			return err
 		}
 		now := s.now().UTC().Truncate(time.Microsecond)

@@ -56,6 +56,9 @@ const (
 	RunServiceSendSignalProcedure = "/bloomery.v1.RunService/SendSignal"
 	// RunServiceWatchRunProcedure is the fully-qualified name of the RunService's WatchRun RPC.
 	RunServiceWatchRunProcedure = "/bloomery.v1.RunService/WatchRun"
+	// RunServiceListSchedulesProcedure is the fully-qualified name of the RunService's ListSchedules
+	// RPC.
+	RunServiceListSchedulesProcedure = "/bloomery.v1.RunService/ListSchedules"
 	// InboxServiceListInboxProcedure is the fully-qualified name of the InboxService's ListInbox RPC.
 	InboxServiceListInboxProcedure = "/bloomery.v1.InboxService/ListInbox"
 	// InboxServiceApproveProcedure is the fully-qualified name of the InboxService's Approve RPC.
@@ -92,6 +95,9 @@ type RunServiceClient interface {
 	SendSignal(context.Context, *connect.Request[v1.SendSignalRequest]) (*connect.Response[v1.SendSignalResponse], error)
 	// WatchRun streams the run each time it changes, until it finishes.
 	WatchRun(context.Context, *connect.Request[v1.WatchRunRequest]) (*connect.ServerStreamForClient[v1.WatchRunResponse], error)
+	// ListSchedules returns a project's schedules with their next and last
+	// slots (ADR 0036).
+	ListSchedules(context.Context, *connect.Request[v1.ListSchedulesRequest]) (*connect.Response[v1.ListSchedulesResponse], error)
 }
 
 // NewRunServiceClient constructs a client for the bloomery.v1.RunService service. By default, it
@@ -172,6 +178,13 @@ func NewRunServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(runServiceMethods.ByName("WatchRun")),
 			connect.WithClientOptions(opts...),
 		),
+		listSchedules: connect.NewClient[v1.ListSchedulesRequest, v1.ListSchedulesResponse](
+			httpClient,
+			baseURL+RunServiceListSchedulesProcedure,
+			connect.WithSchema(runServiceMethods.ByName("ListSchedules")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -187,6 +200,7 @@ type runServiceClient struct {
 	cancelRun     *connect.Client[v1.CancelRunRequest, v1.CancelRunResponse]
 	sendSignal    *connect.Client[v1.SendSignalRequest, v1.SendSignalResponse]
 	watchRun      *connect.Client[v1.WatchRunRequest, v1.WatchRunResponse]
+	listSchedules *connect.Client[v1.ListSchedulesRequest, v1.ListSchedulesResponse]
 }
 
 // StartRun calls bloomery.v1.RunService.StartRun.
@@ -239,6 +253,11 @@ func (c *runServiceClient) WatchRun(ctx context.Context, req *connect.Request[v1
 	return c.watchRun.CallServerStream(ctx, req)
 }
 
+// ListSchedules calls bloomery.v1.RunService.ListSchedules.
+func (c *runServiceClient) ListSchedules(ctx context.Context, req *connect.Request[v1.ListSchedulesRequest]) (*connect.Response[v1.ListSchedulesResponse], error) {
+	return c.listSchedules.CallUnary(ctx, req)
+}
+
 // RunServiceHandler is an implementation of the bloomery.v1.RunService service.
 type RunServiceHandler interface {
 	// StartRun freezes the workflow and effective policy into a snapshot and
@@ -262,6 +281,9 @@ type RunServiceHandler interface {
 	SendSignal(context.Context, *connect.Request[v1.SendSignalRequest]) (*connect.Response[v1.SendSignalResponse], error)
 	// WatchRun streams the run each time it changes, until it finishes.
 	WatchRun(context.Context, *connect.Request[v1.WatchRunRequest], *connect.ServerStream[v1.WatchRunResponse]) error
+	// ListSchedules returns a project's schedules with their next and last
+	// slots (ADR 0036).
+	ListSchedules(context.Context, *connect.Request[v1.ListSchedulesRequest]) (*connect.Response[v1.ListSchedulesResponse], error)
 }
 
 // NewRunServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -338,6 +360,13 @@ func NewRunServiceHandler(svc RunServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(runServiceMethods.ByName("WatchRun")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runServiceListSchedulesHandler := connect.NewUnaryHandler(
+		RunServiceListSchedulesProcedure,
+		svc.ListSchedules,
+		connect.WithSchema(runServiceMethods.ByName("ListSchedules")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/bloomery.v1.RunService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case RunServiceStartRunProcedure:
@@ -360,6 +389,8 @@ func NewRunServiceHandler(svc RunServiceHandler, opts ...connect.HandlerOption) 
 			runServiceSendSignalHandler.ServeHTTP(w, r)
 		case RunServiceWatchRunProcedure:
 			runServiceWatchRunHandler.ServeHTTP(w, r)
+		case RunServiceListSchedulesProcedure:
+			runServiceListSchedulesHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -407,6 +438,10 @@ func (UnimplementedRunServiceHandler) SendSignal(context.Context, *connect.Reque
 
 func (UnimplementedRunServiceHandler) WatchRun(context.Context, *connect.Request[v1.WatchRunRequest], *connect.ServerStream[v1.WatchRunResponse]) error {
 	return connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.RunService.WatchRun is not implemented"))
+}
+
+func (UnimplementedRunServiceHandler) ListSchedules(context.Context, *connect.Request[v1.ListSchedulesRequest]) (*connect.Response[v1.ListSchedulesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.RunService.ListSchedules is not implemented"))
 }
 
 // InboxServiceClient is a client for the bloomery.v1.InboxService service.
