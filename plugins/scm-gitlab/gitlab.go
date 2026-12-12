@@ -355,9 +355,9 @@ type mergeRequestHook struct {
 
 // mergeRequestEvent maps a merged merge request to scm.mr.merged with
 // payload {mergeRequest, sha}; other actions are scm.ErrIgnoredEvent.
-func mergeRequestEvent(r *http.Request) (scm.InboundEvent, error) {
+func mergeRequestEvent(body []byte) (scm.InboundEvent, error) {
 	var h mergeRequestHook
-	if err := json.NewDecoder(io.LimitReader(r.Body, maxBody)).Decode(&h); err != nil {
+	if err := json.Unmarshal(body, &h); err != nil {
 		return scm.InboundEvent{}, fmt.Errorf("scm gitlab: decode merge request hook: %w", err)
 	}
 	a := h.ObjectAttributes
@@ -383,8 +383,11 @@ type pipelineHook struct {
 
 // VerifyInboundWebhook implements scm.Provider: X-Gitlab-Token must equal
 // the configured secret. Finished pipelines map to ci.pipeline.succeeded or
-// ci.pipeline.failed with payload {ref, sha, pipelineId}; other events and
-// pipeline states are scm.ErrIgnoredEvent.
+// ci.pipeline.failed with payload {ref, sha, pipelineId}, a merged merge
+// request to scm.mr.merged, labels added to an issue and a new comment on
+// one to an issue event (ADR 0029, ADR 0056), confidential issues included:
+// GitLab sends those only to hooks that enable their own triggers. Other
+// events and states are scm.ErrIgnoredEvent.
 func (p *Provider) VerifyInboundWebhook(r *http.Request) (scm.InboundEvent, error) {
 	ev, err := p.verifyInbound(r)
 	if err == nil {
@@ -404,15 +407,28 @@ func (p *Provider) verifyInbound(r *http.Request) (scm.InboundEvent, error) {
 	if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Gitlab-Token")), []byte(secret)) != 1 {
 		return scm.InboundEvent{}, errors.New("scm gitlab: X-Gitlab-Token does not match")
 	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxBody))
+	if err != nil {
+		return scm.InboundEvent{}, fmt.Errorf("scm gitlab: read webhook: %w", err)
+	}
 	switch r.Header.Get("X-Gitlab-Event") {
 	case "Pipeline Hook":
+		return pipelineEvent(body)
 	case "Merge Request Hook":
-		return mergeRequestEvent(r)
+		return mergeRequestEvent(body)
+	case "Issue Hook", "Confidential Issue Hook":
+		return p.issueHookEvent(r.Context(), body)
+	case "Note Hook", "Confidential Note Hook":
+		return p.noteHookEvent(r.Context(), body)
 	default:
 		return scm.InboundEvent{}, scm.ErrIgnoredEvent
 	}
+}
+
+// pipelineEvent maps a finished pipeline to a CI signal.
+func pipelineEvent(body []byte) (scm.InboundEvent, error) {
 	var h pipelineHook
-	if err := json.NewDecoder(io.LimitReader(r.Body, maxBody)).Decode(&h); err != nil {
+	if err := json.Unmarshal(body, &h); err != nil {
 		return scm.InboundEvent{}, fmt.Errorf("scm gitlab: decode pipeline hook: %w", err)
 	}
 	a := h.ObjectAttributes

@@ -305,7 +305,7 @@ func TestIssueEvents(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, scm.InboundEvent{DeliveryID: "d-9", Issue: &scm.IssueEvent{Kind: scm.IssueLabeled, Sender: "alice", Number: "12",
 		Title: "Add search", Body: "As a user…", URL: "https://github.com/acme/app/issues/12", Author: "carol",
-		Labels: []string{"bug", "bloomery"}, Label: "bloomery"}}, ev)
+		Labels: []string{"bug", "bloomery"}, AddedLabels: []string{"bloomery"}}}, ev)
 
 	ev, err = hook("issue_comment", `{"action":"created","comment":{"body":"/bloomery run feature"},`+issue+
 		`,"sender":{"login":"bloomery[bot]","type":"Bot"}}`)

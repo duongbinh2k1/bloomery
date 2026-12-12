@@ -313,3 +313,112 @@ func TestGitHubIssueTriggersStartRuns(t *testing.T) {
 	_, body = label("", "octocat")
 	require.JSONEq(t, `{"runs":[]}`, body, "unlinking revokes the trigger")
 }
+
+// ADR 0029, ADR 0056: the same issue triggers from GitLab's Issue Hook
+// (labels added) and Note Hook (a new comment on an issue).
+func TestGitLabIssueTriggersStartRuns(t *testing.T) {
+	const secret = "gl-hook-secret"
+	t.Setenv("HOOKS_GITLAB_TOKEN", "glpat-test")
+	t.Setenv("HOOKS_GITLAB_SECRET", secret)
+	fake := gitlabtest.New("glpat-test")
+	t.Cleanup(fake.Close)
+	fake.AddProject("acme/shop", map[string]string{"main": strings.Repeat("a", 40)})
+	fake.AddUser(51, "pm")
+	issue := fake.AddIssue("acme/shop", "Add search")
+	fixtures := filepath.Join(t.TempDir(), "shop.yaml")
+	yaml := strings.NewReplacer("__PROVIDER__", "gitlab", "__REPO__", fake.URL+"/acme/shop.git").Replace(hookFixtures + triageWorkflow)
+	require.NoError(t, os.WriteFile(fixtures, []byte(yaml), 0o600))
+	url, _ := startServerWith(t, func(sc *serveConfig) {
+		sc.SCM = map[string]map[string]any{"local": {}, "gitlab": {"url": fake.URL, "tokenEnv": "HOOKS_GITLAB_TOKEN", "webhookSecretEnv": "HOOKS_GITLAB_SECRET"}}
+		sc.PublicURL = "https://bloomery.example.com"
+	})
+	t.Setenv("BLOOMERY_SERVER", url)
+	mustCLI(t, "apply", "-f", fixtures)
+
+	issueURL := fmt.Sprintf("%s/acme/shop/-/issues/%d", fake.URL, issue)
+	user := func(name string) string {
+		return fmt.Sprintf(`{"id":7,"name":%q,"username":%q,"email":"[REDACTED]"}`, name, name)
+	}
+	deliveries := 0
+	post := func(event, uuid, body string) (int, string) {
+		if uuid == "" {
+			deliveries++
+			uuid = fmt.Sprintf("u-%d", deliveries)
+		}
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, url+"/hooks/gitlab/shop", strings.NewReader(body))
+		require.NoError(t, err)
+		req.Header.Set("X-Gitlab-Token", secret)
+		req.Header.Set("X-Gitlab-Event", event)
+		req.Header.Set("X-Gitlab-Event-UUID", uuid)
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		b, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		return resp.StatusCode, string(b)
+	}
+	note := func(sender, target, text string) (int, string) {
+		return post("Note Hook", "", fmt.Sprintf(`{"object_kind":"note","event_type":"note","user":%s,"project":{"path_with_namespace":"acme/shop"},`+
+			`"object_attributes":{"note":%q,"noteable_type":%q,"system":false,"action":"create","url":"%s#note_1"},`+
+			`"issue":{"iid":%d,"title":"Add search","description":"Users need it","author_id":51,"labels":[]}}`,
+			user(sender), text, target, issueURL, issue))
+	}
+	labels := func(uuid, sender, previous, current string) (int, string) {
+		return post("Issue Hook", uuid, fmt.Sprintf(`{"object_kind":"issue","event_type":"issue","user":%s,"project":{"path_with_namespace":"acme/shop"},`+
+			`"object_attributes":{"iid":%d,"title":"Add search","description":"Users need it","url":%q,"author_id":51,"action":"update"},`+
+			`"labels":%s,"changes":{"labels":{"previous":%s,"current":%s}}}`, user(sender), issue, issueURL, current, previous, current))
+	}
+	added := func(uuid, sender string) (int, string) {
+		return labels(uuid, sender, `[{"title":"API"}]`, `[{"title":"API"},{"title":"ui"},{"title":"Bloomery"}]`)
+	}
+	replies := func() []string { return fake.Project("acme/shop").Issues[0].Notes }
+	lastReply := func() string { r := replies(); require.NotEmpty(t, r); return r[len(r)-1] }
+
+	code, body := note("octocat", "Issue", "/bloomery run triage")
+	require.Equal(t, http.StatusAccepted, code)
+	require.JSONEq(t, `{"runs":[]}`, body)
+	require.Contains(t, lastReply(), "not linked to a Bloomery user", "an unlinked login starts nothing")
+
+	out := mustCLI(t, "identity", "link", "gitlab", "--login", "octocat")
+	_, cmd, ok := strings.Cut(out, "/bloomery link ")
+	require.True(t, ok, out)
+	linkCmd := "/bloomery link " + strings.TrimSpace(cmd)
+	note("mallory", "Issue", linkCmd)
+	require.Contains(t, lastReply(), "not valid for your account", "a copied code is useless")
+	note("octocat", "Issue", linkCmd)
+	require.Contains(t, lastReply(), "@octocat is now linked to Bloomery user admin")
+
+	code, body = added("lbl-1", "octocat")
+	require.Equal(t, http.StatusAccepted, code)
+	var res struct{ Runs []string }
+	require.NoError(t, json.Unmarshal([]byte(body), &res))
+	require.Len(t, res.Runs, 1, "one of the labels added at once starts the workflow that declares it")
+	require.Contains(t, lastReply(), "https://bloomery.example.com/runs/"+res.Runs[0])
+	var run struct {
+		TriggeredBy string         `json:"triggeredBy"`
+		Inputs      map[string]any `json:"inputs"`
+		Source      string         `json:"source"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(mustCLI(t, "run", "get", res.Runs[0], "-o", "json")), &run))
+	require.Equal(t, "admin", run.TriggeredBy, "the run is the linked user's")
+	require.Equal(t, "Add search: Users need it (by octocat)", run.Inputs["requirement"])
+	require.Equal(t, "issue", run.Source)
+
+	_, body = added("lbl-1", "octocat")
+	require.JSONEq(t, `{"duplicate":true}`, body, "a redelivered webhook starts nothing twice")
+
+	n := len(replies())
+	code, body = labels("", "octocat", `[{"title":"Bloomery"},{"title":"ui"}]`, `[{"title":"ui"}]`)
+	require.Equal(t, http.StatusAccepted, code)
+	require.Empty(t, body, "removing a label is acknowledged and ignored")
+	code, body = note("octocat", "MergeRequest", "/bloomery run triage")
+	require.Equal(t, http.StatusAccepted, code)
+	require.Empty(t, body, "a comment on a merge request is acknowledged and ignored")
+	note("octocat", "Issue", "looks good to me")
+	require.Len(t, replies(), n, "ignored events and plain comments get no reply")
+	note("octocat", "Issue", "/bloomery run triage")
+	require.Contains(t, lastReply(), "Started `triage` for admin")
+
+	mustCLI(t, "identity", "unlink", "gitlab")
+	_, body = added("", "octocat")
+	require.JSONEq(t, `{"runs":[]}`, body, "unlinking revokes the trigger")
+}

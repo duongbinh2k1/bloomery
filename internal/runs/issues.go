@@ -261,11 +261,7 @@ func (s *Service) scmIssue(provider string, repo api.RepoRef, ev scm.IssueEvent)
 				s.logger().WarnContext(ctx, "reply on issue", "provider", ref.Provider, "issue", ev.Number, "error", err)
 			}
 		}}
-	var added []string
-	if ev.Label != "" {
-		added = []string{ev.Label}
-	}
-	return src, issueEvent{kind: ev.Kind, sender: ev.Sender, senderIsBot: ev.SenderIsBot, addedLabels: added, comment: ev.Comment,
+	return src, issueEvent{kind: ev.Kind, sender: ev.Sender, senderIsBot: ev.SenderIsBot, addedLabels: ev.AddedLabels, comment: ev.Comment,
 		issue: issueFields{number: ev.Number, title: ev.Title, body: ev.Body, url: ev.URL, author: ev.Author, labels: ev.Labels}}
 }
 

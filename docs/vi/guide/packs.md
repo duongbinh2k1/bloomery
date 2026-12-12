@@ -132,7 +132,7 @@ spec:
 
 | Workflow | Làm gì |
 |---|---|
-| `fix-issue` | Agent xử lý một issue với vòng tự kiểm, reviewer duyệt, rồi mở pull request. Gắn nhãn `bloomery` cho issue GitHub là chạy. Input: `title`, `details`. |
+| `fix-issue` | Agent xử lý một issue với vòng tự kiểm, reviewer duyệt, rồi mở pull request. Gắn nhãn `bloomery` cho issue GitHub hoặc GitLab là chạy. Input: `title`, `details`. |
 | `upgrade-deps` | Agent nâng dependency bằng trình quản lý gói của project, sửa chỗ hỏng và liệt kê các bản nâng trong `docs/upgrades.md`; duyệt và mở pull request như trên. Input: `packages` (không bắt buộc). |
 
 Project dùng pack này cần một `AgentProfile` tên `coder`, ánh xạ `Author`

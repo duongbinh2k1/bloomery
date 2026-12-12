@@ -110,10 +110,12 @@ spec:
 ```
 
 Run được tạo dưới tên user Bloomery đã liên kết với người gắn nhãn hoặc
-comment, nên mỗi người liên kết login GitHub của mình một lần:
+comment, nên mỗi người liên kết login GitHub (hoặc username GitLab, với
+[GitLab](#ket-noi-gitlab)) của mình một lần:
 
 ```bash
 bloomery identity link github --login octocat
+bloomery identity link gitlab --login octocat   # project trên GitLab
 ```
 
 Lệnh in ra một câu `/bloomery link <mã>`. Trong vòng 15 phút, dùng đúng
@@ -122,8 +124,8 @@ dùng được cho login đó. Sau đó, gắn nhãn hoặc comment
 `/bloomery run <workflow>` sẽ chạy workflow, và Bloomery trả lời kèm run.
 Đặt `publicURL` trong server.yaml để câu trả lời có link tới UI.
 `bloomery identity list` xem các liên kết của mình, `bloomery identity
-unlink github` gỡ liên kết của mình; org-admin gỡ được của người khác bằng
-`--user`.
+unlink github` (hoặc `gitlab`) gỡ liên kết của mình; org-admin gỡ được của
+người khác bằng `--user`.
 
 Nội dung issue do người mở issue viết và sẽ đi vào prompt của agent. Hãy
 đọc issue trước khi gắn nhãn, nhất là với repo công khai.
@@ -138,6 +140,50 @@ khiến tấn công khó hơn nhưng không chặn được hẳn; chính sách 
 chặn. Hãy cho run từ issue ít quyền hơn bằng `whenStartedBy` (xem
 [Chính sách](policies.md#quy-tac-cho-run-tu-issue)). `bloomery run get`
 cho biết run đến từ đâu.
+
+## Kết nối GitLab
+
+Provider SCM `gitlab` làm việc với GitLab.com và GitLab tự host, bằng
+token của một service account (`tokenMode: service`) hoặc một project
+access token cho mỗi task (`tokenMode: projectToken`).
+
+1. Cấu hình server, đưa cho nó token và một secret ngẫu nhiên cho
+   webhook:
+
+   ```yaml
+   scm:
+     gitlab: {url: https://gitlab.example.com}   # tokenMode: projectToken
+   ```
+
+   ```bash
+   export GITLAB_TOKEN=…            # scope api
+   export GITLAB_WEBHOOK_SECRET=…
+   ```
+
+2. Trong mỗi project (Settings → Webhooks), thêm webhook tới
+   `https://<bloomery>/hooks/gitlab/<project>` với secret đó làm
+   **Secret token**, cho **Pipeline events** và **Merge request events**,
+   và để chạy run từ issue thì thêm sự kiện issue (**Work item events**;
+   **Issues events** ở bản cũ) và **Comments**. Bloomery kiểm
+   `X-Gitlab-Token` và bỏ qua lần gửi lại có cùng `X-Gitlab-Event-UUID`.
+3. Trỏ project Bloomery tới repository:
+   `repo: {provider: gitlab, url: https://gitlab.example.com/acme/shop.git}`.
+
+Pipeline đã xong thành `ci.pipeline.succeeded` hoặc `ci.pipeline.failed`,
+merge request đã merge được ghi nhận là được chấp nhận. Issue chạy run
+[như trên GitHub](#chay-run-tu-issue) (ADR 0056), với các khác biệt sau:
+
+- GitLab báo một lần đổi nhãn thành một sự kiện, nên gắn nhiều nhãn cùng
+  lúc sẽ chạy mọi workflow có nhãn nằm trong số đó; gỡ nhãn không chạy gì.
+- Chỉ tính comment mới trên issue. Comment trên merge request, comment
+  được sửa và system note đều bị bỏ qua.
+- Issue confidential chỉ tới được Bloomery nếu webhook bật thêm bản
+  confidential của các sự kiện đó. Chỉ bật khi những người đọc được run
+  cũng được phép đọc các issue đó: tiêu đề và nội dung issue thành input
+  của run.
+- GitLab không đánh dấu user bot trong webhook. Câu trả lời của chính
+  Bloomery không bao giờ bắt đầu bằng `/bloomery` nên không chạy gì;
+  đừng liên kết service account với user Bloomery nào.
 
 ## Duyệt trong Slack
 

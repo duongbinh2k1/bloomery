@@ -230,15 +230,23 @@ func issueTo(i *scm.IssueEvent) *pb.IssueEvent {
 	if i == nil {
 		return nil
 	}
-	return &pb.IssueEvent{Kind: i.Kind, Sender: i.Sender, SenderIsBot: i.SenderIsBot, Number: i.Number, Title: i.Title,
-		Body: i.Body, Url: i.URL, Author: i.Author, Labels: i.Labels, Label: i.Label, Comment: i.Comment}
+	out := &pb.IssueEvent{Kind: i.Kind, Sender: i.Sender, SenderIsBot: i.SenderIsBot, Number: i.Number, Title: i.Title,
+		Body: i.Body, Url: i.URL, Author: i.Author, Labels: i.Labels, AddedLabels: i.AddedLabels, Comment: i.Comment}
+	if len(i.AddedLabels) == 1 { // hosts built before ADR 0056 read only label
+		out.Label = i.AddedLabels[0]
+	}
+	return out
 }
 
 func issueFrom(i *pb.IssueEvent) *scm.IssueEvent {
 	if i == nil {
 		return nil
 	}
+	added := i.GetAddedLabels()
+	if len(added) == 0 && i.GetLabel() != "" { // a plugin built before ADR 0056
+		added = []string{i.GetLabel()}
+	}
 	return &scm.IssueEvent{Kind: i.GetKind(), Sender: i.GetSender(), SenderIsBot: i.GetSenderIsBot(), Number: i.GetNumber(),
 		Title: i.GetTitle(), Body: i.GetBody(), URL: i.GetUrl(), Author: i.GetAuthor(), Labels: i.GetLabels(),
-		Label: i.GetLabel(), Comment: i.GetComment()}
+		AddedLabels: added, Comment: i.GetComment()}
 }

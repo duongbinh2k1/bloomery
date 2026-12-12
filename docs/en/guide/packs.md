@@ -132,7 +132,7 @@ spec:
 
 | Workflow | What it does |
 |---|---|
-| `fix-issue` | An agent resolves an issue with the self-verification loop, a reviewer approves, a pull request opens. Labelling a GitHub issue `bloomery` starts it. Inputs: `title`, `details`. |
+| `fix-issue` | An agent resolves an issue with the self-verification loop, a reviewer approves, a pull request opens. Labelling a GitHub or GitLab issue `bloomery` starts it. Inputs: `title`, `details`. |
 | `upgrade-deps` | An agent upgrades dependencies with the project's package manager, fixes what breaks and lists the upgrades in `docs/upgrades.md`; same review and pull request. Input: `packages` (optional). |
 
 A project adopting it supplies an `AgentProfile` named `coder`, maps
