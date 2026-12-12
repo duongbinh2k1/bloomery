@@ -99,6 +99,24 @@ chỉ thị. File không bao giờ được commit, và các tài liệu đã đ
 kê trong attestation đã ký của task. Query nêu tên một source mà project
 không được đọc sẽ làm task fail.
 
+Muốn agent tự tra cứu trong lúc làm việc, thêm `knowledgeSearch`:
+
+```yaml
+  context:
+    knowledgeSearch: {sources: [payments-docs, handbook], maxCalls: 20}
+```
+
+Khi đó runner cấp cho agent một MCP server tên `bloomery-knowledge` với
+hai tool: `search` (một query, tùy chọn kèm source và limit) và `get`
+(đọc cả một tài liệu, theo source và id tài liệu mà lần search trả về).
+Mỗi lần gọi được server kiểm theo cùng quy tắc như query ghim sẵn, chỉ
+trong các source liệt kê ở đây, và được tính vào `maxCalls`; mọi tài
+liệu trả về được liệt kê trong attestation. Nếu agent profile giới hạn
+tool (`allowedTools`), hãy cho phép cả hai tool này; với Claude Code là
+`mcp__bloomery-knowledge__search` và `mcp__bloomery-knowledge__get`.
+Policy `knowledge.requirePinned: true` cấm `knowledgeSearch`, nên project
+nhạy cảm chỉ nhận các query ghim sẵn.
+
 ## Tự kiểm
 
 Với `verify: true`, sau khi agent chạy xong runner chạy các lệnh kiểm của

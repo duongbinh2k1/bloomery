@@ -14,6 +14,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect"
@@ -137,7 +138,9 @@ type execution struct {
 	secretScan string
 	// skills are the bundles installed for the agent (ADR 0025).
 	skills []harness.Skill
-	// knowledge lists the documents given to the agent (ADR 0026).
+	// knowledge lists the documents given to the agent (ADR 0026);
+	// knowMu guards it, the MCP gateway adds to it.
+	knowMu    sync.Mutex
 	knowledge []evidence.KnowledgeRef
 	// mcp routes the task's http MCP servers through the runner's gateway;
 	// mcpBase is the URL prefix the sandbox uses (ADR 0025).

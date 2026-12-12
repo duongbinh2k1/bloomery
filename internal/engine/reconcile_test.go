@@ -315,6 +315,45 @@ func TestReconcile(t *testing.T) {
 				require.Contains(t, tr.Error.Message, `knowledge source "hr" is not in knowledge.allowedSources`)
 				require.Empty(t, d.EnqueueTasks)
 			}},
+		{name: "on-demand knowledge search goes into the JobSpec",
+			snap:  withContext(&api.NodeContext{KnowledgeSearch: &api.KnowledgeSearch{Sources: []string{"adrs"}}}),
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				onlyTransition(t, d, "n1", NodeRunning)
+				require.Equal(t, map[string]any{"search": map[string]any{"sources": []any{"adrs"}, "maxCalls": int64(api.DefaultKnowledgeCalls)}},
+					d.EnqueueTasks[0].JobSpec["knowledge"])
+			}},
+		{name: "knowledge.requirePinned forbids on-demand search",
+			snap: func(s *Snapshot) {
+				withPolicy(map[string]any{"knowledge": map[string]any{"requirePinned": true}})(s)
+				withContext(&api.NodeContext{KnowledgeSearch: &api.KnowledgeSearch{MaxCalls: 5},
+					Knowledge: []api.KnowledgeQuery{{Query: "x"}}})(s)
+			},
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				tr := onlyTransition(t, d, "n1", NodeFailed)
+				require.Contains(t, tr.Error.Message, "knowledge.requirePinned forbids context.knowledgeSearch")
+			}},
+		{name: "knowledge.requirePinned allows pinned queries",
+			snap: func(s *Snapshot) {
+				withPolicy(map[string]any{"knowledge": map[string]any{"requirePinned": true}})(s)
+				withContext(&api.NodeContext{Knowledge: []api.KnowledgeQuery{{Query: "x"}}})(s)
+			},
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				onlyTransition(t, d, "n1", NodeRunning)
+				require.NotContains(t, d.EnqueueTasks[0].JobSpec["knowledge"], "search")
+			}},
+		{name: "on-demand source outside knowledge.allowedSources",
+			snap: func(s *Snapshot) {
+				withPolicy(map[string]any{"knowledge": map[string]any{"allowedSources": []any{"adrs"}}})(s)
+				withContext(&api.NodeContext{KnowledgeSearch: &api.KnowledgeSearch{Sources: []string{"hr"}}})(s)
+			},
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				tr := onlyTransition(t, d, "n1", NodeFailed)
+				require.Contains(t, tr.Error.Message, `knowledge source "hr" is not in knowledge.allowedSources`)
+			}},
 		{name: "knowledge query empty after rendering",
 			snap:  withContext(&api.NodeContext{Knowledge: []api.KnowledgeQuery{{Query: "${{ inputs.blank }}"}}}),
 			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},

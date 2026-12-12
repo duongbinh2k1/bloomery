@@ -305,7 +305,9 @@ A project reads the sources of its own scopes and those shared with it.
 Policy narrows that: `knowledge.allowedSources` lists the names a project
 may read, and `knowledge.maxClassification` caps the classification
 (set `confidential` on a unit, and its projects cannot read `restricted`
-sources). Searching needs the right to start runs in the project.
+sources). `knowledge.requirePinned: true` limits agents to the queries
+pinned on their nodes: no search on demand. Searching needs the right
+to start runs in the project.
 Removed or changed documents stay searchable until the next sync, so
 use short intervals for sensitive sources. Words match as written: the
 search does not stem, so try other forms of a word.

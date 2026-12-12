@@ -67,6 +67,9 @@ type mcpUpstream struct {
 	Headers http.Header
 	// Pins are the reviewed tools (name → mcp.Pin); empty: not pinned.
 	Pins map[string]string
+	// Local serves the server inside the runner instead of forwarding to
+	// URL (the builtin bloomery-knowledge server).
+	Local http.Handler
 }
 
 // mcpRoute is one task's servers and what the gateway saw.
@@ -135,6 +138,11 @@ func (g *mcpGateway) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	up, ok := route.servers[name]
 	if !ok {
 		http.NotFound(w, req)
+		return
+	}
+	if up.Local != nil {
+		req.Body = http.MaxBytesReader(w, req.Body, mcpMaxRequestBytes)
+		up.Local.ServeHTTP(w, req)
 		return
 	}
 	route.serve(req.Context(), w, req, g, name, up)

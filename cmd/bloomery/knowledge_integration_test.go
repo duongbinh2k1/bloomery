@@ -106,6 +106,11 @@ func TestKnowledgeSourcesAreSearchedWithProjectPermissions(t *testing.T) {
 	require.Contains(t, bad("{connector: wiki}"), `knowledge connector "wiki" is not configured`)
 	require.Contains(t, bad("{connector: docs, config: {root: etc}}"), `root "etc" is not configured on the server`)
 	require.Contains(t, bad("{connector: docs, config: {root: notes}, sync: {every: 1m}}"), "at least 5m0s")
+	reserved := filepath.Join(t.TempDir(), "mcp.yaml")
+	require.NoError(t, os.WriteFile(reserved, []byte("apiVersion: bloomery.dev/v1alpha1\nkind: McpServer\n"+
+		"metadata: {name: bloomery-knowledge, scope: org}\nspec: {transport: http, url: https://mcp.example.com/mcp}\n"), 0o600))
+	_, err := runCLI(t, "apply", "-f", reserved)
+	require.ErrorContains(t, err, "the runner's builtin knowledge server")
 
 	search := func(project, query string, extra ...string) []map[string]any {
 		t.Helper()
@@ -132,7 +137,7 @@ func TestKnowledgeSourcesAreSearchedWithProjectPermissions(t *testing.T) {
 	list := mustCLI(t, "knowledge", "list", "--project", "billing")
 	require.Contains(t, list, "no: classified restricted, above policy knowledge.maxClassification confidential")
 	require.Contains(t, list, "project/search (shared)")
-	_, err := runCLI(t, "knowledge", "search", "--project", "billing", "--source", "vault-runbook", "credentials")
+	_, err = runCLI(t, "knowledge", "search", "--project", "billing", "--source", "vault-runbook", "credentials")
 	require.ErrorContains(t, err, `may not read knowledge source "vault-runbook"`)
 
 	_, err = runCLI(t, "knowledge", "search", "--project", "billing", "retries", "--as", "bob", "--users-file", users)

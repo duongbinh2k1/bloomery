@@ -39,7 +39,11 @@ const (
 const (
 	policyAllowedSources    = "knowledge.allowedSources"
 	policyMaxClassification = "knowledge.maxClassification"
+	policyRequirePinned     = "knowledge.requirePinned"
 )
+
+// MaxDocumentChunks bounds what Document returns: about 96 KB of text.
+const MaxDocumentChunks = 64
 
 // Service serves searches and runs the sync loop.
 type Service struct {
@@ -109,6 +113,9 @@ type Query struct {
 	// layer). Its knowledge fields narrow the project's current policy;
 	// they never widen it.
 	TaskPolicy map[string]any
+	// OnDemand marks a search an agent makes while it runs (the runner's
+	// bloomery-knowledge MCP server); knowledge.requirePinned refuses it.
+	OnDemand bool
 }
 
 // Passage is one chunk that matched, with where it comes from.
@@ -145,7 +152,7 @@ func (s *Service) Search(ctx context.Context, actor string, q Query) ([]Passage,
 	if limit == 0 {
 		limit = DefaultLimit
 	}
-	sources, err := s.readable(ctx, actor, q.Project, q.TaskPolicy)
+	sources, err := s.readable(ctx, actor, q.Project, q.TaskPolicy, q.OnDemand)
 	if err != nil {
 		return nil, err
 	}
@@ -179,6 +186,49 @@ func (s *Service) Search(ctx context.Context, actor string, q Query) ([]Passage,
 	return out, nil
 }
 
+// DocumentQuery reads one document of a source on demand.
+type DocumentQuery struct {
+	Project    string
+	Source     string
+	DocID      string
+	TaskPolicy map[string]any
+}
+
+// Document returns a document's chunks in order, as passages, if the
+// project may read its source; truncated is true past MaxDocumentChunks.
+// It is an on-demand read: knowledge.requirePinned refuses it.
+func (s *Service) Document(ctx context.Context, actor string, q DocumentQuery) ([]Passage, bool, error) {
+	ref := "project/" + q.Project
+	if q.Source == "" || q.DocID == "" {
+		return nil, false, resource.Reject(ref, resource.ReasonInvalid, "document", "a source and a document id are required")
+	}
+	sources, err := s.readable(ctx, actor, q.Project, q.TaskPolicy, true)
+	if err != nil {
+		return nil, false, err
+	}
+	i := slices.IndexFunc(sources, func(r readable) bool { return r.src.Name == q.Source && r.reason == "" })
+	if i < 0 {
+		return nil, false, resource.Reject(ref, resource.ReasonInvalid, "source", "project %s may not read knowledge source %q", q.Project, q.Source)
+	}
+	src := sources[i].src
+	rows, err := s.store.Queries().GetKnowledgeDocumentChunks(ctx, db.GetKnowledgeDocumentChunksParams{
+		SourceID: src.ID, DocID: q.DocID, MaxChunks: MaxDocumentChunks + 1})
+	if err != nil {
+		return nil, false, fmt.Errorf("read knowledge document: %w", err)
+	}
+	if len(rows) == 0 {
+		return nil, false, fmt.Errorf("document %q of knowledge source %s: %w", q.DocID, q.Source, resource.ErrNotFound)
+	}
+	truncated := len(rows) > MaxDocumentChunks
+	rows = rows[:min(len(rows), MaxDocumentChunks)]
+	out := make([]Passage, len(rows))
+	for i, r := range rows {
+		out[i] = Passage{Source: src.Name, Scope: src.Scope, DocID: q.DocID, Title: r.Title, URI: r.Uri, Version: r.Version,
+			Digest: r.Digest, Heading: r.Heading, Text: r.Body}
+	}
+	return out, truncated, nil
+}
+
 // readable is a visible source and, when the project may not read it,
 // why not.
 type readable struct {
@@ -189,7 +239,7 @@ type readable struct {
 // readable lists the sources visible from project with the project's
 // policy, then taskPolicy when set, applied, after checking that actor may
 // start runs there.
-func (s *Service) readable(ctx context.Context, actor, project string, taskPolicy map[string]any) ([]readable, error) {
+func (s *Service) readable(ctx context.Context, actor, project string, taskPolicy map[string]any, onDemand bool) ([]readable, error) {
 	ref := "project/" + project
 	d, err := s.authz.Authorize(ctx, authz.Subject{ID: actor}, authz.ActionRunStart, authz.Target{Kind: "Run", Scope: ref})
 	if err != nil {
@@ -205,6 +255,9 @@ func (s *Service) readable(ctx context.Context, actor, project string, taskPolic
 	eff, err := s.resources.ExplainPolicy(ctx, project, "", "")
 	if err != nil {
 		return nil, err
+	}
+	if onDemand && (eff.Values[policyRequirePinned] == true || taskPolicy[policyRequirePinned] == true) {
+		return nil, resource.Reject(ref, resource.ReasonForbidden, "", "policy %s forbids searching knowledge on demand in %s", policyRequirePinned, project)
 	}
 	out := make([]readable, len(srcs))
 	for i, src := range srcs {
@@ -261,7 +314,7 @@ type SourceStatus struct {
 
 // ListSources lists the sources visible from project and their state.
 func (s *Service) ListSources(ctx context.Context, actor, project string) ([]SourceStatus, error) {
-	srcs, err := s.readable(ctx, actor, project, nil)
+	srcs, err := s.readable(ctx, actor, project, nil, false)
 	if err != nil {
 		return nil, err
 	}

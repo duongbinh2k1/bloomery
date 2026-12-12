@@ -282,6 +282,20 @@ type NodeContext struct {
 	// the passages are written to the workspace and listed in the task
 	// attestation (ADR 0026).
 	Knowledge []KnowledgeQuery `json:"knowledge,omitempty" jsonschema:"maxItems=5"`
+	// KnowledgeSearch lets the agent search on demand through the
+	// runner's bloomery-knowledge MCP server (ADR 0026). Policy
+	// knowledge.requirePinned forbids it.
+	KnowledgeSearch *KnowledgeSearch `json:"knowledgeSearch,omitempty"`
+}
+
+// KnowledgeSearch bounds an agent's on-demand knowledge search.
+type KnowledgeSearch struct {
+	// Sources narrows every search to these source names; empty means
+	// every source the project may read.
+	Sources []string `json:"sources,omitempty"`
+	// MaxCalls caps the search and get calls of one task
+	// (DefaultKnowledgeCalls when 0).
+	MaxCalls int `json:"maxCalls,omitempty" jsonschema:"minimum=1,maximum=100"`
 }
 
 // KnowledgeQuery is a search in the project's knowledge sources.
@@ -301,7 +315,13 @@ const (
 	DefaultKnowledgePassages = 8
 	MaxNodeKnowledgePassages = 20
 	MaxKnowledgeQueryBytes   = 1000
+	DefaultKnowledgeCalls    = 20
+	MaxKnowledgeCalls        = 100
 )
+
+// ReservedKnowledgeMCPServer names the runner's builtin MCP server for
+// knowledge search; no McpServer resource may take the name (ADR 0026).
+const ReservedKnowledgeMCPServer = "bloomery-knowledge"
 
 // Approvers says who must approve a human node and how many.
 type Approvers struct {

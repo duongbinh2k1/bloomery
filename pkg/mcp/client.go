@@ -55,6 +55,20 @@ func (c *Client) ListTools(ctx context.Context) ([]Tool, error) {
 	}
 }
 
+// CallTool calls a tool on an initialized session (ListTools initializes
+// one) and returns its result.
+func (c *Client) CallTool(ctx context.Context, name string, arguments any) (ToolResult, error) {
+	raw, err := c.call(ctx, "tools/call", map[string]any{"name": name, "arguments": arguments})
+	if err != nil {
+		return ToolResult{}, err
+	}
+	var res ToolResult
+	if err := json.Unmarshal(raw, &res); err != nil {
+		return ToolResult{}, fmt.Errorf("mcp: decode tools/call: %w", err)
+	}
+	return res, nil
+}
+
 func (c *Client) notify(ctx context.Context, method string) error {
 	resp, err := c.post(ctx, Message{JSONRPC: "2.0", Method: method})
 	if err != nil {

@@ -8,6 +8,11 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Agents search company knowledge on demand (ADR 0026 step C):
+  `context.knowledgeSearch` on an agent node gives it the runner's builtin
+  `bloomery-knowledge` MCP server (`search`, `get`), checked by the server
+  per call with the same rules and listed in the attestation. Policy
+  `knowledge.requirePinned` forbids it.
 - Agents read company knowledge (ADR 0026 step B): `context.knowledge` on
   an agent node lists queries; the runner resolves them when the task
   starts, as the user who started the run and within the project's and

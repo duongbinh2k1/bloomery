@@ -88,3 +88,12 @@ JOIN knowledge_documents d ON d.source_id = c.source_id AND d.doc_id = c.doc_id,
 WHERE c.source_id = ANY(sqlc.arg(source_ids)::uuid[]) AND c.tsv @@ q.query
 ORDER BY score DESC, c.source_id, c.doc_id, c.seq
 LIMIT sqlc.arg(max_results);
+
+-- name: GetKnowledgeDocumentChunks :many
+-- A document's chunks in order, for reading it whole (ADR 0026).
+SELECT c.seq, c.heading, c.body, d.version, d.digest, d.uri, d.title
+FROM knowledge_chunks c
+JOIN knowledge_documents d ON d.source_id = c.source_id AND d.doc_id = c.doc_id
+WHERE c.source_id = sqlc.arg(source_id) AND c.doc_id = sqlc.arg(doc_id)
+ORDER BY c.seq
+LIMIT sqlc.arg(max_chunks);

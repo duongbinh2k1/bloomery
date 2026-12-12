@@ -258,10 +258,35 @@ func (b *builder) agentSection(spec api.Node, pv policyView, prompt string) (map
 // node now. Nodes without queries get no section, so their JobSpec is
 // unchanged.
 func (b *builder) knowledgeSection(c *api.NodeContext, vars expr.Vars, pv policyView) (map[string]any, *Error) {
-	if c == nil || len(c.Knowledge) == 0 {
+	if c == nil || (len(c.Knowledge) == 0 && c.KnowledgeSearch == nil) {
 		return nil, nil
 	}
 	allowed, limited := pv.list("knowledge.allowedSources")
+	checkSources := func(sources []string) *Error {
+		for _, src := range sources {
+			if limited && !slices.Contains(allowed, src) {
+				return policyErr("policy: knowledge source %q is not in knowledge.allowedSources %v", src, allowed)
+			}
+		}
+		return nil
+	}
+	section := map[string]any{}
+	if s := c.KnowledgeSearch; s != nil {
+		if pv.bool("knowledge.requirePinned") {
+			return nil, policyErr("policy: knowledge.requirePinned forbids context.knowledgeSearch; pin queries in context.knowledge instead")
+		}
+		if e := checkSources(s.Sources); e != nil {
+			return nil, e
+		}
+		calls := s.MaxCalls
+		if calls == 0 {
+			calls = api.DefaultKnowledgeCalls
+		}
+		section["search"] = map[string]any{"sources": toAny(nonNil(s.Sources)), "maxCalls": int64(calls)}
+	}
+	if len(c.Knowledge) == 0 {
+		return section, nil
+	}
 	queries := make([]any, 0, len(c.Knowledge))
 	for i, q := range c.Knowledge {
 		text, e := b.render(q.Query, vars)
@@ -275,10 +300,8 @@ func (b *builder) knowledgeSection(c *api.NodeContext, vars expr.Vars, pv policy
 		case len(text) > api.MaxKnowledgeQueryBytes:
 			return nil, &Error{Code: ErrCodeExpression, Message: fmt.Sprintf("context.knowledge[%d].query is longer than %d bytes after rendering", i, api.MaxKnowledgeQueryBytes)}
 		}
-		for _, src := range q.Sources {
-			if limited && !slices.Contains(allowed, src) {
-				return nil, policyErr("policy: knowledge source %q is not in knowledge.allowedSources %v", src, allowed)
-			}
+		if e := checkSources(q.Sources); e != nil {
+			return nil, e
 		}
 		k := q.K
 		if k == 0 {
@@ -286,7 +309,8 @@ func (b *builder) knowledgeSection(c *api.NodeContext, vars expr.Vars, pv policy
 		}
 		queries = append(queries, map[string]any{"query": text, "sources": toAny(nonNil(q.Sources)), "k": int64(k)})
 	}
-	return map[string]any{"queries": queries}, nil
+	section["queries"] = queries
+	return section, nil
 }
 
 func (b *builder) verifySection(spec api.Node, pv policyView) map[string]any {

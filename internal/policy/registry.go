@@ -161,6 +161,9 @@ func DefaultFields() []Field {
 		// The strictest classification wins: levels run from the most to
 		// the least sensitive data a project may read (ADR 0026).
 		{Path: "knowledge.maxClassification", Op: Ordered, Type: TypeEnum, Levels: classificationLevels},
+		// Agents read only the passages pinned on their node, no search
+		// on demand through the runner's MCP gateway (ADR 0026).
+		{Path: "knowledge.requirePinned", Op: StickyTrue, Type: TypeBool},
 	}
 }
 

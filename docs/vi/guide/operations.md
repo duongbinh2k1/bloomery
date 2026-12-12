@@ -296,8 +296,9 @@ Một project đọc được source ở các scope của chính nó và source 
 sẻ với nó. Policy thu hẹp phạm vi đó: `knowledge.allowedSources` liệt kê
 tên source project được đọc, còn `knowledge.maxClassification` giới hạn
 classification (đặt `confidential` ở một unit thì các project bên dưới
-không đọc được source `restricted`). Muốn tìm thì phải có quyền khởi động
-run trong project. Tài liệu bị xóa hoặc sửa vẫn tìm thấy được cho tới lần
+không đọc được source `restricted`). `knowledge.requirePinned: true` chỉ
+cho agent dùng các query ghim sẵn trên node: không tìm kiếm on-demand.
+Muốn tìm thì phải có quyền khởi động run trong project. Tài liệu bị xóa hoặc sửa vẫn tìm thấy được cho tới lần
 sync kế tiếp, nên hãy dùng chu kỳ ngắn cho source nhạy cảm. Từ khóa được
 khớp đúng như khi viết: tìm kiếm không stemming, nên hãy thử các dạng
 khác của từ.

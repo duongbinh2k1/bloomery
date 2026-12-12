@@ -62,7 +62,7 @@ func (x *execution) statement(res *bloomeryv1.TaskResult) (evidence.Statement, e
 		for _, sk := range x.skills {
 			p.Skills = append(p.Skills, evidence.SkillRef{Name: sk.Name, Digest: sk.Digest})
 		}
-		p.Knowledge = x.knowledge
+		p.Knowledge = x.knowledgeRead()
 		if x.mcp != nil {
 			_, p.MCP = x.mcp.report()
 		}

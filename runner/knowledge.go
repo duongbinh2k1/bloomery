@@ -24,6 +24,12 @@ type knowledgeSection struct {
 	Queries []struct {
 		Query string `json:"query"`
 	} `json:"queries"`
+	// Search lets the agent search on demand through the runner's
+	// bloomery-knowledge MCP server.
+	Search *struct {
+		Sources  []string `json:"sources"`
+		MaxCalls int      `json:"maxCalls"`
+	} `json:"search"`
 }
 
 // knowledgeNote is added to the system prompt when passages were written.
@@ -53,9 +59,9 @@ func (x *execution) fetchKnowledge(ctx context.Context, sb sandbox.Sandbox) (str
 	if err := sb.PutFiles(ctx, []sandbox.File{{Path: knowledgePath, Mode: 0o644, Data: []byte(renderKnowledge(results))}}); err != nil {
 		return "", fail("knowledge_failed", "write %s: %v", knowledgePath, err)
 	}
-	x.knowledge = knowledgeRefs(results)
+	x.recordKnowledge(knowledgeRefs(results))
 	x.system(ctx, "knowledge: %d passage(s) from %d document(s) for %d query(ies) in %s",
-		countPassages(results), len(x.knowledge), len(results), knowledgePath)
+		countPassages(results), len(knowledgeRefs(results)), len(results), knowledgePath)
 	return knowledgeNote, nil
 }
 
@@ -71,46 +77,84 @@ func renderKnowledge(results []*bloomeryv1.KnowledgeResult) string {
 		if len(r.GetPassages()) == 0 {
 			b.WriteString("\nNo passages matched.\n")
 		}
-		for i, p := range r.GetPassages() {
-			title := p.GetTitle()
-			if h := p.GetHeading(); h != "" && h != title {
-				title = h
-			}
-			fmt.Fprintf(&b, "\n### %d. %s\n\n", i+1, oneLine(title))
-			fmt.Fprintf(&b, "Source: %s (%s), document %s, version %s\n", p.GetSource(), p.GetSourceScope(),
-				oneLine(p.GetDocumentId()), p.GetVersion())
-			if u := p.GetUri(); u != "" {
-				fmt.Fprintf(&b, "Link: %s\n", oneLine(u))
-			}
-			b.WriteString("\n")
-			for _, line := range strings.Split(strings.TrimRight(p.GetText(), "\n"), "\n") {
-				b.WriteString(strings.TrimRight("> "+line, " ") + "\n")
-			}
-		}
+		writePassages(&b, "###", r.GetPassages())
 	}
 	return b.String()
+}
+
+// writePassages writes numbered passages under headings of the given
+// level, each quoted with where it comes from.
+func writePassages(b *strings.Builder, level string, passages []*bloomeryv1.KnowledgePassage) {
+	for i, p := range passages {
+		title := p.GetTitle()
+		if h := p.GetHeading(); h != "" && h != title {
+			title = h
+		}
+		fmt.Fprintf(b, "\n%s %d. %s\n\n", level, i+1, oneLine(title))
+		fmt.Fprintf(b, "Source: %s (%s), document %s, version %s\n", p.GetSource(), p.GetSourceScope(),
+			oneLine(p.GetDocumentId()), p.GetVersion())
+		if u := p.GetUri(); u != "" {
+			fmt.Fprintf(b, "Link: %s\n", oneLine(u))
+		}
+		b.WriteString("\n")
+		for _, line := range strings.Split(strings.TrimRight(p.GetText(), "\n"), "\n") {
+			b.WriteString(strings.TrimRight("> "+line, " ") + "\n")
+		}
+	}
 }
 
 // oneLine keeps document-provided text from starting a heading or line of
 // its own outside the quoted blocks.
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
-// knowledgeRefs lists each document read once, in a stable order.
+// knowledgeRefs lists the documents of results' passages.
 func knowledgeRefs(results []*bloomeryv1.KnowledgeResult) []evidence.KnowledgeRef {
-	var out []evidence.KnowledgeRef
+	var ps []*bloomeryv1.KnowledgePassage
 	for _, r := range results {
-		for _, p := range r.GetPassages() {
-			ref := evidence.KnowledgeRef{Source: p.GetSource(), Scope: p.GetSourceScope(), Document: p.GetDocumentId(),
-				Version: p.GetVersion(), Digest: p.GetDigest()}
-			if !slices.Contains(out, ref) {
-				out = append(out, ref)
-			}
+		ps = append(ps, r.GetPassages()...)
+	}
+	return passageRefs(nil, ps)
+}
+
+// passageRefs adds the documents of passages to refs, each document once,
+// in a stable order.
+func passageRefs(refs []evidence.KnowledgeRef, passages []*bloomeryv1.KnowledgePassage) []evidence.KnowledgeRef {
+	out := slices.Clone(refs)
+	for _, p := range passages {
+		ref := evidence.KnowledgeRef{Source: p.GetSource(), Scope: p.GetSourceScope(), Document: p.GetDocumentId(),
+			Version: p.GetVersion(), Digest: p.GetDigest()}
+		if !slices.Contains(out, ref) {
+			out = append(out, ref)
 		}
 	}
 	slices.SortFunc(out, func(a, b evidence.KnowledgeRef) int {
-		return strings.Compare(a.Scope+"\x00"+a.Source+"\x00"+a.Document, b.Scope+"\x00"+b.Source+"\x00"+b.Document)
+		return strings.Compare(a.Scope+"\x00"+a.Source+"\x00"+a.Document+"\x00"+a.Version,
+			b.Scope+"\x00"+b.Source+"\x00"+b.Document+"\x00"+b.Version)
 	})
 	return out
+}
+
+// recordKnowledge adds documents the agent was given to the task's list
+// for the attestation. The MCP gateway calls it concurrently.
+func (x *execution) recordKnowledge(refs []evidence.KnowledgeRef) {
+	x.knowMu.Lock()
+	defer x.knowMu.Unlock()
+	for _, r := range refs {
+		if !slices.Contains(x.knowledge, r) {
+			x.knowledge = append(x.knowledge, r)
+		}
+	}
+	slices.SortFunc(x.knowledge, func(a, b evidence.KnowledgeRef) int {
+		return strings.Compare(a.Scope+"\x00"+a.Source+"\x00"+a.Document+"\x00"+a.Version,
+			b.Scope+"\x00"+b.Source+"\x00"+b.Document+"\x00"+b.Version)
+	})
+}
+
+// knowledgeRead is the documents recorded so far.
+func (x *execution) knowledgeRead() []evidence.KnowledgeRef {
+	x.knowMu.Lock()
+	defer x.knowMu.Unlock()
+	return slices.Clone(x.knowledge)
 }
 
 func countPassages(results []*bloomeryv1.KnowledgeResult) int {

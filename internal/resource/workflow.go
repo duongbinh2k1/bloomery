@@ -398,6 +398,12 @@ func (v *wfValidator) checkContext(path string, c *api.NodeContext, env *expr.En
 	if len(c.Knowledge) > api.MaxNodeKnowledgeQueries {
 		v.addf(path+".knowledge", "at most %d queries", api.MaxNodeKnowledgeQueries)
 	}
+	if s := c.KnowledgeSearch; s != nil {
+		if s.MaxCalls < 0 || s.MaxCalls > api.MaxKnowledgeCalls {
+			v.addf(path+".knowledgeSearch.maxCalls", "between 1 and %d", api.MaxKnowledgeCalls)
+		}
+		v.checkSourceNames(path+".knowledgeSearch.sources", s.Sources)
+	}
 	for i, q := range c.Knowledge {
 		p := fmt.Sprintf("%s.knowledge[%d]", path, i)
 		if v.require(p+".query", strings.TrimSpace(q.Query)) {
@@ -406,13 +412,17 @@ func (v *wfValidator) checkContext(path string, c *api.NodeContext, env *expr.En
 		if q.K < 0 || q.K > api.MaxNodeKnowledgePassages {
 			v.addf(p+".k", "between 1 and %d", api.MaxNodeKnowledgePassages)
 		}
-		for j, s := range q.Sources {
-			if !api.ValidName(s) {
-				v.addf(fmt.Sprintf("%s.sources[%d]", p, j), "%q is not a resource name", s)
-			}
-			if slices.Index(q.Sources, s) != j {
-				v.addf(fmt.Sprintf("%s.sources[%d]", p, j), "%q is listed twice", s)
-			}
+		v.checkSourceNames(p+".sources", q.Sources)
+	}
+}
+
+func (v *wfValidator) checkSourceNames(path string, sources []string) {
+	for j, s := range sources {
+		if !api.ValidName(s) {
+			v.addf(fmt.Sprintf("%s[%d]", path, j), "%q is not a resource name", s)
+		}
+		if slices.Index(sources, s) != j {
+			v.addf(fmt.Sprintf("%s[%d]", path, j), "%q is listed twice", s)
 		}
 	}
 }

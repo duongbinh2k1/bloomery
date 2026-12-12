@@ -1,6 +1,6 @@
 # 0026. Knowledge sources: permission-aware retrieval for agents
 
-- Status: accepted (2026-12-12; steps A and B built, see "Steps")
+- Status: accepted (2026-12-12; steps A to C built, see "Steps")
 - Date: 2026-12-11
 - Milestone: v0.2
 
@@ -129,8 +129,16 @@ without a person approving it.
   project's current policy and the task's frozen policy; passages go to
   `.bloomery/knowledge.md` as quoted text (never committed), and the
   documents read are listed in the task attestation (`knowledge`).
-- **C:** the `bloomery-knowledge` MCP server in the runner's gateway and
-  `knowledge.requirePinned`.
+- **C (built):** `context.knowledgeSearch: {sources, maxCalls}` on agent
+  nodes; the runner serves `bloomery-knowledge` (`search`, `get`) inside
+  its MCP gateway and forwards each call with its lease
+  (`SearchKnowledgeForTask`, `GetKnowledgeDocument`); the server answers
+  only for tasks whose JobSpec declares the search, within its sources;
+  `knowledge.requirePinned` fails such nodes at task creation and is
+  checked again on every call. The node declares on-demand search rather
+  than the agent profile listing a reserved MCP server: what a project
+  may read is a property of the workflow step, and the policy check stays
+  in the reconciler.
 - **D:** lessons.
 - Later: per-document ACLs, pgvector, more connectors (Confluence).
 

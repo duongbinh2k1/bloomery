@@ -195,6 +195,60 @@ func (q *Queries) FinishKnowledgeSync(ctx context.Context, arg FinishKnowledgeSy
 	return result.RowsAffected(), nil
 }
 
+const getKnowledgeDocumentChunks = `-- name: GetKnowledgeDocumentChunks :many
+SELECT c.seq, c.heading, c.body, d.version, d.digest, d.uri, d.title
+FROM knowledge_chunks c
+JOIN knowledge_documents d ON d.source_id = c.source_id AND d.doc_id = c.doc_id
+WHERE c.source_id = $1 AND c.doc_id = $2
+ORDER BY c.seq
+LIMIT $3
+`
+
+type GetKnowledgeDocumentChunksParams struct {
+	SourceID  pgtype.UUID
+	DocID     string
+	MaxChunks int32
+}
+
+type GetKnowledgeDocumentChunksRow struct {
+	Seq     int32
+	Heading string
+	Body    string
+	Version string
+	Digest  string
+	Uri     string
+	Title   string
+}
+
+// A document's chunks in order, for reading it whole (ADR 0026).
+func (q *Queries) GetKnowledgeDocumentChunks(ctx context.Context, arg GetKnowledgeDocumentChunksParams) ([]GetKnowledgeDocumentChunksRow, error) {
+	rows, err := q.db.Query(ctx, getKnowledgeDocumentChunks, arg.SourceID, arg.DocID, arg.MaxChunks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetKnowledgeDocumentChunksRow{}
+	for rows.Next() {
+		var i GetKnowledgeDocumentChunksRow
+		if err := rows.Scan(
+			&i.Seq,
+			&i.Heading,
+			&i.Body,
+			&i.Version,
+			&i.Digest,
+			&i.Uri,
+			&i.Title,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertKnowledgeChunks = `-- name: InsertKnowledgeChunks :exec
 INSERT INTO knowledge_chunks (source_id, doc_id, seq, heading, body)
 SELECT $1::uuid, $2::text,

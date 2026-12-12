@@ -31,6 +31,12 @@ service RunnerService {
   // FetchKnowledge resolves the leased task's knowledge queries, frozen in
   // its JobSpec, with the run's principal and the task's policy (ADR 0026).
   rpc FetchKnowledge(FetchKnowledgeRequest) returns (FetchKnowledgeResponse);
+  // SearchKnowledgeForTask answers the agent's on-demand search through the
+  // runner's bloomery-knowledge MCP server. The leased task's JobSpec must
+  // allow it (knowledge.search); sources stay within the ones it names.
+  rpc SearchKnowledgeForTask(SearchKnowledgeForTaskRequest) returns (SearchKnowledgeForTaskResponse);
+  // GetKnowledgeDocument reads one document whole, on the same terms.
+  rpc GetKnowledgeDocument(GetKnowledgeDocumentRequest) returns (GetKnowledgeDocumentResponse);
 }
 
 message RunnerCapabilities {
@@ -211,4 +217,31 @@ message KnowledgeResult {
 
 message FetchKnowledgeResponse {
   repeated KnowledgeResult results = 1;
+}
+
+message SearchKnowledgeForTaskRequest {
+  string task_id = 1;
+  string lease_id = 2;
+  string query = 3;
+  // Empty: the sources the JobSpec allows.
+  repeated string sources = 4;
+  int32 limit = 5;
+}
+
+message SearchKnowledgeForTaskResponse {
+  repeated KnowledgePassage passages = 1;
+}
+
+message GetKnowledgeDocumentRequest {
+  string task_id = 1;
+  string lease_id = 2;
+  string source = 3;
+  string document_id = 4;
+}
+
+message GetKnowledgeDocumentResponse {
+  // The document's chunks in order.
+  repeated KnowledgePassage passages = 1;
+  // True when the document is longer than what was returned.
+  bool truncated = 2;
 }

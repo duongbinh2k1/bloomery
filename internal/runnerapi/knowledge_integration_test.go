@@ -23,7 +23,15 @@ type searchCall struct {
 }
 
 // fakeSearcher records searches and answers each with one passage.
-type fakeSearcher struct{ calls []searchCall }
+type fakeSearcher struct {
+	calls []searchCall
+	docs  []knowledge.DocumentQuery
+}
+
+func (s *fakeSearcher) Document(_ context.Context, actor string, q knowledge.DocumentQuery) ([]knowledge.Passage, bool, error) {
+	s.docs = append(s.docs, q)
+	return []knowledge.Passage{{Source: q.Source, DocID: q.DocID, Text: actor}}, true, nil
+}
 
 func (s *fakeSearcher) Search(_ context.Context, actor string, q knowledge.Query) ([]knowledge.Passage, error) {
 	s.calls = append(s.calls, searchCall{actor, q})
@@ -92,4 +100,72 @@ func TestFetchKnowledgeWithoutQueries(t *testing.T) {
 	require.Empty(t, got)
 	_, err = f.svc.FetchKnowledge(ctx, r1, audit.UUIDString(l.Task.ID), "not-a-uuid")
 	require.Equal(t, resource.ReasonInvalid, reason(err))
+}
+
+// TestSearchKnowledgeForTask (ADR 0026 step C): on-demand calls need
+// context.knowledgeSearch in the leased JobSpec, stay within its sources,
+// and are marked on demand so knowledge.requirePinned applies.
+func TestSearchKnowledgeForTask(t *testing.T) {
+	searcher := &fakeSearcher{}
+	f := setup(t, Options{PollInterval: 20 * time.Millisecond, Knowledge: searcher})
+	ctx := t.Context()
+	var m map[string]any
+	require.NoError(t, json.Unmarshal([]byte(`{"kind":"Workflow","metadata":{"name":"explore","scope":"project/code"},
+	  "spec":{"start":"impl","nodes":{"impl":{"type":"agent","agent":"coder","sandbox":"box","prompt":"go",
+	    "context":{"knowledgeSearch":{"sources":["adrs","handbook"],"maxCalls":5}}}}}}`), &m))
+	m["apiVersion"] = api.APIVersion
+	obj, err := api.Parse(m)
+	require.NoError(t, err)
+	_, err = f.res.Apply(ctx, "bootstrap", obj, false)
+	require.NoError(t, err)
+	r1, r2 := f.register(t, "r1"), f.register(t, "r2")
+	_, err = f.runs.StartRun(ctx, "cody", "", "code", "explore", nil)
+	require.NoError(t, err)
+	f.settle(t)
+	l, err := f.svc.Lease(ctx, r1, 0)
+	require.NoError(t, err)
+	tid := audit.UUIDString(l.Task.ID)
+
+	_, err = f.svc.SearchKnowledgeForTask(ctx, r1, tid, l.LeaseID, "refunds", nil, 50)
+	require.NoError(t, err)
+	c := searcher.calls[0]
+	require.Equal(t, "cody", c.actor)
+	require.Equal(t, []string{"adrs", "handbook"}, c.q.Sources, "no sources asked: the node's")
+	require.Equal(t, api.MaxNodeKnowledgePassages, c.q.Limit)
+	require.True(t, c.q.OnDemand)
+	_, err = f.svc.SearchKnowledgeForTask(ctx, r1, tid, l.LeaseID, "refunds", []string{"adrs"}, 0)
+	require.NoError(t, err)
+	require.Equal(t, []string{"adrs"}, searcher.calls[1].q.Sources)
+	_, err = f.svc.SearchKnowledgeForTask(ctx, r1, tid, l.LeaseID, "pay", []string{"hr"}, 0)
+	require.Equal(t, resource.ReasonForbidden, reason(err), "outside the node's sources")
+
+	ps, truncated, err := f.svc.GetKnowledgeDocument(ctx, r1, tid, l.LeaseID, "handbook", "payments.md")
+	require.NoError(t, err)
+	require.True(t, truncated)
+	require.Equal(t, "cody", ps[0].Text, "read as the run's principal")
+	require.Equal(t, "code", searcher.docs[0].Project)
+	_, _, err = f.svc.GetKnowledgeDocument(ctx, r1, tid, l.LeaseID, "hr", "x.md")
+	require.Equal(t, resource.ReasonForbidden, reason(err))
+	_, err = f.svc.SearchKnowledgeForTask(ctx, r2, tid, l.LeaseID, "refunds", nil, 0)
+	require.ErrorIs(t, err, ErrLeaseLost)
+	require.Len(t, searcher.calls, 2)
+}
+
+// A task whose node does not declare knowledgeSearch cannot search.
+func TestSearchKnowledgeForTaskNeedsTheNodeToAllowIt(t *testing.T) {
+	searcher := &fakeSearcher{}
+	f := setup(t, Options{PollInterval: 20 * time.Millisecond, Knowledge: searcher})
+	ctx := t.Context()
+	r1 := f.register(t, "r1")
+	_, err := f.runs.StartRun(ctx, "cody", "", "code", "build", nil)
+	require.NoError(t, err)
+	f.settle(t)
+	l, err := f.svc.Lease(ctx, r1, 0)
+	require.NoError(t, err)
+	_, err = f.svc.SearchKnowledgeForTask(ctx, r1, audit.UUIDString(l.Task.ID), l.LeaseID, "refunds", nil, 0)
+	require.Equal(t, resource.ReasonForbidden, reason(err))
+	_, _, err = f.svc.GetKnowledgeDocument(ctx, r1, audit.UUIDString(l.Task.ID), l.LeaseID, "adrs", "x.md")
+	require.Equal(t, resource.ReasonForbidden, reason(err))
+	require.Empty(t, searcher.calls)
+	require.Empty(t, searcher.docs)
 }

@@ -1,0 +1,26 @@
+{
+  "values": {
+    "knowledge.requirePinned": true
+  },
+  "mandatory": {
+    "knowledge.requirePinned": true
+  },
+  "explain": {
+    "knowledge.requirePinned": {
+      "value": true,
+      "valueLayer": "unit/payments",
+      "mandatory": true,
+      "mandatoryLayer": "unit/payments"
+    }
+  },
+  "violations": [
+    {
+      "field": "knowledge.requirePinned",
+      "layer": "project/core-gl",
+      "value": false,
+      "limit": true,
+      "limitLayer": "unit/payments",
+      "op": "stickyTrue"
+    }
+  ]
+}

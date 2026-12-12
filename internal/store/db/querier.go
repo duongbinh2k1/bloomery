@@ -79,6 +79,8 @@ type Querier interface {
 	GetAttestation(ctx context.Context, arg GetAttestationParams) (Attestation, error)
 	GetIdempotency(ctx context.Context, arg GetIdempotencyParams) (IdempotencyKey, error)
 	GetIdentityByLogin(ctx context.Context, arg GetIdentityByLoginParams) (ScmIdentity, error)
+	// A document's chunks in order, for reading it whole (ADR 0026).
+	GetKnowledgeDocumentChunks(ctx context.Context, arg GetKnowledgeDocumentChunksParams) ([]GetKnowledgeDocumentChunksRow, error)
 	GetLiveAPIToken(ctx context.Context, arg GetLiveAPITokenParams) (ApiToken, error)
 	GetLiveOrganization(ctx context.Context) (Resource, error)
 	GetLiveProject(ctx context.Context, name string) (Resource, error)

@@ -414,6 +414,9 @@ var hexPin = regexp.MustCompile(`^[0-9a-f]{64}$`)
 // mcpServer checks the transport's fields and the pins (ADR 0025).
 func (a *admitter) mcpServer() error {
 	ref := a.obj.Ref()
+	if a.obj.Metadata.Name == api.ReservedKnowledgeMCPServer {
+		return reject(ref, ReasonInvalid, "metadata.name", "%q is the runner's builtin knowledge server; use context.knowledgeSearch on a node", api.ReservedKnowledgeMCPServer)
+	}
 	spec, err := api.DecodeSpec[api.McpServerSpec](a.obj)
 	if err != nil {
 		return reject(ref, ReasonInvalid, "spec", "%v", err)

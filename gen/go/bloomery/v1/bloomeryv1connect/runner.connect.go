@@ -54,6 +54,12 @@ const (
 	// RunnerServiceFetchKnowledgeProcedure is the fully-qualified name of the RunnerService's
 	// FetchKnowledge RPC.
 	RunnerServiceFetchKnowledgeProcedure = "/bloomery.v1.RunnerService/FetchKnowledge"
+	// RunnerServiceSearchKnowledgeForTaskProcedure is the fully-qualified name of the RunnerService's
+	// SearchKnowledgeForTask RPC.
+	RunnerServiceSearchKnowledgeForTaskProcedure = "/bloomery.v1.RunnerService/SearchKnowledgeForTask"
+	// RunnerServiceGetKnowledgeDocumentProcedure is the fully-qualified name of the RunnerService's
+	// GetKnowledgeDocument RPC.
+	RunnerServiceGetKnowledgeDocumentProcedure = "/bloomery.v1.RunnerService/GetKnowledgeDocument"
 )
 
 // RunnerServiceClient is a client for the bloomery.v1.RunnerService service.
@@ -78,6 +84,12 @@ type RunnerServiceClient interface {
 	// FetchKnowledge resolves the leased task's knowledge queries, frozen in
 	// its JobSpec, with the run's principal and the task's policy (ADR 0026).
 	FetchKnowledge(context.Context, *connect.Request[v1.FetchKnowledgeRequest]) (*connect.Response[v1.FetchKnowledgeResponse], error)
+	// SearchKnowledgeForTask answers the agent's on-demand search through the
+	// runner's bloomery-knowledge MCP server. The leased task's JobSpec must
+	// allow it (knowledge.search); sources stay within the ones it names.
+	SearchKnowledgeForTask(context.Context, *connect.Request[v1.SearchKnowledgeForTaskRequest]) (*connect.Response[v1.SearchKnowledgeForTaskResponse], error)
+	// GetKnowledgeDocument reads one document whole, on the same terms.
+	GetKnowledgeDocument(context.Context, *connect.Request[v1.GetKnowledgeDocumentRequest]) (*connect.Response[v1.GetKnowledgeDocumentResponse], error)
 }
 
 // NewRunnerServiceClient constructs a client for the bloomery.v1.RunnerService service. By default,
@@ -139,19 +151,33 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("FetchKnowledge")),
 			connect.WithClientOptions(opts...),
 		),
+		searchKnowledgeForTask: connect.NewClient[v1.SearchKnowledgeForTaskRequest, v1.SearchKnowledgeForTaskResponse](
+			httpClient,
+			baseURL+RunnerServiceSearchKnowledgeForTaskProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("SearchKnowledgeForTask")),
+			connect.WithClientOptions(opts...),
+		),
+		getKnowledgeDocument: connect.NewClient[v1.GetKnowledgeDocumentRequest, v1.GetKnowledgeDocumentResponse](
+			httpClient,
+			baseURL+RunnerServiceGetKnowledgeDocumentProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("GetKnowledgeDocument")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // runnerServiceClient implements RunnerServiceClient.
 type runnerServiceClient struct {
-	register         *connect.Client[v1.RegisterRequest, v1.RegisterResponse]
-	leaseTask        *connect.Client[v1.LeaseTaskRequest, v1.LeaseTaskResponse]
-	heartbeat        *connect.Client[v1.HeartbeatRequest, v1.HeartbeatResponse]
-	streamLogs       *connect.Client[v1.StreamLogsRequest, v1.StreamLogsResponse]
-	uploadArtifact   *connect.Client[v1.UploadArtifactRequest, v1.UploadArtifactResponse]
-	completeTask     *connect.Client[v1.CompleteTaskRequest, v1.CompleteTaskResponse]
-	fetchSkillBundle *connect.Client[v1.FetchSkillBundleRequest, v1.FetchSkillBundleResponse]
-	fetchKnowledge   *connect.Client[v1.FetchKnowledgeRequest, v1.FetchKnowledgeResponse]
+	register               *connect.Client[v1.RegisterRequest, v1.RegisterResponse]
+	leaseTask              *connect.Client[v1.LeaseTaskRequest, v1.LeaseTaskResponse]
+	heartbeat              *connect.Client[v1.HeartbeatRequest, v1.HeartbeatResponse]
+	streamLogs             *connect.Client[v1.StreamLogsRequest, v1.StreamLogsResponse]
+	uploadArtifact         *connect.Client[v1.UploadArtifactRequest, v1.UploadArtifactResponse]
+	completeTask           *connect.Client[v1.CompleteTaskRequest, v1.CompleteTaskResponse]
+	fetchSkillBundle       *connect.Client[v1.FetchSkillBundleRequest, v1.FetchSkillBundleResponse]
+	fetchKnowledge         *connect.Client[v1.FetchKnowledgeRequest, v1.FetchKnowledgeResponse]
+	searchKnowledgeForTask *connect.Client[v1.SearchKnowledgeForTaskRequest, v1.SearchKnowledgeForTaskResponse]
+	getKnowledgeDocument   *connect.Client[v1.GetKnowledgeDocumentRequest, v1.GetKnowledgeDocumentResponse]
 }
 
 // Register calls bloomery.v1.RunnerService.Register.
@@ -194,6 +220,16 @@ func (c *runnerServiceClient) FetchKnowledge(ctx context.Context, req *connect.R
 	return c.fetchKnowledge.CallUnary(ctx, req)
 }
 
+// SearchKnowledgeForTask calls bloomery.v1.RunnerService.SearchKnowledgeForTask.
+func (c *runnerServiceClient) SearchKnowledgeForTask(ctx context.Context, req *connect.Request[v1.SearchKnowledgeForTaskRequest]) (*connect.Response[v1.SearchKnowledgeForTaskResponse], error) {
+	return c.searchKnowledgeForTask.CallUnary(ctx, req)
+}
+
+// GetKnowledgeDocument calls bloomery.v1.RunnerService.GetKnowledgeDocument.
+func (c *runnerServiceClient) GetKnowledgeDocument(ctx context.Context, req *connect.Request[v1.GetKnowledgeDocumentRequest]) (*connect.Response[v1.GetKnowledgeDocumentResponse], error) {
+	return c.getKnowledgeDocument.CallUnary(ctx, req)
+}
+
 // RunnerServiceHandler is an implementation of the bloomery.v1.RunnerService service.
 type RunnerServiceHandler interface {
 	// Register exchanges a single-use join token for a runner credential.
@@ -216,6 +252,12 @@ type RunnerServiceHandler interface {
 	// FetchKnowledge resolves the leased task's knowledge queries, frozen in
 	// its JobSpec, with the run's principal and the task's policy (ADR 0026).
 	FetchKnowledge(context.Context, *connect.Request[v1.FetchKnowledgeRequest]) (*connect.Response[v1.FetchKnowledgeResponse], error)
+	// SearchKnowledgeForTask answers the agent's on-demand search through the
+	// runner's bloomery-knowledge MCP server. The leased task's JobSpec must
+	// allow it (knowledge.search); sources stay within the ones it names.
+	SearchKnowledgeForTask(context.Context, *connect.Request[v1.SearchKnowledgeForTaskRequest]) (*connect.Response[v1.SearchKnowledgeForTaskResponse], error)
+	// GetKnowledgeDocument reads one document whole, on the same terms.
+	GetKnowledgeDocument(context.Context, *connect.Request[v1.GetKnowledgeDocumentRequest]) (*connect.Response[v1.GetKnowledgeDocumentResponse], error)
 }
 
 // NewRunnerServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -273,6 +315,18 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("FetchKnowledge")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceSearchKnowledgeForTaskHandler := connect.NewUnaryHandler(
+		RunnerServiceSearchKnowledgeForTaskProcedure,
+		svc.SearchKnowledgeForTask,
+		connect.WithSchema(runnerServiceMethods.ByName("SearchKnowledgeForTask")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceGetKnowledgeDocumentHandler := connect.NewUnaryHandler(
+		RunnerServiceGetKnowledgeDocumentProcedure,
+		svc.GetKnowledgeDocument,
+		connect.WithSchema(runnerServiceMethods.ByName("GetKnowledgeDocument")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/bloomery.v1.RunnerService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case RunnerServiceRegisterProcedure:
@@ -291,6 +345,10 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceFetchSkillBundleHandler.ServeHTTP(w, r)
 		case RunnerServiceFetchKnowledgeProcedure:
 			runnerServiceFetchKnowledgeHandler.ServeHTTP(w, r)
+		case RunnerServiceSearchKnowledgeForTaskProcedure:
+			runnerServiceSearchKnowledgeForTaskHandler.ServeHTTP(w, r)
+		case RunnerServiceGetKnowledgeDocumentProcedure:
+			runnerServiceGetKnowledgeDocumentHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -330,4 +388,12 @@ func (UnimplementedRunnerServiceHandler) FetchSkillBundle(context.Context, *conn
 
 func (UnimplementedRunnerServiceHandler) FetchKnowledge(context.Context, *connect.Request[v1.FetchKnowledgeRequest]) (*connect.Response[v1.FetchKnowledgeResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.RunnerService.FetchKnowledge is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) SearchKnowledgeForTask(context.Context, *connect.Request[v1.SearchKnowledgeForTaskRequest]) (*connect.Response[v1.SearchKnowledgeForTaskResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.RunnerService.SearchKnowledgeForTask is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) GetKnowledgeDocument(context.Context, *connect.Request[v1.GetKnowledgeDocumentRequest]) (*connect.Response[v1.GetKnowledgeDocumentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.RunnerService.GetKnowledgeDocument is not implemented"))
 }

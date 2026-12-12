@@ -151,6 +151,24 @@ func TestValidateWorkflowRejects(t *testing.T) {
 			want: "spec.nodes.design.context.knowledge[0].query: is required",
 		},
 		{
+			name: "knowledge search call cap",
+			mutate: func(s *api.WorkflowSpec) {
+				setNode(s, "design", func(n *api.Node) {
+					n.Context = &api.NodeContext{KnowledgeSearch: &api.KnowledgeSearch{MaxCalls: 101}}
+				})
+			},
+			want: "spec.nodes.design.context.knowledgeSearch.maxCalls: between 1 and 100",
+		},
+		{
+			name: "knowledge search source names",
+			mutate: func(s *api.WorkflowSpec) {
+				setNode(s, "design", func(n *api.Node) {
+					n.Context = &api.NodeContext{KnowledgeSearch: &api.KnowledgeSearch{Sources: []string{"a", "a"}}}
+				})
+			},
+			want: `spec.nodes.design.context.knowledgeSearch.sources[1]: "a" is listed twice`,
+		},
+		{
 			name:   "field of another node type",
 			mutate: func(s *api.WorkflowSpec) { setNode(s, "design", func(n *api.Node) { n.When = "true" }) },
 			want:   "spec.nodes.design.when: not allowed on a agent node",

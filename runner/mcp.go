@@ -40,6 +40,9 @@ func (x *execution) routeMCP(ctx context.Context) (func(), error) {
 		}
 		ups[m.Name] = mcpUpstream{URL: m.URL, Headers: h, Pins: m.ToolPins}
 	}
+	if k := x.spec.Knowledge; k != nil && k.Search != nil {
+		ups[KnowledgeMCPServer] = mcpUpstream{Local: x.knowledgeMCP()}
+	}
 	if len(ups) == 0 {
 		return func() {}, nil
 	}
@@ -68,6 +71,9 @@ func (x *execution) mcpServers(ctx context.Context) []harness.MCPServer {
 		default:
 			x.system(ctx, "MCP server %s: no address in the JobSpec; not configured", m.Name)
 		}
+	}
+	if k := x.spec.Knowledge; k != nil && k.Search != nil && x.mcpBase != "" {
+		out = append(out, harness.MCPServer{Name: KnowledgeMCPServer, URL: x.mcpBase + KnowledgeMCPServer})
 	}
 	return out
 }

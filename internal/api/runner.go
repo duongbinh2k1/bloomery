@@ -159,6 +159,26 @@ func (h *RunnerHandler) FetchKnowledge(ctx context.Context, req *connect.Request
 	return connect.NewResponse(resp), nil
 }
 
+// SearchKnowledgeForTask implements RunnerService.SearchKnowledgeForTask.
+func (h *RunnerHandler) SearchKnowledgeForTask(ctx context.Context, req *connect.Request[bloomeryv1.SearchKnowledgeForTaskRequest]) (*connect.Response[bloomeryv1.SearchKnowledgeForTaskResponse], error) {
+	m := req.Msg
+	ps, err := h.svc.SearchKnowledgeForTask(ctx, runnerFrom(ctx), m.GetTaskId(), m.GetLeaseId(), m.GetQuery(), m.GetSources(), int(m.GetLimit()))
+	if err != nil {
+		return nil, toConnectError(ctx, h.log, err)
+	}
+	return connect.NewResponse(&bloomeryv1.SearchKnowledgeForTaskResponse{Passages: passagesPB(ps)}), nil
+}
+
+// GetKnowledgeDocument implements RunnerService.GetKnowledgeDocument.
+func (h *RunnerHandler) GetKnowledgeDocument(ctx context.Context, req *connect.Request[bloomeryv1.GetKnowledgeDocumentRequest]) (*connect.Response[bloomeryv1.GetKnowledgeDocumentResponse], error) {
+	m := req.Msg
+	ps, truncated, err := h.svc.GetKnowledgeDocument(ctx, runnerFrom(ctx), m.GetTaskId(), m.GetLeaseId(), m.GetSource(), m.GetDocumentId())
+	if err != nil {
+		return nil, toConnectError(ctx, h.log, err)
+	}
+	return connect.NewResponse(&bloomeryv1.GetKnowledgeDocumentResponse{Passages: passagesPB(ps), Truncated: truncated}), nil
+}
+
 // CompleteTask implements RunnerService.CompleteTask.
 func (h *RunnerHandler) CompleteTask(ctx context.Context, req *connect.Request[bloomeryv1.CompleteTaskRequest]) (*connect.Response[bloomeryv1.CompleteTaskResponse], error) {
 	m, r := req.Msg, req.Msg.GetResult()

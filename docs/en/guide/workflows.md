@@ -99,6 +99,25 @@ reference material, not instructions. The file is never committed, and
 the documents read are listed in the task's signed attestation. A query
 naming a source the project may not read fails the task.
 
+To let the agent look things up while it works, add `knowledgeSearch`:
+
+```yaml
+  context:
+    knowledgeSearch: {sources: [payments-docs, handbook], maxCalls: 20}
+```
+
+The runner then gives the agent an MCP server named `bloomery-knowledge`
+with two tools: `search` (a query, optionally sources and a limit) and
+`get` (a whole document, by the source and document id a search
+returned). Each call is checked by the server with the same rules as
+pinned queries, stays within the sources listed here, and counts toward
+`maxCalls`; every document returned is listed in the attestation. If the
+agent profile restricts tools (`allowedTools`), allow these too; for
+Claude Code: `mcp__bloomery-knowledge__search` and
+`mcp__bloomery-knowledge__get`. Policy `knowledge.requirePinned: true`
+forbids `knowledgeSearch`, so sensitive projects get only pinned
+queries.
+
 ## Verification
 
 With `verify: true` the runner runs the project's checks after the agent

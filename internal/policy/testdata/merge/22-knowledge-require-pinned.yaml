@@ -1,0 +1,8 @@
+# Once a unit requires pinned knowledge, a project may not turn it off.
+layers:
+  - name: org
+    mandatory: {knowledge: {requirePinned: false}}
+  - name: unit/payments
+    mandatory: {knowledge: {requirePinned: true}}
+  - name: project/core-gl
+    mandatory: {knowledge: {requirePinned: false}}
