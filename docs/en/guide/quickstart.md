@@ -104,6 +104,37 @@ from `users.yaml` to do the same from the browser.
 Every task's result is an in-toto statement signed by the runner, outside
 the sandbox; `verify` checks the chain from the run down to each commit.
 
+## 5. Use the starter pack on your repository
+
+The starter pack (see [Packs](packs.md#the-starter-pack)) gives a project
+two processes: fix an issue, and upgrade dependencies. To try it on a git
+repository of your own, start a fresh installation in an empty directory
+(`bloomery dev` keeps its data in `./.bloomery`, and the demo's organization
+would clash with the example's):
+
+```bash
+mkdir try-starter && cd try-starter
+cp -r /path/to/bloomery/examples/starters .
+$EDITOR starters/my-project.yaml        # set repo.url to your repository
+bloomery dev                            # one terminal
+bloomery apply -f starters/ --as admin  # another, same directory
+bloomery run start --project my-app --workflow fix-issue \
+  --input title="Typo in README" --as alice --watch
+```
+
+Approve the review as bob (`inbox approve <run-id> review --as bob`); the
+run then opens a merge request on a `bloomery/run-…` branch of your
+repository. The `coder` profile uses the scripted `mock` agent, so the
+change is a placeholder file. For real changes:
+
+1. Set `harness: claude-code` (or a `cli` profile name such as `codex`,
+   see [Using another agent CLI](plugins.md#using-another-agent-cli)) in
+   the `coder` profile, and `verify.commands` in the project.
+2. Run a runner that has that harness and a model gateway
+   ([Operations](operations.md)).
+3. With a GitHub project, label an issue `bloomery` to start `fix-issue`
+   from GitHub ([Operations](operations.md#connecting-github)).
+
 ## Next
 
 - [Writing workflows](workflows.md)

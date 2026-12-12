@@ -114,10 +114,14 @@ type Error struct {
 // Snapshot is frozen at run creation (DESIGN §6, §10.3): later changes to
 // the workflow or policy do not affect the run.
 type Snapshot struct {
-	Project            string           `json:"project"`
-	Workflow           string           `json:"workflow"`
-	WorkflowGeneration int64            `json:"workflowGeneration"`
-	Spec               api.WorkflowSpec `json:"spec"`
+	Project            string `json:"project"`
+	Workflow           string `json:"workflow"`
+	WorkflowGeneration int64  `json:"workflowGeneration"`
+	// WorkflowSource is where the workflow came from: "project", or
+	// "pack/<name>@<version>" for a workflow shipped in a pack (ADR 0031).
+	// WorkflowGeneration is then the pack's generation.
+	WorkflowSource string           `json:"workflowSource,omitempty"`
+	Spec           api.WorkflowSpec `json:"spec"`
 	// PolicyLayers are the layers down to the Workflow; the Node layer is
 	// added at task creation.
 	PolicyLayers []policy.Layer `json:"policyLayers"`

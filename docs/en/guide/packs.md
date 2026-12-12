@@ -53,6 +53,52 @@ pack. After the agent finishes, the runner checks the contract (required
 Markdown headings, or a JSON Schema for JSON files); a violation is fed
 back to the agent like a failing test, within `verify.maxFixRounds`.
 
+## Workflows in a pack
+
+A pack can ship whole processes. A project that lists the pack runs them
+by name, with the pack's roles mapped to its own (ADR 0031):
+
+```yaml
+kind: Pack
+metadata: {name: starter, scope: org}
+spec:
+  version: 1.0.0
+  roles: [Author, Reviewer]
+  workflows:
+    - name: fix-issue
+      spec:                      # a Workflow spec, as in Writing workflows
+        start: implement
+        nodes: {...}
+```
+
+- Admission checks each workflow against the pack's roles (`runBy`,
+  `approvers.role`) and against the policy above the pack.
+- Agent profiles, sandbox templates and data plans named in a pack workflow
+  are looked up from the project when a run starts, so each organization
+  or project defines its own `coder` profile, for example.
+- A run is refused if the workflow uses a role the project neither has as
+  a job role nor maps in `roleMapping`.
+- A project overrides a pack workflow by applying its own `Workflow` of the
+  same name. With several packs, the first in `spec.packs` wins.
+- The run records which pack version defined it (`pack/starter@1.0.0`);
+  the UI's Start run dialog shows it too.
+
+## The starter pack
+
+`examples/starters/starter-pack.yaml` ships two processes:
+
+| Workflow | What it does |
+|---|---|
+| `fix-issue` | An agent resolves an issue with the self-verification loop, a reviewer approves, a pull request opens. Labelling a GitHub issue `bloomery` starts it. Inputs: `title`, `details`. |
+| `upgrade-deps` | An agent upgrades dependencies with the project's package manager, fixes what breaks and lists the upgrades in `docs/upgrades.md`; same review and pull request. Input: `packages` (optional). |
+
+A project adopting it supplies an `AgentProfile` named `coder`, maps
+`Author` and `Reviewer`, and sets `verify.commands` so changes are tested
+before review. `examples/starters/my-project.yaml` does the first two and
+shows where `verify.commands` goes; the
+[Quickstart](quickstart.md#5-use-the-starter-pack-on-your-repository)
+walks through it.
+
 ## Versioning
 
 Publishing a new pack version is applying the resource with a new

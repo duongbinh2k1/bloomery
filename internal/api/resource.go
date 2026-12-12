@@ -321,6 +321,31 @@ func (h *ResourceHandler) ExplainPolicy(ctx context.Context, req *connect.Reques
 	return connect.NewResponse(resp), nil
 }
 
+// ListWorkflows implements ResourceService.ListWorkflows.
+func (h *ResourceHandler) ListWorkflows(ctx context.Context, req *connect.Request[bloomeryv1.ListWorkflowsRequest]) (*connect.Response[bloomeryv1.ListWorkflowsResponse], error) {
+	project := req.Msg.GetProject()
+	if project == "" {
+		return nil, invalidArgument("project", "is required")
+	}
+	wfs, err := h.svc.ListWorkflows(ctx, project)
+	if err != nil {
+		return nil, toConnectError(ctx, h.log, err)
+	}
+	resp := &bloomeryv1.ListWorkflowsResponse{Workflows: make([]*bloomeryv1.ProjectWorkflow, 0, len(wfs))}
+	for _, w := range wfs {
+		raw, err := json.Marshal(w.Spec)
+		if err != nil {
+			return nil, toConnectError(ctx, h.log, fmt.Errorf("encode workflow %s: %w", w.Name, err))
+		}
+		spec, err := jsonToStruct(raw)
+		if err != nil {
+			return nil, toConnectError(ctx, h.log, err)
+		}
+		resp.Workflows = append(resp.Workflows, &bloomeryv1.ProjectWorkflow{Name: w.Name, Source: w.Source, Spec: spec, Generation: w.Generation})
+	}
+	return connect.NewResponse(resp), nil
+}
+
 // ExportSchema implements ResourceService.ExportSchema.
 func (h *ResourceHandler) ExportSchema(ctx context.Context, req *connect.Request[bloomeryv1.ExportSchemaRequest]) (*connect.Response[bloomeryv1.ExportSchemaResponse], error) {
 	kinds := api.Kinds()

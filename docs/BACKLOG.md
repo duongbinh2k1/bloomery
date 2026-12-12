@@ -104,7 +104,8 @@ tool, with "one command, under five minutes" as the bar.
 3. **Declarative `cli` harness** (done, ADR 0030), then Codex and
    OpenCode, so the first real run uses the agent people already have.
 4. **Starter packs** for issue → PR and dependency upgrades, run against a
-   real repository in the quickstart.
+   real repository in the quickstart (done: workflows in packs, ADR 0031;
+   `examples/starters/`).
 5. **Docs site** with a recorded demo and a comparison page.
 
 | Item | Priority | Notes |
@@ -114,6 +115,8 @@ tool, with "one command, under five minutes" as the bar.
 | One webhook URL for a GitHub App | P2 | Inbound hooks are routed by project (`/hooks/<provider>/<project>`), so each repository needs its own webhook. Routing an App's single webhook by repository URL would remove that step; it belongs with the trigger ADR, which needs the same lookup. |
 | GitLab issue triggers | P2 | ADR 0029 is built for `github`. GitLab's provider still has to map Issue Hook (label added) and Note Hook (issue comment) to `InboundEvent.Issue`; the core needs no change. |
 | Check runs with the evidence link | P2 | Post a GitHub check run (or GitLab commit status) on the run's pull request that links its evidence, so reviewers see it in the SCM. |
+| Run the starter pack with a real agent | P1 | `examples/starters/` is tested end to end with the `mock` agent only. Run `fix-issue` and `upgrade-deps` with claude-code on real repositories, tune the prompts, and record what they cost. |
+| Optional sandbox templates in pack workflows | P2 | A pack workflow that names a `SandboxTemplate` makes every adopting project define one (names resolve from the project, ADR 0031), so the starter pack names none and uses the runner's default; a project needing a toolchain image overrides the workflow. Allow a template name that falls back to the default when the project defines none. |
 | Identity links in the UI | P3 | `bloomery identity link|list|unlink` exist only in the CLI; add them to the Tokens page. |
 | CI signal plugins | P1 | GitHub Actions, GitLab CI and Jenkins completion delivered as signals, so `wait` nodes need no hand-written webhook glue. |
 | Starter pack library | P1 | Ship tested packs for common work: fix a bug from an issue, dependency upgrade, raise test coverage, fix a scanner finding (SAST/SCA → MR), framework migration, docs refresh, review an MR. The first run should be a real use case, not the demo. |

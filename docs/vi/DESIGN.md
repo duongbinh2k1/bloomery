@@ -223,13 +223,15 @@ spec:
     - name: spec
       path: docs/spec.md
       schema: {requiredHeadings: ["Mục tiêu", "Tiêu chí chấp nhận"]}
-  workflows: [ {ref: ./workflows/feature.yaml} ]
+  workflows:                      # inline Workflow specs (ADR 0031)
+    - {name: feature, spec: {start: ..., nodes: {...}}}
   agentProfiles: [ ... ]
   skills: [ {ref: oci://registry/skills/api-standard@sha256:...} ]
   policy: { mandatory: {...}, defaults: {...} }
 ```
 
 - Project dùng pack bằng `spec.packs: [{name: speckit, version: "^1.2", roleMapping: {PM: BA, Dev: Dev}}]`.
+- Workflow nằm trong pack (ADR 0031) được kiểm lúc admission của pack theo role của pack và chuỗi policy phía trên pack. Trong một project, tên workflow được phân giải về `Workflow` của chính project trước, rồi về pack đầu tiên theo thứ tự `spec.packs` có workflow đó; project ghi đè workflow của pack bằng cách định nghĩa workflow cùng tên. Agent profile, sandbox template và data plan mà workflow của pack nhắc tới được tìm từ scope của project lúc bắt đầu run, và run bị từ chối nếu một role workflow dùng không phải job role của project mà cũng không có trong `roleMapping`. Snapshot ghi `workflowSource: pack/<name>@<version>`; revision và generation của workflow là của pack. `ListWorkflows` trả về các workflow project chạy được và nguồn của từng cái. Starter pack trong `examples/starters/` có `fix-issue` và `upgrade-deps`.
 - Nâng cấp pack dùng 3-way merge: bản gốc cũ, bản mới, phần tùy chỉnh của project. Xung đột thì báo lỗi để người xử lý. (Hiện thực đầy đủ ở v0.2. v0.1 chỉ cần ghim phiên bản.)
 
 ### 6.4 Skill, MCP server và tri thức (v0.2, đề xuất: ADR 0025, 0026)
@@ -1073,7 +1075,7 @@ Connect RPC, định nghĩa trong `proto/bloomery/v1/`. Mọi RPC đều có b�
 
 | Service | RPC chính |
 |---|---|
-| `ResourceService` | `Apply`, `Get`, `List`, `Delete`, `ListRevisions`, `ExplainPolicy`, `ExportSchema` |
+| `ResourceService` | `Apply`, `Get`, `List`, `Delete`, `ListRevisions`, `ListWorkflows`, `ExplainPolicy`, `ExportSchema` |
 | `RunService` | `StartRun`, `GetRun`, `ListRuns`, `CancelRun`, `PauseRun`, `ResumeRun`, `SendSignal`, `RaiseBudget`, `WatchRun` (server stream), `ListArtifacts`, `GetArtifact`, `ListTasks`, `GetTaskLogs` |
 | `InboxService` | `ListInbox`, `Approve`, `Reject`, `SubmitForm` |
 | `EvidenceService` | `GetAttestations`, `ExportBundle`, `VerifyRun` |
@@ -1332,6 +1334,7 @@ Ghi trong `docs/adr/NNNN-<tên>.md` theo mẫu: Context, Decision, Consequences,
 | 0028 | SCM provider GitHub |
 | 0029 | Trigger từ issue và liên kết danh tính SCM |
 | 0030 | Harness `cli` khai báo bằng cấu hình |
+| 0031 | Workflow nằm trong pack |
 
 ---
 

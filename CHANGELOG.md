@@ -27,6 +27,20 @@ and may change between minor versions.
   Runner setting `harnessPlugins` lets names such as `codex` share it.
   Example profiles for Codex, Gemini CLI and Aider in `examples/harnesses/`.
   See [Using another agent CLI](docs/en/guide/plugins.md#using-another-agent-cli).
+- Workflows in packs (ADR 0031): `Pack.spec.workflows` carries whole
+  Workflow specs, checked against the pack's roles and policy. A project
+  runs them by name unless it defines its own workflow of that name; runs,
+  `policy explain` and issue triggers resolve them, and the snapshot
+  records `workflowSource: pack/<name>@<version>`. New
+  `ResourceService.ListWorkflows`; the UI's Start run dialog uses it and
+  shows which pack a workflow comes from.
+- Starter pack in `examples/starters/`: `fix-issue` (issue → reviewed pull
+  request, startable by labelling a GitHub issue) and `upgrade-deps`, with
+  an example project. See [Packs](docs/en/guide/packs.md#the-starter-pack).
+
+### Changed
+- `Pack.spec.workflows` holds inline workflows (`{name, spec}`) instead of
+  file references, which nothing read (ADR 0031).
 
 ## [0.1.0] — 2026-12-12
 

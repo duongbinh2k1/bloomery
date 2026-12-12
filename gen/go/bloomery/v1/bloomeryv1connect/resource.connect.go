@@ -47,6 +47,9 @@ const (
 	// ResourceServiceExplainPolicyProcedure is the fully-qualified name of the ResourceService's
 	// ExplainPolicy RPC.
 	ResourceServiceExplainPolicyProcedure = "/bloomery.v1.ResourceService/ExplainPolicy"
+	// ResourceServiceListWorkflowsProcedure is the fully-qualified name of the ResourceService's
+	// ListWorkflows RPC.
+	ResourceServiceListWorkflowsProcedure = "/bloomery.v1.ResourceService/ListWorkflows"
 	// ResourceServiceExportSchemaProcedure is the fully-qualified name of the ResourceService's
 	// ExportSchema RPC.
 	ResourceServiceExportSchemaProcedure = "/bloomery.v1.ResourceService/ExportSchema"
@@ -85,6 +88,9 @@ type ResourceServiceClient interface {
 	// ExplainPolicy returns the effective policy of a project, workflow or node
 	// and where each value comes from (DESIGN §10.3).
 	ExplainPolicy(context.Context, *connect.Request[v1.ExplainPolicyRequest]) (*connect.Response[v1.ExplainPolicyResponse], error)
+	// ListWorkflows returns the workflows a project can run: its own, then
+	// those shipped in its packs that it does not override (ADR 0031).
+	ListWorkflows(context.Context, *connect.Request[v1.ListWorkflowsRequest]) (*connect.Response[v1.ListWorkflowsResponse], error)
 	// ExportSchema returns the JSON Schema of each kind.
 	ExportSchema(context.Context, *connect.Request[v1.ExportSchemaRequest]) (*connect.Response[v1.ExportSchemaResponse], error)
 	// PushSkillBundle stores an Agent Skills bundle (a canonical tar with a
@@ -161,6 +167,13 @@ func NewResourceServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		listWorkflows: connect.NewClient[v1.ListWorkflowsRequest, v1.ListWorkflowsResponse](
+			httpClient,
+			baseURL+ResourceServiceListWorkflowsProcedure,
+			connect.WithSchema(resourceServiceMethods.ByName("ListWorkflows")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		exportSchema: connect.NewClient[v1.ExportSchemaRequest, v1.ExportSchemaResponse](
 			httpClient,
 			baseURL+ResourceServiceExportSchemaProcedure,
@@ -221,6 +234,7 @@ type resourceServiceClient struct {
 	delete           *connect.Client[v1.DeleteRequest, v1.DeleteResponse]
 	listRevisions    *connect.Client[v1.ListRevisionsRequest, v1.ListRevisionsResponse]
 	explainPolicy    *connect.Client[v1.ExplainPolicyRequest, v1.ExplainPolicyResponse]
+	listWorkflows    *connect.Client[v1.ListWorkflowsRequest, v1.ListWorkflowsResponse]
 	exportSchema     *connect.Client[v1.ExportSchemaRequest, v1.ExportSchemaResponse]
 	pushSkillBundle  *connect.Client[v1.PushSkillBundleRequest, v1.PushSkillBundleResponse]
 	approveSkill     *connect.Client[v1.ApproveSkillRequest, v1.ApproveSkillResponse]
@@ -258,6 +272,11 @@ func (c *resourceServiceClient) ListRevisions(ctx context.Context, req *connect.
 // ExplainPolicy calls bloomery.v1.ResourceService.ExplainPolicy.
 func (c *resourceServiceClient) ExplainPolicy(ctx context.Context, req *connect.Request[v1.ExplainPolicyRequest]) (*connect.Response[v1.ExplainPolicyResponse], error) {
 	return c.explainPolicy.CallUnary(ctx, req)
+}
+
+// ListWorkflows calls bloomery.v1.ResourceService.ListWorkflows.
+func (c *resourceServiceClient) ListWorkflows(ctx context.Context, req *connect.Request[v1.ListWorkflowsRequest]) (*connect.Response[v1.ListWorkflowsResponse], error) {
+	return c.listWorkflows.CallUnary(ctx, req)
 }
 
 // ExportSchema calls bloomery.v1.ResourceService.ExportSchema.
@@ -310,6 +329,9 @@ type ResourceServiceHandler interface {
 	// ExplainPolicy returns the effective policy of a project, workflow or node
 	// and where each value comes from (DESIGN §10.3).
 	ExplainPolicy(context.Context, *connect.Request[v1.ExplainPolicyRequest]) (*connect.Response[v1.ExplainPolicyResponse], error)
+	// ListWorkflows returns the workflows a project can run: its own, then
+	// those shipped in its packs that it does not override (ADR 0031).
+	ListWorkflows(context.Context, *connect.Request[v1.ListWorkflowsRequest]) (*connect.Response[v1.ListWorkflowsResponse], error)
 	// ExportSchema returns the JSON Schema of each kind.
 	ExportSchema(context.Context, *connect.Request[v1.ExportSchemaRequest]) (*connect.Response[v1.ExportSchemaResponse], error)
 	// PushSkillBundle stores an Agent Skills bundle (a canonical tar with a
@@ -382,6 +404,13 @@ func NewResourceServiceHandler(svc ResourceServiceHandler, opts ...connect.Handl
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	resourceServiceListWorkflowsHandler := connect.NewUnaryHandler(
+		ResourceServiceListWorkflowsProcedure,
+		svc.ListWorkflows,
+		connect.WithSchema(resourceServiceMethods.ByName("ListWorkflows")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	resourceServiceExportSchemaHandler := connect.NewUnaryHandler(
 		ResourceServiceExportSchemaProcedure,
 		svc.ExportSchema,
@@ -445,6 +474,8 @@ func NewResourceServiceHandler(svc ResourceServiceHandler, opts ...connect.Handl
 			resourceServiceListRevisionsHandler.ServeHTTP(w, r)
 		case ResourceServiceExplainPolicyProcedure:
 			resourceServiceExplainPolicyHandler.ServeHTTP(w, r)
+		case ResourceServiceListWorkflowsProcedure:
+			resourceServiceListWorkflowsHandler.ServeHTTP(w, r)
 		case ResourceServiceExportSchemaProcedure:
 			resourceServiceExportSchemaHandler.ServeHTTP(w, r)
 		case ResourceServicePushSkillBundleProcedure:
@@ -490,6 +521,10 @@ func (UnimplementedResourceServiceHandler) ListRevisions(context.Context, *conne
 
 func (UnimplementedResourceServiceHandler) ExplainPolicy(context.Context, *connect.Request[v1.ExplainPolicyRequest]) (*connect.Response[v1.ExplainPolicyResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.ResourceService.ExplainPolicy is not implemented"))
+}
+
+func (UnimplementedResourceServiceHandler) ListWorkflows(context.Context, *connect.Request[v1.ListWorkflowsRequest]) (*connect.Response[v1.ListWorkflowsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.ResourceService.ListWorkflows is not implemented"))
 }
 
 func (UnimplementedResourceServiceHandler) ExportSchema(context.Context, *connect.Request[v1.ExportSchemaRequest]) (*connect.Response[v1.ExportSchemaResponse], error) {

@@ -128,6 +128,26 @@ func TestResourceAPI(t *testing.T) {
 	_, err = rc.ExplainPolicy(ctx, connect.NewRequest(&bloomeryv1.ExplainPolicyRequest{Project: "nope"}))
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 
+	// ListWorkflows includes workflows shipped in the project's packs.
+	_, err = rc.ListWorkflows(ctx, connect.NewRequest(&bloomeryv1.ListWorkflowsRequest{}))
+	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+	_, err = rc.ListWorkflows(ctx, connect.NewRequest(&bloomeryv1.ListWorkflowsRequest{Project: "nope"}))
+	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+	_, err = apply(res(t, api.KindPack, "org", "starter", map[string]any{"version": "1.0.0", "workflows": []any{
+		map[string]any{"name": "hold", "spec": map[string]any{"start": "w", "nodes": map[string]any{"w": map[string]any{"type": "wait", "signal": "go"}}}},
+	}}), false)
+	require.NoError(t, err)
+	_, err = apply(res(t, api.KindProject, "unit/a", "p", map[string]any{
+		"repo": map[string]any{"provider": "local", "url": "/tmp/p"}, "packs": []any{map[string]any{"name": "starter", "version": "^1"}},
+	}), false)
+	require.NoError(t, err)
+	wfs, err := rc.ListWorkflows(ctx, connect.NewRequest(&bloomeryv1.ListWorkflowsRequest{Project: "p"}))
+	require.NoError(t, err)
+	require.Len(t, wfs.Msg.GetWorkflows(), 1)
+	wf := wfs.Msg.GetWorkflows()[0]
+	require.Equal(t, "pack/starter@1.0.0", wf.GetSource())
+	require.Equal(t, "w", wf.GetSpec().AsMap()["start"])
+
 	schemas, err := rc.ExportSchema(ctx, connect.NewRequest(&bloomeryv1.ExportSchemaRequest{}))
 	require.NoError(t, err)
 	require.Len(t, schemas.Msg.GetSchemas(), len(api.Kinds()))
@@ -140,6 +160,6 @@ func TestResourceAPI(t *testing.T) {
 	v, err := ac.AuditVerify(ctx, connect.NewRequest(&bloomeryv1.AuditVerifyRequest{}))
 	require.NoError(t, err)
 	require.True(t, v.Msg.GetOk())
-	require.EqualValues(t, 6, v.Msg.GetEntries()) // org, 3 units, 1 update, 1 delete
+	require.EqualValues(t, 8, v.Msg.GetEntries()) // org, 3 units, 1 update, 1 delete, pack, project
 	require.Len(t, v.Msg.GetLastHash(), 64)
 }

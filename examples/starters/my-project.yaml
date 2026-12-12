@@ -1,0 +1,40 @@
+# A project that adopts the starter pack. Edit `repo.url` to point at your
+# repository, then apply both files:
+#
+#   bloomery dev                                       # one terminal
+#   bloomery apply -f examples/starters/ --as admin    # another
+#
+# `bloomery dev` creates the users alice, bob and admin; alice writes code,
+# bob reviews. The `coder` profile uses the scripted `mock` agent so the
+# whole flow runs without a model; switch `harness` to claude-code (or a
+# `cli` profile, see the plugins guide) on a runner that has it.
+apiVersion: bloomery.dev/v1alpha1
+kind: Organization
+metadata: {name: my-org}
+spec: {admins: [admin]}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Unit
+metadata: {name: engineering, scope: org}
+spec: {}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Project
+metadata: {name: my-app, scope: unit/engineering}
+spec:
+  repo: {provider: local, url: /path/to/your/repo}   # a git repository; github and gitlab work too
+  defaultBranch: main
+  owners: [admin]
+  members: [alice, bob]
+  jobRoles: {Dev: [alice], Reviewer: [bob]}
+  packs:
+    - name: starter
+      version: ^1.0.0
+      roleMapping: {Author: Dev, Reviewer: Reviewer}
+  # verify:
+  #   commands: {test: "make test"}   # run after every agent change
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: AgentProfile
+metadata: {name: coder, scope: unit/engineering}
+spec: {harness: mock, maxTurns: 30}

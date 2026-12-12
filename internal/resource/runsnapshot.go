@@ -21,10 +21,13 @@ import (
 type RunInputs struct {
 	OrgID, ProjectID, WorkflowRevID pgtype.UUID
 	WorkflowGeneration              int64
-	Workflow                        api.WorkflowSpec
-	Project                         api.ProjectSpec
-	Layers                          []policy.Layer
-	Effective                       policy.Effective
+	// WorkflowSource is SourceProject or the pack that ships the workflow,
+	// as "pack/<name>@<version>" (ADR 0031).
+	WorkflowSource string
+	Workflow       api.WorkflowSpec
+	Project        api.ProjectSpec
+	Layers         []policy.Layer
+	Effective      policy.Effective
 	// Referenced resources, nearest visible scope first (ADR 0012).
 	AgentProfiles    map[string]api.AgentProfileSpec
 	SandboxTemplates map[string]api.SandboxTemplateSpec
@@ -278,21 +281,23 @@ func (s *Service) RunInputs(ctx context.Context, q *db.Queries, project, workflo
 		return in, fmt.Errorf("decode project: %w", err)
 	}
 
-	scope := api.Scope{Type: api.ScopeProject, Project: project}.String()
-	wf, err := q.GetResource(ctx, db.GetResourceParams{Kind: api.KindWorkflow, Scope: scope, Name: workflow})
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && wf.DeletedAt.Valid) {
+	wf, err := l.projectWorkflow(ctx, project, in.Project, workflow)
+	if err != nil {
+		return in, err
+	}
+	if wf == nil {
 		return in, fmt.Errorf("workflow %s in project %s: %w", workflow, project, ErrNotFound)
 	}
-	if err != nil {
-		return in, fmt.Errorf("load workflow: %w", err)
+	if in.WorkflowRevID, err = wf.revision(ctx, q); err != nil {
+		return in, err
 	}
-	rev, err := q.GetRevision(ctx, db.GetRevisionParams{ResourceID: wf.ID, Generation: wf.Generation})
-	if err != nil {
-		return in, fmt.Errorf("load workflow revision: %w", err)
-	}
-	in.WorkflowRevID, in.WorkflowGeneration = rev.ID, wf.Generation
-	if in.Workflow, err = api.DecodeSpec[api.WorkflowSpec](toObject(wf)); err != nil {
-		return in, fmt.Errorf("decode workflow: %w", err)
+	in.Workflow, in.WorkflowGeneration, in.WorkflowSource = wf.Spec, wf.Generation, wf.Source
+	if wf.Source != SourceProject {
+		ref = fmt.Sprintf("Workflow %s (%s) in project %s", workflow, wf.Source, project)
+		if roles := wf.unmappedRoles(in.Project); len(roles) > 0 {
+			return in, reject(ref, ReasonInvalid, "spec.packs",
+				"pack %s uses roles %v that are neither job roles of the project nor in its roleMapping", wf.pack, roles)
+		}
 	}
 
 	base, err := l.projectLayers(ctx, project)

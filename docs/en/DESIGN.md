@@ -223,13 +223,15 @@ spec:
     - name: spec
       path: docs/spec.md
       schema: {requiredHeadings: ["Goals", "Acceptance criteria"]}
-  workflows: [ {ref: ./workflows/feature.yaml} ]
+  workflows:                      # inline Workflow specs (ADR 0031)
+    - {name: feature, spec: {start: ..., nodes: {...}}}
   agentProfiles: [ ... ]
   skills: [ {ref: oci://registry/skills/api-standard@sha256:...} ]
   policy: { mandatory: {...}, defaults: {...} }
 ```
 
 - A project uses a pack via `spec.packs: [{name: speckit, version: "^1.2", roleMapping: {PM: BA, Dev: Dev}}]`.
+- Workflows shipped in a pack (ADR 0031) are checked at pack admission against the pack's roles and the policy chain above the pack. A workflow name in a project resolves to the project's own `Workflow` first, then to the first pack in `spec.packs` order that ships it; a project overrides a pack workflow by defining its own. Agent profiles, sandbox templates and data plans a pack workflow names resolve from the project's scope at run start, and a run is refused if a role the workflow uses is neither a project job role nor mapped. The snapshot records `workflowSource: pack/<name>@<version>`; the workflow revision and generation are the pack's. `ListWorkflows` returns what a project can run and where each comes from. The starter pack in `examples/starters/` ships `fix-issue` and `upgrade-deps`.
 - Pack upgrades use a 3-way merge: old upstream, new upstream, and the project's customizations. Conflicts are reported for a human to resolve. (Full implementation in v0.2. v0.1 only needs version pinning.)
 
 ### 6.4 Skills, MCP servers and knowledge (v0.2, proposed: ADR 0025, 0026)
@@ -1073,7 +1075,7 @@ Connect RPC, defined in `proto/bloomery/v1/`. Every RPC has a JSON/HTTP equivale
 
 | Service | Main RPCs |
 |---|---|
-| `ResourceService` | `Apply`, `Get`, `List`, `Delete`, `ListRevisions`, `ExplainPolicy`, `ExportSchema` |
+| `ResourceService` | `Apply`, `Get`, `List`, `Delete`, `ListRevisions`, `ListWorkflows`, `ExplainPolicy`, `ExportSchema` |
 | `RunService` | `StartRun`, `GetRun`, `ListRuns`, `CancelRun`, `PauseRun`, `ResumeRun`, `SendSignal`, `RaiseBudget`, `WatchRun` (server stream), `ListArtifacts`, `GetArtifact`, `ListTasks`, `GetTaskLogs` |
 | `InboxService` | `ListInbox`, `Approve`, `Reject`, `SubmitForm` |
 | `EvidenceService` | `GetAttestations`, `ExportBundle`, `VerifyRun` |
@@ -1332,6 +1334,7 @@ Recorded in `docs/adr/NNNN-<name>.md` using the template: Context, Decision, Con
 | 0028 | GitHub SCM provider |
 | 0029 | Issue triggers and SCM identity links |
 | 0030 | Declarative `cli` harness |
+| 0031 | Workflows shipped in packs |
 
 ---
 

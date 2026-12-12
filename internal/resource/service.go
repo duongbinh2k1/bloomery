@@ -348,28 +348,23 @@ func (s *Service) ExplainPolicy(ctx context.Context, project, workflow, node str
 		return policy.Effective{}, reject("policy explain", ReasonInvalid, "node", "a node needs a workflow")
 	}
 	l := &loader{q: s.store.Queries()}
-	proj, err := l.project(ctx, project)
+	pspec, err := l.projectSpec(ctx, project)
 	if err != nil {
 		return policy.Effective{}, err
-	}
-	if proj == nil {
-		return policy.Effective{}, fmt.Errorf("project %s: %w", project, ErrNotFound)
 	}
 	layers, err := l.projectLayers(ctx, project)
 	if err != nil {
 		return policy.Effective{}, err
 	}
 	if workflow != "" {
-		scope := api.Scope{Type: api.ScopeProject, Project: project}.String()
-		wf, err := s.Get(ctx, api.KindWorkflow, scope, workflow)
+		wf, err := l.projectWorkflow(ctx, project, pspec, workflow)
 		if err != nil {
 			return policy.Effective{}, err
 		}
-		spec, err := api.DecodeSpec[api.WorkflowSpec](wf.Object)
-		if err != nil {
-			return policy.Effective{}, err
+		if wf == nil {
+			return policy.Effective{}, fmt.Errorf("workflow %s in project %s: %w", workflow, project, ErrNotFound)
 		}
-		layers, err = workflowLayers(layers, workflow, spec, node)
+		layers, err = workflowLayers(layers, workflow, wf.Spec, node)
 		if err != nil {
 			return policy.Effective{}, fmt.Errorf("%w: %w", ErrNotFound, err)
 		}

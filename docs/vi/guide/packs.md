@@ -53,6 +53,53 @@ Agent chạy xong, runner kiểm hợp đồng (heading Markdown bắt buộc, h
 Schema cho file JSON); vi phạm được đưa lại cho agent như một test trượt,
 trong giới hạn `verify.maxFixRounds`.
 
+## Workflow trong pack
+
+Pack có thể mang theo cả quy trình. Project liệt kê pack thì chạy được các
+workflow đó theo tên, với role của pack ánh xạ sang role của project (ADR
+0031):
+
+```yaml
+kind: Pack
+metadata: {name: starter, scope: org}
+spec:
+  version: 1.0.0
+  roles: [Author, Reviewer]
+  workflows:
+    - name: fix-issue
+      spec:                      # spec của Workflow, như trong Viết workflow
+        start: implement
+        nodes: {...}
+```
+
+- Admission kiểm từng workflow theo role của pack (`runBy`,
+  `approvers.role`) và theo chính sách phía trên pack.
+- Agent profile, sandbox template và data plan mà workflow của pack nhắc
+  tới được tìm từ project lúc bắt đầu run, nên mỗi tổ chức hay project tự
+  định nghĩa, ví dụ, profile `coder` của mình.
+- Run bị từ chối nếu workflow dùng một role mà project không có trong job
+  role và cũng không ánh xạ trong `roleMapping`.
+- Project ghi đè workflow của pack bằng cách apply `Workflow` cùng tên. Khi
+  có nhiều pack, pack đứng trước trong `spec.packs` thắng.
+- Run ghi lại phiên bản pack đã định nghĩa nó (`pack/starter@1.0.0`); hộp
+  thoại Start run trên UI cũng hiện thông tin này.
+
+## Starter pack
+
+`examples/starters/starter-pack.yaml` có hai quy trình:
+
+| Workflow | Làm gì |
+|---|---|
+| `fix-issue` | Agent xử lý một issue với vòng tự kiểm, reviewer duyệt, rồi mở pull request. Gắn nhãn `bloomery` cho issue GitHub là chạy. Input: `title`, `details`. |
+| `upgrade-deps` | Agent nâng dependency bằng trình quản lý gói của project, sửa chỗ hỏng và liệt kê các bản nâng trong `docs/upgrades.md`; duyệt và mở pull request như trên. Input: `packages` (không bắt buộc). |
+
+Project dùng pack này cần một `AgentProfile` tên `coder`, ánh xạ `Author`
+và `Reviewer`, và đặt `verify.commands` để thay đổi được test trước khi
+duyệt. `examples/starters/my-project.yaml` làm hai việc đầu và chỉ chỗ đặt
+`verify.commands`; phần
+[Bắt đầu nhanh](quickstart.md#5-dùng-starter-pack-trên-repo-của-bạn) đi qua
+từng bước.
+
 ## Phiên bản
 
 Ra phiên bản pack mới là apply lại resource với `spec.version` mới. Project

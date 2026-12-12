@@ -1,0 +1,101 @@
+# The starter pack: two ready-made processes a project adopts with one
+# entry in spec.packs (ADR 0031).
+#
+#   fix-issue     an agent resolves an issue on a branch, with the
+#                 self-verification loop; a reviewer approves; a pull request
+#                 opens. Labelling a GitHub issue `bloomery` starts it
+#                 (ADR 0029).
+#   upgrade-deps  an agent upgrades dependencies with the project's own
+#                 package manager and fixes what breaks; same review and PR.
+#
+# What a project supplies (see my-project.yaml):
+#   - an AgentProfile named `coder`, visible from the project;
+#   - roleMapping for Author (who starts work) and Reviewer (who approves);
+#   - verify.commands, so the agent's change is tested before review.
+# Workflows run in the runner's default sandbox. A project that needs a
+# toolchain image overrides a workflow by applying its own of the same name.
+apiVersion: bloomery.dev/v1alpha1
+kind: Pack
+metadata: {name: starter, scope: org}
+spec:
+  version: 1.0.0
+  roles: [Author, Reviewer]
+  policy:
+    defaults:
+      verify: {maxFixRounds: 3}
+  workflows:
+    - name: fix-issue
+      spec:
+        inputs:
+          title: {type: string, required: true}
+          details: {type: string}
+        triggers:
+          issue:
+            label: bloomery
+            inputs:
+              title: "${{ issue.title }}"
+              details: "${{ issue.body }}\n\n${{ issue.url }}"
+        start: implement
+        nodes:
+          implement:
+            type: agent
+            runBy: Author
+            agent: coder
+            verify: true
+            prompt: |
+              Resolve this issue in the repository.
+
+              ${{ inputs.title }}
+
+              ${{ has(inputs.details) ? inputs.details : "" }}
+
+              Keep the change as small as the issue allows and follow the
+              code's existing style. Add or update tests that fail without
+              your change. Do not touch unrelated code.
+              ${{ feedback != "" ? "\nThe reviewer asked for changes: " + feedback : "" }}
+            next: review
+          review:
+            type: human
+            approvers: {role: Reviewer, count: 1}
+            separationOfDuties: true
+            onReject: {goto: implement, maxRejects: 2}
+            next: open-pr
+          open-pr:
+            type: action
+            action: scm.openMergeRequest
+            with: {title: "${{ inputs.title }}"}
+
+    - name: upgrade-deps
+      spec:
+        inputs:
+          packages: {type: string}
+        start: upgrade
+        nodes:
+          upgrade:
+            type: agent
+            runBy: Author
+            agent: coder
+            verify: true
+            prompt: |
+              Upgrade ${{ has(inputs.packages) && inputs.packages != "" ? "these dependencies: " + inputs.packages : "the project's dependencies" }}
+              to their latest releases.
+
+              Use the project's own package manager and update its lock
+              files. Read the release notes of each major upgrade and fix
+              the code that breaks. If an upgrade cannot be made to pass
+              the tests, leave that dependency at its current version and
+              say why. List every upgrade (old → new) in docs/upgrades.md.
+              ${{ feedback != "" ? "\nThe reviewer asked for changes: " + feedback : "" }}
+            produces: [docs/upgrades.md]
+            policy: {defaults: {task: {timeoutMinutes: 60}}}
+            next: review
+          review:
+            type: human
+            approvers: {role: Reviewer, count: 1}
+            separationOfDuties: true
+            onReject: {goto: upgrade, maxRejects: 2}
+            next: open-pr
+          open-pr:
+            type: action
+            action: scm.openMergeRequest
+            with: {title: "Upgrade dependencies"}

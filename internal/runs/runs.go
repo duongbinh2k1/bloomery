@@ -127,7 +127,7 @@ func (s *Service) StartRun(ctx context.Context, actor, idemKey, project, workflo
 			if err := checkInputs(in.Workflow, inputs); err != nil {
 				return nil, err
 			}
-			snap := engine.Snapshot{Project: project, Workflow: workflow, WorkflowGeneration: in.WorkflowGeneration,
+			snap := engine.Snapshot{Project: project, Workflow: workflow, WorkflowGeneration: in.WorkflowGeneration, WorkflowSource: in.WorkflowSource,
 				Spec: in.Workflow, PolicyLayers: in.Layers,
 				Policy:        engine.PolicyValues{Values: in.Effective.Values, Mandatory: in.Effective.Mandatory},
 				Repo:          engine.RepoSnapshot{Provider: in.Project.Repo.Provider, URL: in.Project.Repo.URL, DefaultBranch: defaultBranch(in.Project)},

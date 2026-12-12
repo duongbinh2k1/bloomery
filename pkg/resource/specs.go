@@ -78,10 +78,17 @@ type PackSpec struct {
 	Version       string         `json:"version" jsonschema:"required,description=semver"`
 	Roles         []string       `json:"roles,omitempty"`
 	ArtifactTypes []ArtifactType `json:"artifactTypes,omitempty"`
-	Workflows     []Ref          `json:"workflows,omitempty"`
+	Workflows     []PackWorkflow `json:"workflows,omitempty"`
 	AgentProfiles []Ref          `json:"agentProfiles,omitempty"`
 	Skills        []Ref          `json:"skills,omitempty"`
 	Policy        *PolicyBody    `json:"policy,omitempty"`
+}
+
+// PackWorkflow is a workflow shipped in a pack (ADR 0031). A project that
+// uses the pack runs it by name unless it defines its own of that name.
+type PackWorkflow struct {
+	Name string       `json:"name" jsonschema:"required,maxLength=63,pattern=^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"`
+	Spec WorkflowSpec `json:"spec" jsonschema:"required"`
 }
 
 // ArtifactType declares an artifact contract (DESIGN §17.3).

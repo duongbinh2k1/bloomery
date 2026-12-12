@@ -33,16 +33,15 @@ export function StartRunDialog({ projects, defaultProject, onClose, onStarted }:
     if (!project && projects.length) setProject(projects[0]);
   }, [project, projects]);
 
-  const workflows = useQuery({ queryKey: ["resources", "Workflow"], queryFn: () => api.resources.list({ kind: "Workflow", pageSize: 500 }) });
-  const choices = useMemo(
-    () =>
-      (workflows.data?.resources ?? [])
-        .filter((w) => !w.metadata?.scope.startsWith("project/") || w.metadata.scope === `project/${project}`)
-        .sort((a, b) => (a.metadata?.name ?? "").localeCompare(b.metadata?.name ?? "")),
-    [workflows.data, project],
-  );
-  const chosen = choices.find((w) => w.metadata?.name === workflow) ?? choices[0];
-  const name = chosen?.metadata?.name ?? "";
+  // The project's own workflows and those shipped in its packs (ADR 0031).
+  const workflows = useQuery({
+    queryKey: ["workflows", project],
+    queryFn: () => api.resources.listWorkflows({ project }),
+    enabled: project !== "",
+  });
+  const choices = useMemo(() => [...(workflows.data?.workflows ?? [])].sort((a, b) => a.name.localeCompare(b.name)), [workflows.data]);
+  const chosen = choices.find((w) => w.name === workflow) ?? choices[0];
+  const name = chosen?.name ?? "";
   const spec = chosen?.spec as Record<string, unknown> | undefined;
   const steps = useMemo(() => plan(spec), [spec]);
   const schema = useMemo(() => inputsSchema(spec), [spec]);
@@ -93,7 +92,7 @@ export function StartRunDialog({ projects, defaultProject, onClose, onStarted }:
           {choices.length === 0 && <p className="note">No workflow can run in {project || "this project"} yet. Apply one with bloomery apply -f.</p>}
           <div className="choice-grid">
             {choices.map((w) => {
-              const n = w.metadata?.name ?? "";
+              const n = w.name;
               const s = w.spec as Record<string, unknown> | undefined;
               const st = plan(s);
               const ap = approvals(st, s);
@@ -104,6 +103,7 @@ export function StartRunDialog({ projects, defaultProject, onClose, onStarted }:
                   <span className="mono">
                     {st.length} nodes{ap ? ` · ${ap} approval${ap === 1 ? "" : "s"}` : ""}
                   </span>
+                  {w.source !== "project" && <span className="choice-source">from {w.source}</span>}
                 </label>
               );
             })}

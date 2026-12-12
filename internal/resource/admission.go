@@ -228,15 +228,80 @@ func (a *admitter) pack(ctx context.Context) error {
 	if _, err := semver.NewVersion(spec.Version); err != nil {
 		return reject(a.obj.Ref(), ReasonInvalid, "spec.version", "must be a semantic version: %v", err)
 	}
-	if spec.Policy == nil {
-		return nil
+	if err := a.packWorkflows(spec); err != nil {
+		return err
 	}
 	chain, err := a.l.unitLayers(ctx, a.scope.UnitPath)
 	if err != nil {
 		return err
 	}
 	name := packLayer(a.obj.Metadata.Name)
-	return a.checkViolations(append(chain, policy.Layer{Name: name, Body: *spec.Policy}), name)
+	if spec.Policy != nil {
+		chain = append(chain, policy.Layer{Name: name, Body: *spec.Policy})
+		if err := a.checkViolations(chain, name); err != nil {
+			return err
+		}
+	}
+	for _, w := range spec.Workflows {
+		if err := a.workflowPolicy(chain, w.Name, w.Spec); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// packWorkflows checks a pack's workflows against the pack's roles (ADR
+// 0031). References to agent profiles and the like resolve per project, at
+// run start.
+func (a *admitter) packWorkflows(spec api.PackSpec) error {
+	var problems []Problem
+	seen := map[string]bool{}
+	for i, w := range spec.Workflows {
+		path := fmt.Sprintf("spec.workflows[%d]", i)
+		if seen[w.Name] {
+			problems = append(problems, Problem{Path: path + ".name", Message: fmt.Sprintf("workflow %q is listed twice", w.Name)})
+			continue
+		}
+		seen[w.Name] = true
+		err := ValidateWorkflow(w.Spec, WorkflowContext{Roles: spec.Roles, Policy: a.policy})
+		var pe *ProblemsError
+		if errors.As(err, &pe) {
+			for _, p := range pe.Problems {
+				problems = append(problems, Problem{Path: path + "." + p.Path, Message: p.Message})
+			}
+		} else if err != nil {
+			return err
+		}
+	}
+	if len(problems) > 0 {
+		return &AdmissionError{Ref: a.obj.Ref(), Reason: ReasonInvalid, Problems: problems}
+	}
+	return nil
+}
+
+// workflowPolicy rejects a workflow whose own or node policy layers loosen
+// base, the chain above the workflow.
+func (a *admitter) workflowPolicy(base []policy.Layer, name string, spec api.WorkflowSpec) error {
+	chain, err := workflowLayers(base, name, spec, "")
+	if err != nil {
+		return err
+	}
+	if err := a.checkViolations(chain, workflowLayer(name)); err != nil {
+		return err
+	}
+	for _, key := range sortedMapKeys(spec.Nodes) {
+		if spec.Nodes[key].Policy == nil {
+			continue
+		}
+		nodeChain, err := workflowLayers(base, name, spec, key)
+		if err != nil {
+			return err
+		}
+		if err := a.checkViolations(nodeChain, nodeLayer(key)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (a *admitter) workflow(ctx context.Context) error {
@@ -267,27 +332,7 @@ func (a *admitter) workflow(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	chain, err := workflowLayers(base, a.obj.Metadata.Name, spec, "")
-	if err != nil {
-		return err
-	}
-	wfName := workflowLayer(a.obj.Metadata.Name)
-	if err := a.checkViolations(chain, wfName); err != nil {
-		return err
-	}
-	for _, key := range sortedMapKeys(spec.Nodes) {
-		if spec.Nodes[key].Policy == nil {
-			continue
-		}
-		nodeChain, err := workflowLayers(base, a.obj.Metadata.Name, spec, key)
-		if err != nil {
-			return err
-		}
-		if err := a.checkViolations(nodeChain, nodeLayer(key)); err != nil {
-			return err
-		}
-	}
-	return nil
+	return a.workflowPolicy(base, a.obj.Metadata.Name, spec)
 }
 
 // workflowRefs checks that agent profiles, sandbox templates and data plans exist.

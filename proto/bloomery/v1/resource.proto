@@ -33,6 +33,11 @@ service ResourceService {
   rpc ExplainPolicy(ExplainPolicyRequest) returns (ExplainPolicyResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
+  // ListWorkflows returns the workflows a project can run: its own, then
+  // those shipped in its packs that it does not override (ADR 0031).
+  rpc ListWorkflows(ListWorkflowsRequest) returns (ListWorkflowsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
   // ExportSchema returns the JSON Schema of each kind.
   rpc ExportSchema(ExportSchemaRequest) returns (ExportSchemaResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
@@ -165,6 +170,25 @@ message Revision {
   map<string, string> labels = 3;
   string created_by = 4;
   google.protobuf.Timestamp create_time = 5;
+}
+
+message ListWorkflowsRequest {
+  string project = 1;
+}
+
+message ListWorkflowsResponse {
+  repeated ProjectWorkflow workflows = 1;
+}
+
+// ProjectWorkflow is a workflow a project can run.
+message ProjectWorkflow {
+  string name = 1;
+  // "project", or "pack/<name>@<version>" for a workflow shipped in a pack.
+  string source = 2;
+  // The Workflow spec (DESIGN §8).
+  google.protobuf.Struct spec = 3;
+  // Generation of the resource defining it: the Workflow, or the Pack.
+  int64 generation = 4;
 }
 
 message ExplainPolicyRequest {

@@ -103,6 +103,37 @@ trong `users.yaml` để làm các bước trên từ trình duyệt.
 Kết quả của mỗi task là một in-toto statement do runner ký, bên ngoài
 sandbox; `verify` kiểm chuỗi từ run xuống từng commit.
 
+## 5. Dùng starter pack trên repo của bạn
+
+Starter pack (xem [Pack](packs.md#starter-pack)) cho project hai quy trình:
+sửa một issue và nâng dependency. Để thử trên một repo git của bạn, chạy một
+bản cài mới trong thư mục trống (`bloomery dev` giữ dữ liệu ở
+`./.bloomery`, và organization của demo sẽ đụng với organization của ví
+dụ):
+
+```bash
+mkdir try-starter && cd try-starter
+cp -r /path/to/bloomery/examples/starters .
+$EDITOR starters/my-project.yaml        # đặt repo.url là repo của bạn
+bloomery dev                            # một terminal
+bloomery apply -f starters/ --as admin  # terminal khác, cùng thư mục
+bloomery run start --project my-app --workflow fix-issue \
+  --input title="Typo in README" --as alice --watch
+```
+
+Duyệt bước review bằng bob (`inbox approve <run-id> review --as bob`); run
+sẽ mở merge request trên một nhánh `bloomery/run-…` của repo. Profile
+`coder` dùng agent `mock` chạy theo kịch bản, nên thay đổi chỉ là một file
+giữ chỗ. Để có thay đổi thật:
+
+1. Đặt `harness: claude-code` (hoặc tên một profile `cli` như `codex`, xem
+   [Dùng agent CLI khác](plugins.md#dùng-agent-cli-khác)) trong profile
+   `coder`, và `verify.commands` trong project.
+2. Chạy một runner có harness đó và một model gateway
+   ([Vận hành](operations.md)).
+3. Với project trên GitHub, gắn nhãn `bloomery` cho một issue để chạy
+   `fix-issue` từ GitHub ([Vận hành](operations.md#kết-nối-github)).
+
 ## Tiếp theo
 
 - [Viết workflow](workflows.md)
