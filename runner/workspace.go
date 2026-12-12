@@ -234,7 +234,7 @@ type commitInfo struct {
 // knowledge passages and the harness state directory, and pushes the
 // push branch. It returns the branch tip and whether a commit was made.
 func (w *workspace) commitAndPush(ctx context.Context, ci commitInfo) (string, bool, error) {
-	if _, err := w.g(ctx, "add", "--all", "--", ".", ":(exclude)"+outputsPath, ":(exclude)"+knowledgePath, ":(exclude)"+lessonsPath, ":(exclude)"+harness.StateDir); err != nil {
+	if err := w.stage(ctx); err != nil {
 		return "", false, err
 	}
 	changed := false
@@ -261,6 +261,36 @@ func (w *workspace) commitAndPush(ctx context.Context, ci commitInfo) (string, b
 		return "", false, err
 	}
 	return head, changed, nil
+}
+
+// stage stages the work tree for a commit, leaving out the files the
+// runner and the harness write for themselves.
+func (w *workspace) stage(ctx context.Context) error {
+	_, err := w.g(ctx, "add", "--all", "--", ".", ":(exclude)"+outputsPath, ":(exclude)"+knowledgePath,
+		":(exclude)"+lessonsPath, ":(exclude)"+harness.StateDir)
+	return err
+}
+
+// tree stages the work tree and returns its tree id; during a merge this
+// marks the conflicted files resolved, markers and all.
+func (w *workspace) tree(ctx context.Context) (string, error) {
+	if err := w.stage(ctx); err != nil {
+		return "", err
+	}
+	return w.g(ctx, "write-tree")
+}
+
+// changedSince lists the paths whose content differs from tree t.
+func (w *workspace) changedSince(ctx context.Context, t string) ([]string, error) {
+	now, err := w.tree(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out, err := w.g(ctx, "diff", "--name-only", "-z", "--no-renames", t, now)
+	if err != nil {
+		return nil, err
+	}
+	return strings.FieldsFunc(out, func(r rune) bool { return r == 0 }), nil
 }
 
 // maxTaskCommits bounds the walk back over this task's commits: an

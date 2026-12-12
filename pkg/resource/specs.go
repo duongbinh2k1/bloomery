@@ -207,6 +207,12 @@ type IssueTrigger struct {
 	Inputs map[string]string `json:"inputs,omitempty"`
 }
 
+// Integrate.OnConflict values.
+const (
+	OnConflictFail     = "fail"
+	OnConflictAgentFix = "agentFix"
+)
+
 // OnBaseMoved values.
 const (
 	BaseMovedIgnore = "ignore"
@@ -388,8 +394,10 @@ type OnReject struct {
 
 // Integrate configures how foreach children are merged (DESIGN §18.1).
 type Integrate struct {
-	Strategy   string `json:"strategy,omitempty" jsonschema:"enum=sequential,default=sequential"`
-	OnConflict string `json:"onConflict,omitempty" jsonschema:"enum=fail,default=fail"`
+	Strategy string `json:"strategy,omitempty" jsonschema:"enum=sequential,default=sequential"`
+	// OnConflict is fail, or agentFix: the template's agent resolves the
+	// conflict (ADR 0047).
+	OnConflict string `json:"onConflict,omitempty" jsonschema:"enum=fail,enum=agentFix,default=fail"`
 	// Verify runs the project's checks on the merged commit before it is
 	// pushed (ADR 0045).
 	Verify bool `json:"verify,omitempty"`

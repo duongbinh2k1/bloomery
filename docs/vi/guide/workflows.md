@@ -203,6 +203,29 @@ check thất bại thì không push gì và foreach thất bại với
 vào task. Policy `verify.afterIntegrate: true` bật việc này cho mọi
 foreach ở dưới tầng đó.
 
+## Giải xung đột merge
+
+Hai story cùng sửa một file (bảng route, enum, changelog) sẽ xung đột khi
+foreach merge chúng. Mặc định foreach thất bại với `merge_conflict` kèm
+danh sách file xung đột. `integrate.onConflict: agentFix` giao cho agent
+của template giải chúng (ADR 0047):
+
+```yaml
+build:
+  type: foreach
+  items: "inputs.stories"
+  template: {type: agent, agent: dev, sandbox: node20, prompt: "..."}
+  integrate: {onConflict: agentFix, verify: true}
+```
+
+Agent chạy một lần cho mỗi lần merge bị xung đột, trong sandbox của
+template, theo policy và ngân sách của foreach, với prompt cố định nêu
+nhánh và các file. Sau đó runner kiểm tra không còn dấu xung đột, không
+protected path nào bị sửa và không có secret nào được ghi, rồi commit
+merge. Chỉ cần một kiểm tra hỏng là không push gì. `outputs.resolved` của
+foreach liệt kê các merge agent đã giải; attestation của task cũng vậy.
+Thêm `verify: true` để chạy check của project trên kết quả.
+
 ## Rẽ nhánh theo file thay đổi
 
 `outputs` của agent là những gì agent tự khai. `nodes['<key>'].changes`

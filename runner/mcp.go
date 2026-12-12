@@ -22,7 +22,7 @@ type mcpRef struct {
 // the credentials this runner holds for them. It returns the release func.
 func (x *execution) routeMCP(ctx context.Context) (func(), error) {
 	a := x.spec.Agent
-	if x.spec.Kind != kindAgent || a == nil {
+	if a == nil { // agent tasks, and integrate tasks under agentFix (ADR 0047)
 		return func() {}, nil
 	}
 	ups := map[string]mcpUpstream{}

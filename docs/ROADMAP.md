@@ -49,6 +49,8 @@ governed.
   and checked together before the run branch is pushed.
 - Routing by the files a change touches: the runner signs the list of
   changed files, and a gate can send a change under a path to a review.
+- Agents that resolve merge conflicts between parallel stories, checked
+  before anything is pushed.
 
 ### Planned
 
@@ -60,8 +62,8 @@ governed.
   use, with who approved them, from the signed evidence.
 - **Postgres behind PgBouncer.** Documented requirements and settings
   for transaction-mode poolers.
-- **Consistent code from parallel agents.** Agents that resolve merge
-  conflicts, and check rules shipped read-only in the Pack.
+- **Consistent code from parallel agents.** Check rules shipped
+  read-only in the Pack.
 - **Verify in a fresh sandbox.** Run the checks again in a clean sandbox
   built from the task's commit, so the agent cannot influence them.
 - **More agents.** First-class Codex and OpenCode harnesses, and the `cli`

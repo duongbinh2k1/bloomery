@@ -878,7 +878,8 @@ Kết quả của runner phục vụ **sửa nhanh**. Nguồn sự thật là **
 - Node agent hoặc script tuần tự: làm việc trực tiếp trên nhánh run (`baseRef = pushRef = nhánh run`).
 - Node con của foreach: mỗi con một nhánh `bloomery/run-<id>-<node>-<visit>-<index>` tạo từ nhánh run (nhánh anh em với nhánh run: git không thể có cùng lúc `x` và `x/y`; ADR 0020).
 - Sau khi mọi con của foreach thành công, engine enqueue một **task hệ thống `integrate`**. Runner merge tuần tự các nhánh con vào nhánh run (`git merge --no-ff`, theo thứ tự index).
-  - Có xung đột: theo `integrate.onConflict`: `fail` (node failed, report các file xung đột) hoặc `agentFix` (v0.2: chạy agent sửa xung đột với prompt chuẩn).
+  - Có xung đột: theo `integrate.onConflict`: `fail` (node failed, report các file xung đột) hoặc `agentFix` (chạy agent sửa xung đột với prompt chuẩn).
+  - **`agentFix` (ADR 0047):** chỉ dùng được khi template của foreach là node `agent`. JobSpec của task integrate mang phần agent của template đó với prompt cố định `engine.ConflictFixPrompt`, theo policy hiệu lực của foreach, `sandbox` và `dataPlan` của template, và ngân sách model giới hạn như task agent; task cần runner có harness đó. Khi xung đột, runner giữ nguyên merge đang dở và chạy agent một lần trong sandbox (mount work tree, thư mục git ở ngoài), báo nhánh và các file xung đột. Sau đó, ngoài sandbox, runner yêu cầu: không còn dấu `<<<<<<<`/`>>>>>>>` trong các file đó, agent không sửa protected path nào (luôn fail, không có review), và quét secret các file agent sửa không thấy gì; rồi commit merge kèm trailer của task. Bất kỳ lỗi nào cũng làm task thất bại với `merge_conflict` và không push gì; hết ngân sách thì không chạy agent. `outputs.resolved` và `conflictsResolved` trong attestation liệt kê `{branch, files}` cho mỗi merge đã giải. Có `integrate.verify` thì check chạy một lần trên commit cuối, trong cùng sandbox.
   - Cách hiện thực (M7): task integrate chạy trên runner, không cần sandbox (chỉ git). Mỗi merge commit mang trailer của task, nên task bị lease lại sau khi đã push sẽ dùng lại kết quả. Khi conflict, merge bị hủy, không push gì, và task thất bại với mã `merge_conflict` và thông điệp `merging <branch> into <run branch> conflicts in: <files>`, thông điệp này thành lỗi của foreach và của run.
   - **Kiểm tra sau integrate (ADR 0045):** khi foreach đặt `integrate.verify: true`, hoặc policy bật `verify.afterIntegrate`, task integrate chạy các check trên merge commit trước khi push: build, test, contract (bỏ qua vì không tạo artifact), rồi `verify.requiredChecks`, với `verify.commands` của project, trong sandbox dựng từ `sandbox` và `dataPlan` của template foreach, theo policy hiệu lực của foreach (mức isolation của nó cũng quyết định runner nào nhận task). Không có vòng sửa. Check thất bại thì task thất bại với `integrate_verify_failed` và không push gì; dù đạt hay không, verify report vẫn được tải lên và tóm tắt trong attestation của task.
 - **Phát hiện trôi nhánh:** trước khi integrate và trước khi mở MR, so sánh `defaultBranch` hiện tại với `baseCommit`. Khác nhau thì phát event `branch.moved` và áp `spec.onBaseMoved: ignore | rebase | fail` (mặc định `ignore`, MR sẽ tự báo xung đột).
@@ -920,7 +921,7 @@ type SCMProvider interface {
 
 | Predicate type | Ký bởi | Subject | Predicate (tóm tắt) |
 |---|---|---|---|
-| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), các artifact (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness và phiên bản, model, `attempts`, `verifyReport` (digest + tóm tắt), `usage`, `startedAt/finishedAt`, `protectedPathsCheck`, `protectedChanges` (ADR 0040), `secretScan`, `changes` (file, số dòng, truncated; ADR 0046: server từ chối kết quả khác với attestation), `skills` (tên, digest), `knowledge` (tài liệu đã đọc: source, scope, tài liệu, version, digest), `mcp` (số lần gọi mỗi tool) |
+| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), các artifact (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness và phiên bản, model, `attempts`, `verifyReport` (digest + tóm tắt), `usage`, `startedAt/finishedAt`, `protectedPathsCheck`, `protectedChanges` (ADR 0040), `secretScan`, `changes` (file, số dòng, truncated; ADR 0046: server từ chối kết quả khác với attestation), `conflictsResolved` (nhánh, file; ADR 0047), `skills` (tên, digest), `knowledge` (tài liệu đã đọc: source, scope, tài liệu, version, digest), `mcp` (số lần gọi mỗi tool) |
 | `https://bloomery.dev/attestation/node/v0.1` | Server | digest của các task attestation | `runId`, `nodeKey`, `visit`, `approvals[]` (user, quyết định, thời điểm), `effectivePolicyDigest`, `budget` |
 | `https://bloomery.dev/attestation/run/v0.1` | Server | digest của các node attestation, commit cuối, MR | `workflowRevision`, `snapshotDigest`, `source` (ADR 0041), `ciResult`, `cost`, `outcome` |
 
@@ -1425,6 +1426,7 @@ Ghi trong `docs/adr/NNNN-<tên>.md` theo mẫu: Context, Decision, Consequences,
 | 0044 | Subflow |
 | 0045 | Kiểm tra nhánh đã tích hợp |
 | 0046 | Danh sách file thay đổi từ phía tin cậy |
+| 0047 | Agent giải xung đột khi integrate |
 
 ---
 

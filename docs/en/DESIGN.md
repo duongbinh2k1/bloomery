@@ -878,7 +878,8 @@ Runner results serve **fast fixing**. The source of truth is **independent CI** 
 - Sequential agent or script nodes work directly on the run branch (`baseRef = pushRef = run branch`).
 - Foreach children: each child gets a branch `bloomery/run-<id>-<node>-<visit>-<index>` created from the run branch (a sibling of the run branch: git cannot hold both `x` and `x/y`; ADR 0020).
 - Once every foreach child succeeds, the engine enqueues a **system task `integrate`**. The runner merges the child branches into the run branch sequentially (`git merge --no-ff`, in index order).
-  - On conflict, per `integrate.onConflict`: `fail` (node failed, report conflicting files) or `agentFix` (v0.2: run an agent to fix conflicts with a standard prompt).
+  - On conflict, per `integrate.onConflict`: `fail` (node failed, report conflicting files) or `agentFix` (run an agent to fix conflicts with a standard prompt).
+  - **`agentFix` (ADR 0047):** allowed only when the foreach template is an `agent` node. The integrate JobSpec carries that agent's section with the fixed prompt `engine.ConflictFixPrompt`, under the foreach's effective policy, the template's `sandbox` and `dataPlan`, and a model budget capped like an agent task's; the task needs a runner with that harness. On a conflict the runner leaves the merge in progress and runs the agent once on it in the sandbox (work tree mounted, git directory outside), naming the branch and the conflicting files. Outside the sandbox it then requires no `<<<<<<<`/`>>>>>>>` marker left in those files, no protected path among the files the agent changed (always fail, no review), and a clean secret scan of them, and commits the merge with the task trailers. Any failure fails the task with `merge_conflict` and pushes nothing; with the budget spent no agent runs. `outputs.resolved` and the attestation's `conflictsResolved` list `{branch, files}` per resolved merge. With `integrate.verify` the checks run once, on the final commit, in the same sandbox.
   - As built (M7): the integrate task runs on a runner without a sandbox (git only). Each merge commit carries the task trailers, so a re-leased task that already pushed reuses its result. A conflict aborts the merge, nothing is pushed, and the task fails with code `merge_conflict` and the message `merging <branch> into <run branch> conflicts in: <files>`, which becomes the foreach's and the run's error.
   - **Verify after integrate (ADR 0045):** with `integrate.verify: true` on the foreach, or policy `verify.afterIntegrate`, the integrate task runs the checks on the merged commit before pushing it: build, test, contract (skipped: nothing is produced), then `verify.requiredChecks`, with the project's `verify.commands`, in a sandbox built from the foreach template's `sandbox` and `dataPlan` under the foreach's effective policy (its isolation also places the task). No fix round runs. A failed check fails the task with `integrate_verify_failed` and pushes nothing; the verify report is uploaded and summarised in the task attestation either way.
 - **Base drift detection:** before integrating and before opening an MR, compare the current `defaultBranch` with `baseCommit`. If they differ, emit a `branch.moved` event and apply `spec.onBaseMoved: ignore | rebase | fail` (default `ignore`; the MR will report conflicts itself).
@@ -920,7 +921,7 @@ type SCMProvider interface {
 
 | Predicate type | Signed by | Subject | Predicate (summary) |
 |---|---|---|---|
-| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), artifacts (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness and version, model, `attempts`, `verifyReport` (digest + summary), `usage`, `startedAt/finishedAt`, `protectedPathsCheck`, `protectedChanges` (ADR 0040), `secretScan`, `changes` (files, counts, truncated; ADR 0046: the server rejects a result that differs), `skills` (name, digest), `knowledge` (documents read: source, scope, document, version, digest), `mcp` (calls per tool) |
+| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), artifacts (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness and version, model, `attempts`, `verifyReport` (digest + summary), `usage`, `startedAt/finishedAt`, `protectedPathsCheck`, `protectedChanges` (ADR 0040), `secretScan`, `changes` (files, counts, truncated; ADR 0046: the server rejects a result that differs), `conflictsResolved` (branch, files; ADR 0047), `skills` (name, digest), `knowledge` (documents read: source, scope, document, version, digest), `mcp` (calls per tool) |
 | `https://bloomery.dev/attestation/node/v0.1` | Server | digests of task attestations | `runId`, `nodeKey`, `visit`, `approvals[]` (user, decision, time), `effectivePolicyDigest`, `budget` |
 | `https://bloomery.dev/attestation/run/v0.1` | Server | digests of node attestations, final commit, MR | `workflowRevision`, `snapshotDigest`, `source` (ADR 0041), `ciResult`, `cost`, `outcome` |
 
@@ -1425,6 +1426,7 @@ Recorded in `docs/adr/NNNN-<name>.md` using the template: Context, Decision, Con
 | 0044 | Subflows |
 | 0045 | Verify the integrated branch |
 | 0046 | Changed files from the trusted side |
+| 0047 | An agent resolves integrate conflicts |
 
 ---
 

@@ -204,6 +204,31 @@ fails, nothing is pushed and the foreach fails with
 either way. Policy `verify.afterIntegrate: true` turns it on for every
 foreach below that layer.
 
+## Resolving merge conflicts
+
+Two stories that touch the same file (a route table, an enum, a
+changelog) conflict when the foreach merges them. By default the foreach
+fails with `merge_conflict` and the conflicting files.
+`integrate.onConflict: agentFix` asks the template's agent to resolve them
+instead (ADR 0047):
+
+```yaml
+build:
+  type: foreach
+  items: "inputs.stories"
+  template: {type: agent, agent: dev, sandbox: node20, prompt: "..."}
+  integrate: {onConflict: agentFix, verify: true}
+```
+
+The agent runs once per conflicting merge, in the template's sandbox,
+under the foreach's policy and budget, with a fixed prompt naming the
+branch and the files. The runner then checks that no conflict marker is
+left, that no protected path changed and that no secret was written, and
+commits the merge. If any check fails, nothing is pushed. The foreach's
+`outputs.resolved` lists the merges the agent resolved; so does the
+task's attestation. Add `verify: true` to run the project's checks on the
+result.
+
 ## Routing by what changed
 
 An agent's `outputs` say what the agent claims. `nodes['<key>'].changes`

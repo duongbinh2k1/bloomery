@@ -65,7 +65,8 @@ func (x *execution) statement(res *bloomeryv1.TaskResult) (evidence.Statement, e
 			p.Changes.Files = []string{}
 		}
 	}
-	if a := x.spec.Agent; a != nil {
+	p.ConflictsResolved = x.resolved
+	if a := x.spec.Agent; a != nil && (x.spec.Kind == kindAgent || x.agentRan) {
 		p.Harness, p.Model = a.Harness, a.Model
 		for _, sk := range x.skills {
 			p.Skills = append(p.Skills, evidence.SkillRef{Name: sk.Name, Digest: sk.Digest})

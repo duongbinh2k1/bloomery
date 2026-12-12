@@ -135,6 +135,58 @@ func TestReconcileForeach(t *testing.T) {
 			check: func(t *testing.T, d Decision) {
 				require.Equal(t, true, d.EnqueueTasks[0].JobSpec["verify"].(map[string]any)["enabled"])
 			}},
+		{name: "agentFix: the template's agent resolves conflicts under the foreach's policy", snap: func(s *Snapshot) {
+			verifiedFan()(s)
+			fan := s.Spec.Nodes["fan"]
+			fan.Integrate = &api.Integrate{OnConflict: api.OnConflictAgentFix}
+			withNode("fan", fan)(s)
+			s.Verify = &api.ProjectVerify{ProtectedPaths: []string{"ci/**"}}
+			s.PolicyLayers = append(s.PolicyLayers, policy.Layer{Name: "unit", Body: api.PolicyBody{
+				Mandatory: map[string]any{"budget": map[string]any{"runUsdMax": 5.0}}}})
+		},
+			state: RunState{Run: runWithStories(1), Nodes: []Node{fanRunning(1), child("c0", 0, NodeSucceeded)}},
+			check: func(t *testing.T, d Decision) {
+				task := d.EnqueueTasks[0]
+				agent := task.JobSpec["agent"].(map[string]any)
+				require.Equal(t, ConflictFixPrompt, agent["prompt"], "a fixed prompt, covered by the JobSpec digest")
+				require.Equal(t, "mock", agent["harness"])
+				require.Equal(t, "mock", task.ReqHarness, "only a runner with the harness may lease it")
+				require.Equal(t, api.OnConflictAgentFix, task.JobSpec["integrate"].(map[string]any)["onConflict"])
+				v := task.JobSpec["verify"].(map[string]any)
+				require.Equal(t, false, v["enabled"], "verify stays off unless asked")
+				require.Equal(t, []any{"ci/**"}, v["protectedPaths"])
+				require.Equal(t, ProtectedChangeFail, v["onProtectedChange"], "a merge has no review step")
+				require.Equal(t, map[string]any{"maxUsd": 5.0}, task.JobSpec["budget"])
+				require.Equal(t, "py", task.JobSpec["sandbox"].(map[string]any)["template"])
+			}},
+		{name: "agentFix with the budget spent tells the runner so", snap: func(s *Snapshot) {
+			fan := s.Spec.Nodes["fan"]
+			fan.Integrate = &api.Integrate{OnConflict: api.OnConflictAgentFix}
+			withNode("fan", fan)(s)
+			s.PolicyLayers = append(s.PolicyLayers, policy.Layer{Name: "unit", Body: api.PolicyBody{
+				Mandatory: map[string]any{"budget": map[string]any{"runUsdMax": 1.0}}}})
+		},
+			state: func() RunState {
+				st := RunState{Run: runWithStories(1), Nodes: []Node{fanRunning(1), child("c0", 0, NodeSucceeded)}}
+				st.Run.CostUSD = 1.5
+				return st
+			}(),
+			check: func(t *testing.T, d Decision) {
+				require.Equal(t, map[string]any{"maxUsd": 0.0}, d.EnqueueTasks[0].JobSpec["budget"])
+				require.Empty(t, d.Transitions, "the foreach is not blocked midway")
+			}},
+		{name: "agentFix refused by policy fails the foreach", snap: func(s *Snapshot) {
+			fan := s.Spec.Nodes["fan"]
+			fan.Integrate = &api.Integrate{OnConflict: api.OnConflictAgentFix}
+			withNode("fan", fan)(s)
+			s.PolicyLayers = append(s.PolicyLayers, policy.Layer{Name: "unit", Body: api.PolicyBody{
+				Mandatory: map[string]any{"agent": map[string]any{"allowedHarnesses": []any{"claude-code"}}}}})
+		},
+			state: RunState{Run: runWithStories(1), Nodes: []Node{fanRunning(1), child("c0", 0, NodeSucceeded)}},
+			check: func(t *testing.T, d Decision) {
+				require.Empty(t, d.EnqueueTasks)
+				require.Contains(t, onlyTransition(t, d, "f", NodeFailed).Error.Message, "agent.allowedHarnesses")
+			}},
 		{name: "integrated: foreach succeeds with the children's outputs", state: RunState{Run: runWithStories(2),
 			Nodes: []Node{fanRunning(2),
 				func() Node { c := child("c0", 0, NodeSucceeded); c.Outputs = map[string]any{"ok": true}; return c }(),

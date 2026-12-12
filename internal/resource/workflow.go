@@ -428,6 +428,9 @@ func (v *wfValidator) checkForeach(path string, n api.Node) {
 		v.addf(tpath+".next", "not allowed in a foreach template")
 	}
 	v.checkNode(tpath, t, v.envs.foreach)
+	if n.Integrate != nil && n.Integrate.OnConflict == api.OnConflictAgentFix && t.Type != api.NodeAgent {
+		v.addf(path+".integrate.onConflict", "agentFix needs an agent template: its agent resolves the conflicts (ADR 0047)")
+	}
 }
 
 // checkContext checks an agent node's knowledge queries (ADR 0026). The

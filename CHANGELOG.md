@@ -8,6 +8,13 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Agents resolve integrate conflicts (ADR 0047):
+  `integrate.onConflict: agentFix` runs the foreach template's agent once
+  per conflicting merge, in the template's sandbox under the foreach's
+  policy and budget. The runner then requires no conflict markers, no
+  protected-path change and a clean secret scan before committing the
+  merge; anything else pushes nothing. `outputs.resolved` and the task
+  attestation list the resolved merges.
 - Changed files from the trusted side (ADR 0046): the runner lists the
   files a task's commits changed with git outside the sandbox and signs
   them in the task attestation; the server rejects a result that differs.

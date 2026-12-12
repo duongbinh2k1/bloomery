@@ -117,6 +117,15 @@ type TaskPredicate struct {
 	// Changes are the files the task's commits changed, listed by the
 	// runner with git outside the sandbox (ADR 0046).
 	Changes *Changes `json:"changes,omitempty"`
+	// ConflictsResolved are the merges an agent resolved in an integrate
+	// task (ADR 0047).
+	ConflictsResolved []ResolvedConflict `json:"conflictsResolved,omitempty"`
+}
+
+// ResolvedConflict is one merge whose conflicts an agent resolved.
+type ResolvedConflict struct {
+	Branch string   `json:"branch"`
+	Files  []string `json:"files"`
 }
 
 // MaxChangedFiles is how many paths Changes lists; past it the list is

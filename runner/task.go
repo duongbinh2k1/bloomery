@@ -62,6 +62,11 @@ type jobSpec struct {
 		TaskMinutes int `json:"taskMinutes"`
 	} `json:"timeouts"`
 	Agent *agentSection `json:"agent"`
+	// Budget caps the agent's model spend; an integrate task runs no agent
+	// once it is spent (ADR 0047).
+	Budget *struct {
+		MaxUSD float64 `json:"maxUsd"`
+	} `json:"budget"`
 	// Knowledge holds the agent's knowledge queries (ADR 0026).
 	Knowledge *knowledgeSection `json:"knowledge"`
 	// Lessons allows the agent to propose lessons (ADR 0026).
@@ -152,6 +157,11 @@ type execution struct {
 	mcpAddr string
 	// baked is true when the template's setup is part of the sandbox image.
 	baked bool
+	// agentRan is set once an agent was prepared: an integrate task runs
+	// one only on a conflict (ADR 0047).
+	agentRan bool
+	// resolved are the merges an agent resolved (ADR 0047).
+	resolved []evidence.ResolvedConflict
 	// dataEnv reaches every command in the sandbox: connection details of
 	// the provisioned data (DESIGN §14).
 	dataEnv map[string]string
@@ -370,33 +380,12 @@ func (x *execution) work(ctx context.Context, sb sandbox.Sandbox) (outcome, erro
 	var out outcome
 	switch x.spec.Kind {
 	case kindAgent:
-		if x.spec.Agent == nil {
-			return out, fail("invalid_jobspec", "agent task without an agent section")
-		}
-		h, ok := x.r.harnesses[x.spec.Agent.Harness]
-		if !ok {
-			return out, fail("unsupported", "harness %q is not installed on this runner", x.spec.Agent.Harness)
+		h, note, err := x.prepareAgent(ctx, sb)
+		if err != nil {
+			return out, err
 		}
 		a := x.spec.Agent
-		skills, err := x.fetchSkills(ctx, a.Skills)
-		if err != nil {
-			return out, err
-		}
-		x.skills = skills
-		note, err := x.fetchKnowledge(ctx, sb)
-		if err != nil {
-			return out, err
-		}
-		key, err := x.modelKey(ctx)
-		if err != nil {
-			return out, err
-		}
-		gatewayURL := x.modelURL()
-		if err := h.Prepare(ctx, sb, harness.Config{Model: a.Model, MaxTurns: a.MaxTurns, AllowedTools: a.AllowedTools, Skills: x.skills,
-			MCPServers: x.mcpServers(ctx), GatewayURL: gatewayURL, VirtualKey: key}); err != nil {
-			return out, fail("harness_failed", "prepare: %v", err)
-		}
-		res, err := x.agentLoop(ctx, sb, h, harness.RunRequest{Prompt: a.Prompt, SystemPrompt: a.systemPrompt(note, x.spec.Lessons.note()),
+		res, err := x.agentLoop(ctx, sb, h, x.spec.Verify, harness.RunRequest{Prompt: a.Prompt, SystemPrompt: a.systemPrompt(note, x.spec.Lessons.note()),
 			TaskID: x.spec.TaskID, NodeKey: x.spec.workKey(), Env: x.dataEnv, Stdout: stdout, Stderr: stderr})
 		out.usage = res.Usage
 		if err != nil {
@@ -428,6 +417,39 @@ func (x *execution) work(ctx context.Context, sb sandbox.Sandbox) (outcome, erro
 		out.outputs = outputs
 	}
 	return out, nil
+}
+
+// prepareAgent installs the JobSpec's agent in sb: its harness, skills,
+// knowledge and model key. It returns the knowledge note for the system
+// prompt.
+func (x *execution) prepareAgent(ctx context.Context, sb sandbox.Sandbox) (harness.Harness, string, error) {
+	a := x.spec.Agent
+	if a == nil {
+		return nil, "", fail("invalid_jobspec", "%s task without an agent section", x.spec.Kind)
+	}
+	h, ok := x.r.harnesses[a.Harness]
+	if !ok {
+		return nil, "", fail("unsupported", "harness %q is not installed on this runner", a.Harness)
+	}
+	x.agentRan = true
+	skills, err := x.fetchSkills(ctx, a.Skills)
+	if err != nil {
+		return nil, "", err
+	}
+	x.skills = skills
+	note, err := x.fetchKnowledge(ctx, sb)
+	if err != nil {
+		return nil, "", err
+	}
+	key, err := x.modelKey(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	if err := h.Prepare(ctx, sb, harness.Config{Model: a.Model, MaxTurns: a.MaxTurns, AllowedTools: a.AllowedTools, Skills: x.skills,
+		MCPServers: x.mcpServers(ctx), GatewayURL: x.modelURL(), VirtualKey: key}); err != nil {
+		return nil, "", fail("harness_failed", "prepare: %v", err)
+	}
+	return h, note, nil
 }
 
 func readOutputs(ctx context.Context, sb sandbox.Sandbox) (map[string]any, error) {

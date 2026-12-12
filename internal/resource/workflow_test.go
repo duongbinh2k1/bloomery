@@ -2,6 +2,7 @@ package resource
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -33,6 +34,24 @@ func validate(spec api.WorkflowSpec) error {
 
 func TestValidateWorkflowDesignExample(t *testing.T) {
 	require.NoError(t, validate(designExample(t)))
+}
+
+// ADR 0047: agentFix passes the schema and validation on an agent template.
+func TestValidateWorkflowAgentFix(t *testing.T) {
+	raw, err := os.ReadFile("testdata/feature-delivery.yaml")
+	require.NoError(t, err)
+	var doc map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte(strings.Replace(string(raw), "onConflict: fail", "onConflict: agentFix", 1)), &doc))
+	obj, err := api.Parse(doc)
+	require.NoError(t, err)
+	spec, err := api.DecodeSpec[api.WorkflowSpec](obj)
+	require.NoError(t, err)
+	require.Equal(t, api.OnConflictAgentFix, spec.Nodes["build"].Integrate.OnConflict)
+	require.NoError(t, validate(spec))
+
+	require.NoError(t, yaml.Unmarshal([]byte(strings.Replace(string(raw), "onConflict: fail", "onConflict: magic", 1)), &doc))
+	_, err = api.Parse(doc)
+	require.Error(t, err, "the schema knows the values")
 }
 
 func TestValidateWorkflowRejects(t *testing.T) {
@@ -124,6 +143,16 @@ func TestValidateWorkflowRejects(t *testing.T) {
 				setNode(s, "build", func(n *api.Node) { n.Template = &api.Node{Type: api.NodeGate, When: "true", Then: "a", Else: "b"} })
 			},
 			want: "a foreach template must be an agent or script node",
+		},
+		{
+			name: "agentFix on a script template",
+			mutate: func(s *api.WorkflowSpec) {
+				setNode(s, "build", func(n *api.Node) {
+					n.Template = &api.Node{Type: api.NodeScript, Run: "make"}
+					n.Integrate = &api.Integrate{OnConflict: api.OnConflictAgentFix}
+				})
+			},
+			want: "spec.nodes.build.integrate.onConflict: agentFix needs an agent template",
 		},
 		{
 			name:   "foreach template with next",

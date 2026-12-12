@@ -109,8 +109,7 @@ func (v *verifySpec) checkOrder() []string {
 // agentLoop runs the agent, then checks protected paths and runs the checks
 // after every round, resuming the agent with the failure summary until the
 // checks pass or maxFixRounds is spent (DESIGN §17.1).
-func (x *execution) agentLoop(ctx context.Context, sb sandbox.Sandbox, h harness.Harness, req harness.RunRequest) (harness.RunResult, error) {
-	v := x.spec.Verify
+func (x *execution) agentLoop(ctx context.Context, sb sandbox.Sandbox, h harness.Harness, v *verifySpec, req harness.RunRequest) (harness.RunResult, error) {
 	if v == nil {
 		v = &verifySpec{}
 	}
