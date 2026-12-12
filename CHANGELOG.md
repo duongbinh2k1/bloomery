@@ -21,6 +21,15 @@ and may change between minor versions.
   Credentials (GKE Workload Identity, the metadata server, a credentials
   file). `key` reads a field of a JSON secret, as in `file`. See
   [Secret stores](docs/en/guide/operations.md#secret-stores).
+- Approvals in Microsoft Teams (ADR 0062): builtin chat provider `teams`,
+  a Bot Framework bot that posts each waiting approval to a Teams channel
+  as an Adaptive Card. Approve and Reject are `Action.Execute` buttons;
+  Reject, and Approve when a comment is required, open a form in the card
+  for the comment. Inbound activities are verified as Bot Connector JWTs
+  (issuer, audience, expiry, signature, `serviceUrl`, tenant). People link
+  their Entra object id with `bloomery identity link teams` and by sending
+  the bot `link <code>`. Setup:
+  [Approvals in Microsoft Teams](docs/en/guide/operations.md#approvals-in-microsoft-teams).
 - Holdout checks (ADR 0058): `Pack.spec.holdout: {digest, run}` and
   `bloomery holdout push`; the runner runs them on an agent task's commit in
   a fresh sandbox after the agent's is gone, keeps only passed or failed,
