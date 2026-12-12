@@ -58,6 +58,9 @@ type PackUse struct {
 type ProjectVerify struct {
 	Commands       map[string]string `json:"commands,omitempty"`
 	ProtectedPaths []string          `json:"protectedPaths,omitempty"`
+	// SecretAllow lists paths (globs, ** for any depth) the secret scan
+	// skips, such as fixtures with fake keys (ADR 0032).
+	SecretAllow []string `json:"secretAllow,omitempty"`
 }
 
 // PolicyBody is the two-part policy shape (DESIGN §10.1), used by the Policy

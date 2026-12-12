@@ -10,10 +10,11 @@ import (
 	"github.com/duongbinh2k1/bloomery/pkg/evidence"
 )
 
-// Protected-paths check results in the task predicate.
+// Outcomes of the protected-paths check and the secret scan in the task
+// predicate.
 const (
-	protectedPassed = "passed"
-	protectedFailed = "failed"
+	checkPassed = "passed"
+	checkFailed = "failed"
 )
 
 // attest signs the task attestation for res with the runner key (DESIGN
@@ -69,10 +70,11 @@ func (x *execution) statement(res *bloomeryv1.TaskResult) (evidence.Statement, e
 		}
 	}
 	if v := x.spec.Verify; v != nil && len(v.ProtectedPaths) > 0 {
-		p.ProtectedPaths = protectedPassed
+		p.ProtectedPaths = checkPassed
 		if res.GetErrorCode() == "protected_path_modified" {
-			p.ProtectedPaths = protectedFailed
+			p.ProtectedPaths = checkFailed
 		}
 	}
+	p.SecretScan = x.secretScan
 	return evidence.NewStatement(evidence.TaskPredicateType, subjects, p)
 }

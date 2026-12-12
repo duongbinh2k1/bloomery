@@ -129,8 +129,10 @@ giữ chỗ. Để có thay đổi thật:
 1. Đặt `harness: claude-code` (hoặc tên một profile `cli` như `codex`, xem
    [Dùng agent CLI khác](plugins.md#dùng-agent-cli-khác)) trong profile
    `coder`, và `verify.commands` trong project.
-2. Chạy một runner có harness đó và một model gateway
-   ([Vận hành](operations.md)).
+2. Chạy một runner có harness đó. Để thử lần đầu, đưa khóa nhà cung cấp
+   cho runner bằng `providerKey: {env: ANTHROPIC_API_KEY}` trong
+   runner.yaml (không có trần chi phí trong lúc task chạy); khi dùng cho
+   nhóm, đặt LiteLLM phía trước ([Vận hành](operations.md)).
 3. Với project trên GitHub, gắn nhãn `bloomery` cho một issue để chạy
    `fix-issue` từ GitHub ([Vận hành](operations.md#kết-nối-github)).
 

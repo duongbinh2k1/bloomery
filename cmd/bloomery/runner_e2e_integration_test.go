@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"github.com/duongbinh2k1/bloomery/pkg/pluginhost"
 	"log/slog"
 	"net/http"
@@ -250,4 +251,43 @@ func TestRunnerCrashReleasesTask(t *testing.T) {
 	require.Equal(t, "succeeded", got.Status, "%+v", got)
 	branch := "bloomery/run-" + strings.ReplaceAll(v.ID, "-", "")[:12]
 	require.Len(t, taskCommits(t, bare, branch), 1, "no duplicate commits")
+}
+
+// ADR 0032: a change holding a secret fails its task and is never pushed.
+func TestSecretIsNotPushed(t *testing.T) {
+	server, users := startServerWithUsers(t)
+	r := runner{t: t, server: server, users: users}
+	// Built at run time so no token-shaped string sits in the source.
+	tok := "gh" + "p_" + strings.Repeat("aB3dE5fG7h", 4)[:36]
+	bare := e2eRepo(t, `nodes:
+  impl:
+    files:
+      - {path: deploy.sh, content: "export GITHUB_TOKEN=`+tok+`\n"}
+      - {path: docs/notes.md, content: "# notes\n"}
+`)
+	r.must("admin", "apply", "-f", e2eResources(t, bare))
+	token := strings.Fields(r.must("admin", "runner-token", "create"))[0]
+	startRunner(t, server, t.TempDir(), token)
+
+	var v runView
+	require.NoError(t, json.Unmarshal([]byte(r.must("alice", "run", "start", "--project", "code", "--workflow", "build", "-o", "json")), &v))
+	got := r.waitFor(v.ID, "end", func(rv runView) bool { return rv.Status == "succeeded" || rv.Status == "failed" })
+	require.Equal(t, "failed", got.Status)
+	alice, err := authn.TokenFor(users, "alice")
+	require.NoError(t, err)
+	status, tl := newAuthClient(t, server).call("bloomery.v1.RunService/ListTasks", `{"runId":"`+v.ID+`"}`,
+		map[string]string{"Authorization": "Bearer " + alice})
+	require.Equal(t, http.StatusOK, status, tl)
+	task := tl["tasks"].([]any)[0].(map[string]any)
+	require.Equal(t, "secret_detected", task["error"].(map[string]any)["code"], "%v", task)
+	require.Contains(t, task["error"].(map[string]any)["message"], "deploy.sh:1")
+	require.NotContains(t, fmt.Sprint(tl), tok)
+
+	branch := "bloomery/run-" + strings.ReplaceAll(v.ID, "-", "")[:12]
+	refs := gitE(t, bare, "for-each-ref", "--format=%(refname)", "refs/heads/"+branch)
+	if refs != "" {
+		require.Empty(t, taskCommits(t, bare, branch), "nothing was pushed")
+	}
+	show := r.must("alice", "run", "get", v.ID, "-o", "json")
+	require.NotContains(t, show, tok)
 }

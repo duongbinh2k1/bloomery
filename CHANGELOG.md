@@ -37,10 +37,25 @@ and may change between minor versions.
 - Starter pack in `examples/starters/`: `fix-issue` (issue → reviewed pull
   request, startable by labelling a GitHub issue) and `upgrade-deps`, with
   an example project. See [Packs](docs/en/guide/packs.md#the-starter-pack).
+- Secret scan before push (ADR 0032): the runner scans every agent and
+  script task's change with Betterleaks' default rules; a finding fails the
+  task with `secret_detected` and nothing is pushed. Inline allow comments
+  are ignored; `Project.spec.verify.secretAllow` lists fixture paths. Task
+  attestations record `secretScan`.
+- Runner setting `providerKey: {env, baseURL}`: the provider key agents use
+  with the `passthrough` gateway, which DESIGN §16.1 described but the
+  runner could not be given.
 
 ### Changed
 - `Pack.spec.workflows` holds inline workflows (`{name, spec}`) instead of
   file references, which nothing read (ADR 0031).
+
+### Fixed
+- Approvers of a pack workflow come from that pack's `roleMapping` only;
+  another pack mapping a role of the same name no longer counts.
+- The `realagent` test of the claude-code harness passes
+  `ANTHROPIC_API_KEY` through the harness: the CLI's own login and the
+  caller's environment never reach the sandbox, so it could not pass.
 
 ## [0.1.0] — 2026-12-12
 

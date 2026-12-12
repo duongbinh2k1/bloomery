@@ -3,11 +3,14 @@ package runner
 import (
 	"errors"
 	"fmt"
-	"github.com/duongbinh2k1/bloomery/pkg/pluginhost"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/duongbinh2k1/bloomery/pkg/pluginhost"
 
 	"github.com/duongbinh2k1/bloomery/pkg/telemetry"
 )
@@ -62,7 +65,45 @@ type Config struct {
 	// (ADR 0025). Credentials never enter the sandbox.
 	MCPGateway MCPGatewayConfig           `yaml:"mcpGateway"`
 	MCPServers map[string]MCPServerConfig `yaml:"mcpServers"`
+	// ProviderKey is the model provider key agents use when the server's
+	// gateway issues none, as with the passthrough gateway (DESIGN §16.1).
+	// Development only: nothing caps spend while a task runs.
+	ProviderKey ProviderKeyConfig `yaml:"providerKey"`
 }
+
+// ProviderKeyConfig names the environment variable that holds the provider
+// key, never the key itself, and the endpoint the harness calls with it.
+type ProviderKeyConfig struct {
+	Env string `yaml:"env"`
+	// BaseURL is optional: the harness's default endpoint when empty. When
+	// set, the egress name `gateway` resolves to its host.
+	BaseURL string `yaml:"baseURL"`
+}
+
+// check validates the provider key settings; the key must be set at start.
+func (p ProviderKeyConfig) check() error {
+	if p.Env == "" {
+		if p.BaseURL != "" {
+			return errors.New("runner config: providerKey.baseURL needs providerKey.env")
+		}
+		return nil
+	}
+	if !envName.MatchString(p.Env) {
+		return fmt.Errorf("runner config: providerKey.env: %q is not an environment variable name", p.Env)
+	}
+	if os.Getenv(p.Env) == "" {
+		return fmt.Errorf("runner config: providerKey.env: %s is not set", p.Env)
+	}
+	if p.BaseURL != "" {
+		u, err := url.Parse(p.BaseURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return fmt.Errorf("runner config: providerKey.baseURL: %q is not an http(s) URL", p.BaseURL)
+		}
+	}
+	return nil
+}
+
+var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 // Defaults.
 const (
@@ -123,6 +164,9 @@ func (c Config) withDefaults() (Config, error) {
 		if plug == "" {
 			return c, fmt.Errorf("runner config: harnessPlugins.%s: plugin name is empty", name)
 		}
+	}
+	if err := c.ProviderKey.check(); err != nil {
+		return c, err
 	}
 	// Secrets never live where a sandbox can see them (CLAUDE.md, DESIGN §19.3).
 	mounted := []string{c.WorkDir, c.CacheDir}

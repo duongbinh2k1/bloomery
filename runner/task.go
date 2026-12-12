@@ -60,7 +60,11 @@ type jobSpec struct {
 	Agent   *agentSection   `json:"agent"`
 	Verify  *verifySpec     `json:"verify"`
 	Sandbox *sandboxSection `json:"sandbox"`
-	Script  *struct {
+	// Scan configures the secret scan before push (ADR 0032).
+	Scan *struct {
+		SecretAllow []string `json:"secretAllow"`
+	} `json:"scan"`
+	Script *struct {
 		Run string `json:"run"`
 	} `json:"script"`
 	Produces  []produced     `json:"produces"`
@@ -124,6 +128,9 @@ type execution struct {
 	changed func(ctx context.Context) ([]string, error)
 	// report is the verify report, set once checks have run.
 	report *verifyReport
+	// secretScan is the secret scan's outcome for the attestation:
+	// checkPassed, checkFailed or "" when it did not run (ADR 0032).
+	secretScan string
 	// skills are the bundles installed for the agent (ADR 0025).
 	skills []harness.Skill
 	// mcp routes the task's http MCP servers through the runner's gateway;
@@ -201,6 +208,9 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 	if err == nil {
 		err = x.mcpViolations()
 	}
+	if err == nil {
+		err = x.scanSecrets(ctx, ws.Dir, x.secretAllow())
+	}
 	if err != nil {
 		// Keep the verify report of a failed task (DESIGN §17.1).
 		return outcome{artifacts: x.uploadReport(ctx)}, err
@@ -248,8 +258,8 @@ func (x *execution) sandbox(ctx context.Context, wsDir string) (sandbox.Sandbox,
 			}
 			spec.Template, x.baked = ref, true
 		}
-		allow, dropped := resolveEgress(s.EgressAllow, x.r.cfg.EgressNames, x.spec.Repo.URL,
-			x.lease.GetCredentials().GetGatewayUrl())
+		gatewayURL, _ := x.modelEndpoint()
+		allow, dropped := resolveEgress(s.EgressAllow, x.r.cfg.EgressNames, x.spec.Repo.URL, gatewayURL)
 		for _, d := range dropped {
 			x.system(ctx, "egress: %q has no address on this runner; left out of the allowlist", d)
 		}
@@ -314,9 +324,9 @@ func (x *execution) work(ctx context.Context, sb sandbox.Sandbox) (outcome, erro
 			return out, err
 		}
 		x.skills = skills
+		gatewayURL, key := x.modelEndpoint()
 		if err := h.Prepare(ctx, sb, harness.Config{Model: a.Model, MaxTurns: a.MaxTurns, AllowedTools: a.AllowedTools, Skills: x.skills,
-			MCPServers: x.mcpServers(ctx),
-			GatewayURL: x.lease.GetCredentials().GetGatewayUrl(), VirtualKey: x.lease.GetCredentials().GetGatewayKey()}); err != nil {
+			MCPServers: x.mcpServers(ctx), GatewayURL: gatewayURL, VirtualKey: key}); err != nil {
 			return out, fail("harness_failed", "prepare: %v", err)
 		}
 		res, err := x.agentLoop(ctx, sb, h, harness.RunRequest{Prompt: a.Prompt, SystemPrompt: systemPrompt,
@@ -474,4 +484,26 @@ type agentSection struct {
 	Prompt       string     `json:"prompt"`
 	Skills       []skillRef `json:"skills"`
 	McpServers   []mcpRef   `json:"mcpServers"`
+}
+
+// modelEndpoint is where the agent calls the model and with which key: the
+// key the server's gateway issued for this lease, else the runner's own
+// provider key (passthrough, DESIGN §16.1), read when the task runs.
+func (x *execution) modelEndpoint() (url, key string) {
+	c := x.lease.GetCredentials()
+	if c.GetGatewayKey() != "" {
+		return c.GetGatewayUrl(), c.GetGatewayKey()
+	}
+	if p := x.r.cfg.ProviderKey; p.Env != "" {
+		return p.BaseURL, os.Getenv(p.Env)
+	}
+	return c.GetGatewayUrl(), ""
+}
+
+// secretAllow is the project's verify.secretAllow from the JobSpec.
+func (x *execution) secretAllow() []string {
+	if x.spec.Scan == nil {
+		return nil
+	}
+	return x.spec.Scan.SecretAllow
 }

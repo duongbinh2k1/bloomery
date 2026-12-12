@@ -103,6 +103,10 @@ type TaskPredicate struct {
 	FinishedAt time.Time      `json:"finishedAt"`
 	// ProtectedPaths is "passed", "failed" or "" when none were configured.
 	ProtectedPaths string `json:"protectedPathsCheck,omitempty"`
+	// SecretScan is "passed" or "failed" when the runner scanned the
+	// change for secrets before pushing it, "" when it did not get that
+	// far (ADR 0032).
+	SecretScan string `json:"secretScan,omitempty"`
 }
 
 // SkillRef names an installed skill bundle by digest ("sha256:<hex>").

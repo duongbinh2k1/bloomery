@@ -59,6 +59,8 @@ type Runner struct {
 	mcpOnce sync.Once
 	mcp     *mcpGateway
 	mcpErr  error
+	// secrets scans every change before it is pushed (ADR 0032).
+	secrets secretScanner
 }
 
 // mcpGateway returns the runner's MCP gateway, starting it once.
@@ -90,7 +92,12 @@ func New(ctx context.Context, cfg Config, log *slog.Logger) (*Runner, error) {
 	if err != nil {
 		return nil, fmt.Errorf("runner: %w", err)
 	}
-	r := &Runner{cfg: cfg, signer: sg, plugins: plugins, log: log, heartbeat: heartbeatEvery}
+	secrets, err := newBetterleaks()
+	if err != nil {
+		_ = plugins.Close()
+		return nil, err
+	}
+	r := &Runner{cfg: cfg, signer: sg, plugins: plugins, log: log, heartbeat: heartbeatEvery, secrets: secrets}
 	if err := r.openPlugins(ctx); err != nil {
 		_ = plugins.Close()
 		return nil, err

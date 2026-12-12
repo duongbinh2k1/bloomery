@@ -130,8 +130,10 @@ change is a placeholder file. For real changes:
 1. Set `harness: claude-code` (or a `cli` profile name such as `codex`,
    see [Using another agent CLI](plugins.md#using-another-agent-cli)) in
    the `coder` profile, and `verify.commands` in the project.
-2. Run a runner that has that harness and a model gateway
-   ([Operations](operations.md)).
+2. Run a runner that has that harness. For a first try, give it your
+   provider key with `providerKey: {env: ANTHROPIC_API_KEY}` in
+   runner.yaml (no spend cap while a task runs); for a team, put LiteLLM
+   in front ([Operations](operations.md)).
 3. With a GitHub project, label an issue `bloomery` to start `fix-issue`
    from GitHub ([Operations](operations.md#connecting-github)).
 

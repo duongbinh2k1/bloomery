@@ -810,7 +810,7 @@ type Gateway interface {
 }
 ```
 
-- `passthrough` (v0.1): không có gateway thật. Runner dùng khóa nhà cung cấp cấu hình sẵn. Chi phí lấy từ harness. Chỉ dùng cho dev.
+- `passthrough` (v0.1): không có gateway thật. Runner dùng khóa nhà cung cấp cấu hình sẵn: `providerKey: {env, baseURL}` trong runner.yaml chỉ tên biến môi trường chứa khóa và, nếu cần, endpoint (khi đó tên egress `gateway` trỏ tới host của nó). Khóa do gateway phía server cấp luôn được ưu tiên. Chi phí lấy từ harness. Chỉ dùng cho dev.
 - `litellm` (v0.1): dùng admin API của LiteLLM để tạo virtual key có trần ngân sách và danh sách model. Usage lấy từ gateway là **nguồn chi phí chính thức**.
 - Cách hiện thực (M6): server cấp key khi runner lease một task agent, không bao giờ nằm trong JobSpec: key đi trong `Credentials` của lease (`gatewayUrl`, `gatewayKey`), ngoài digest được ký. Trần là `budget.maxUsd` của JobSpec, danh sách model là model của agent. Task chỉ lưu id của key (`tasks.gateway_key_id`, token đã băm của LiteLLM); lease mới thu hồi key của lease trước. Lúc `CompleteTask`, nếu `Info().AuthoritativeUsage` là true, số tiền key đã tiêu thay cho chi phí harness báo (cả hai được giữ trong kết quả task) và key bị thu hồi sau đó. Runner đưa URL và key cho harness, và phân giải tên egress `gateway` thành host của URL nếu `egressNames` không khai báo. Master key của LiteLLM lấy từ biến môi trường (`masterKeyEnv`, mặc định `LITELLM_MASTER_KEY`).
 
@@ -843,6 +843,7 @@ loop:
 
 - Checks chạy **trong sandbox nhưng do runner điều khiển**: agent không chọn lệnh, lệnh lấy từ JobSpec.
 - **Chống agent sửa test:** `verify.protectedPaths` (glob) được kiểm sau khi agent chạy. Nếu agent sửa file trong danh sách này thì fail với lý do `protected_path_modified`, trừ khi chính sách cho phép.
+- **Secret không bao giờ lên nhánh (ADR 0032):** trước khi task agent hay script commit, runner quét các file task đã thay đổi bằng bộ luật mặc định của Betterleaks. Comment `gitleaks:allow`/`betterleaks:allow` trong file bị bỏ qua, và thư mục trạng thái của harness không được quét vì không bao giờ được commit. Có phát hiện thì task thất bại với `secret_detected` và không có gì được push. Thông báo lỗi chỉ ghi `path:line (rule)`, không bao giờ ghi secret. `Project.spec.verify.secretAllow` (glob) liệt kê các đường dẫn fixture được bỏ qua; danh sách này tới runner qua phần `scan` của JobSpec. Attestation của task ghi `secretScan: passed|failed`.
 - Chi tiết (ADR 0013): check chuẩn không có lệnh của project thì `skipped`, check bắt buộc mà thiếu lệnh thì task fail với `check_missing`; mọi check đều chạy ở mỗi vòng; report được upload thành artifact `verify-report` (không bao giờ commit), kể cả khi task fail; protectedPaths (glob có `**`) được kiểm sau mỗi vòng agent, dù có bật verify hay không, và fail ngay; mã lỗi `verify_failed`, `check_missing`, `protected_path_modified`.
 
 ### 17.2 Kiểm chứng độc lập
@@ -906,7 +907,7 @@ type SCMProvider interface {
 
 | Predicate type | Ký bởi | Subject | Predicate (tóm tắt) |
 |---|---|---|---|
-| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), các artifact (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness và phiên bản, model, `attempts`, `verifyReport` (digest + tóm tắt), `usage`, `startedAt/finishedAt`, `protectedPathsCheck` |
+| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), các artifact (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness và phiên bản, model, `attempts`, `verifyReport` (digest + tóm tắt), `usage`, `startedAt/finishedAt`, `protectedPathsCheck`, `secretScan` |
 | `https://bloomery.dev/attestation/node/v0.1` | Server | digest của các task attestation | `runId`, `nodeKey`, `visit`, `approvals[]` (user, quyết định, thời điểm), `effectivePolicyDigest`, `budget` |
 | `https://bloomery.dev/attestation/run/v0.1` | Server | digest của các node attestation, commit cuối, MR | `workflowRevision`, `snapshotDigest`, `ciResult`, `cost`, `outcome` |
 
@@ -1228,6 +1229,7 @@ egressNames: {gateway: "litellm.internal:4000", registry: "nexus.internal:443"} 
 harnesses: [claude-code, mock]
 harnessConfig: {claude-code: {command: [/usr/local/bin/claude]}}
 harnessPlugins: {}                                      # tên -> plugin khi nhiều tên dùng chung, ví dụ {codex: cli} (ADR 0030)
+providerKey: {env: ANTHROPIC_API_KEY}                   # chỉ cho gateway passthrough: biến môi trường chứa khóa nhà cung cấp (§16.1)
 cacheDir: /var/cache/bloomery                           # bản mirror của repo
 workDir: /var/lib/bloomery-runner/work                  # workspace của task
 plugins: {echo: {path: /opt/bloomery/plugins/sandbox-echo, env: []}}  # plugin ngoài tiến trình, rồi dùng ví dụ sandbox: {plugin: echo}
@@ -1255,6 +1257,7 @@ Cách hiện thực (M9): `deploy/compose/` (một image từ `Dockerfile` ở g
 | Agent thoát sandbox | Lỗ hổng kernel | `minIsolation` theo chính sách, khuyến nghị microVM cho repo nhạy cảm |
 | Agent giả mạo bằng chứng | Agent sửa report hoặc đọc khóa ký | Khóa nằm ở runner daemon ngoài sandbox, report do runner tạo, checks do runner điều khiển, CI độc lập |
 | Agent sửa test để "pass" | Sửa hoặc xóa test | `protectedPaths`, CI độc lập, reviewer người |
+| Agent commit credential | Ghi khóa vào code hay cấu hình, bị push và nằm lại trong lịch sử | Quét secret mọi thay đổi trước khi push (ADR 0032) |
 | Lộ credential SCM | Token bị agent đọc | Token ngắn hạn, scope một repo, push chỉ được vào prefix nhánh của run (nếu SCM hỗ trợ), thu hồi khi task xong |
 | Runner bị chiếm | Kẻ tấn công dùng credential của runner | Credential gắn khóa Ed25519, thu hồi được, server kiểm tra lease và digest |
 | Chi phí mất kiểm soát | Vòng lặp agent | Virtual key có trần ở gateway, `maxTurns`, `maxFixRounds`, `maxVisits` |
@@ -1335,6 +1338,7 @@ Ghi trong `docs/adr/NNNN-<tên>.md` theo mẫu: Context, Decision, Consequences,
 | 0029 | Trigger từ issue và liên kết danh tính SCM |
 | 0030 | Harness `cli` khai báo bằng cấu hình |
 | 0031 | Workflow nằm trong pack |
+| 0032 | Quét secret trong thay đổi của task trước khi push |
 
 ---
 

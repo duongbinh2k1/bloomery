@@ -81,6 +81,13 @@ kết quả được đưa lại cho agent, tối đa `verify.maxFixRounds` vòn
 trong `verify.protectedPaths` không được thay đổi: sửa vào đó thì task
 thất bại.
 
+Thay đổi của mọi task agent và script đều được quét secret trước khi push
+(ADR 0032). Có phát hiện thì task thất bại với `secret_detected`; thông
+báo lỗi chỉ ghi file, dòng và luật, không bao giờ ghi secret, và không có
+gì lên nhánh. Đường dẫn chứa khóa giả, như fixture của test, đặt trong
+`Project.spec.verify.secretAllow` (glob). Comment kiểu `gitleaks:allow`
+trong code bị bỏ qua, vì agent có thể tự viết chúng.
+
 ## Vòng lặp phải có giới hạn
 
 Một chu trình trong đồ thị cần có `gate` với `maxVisits` hoặc node `human`

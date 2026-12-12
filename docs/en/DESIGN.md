@@ -810,7 +810,7 @@ type Gateway interface {
 }
 ```
 
-- `passthrough` (v0.1): no real gateway. The runner uses a preconfigured provider key. Cost comes from the harness. Dev only.
+- `passthrough` (v0.1): no real gateway. The runner uses a preconfigured provider key: `providerKey: {env, baseURL}` in runner.yaml names the environment variable holding it and, optionally, the endpoint (the egress name `gateway` then resolves to its host). The key a server-side gateway issues always wins. Cost comes from the harness. Dev only.
 - `litellm` (v0.1): uses LiteLLM's admin API to create virtual keys with a budget ceiling and model list. Usage from the gateway is the **authoritative cost source**.
 - As built (M6): the server issues the key when a runner leases an agent task, never in the JobSpec: it travels in the lease's `Credentials` (`gatewayUrl`, `gatewayKey`), outside the signed digest. The cap is the JobSpec's `budget.maxUsd` and the model list the agent's model. The task stores only the key's id (`tasks.gateway_key_id`, LiteLLM's hashed token); a new lease revokes the previous lease's key. At `CompleteTask`, when `Info().AuthoritativeUsage` is true, the key's spend replaces the harness's cost (both are kept in the task result) and the key is revoked afterwards. The runner gives the URL and key to the harness and resolves the egress name `gateway` to the URL's host when `egressNames` does not name it. The LiteLLM master key comes from an environment variable (`masterKeyEnv`, default `LITELLM_MASTER_KEY`).
 
@@ -843,6 +843,7 @@ loop:
 
 - Checks run **inside the sandbox but are driven by the runner**: the agent does not choose the commands; they come from the JobSpec.
 - **Preventing agents from editing tests:** `verify.protectedPaths` (globs) are checked after the agent runs. If the agent modified a file in this list, it fails with reason `protected_path_modified`, unless policy allows it.
+- **Secrets never reach the branch (ADR 0032):** before any agent or script task commits, the runner scans the files it changed with Betterleaks' default rules. Inline `gitleaks:allow`/`betterleaks:allow` comments are ignored, and the harness state directory is skipped because it is never committed. A finding fails the task with `secret_detected` and nothing is pushed. The error lists `path:line (rule)`, never the secret. `Project.spec.verify.secretAllow` (globs) lists fixture paths to skip; it reaches the runner in the JobSpec's `scan` section. The task attestation records `secretScan: passed|failed`.
 - Details (ADR 0013): a standard check with no project command is `skipped`, a required one fails the task with `check_missing`; every check runs every round; the report is uploaded as artifact `verify-report` (never committed), for failed tasks too; protected paths (`**` globs) are checked after every agent round, verify or not, and fail at once; failure codes `verify_failed`, `check_missing`, `protected_path_modified`.
 
 ### 17.2 Independent verification
@@ -906,7 +907,7 @@ type SCMProvider interface {
 
 | Predicate type | Signed by | Subject | Predicate (summary) |
 |---|---|---|---|
-| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), artifacts (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness and version, model, `attempts`, `verifyReport` (digest + summary), `usage`, `startedAt/finishedAt`, `protectedPathsCheck` |
+| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), artifacts (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness and version, model, `attempts`, `verifyReport` (digest + summary), `usage`, `startedAt/finishedAt`, `protectedPathsCheck`, `secretScan` |
 | `https://bloomery.dev/attestation/node/v0.1` | Server | digests of task attestations | `runId`, `nodeKey`, `visit`, `approvals[]` (user, decision, time), `effectivePolicyDigest`, `budget` |
 | `https://bloomery.dev/attestation/run/v0.1` | Server | digests of node attestations, final commit, MR | `workflowRevision`, `snapshotDigest`, `ciResult`, `cost`, `outcome` |
 
@@ -1228,6 +1229,7 @@ egressNames: {gateway: "litellm.internal:4000", registry: "nexus.internal:443"} 
 harnesses: [claude-code, mock]
 harnessConfig: {claude-code: {command: [/usr/local/bin/claude]}}
 harnessPlugins: {}                                      # name -> plugin when names share one, e.g. {codex: cli} (ADR 0030)
+providerKey: {env: ANTHROPIC_API_KEY}                   # passthrough gateway only: the variable holding the provider key (§16.1)
 cacheDir: /var/cache/bloomery                           # repository mirrors
 workDir: /var/lib/bloomery-runner/work                  # task workspaces
 plugins: {echo: {path: /opt/bloomery/plugins/sandbox-echo, env: []}}  # out-of-process plugins, then e.g. sandbox: {plugin: echo}
@@ -1255,6 +1257,7 @@ As built (M9): `deploy/compose/` (one image from the root `Dockerfile`, UI embed
 | Sandbox escape | Kernel vulnerability | Policy-driven `minIsolation`, microVMs recommended for sensitive repos |
 | Agent forges evidence | Agent edits the report or reads the signing key | Keys live in the runner daemon outside the sandbox, reports are produced by the runner, checks are runner-driven, independent CI |
 | Agent edits tests to "pass" | Modifies or deletes tests | `protectedPaths`, independent CI, human reviewers |
+| Agent commits a credential | Writes a key into code or config that is pushed and stays in history | Secret scan of every change before push (ADR 0032) |
 | SCM credential leak | Agent reads the token | Short-lived token, scoped to one repo, push restricted to the run's branch prefix (if the SCM supports it), revoked when the task finishes |
 | Runner compromise | Attacker uses the runner's credential | Credential bound to an Ed25519 key, revocable, server checks lease and digest |
 | Runaway cost | Agent loops | Capped virtual keys at the gateway, `maxTurns`, `maxFixRounds`, `maxVisits` |
@@ -1335,6 +1338,7 @@ Recorded in `docs/adr/NNNN-<name>.md` using the template: Context, Decision, Con
 | 0029 | Issue triggers and SCM identity links |
 | 0030 | Declarative `cli` harness |
 | 0031 | Workflows shipped in packs |
+| 0032 | Scanning task changes for secrets before they are pushed |
 
 ---
 

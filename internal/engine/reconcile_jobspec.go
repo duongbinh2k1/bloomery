@@ -288,6 +288,13 @@ func (b *builder) workspaceSections(j job, spec api.Node, pv policyView) *Error 
 	egress, _ := pv.list("sandbox.egressAllow")
 	sbx["minIsolation"], sbx["egressAllow"] = minIso, toAny(nonNil(egress))
 	j.spec["sandbox"] = sbx
+	// The runner scans the change for secrets before pushing it, skipping
+	// these paths (ADR 0032).
+	secretAllow := []string{}
+	if b.snap.Verify != nil {
+		secretAllow = nonNil(b.snap.Verify.SecretAllow)
+	}
+	j.spec["scan"] = map[string]any{"secretAllow": toAny(secretAllow)}
 
 	data := map[string]any{"mode": "none"}
 	if spec.DataPlan != "" {

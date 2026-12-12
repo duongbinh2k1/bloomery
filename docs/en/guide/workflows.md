@@ -80,6 +80,13 @@ With `verify: true` the runner runs the project's checks after the agent
 to the agent, up to `verify.maxFixRounds` rounds. Files in
 `verify.protectedPaths` must not change: an edit there fails the task.
 
+Every agent and script task's change is scanned for secrets before it is
+pushed (ADR 0032). A finding fails the task with `secret_detected`; the
+error names the file, line and rule, never the secret, and nothing reaches
+the branch. Paths with fake keys, such as test fixtures, go in
+`Project.spec.verify.secretAllow` (globs). Comments like `gitleaks:allow`
+in the code are ignored, because the agent could write them.
+
 ## Loops must be bounded
 
 A cycle in the graph needs a `gate` with `maxVisits` or a `human` node with
