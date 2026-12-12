@@ -8,6 +8,8 @@
 #   session id is read: no resume, so a failed check starts a fresh run.
 # - Skills, MCP servers and tool allowlists are not passed yet; nodes that
 #   set them are refused on this harness.
+# - Gemini CLI reads GEMINI.md, not AGENTS.md, unless the sandbox image's
+#   ~/.gemini/settings.json sets context.fileName (ADR 0055).
 harnesses: [gemini]
 harnessPlugins: {gemini: cli}
 harnessConfig:

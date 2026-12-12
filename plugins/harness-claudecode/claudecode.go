@@ -4,8 +4,9 @@
 //
 // Flags used (checked against Claude Code 2.1): -p, --output-format json,
 // --resume, --model, --max-turns, --allowedTools, --permission-mode,
-// --append-system-prompt, --mcp-config, --strict-mcp-config. The prompt goes
-// on stdin, never on the command line.
+// --append-system-prompt, --mcp-config, --strict-mcp-config, and --version
+// when Prepare probes for AGENTS.md support (ADR 0055). The prompt goes on
+// stdin, never on the command line.
 package harnessclaudecode
 
 import (
@@ -78,7 +79,9 @@ type Harness struct {
 type prepared struct {
 	cfg     harness.Config
 	withMCP bool
-	at      time.Time
+	// agentsNote is printed to the run log on every invocation (ADR 0055).
+	agentsNote string
+	at         time.Time
 }
 
 // New returns the harness.
@@ -97,8 +100,10 @@ func (h *Harness) Info() harness.Info {
 	return harness.Info{Name: Name, Version: Version, SupportsResume: true, SupportsMCP: true, SupportsSkills: true}
 }
 
-// Prepare writes skills and the MCP configuration into the harness state
-// directory and remembers the run settings for this sandbox.
+// Prepare writes skills, the MCP configuration and the user-level CLAUDE.md
+// into the harness state directory and remembers the run settings for this
+// sandbox. The CLAUDE.md imports the repository's AGENTS.md only for a CLI
+// too old to read it itself (ADR 0055).
 func (h *Harness) Prepare(ctx context.Context, sb sandbox.Sandbox, cfg harness.Config) error {
 	var files []sandbox.File
 	for _, sk := range cfg.Skills {
@@ -120,8 +125,13 @@ func (h *Harness) Prepare(ctx context.Context, sb sandbox.Sandbox, cfg harness.C
 		}
 		files = append(files, sandbox.File{Path: mcpFile, Mode: 0o600, Data: raw})
 	}
-	// Keep the config directory present so CLAUDE_CONFIG_DIR always exists.
-	files = append(files, sandbox.File{Path: configDir + "/.keep", Mode: 0o644})
+	agents, err := h.planAgentsMD(ctx, sb, h.env(prepared{}, harness.RunRequest{}))
+	if err != nil {
+		return err
+	}
+	// Always written: it keeps CLAUDE_CONFIG_DIR present, and a second
+	// Prepare in the same workspace replaces an import the first one wrote.
+	files = append(files, sandbox.File{Path: memoryFile, Mode: 0o644, Data: []byte(agents.memory)})
 	if err := sb.PutFiles(ctx, files); err != nil {
 		return fmt.Errorf("claude-code: prepare: %w", err)
 	}
@@ -133,7 +143,7 @@ func (h *Harness) Prepare(ctx context.Context, sb sandbox.Sandbox, cfg harness.C
 			delete(h.prepared, id)
 		}
 	}
-	h.prepared[sb.ID()] = prepared{cfg: cfg, withMCP: len(cfg.MCPServers) > 0, at: now}
+	h.prepared[sb.ID()] = prepared{cfg: cfg, withMCP: len(cfg.MCPServers) > 0, agentsNote: agents.note, at: now}
 	return nil
 }
 
@@ -261,6 +271,9 @@ func (h *Harness) invoke(ctx context.Context, sb sandbox.Sandbox, sessionID stri
 	// workspace without the harness knowing host or container paths.
 	cmd := append([]string{"sh", "-c", `CLAUDE_CONFIG_DIR="$PWD/` + configDir + `" exec "$0" "$@"`}, h.cfg.Command...)
 	cmd = append(cmd, h.args(p, sessionID, req.SystemPrompt)...)
+	if req.Stdout != nil && p.agentsNote != "" {
+		_, _ = fmt.Fprintln(req.Stdout, p.agentsNote)
+	}
 	var stdout limitedBuffer
 	stdout.max = maxOutput
 	errOut := io.Discard

@@ -13,6 +13,7 @@
 #   `--sandbox danger-full-access`: Bloomery's sandbox stays the boundary.
 # - Codex has no tool allowlist, so nodes that set `allowedTools` are
 #   refused on this harness.
+# - Codex reads the repository's AGENTS.md itself (ADR 0055).
 harnesses: [codex]
 harnessPlugins: {codex: cli}
 harnessConfig:

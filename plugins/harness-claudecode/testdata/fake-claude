@@ -5,7 +5,21 @@
 #   max_turns  result with subtype error_max_turns
 #   crash      exit 2 with no result
 #   noise      a non-JSON line before the result
+# --version prints FAKE_CLAUDE_VERSION (exit 1 when it is "none") and logs
+# the call to .bloomery/harness/fake-version.log in the working directory.
+# Like Claude Code, a run reads $CLAUDE_CONFIG_DIR/CLAUDE.md and expands an
+# @path import on its first line, relative to that file; it logs the
+# expanded text as memory=... so tests see what the agent would be told.
 set -eu
+if [ "${1:-}" = --version ]; then
+  : "${CLAUDE_CONFIG_DIR:?CLAUDE_CONFIG_DIR is not set}"
+  mkdir -p .bloomery/harness
+  echo version >>.bloomery/harness/fake-version.log
+  v="${FAKE_CLAUDE_VERSION:-2.1.300}"
+  [ "$v" = none ] && exit 1
+  echo "$v (Claude Code)"
+  exit 0
+fi
 session="sess-0001"
 resume=""
 model=""
@@ -25,6 +39,14 @@ log="$CLAUDE_CONFIG_DIR/fake-calls.log"
 {
   printf 'call resume=%s model=%s base_url=%s key=%s\n' "$resume" "$model" "${ANTHROPIC_BASE_URL:-}" "${ANTHROPIC_API_KEY:+set}"
   printf 'prompt=%s\n' "$prompt"
+  memory=""
+  if [ -s "$CLAUDE_CONFIG_DIR/CLAUDE.md" ]; then
+    memory=$(head -n 1 "$CLAUDE_CONFIG_DIR/CLAUDE.md")
+    case "$memory" in
+      @*) memory=$(cat "$CLAUDE_CONFIG_DIR/${memory#@}" 2>/dev/null || echo "unresolved import ${memory#@}") ;;
+    esac
+  fi
+  printf 'memory=%s\n' "$memory"
 } >>"$log"
 case "${FAKE_CLAUDE:-}" in
   crash) echo "fake-claude: boom" >&2; exit 2 ;;

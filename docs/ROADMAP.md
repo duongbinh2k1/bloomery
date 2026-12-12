@@ -72,6 +72,8 @@ governed.
   architecture health review.
 - Secrets already committed to the repository are found before an agent
   reads them: a warning by default, or the task stops when policy says so.
+- The repository's AGENTS.md reaches Claude Code agents on every CLI
+  version, without a CLAUDE.md in the repository.
 
 ### Planned
 

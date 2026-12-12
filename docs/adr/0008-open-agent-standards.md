@@ -26,7 +26,8 @@ Use the open formats as they are (DESIGN G4):
   code and is in the agent's workspace; Bloomery does not copy or rewrite
   it. Whether the agent reads it depends on the agent: Bloomery does not
   yet pass it to agents that look for another file (Claude Code reads
-  `CLAUDE.md`). That is open work in `docs/BACKLOG.md`.
+  `CLAUDE.md`). That is open work in `docs/BACKLOG.md`. (Done for
+  Claude Code in ADR 0055.)
 
 Bloomery adds governance around these formats (review, risk tiers,
 policy, evidence), never a new format.

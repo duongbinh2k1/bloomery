@@ -1,7 +1,8 @@
 # Aider through the `cli` harness (ADR 0030). Merge into runner.yaml.
 # Aider prints text, so nothing is read from its output: no session, no
 # usage (left to the gateway). It must not commit by itself: the runner
-# commits the workspace.
+# commits the workspace. Aider reads no instruction file by itself; add
+# `- [--read, AGENTS.md]` to args for repositories that have one (ADR 0055).
 harnesses: [aider]
 harnessPlugins: {aider: cli}
 harnessConfig:
