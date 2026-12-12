@@ -1,0 +1,15 @@
+{
+  "minLines": 6,
+  "minTokens": 70,
+  "threshold": 3,
+  "gitignore": true,
+  "reporters": ["console"],
+  "ignore": [
+    "**/node_modules/**",
+    "**/vendor/**",
+    "**/dist/**",
+    "**/testdata/**",
+    "**/*.lock",
+    "**/*.min.js"
+  ]
+}

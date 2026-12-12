@@ -1,0 +1,189 @@
+# The consistent-delivery pack: one feature built by several agents in
+# parallel that still reads as one code base (ADR 0053).
+#
+#   deliver-feature      design (agent) → design review (Architect)
+#                        → foundation (agent builds the shared pieces)
+#                        → stories (foreach, in parallel, from the
+#                          foundation; merged with conflict repair and the
+#                          checks run on the merged commit)
+#                        → consolidate (agent merges what the stories
+#                          duplicated) → CI → review (Reviewer) → pull request
+#   architecture-health  a weekly look at duplication, module size and
+#                        dependency cycles, with small clean-ups, as a pull
+#                        request an Architect approves (schedule it in the
+#                        project's spec.schedules)
+#
+# What holds the agents together:
+#   - every story starts from the run branch after the foundation, so the
+#     shared pieces are there before any story is written;
+#   - the reuse-first skill, which every agent profile must load
+#     (skills.required);
+#   - the checks test, lint and duplication, required after every agent
+#     task and on the merged stories, with the pack's rule files mounted
+#     read-only (rules/, ADR 0050) so no agent can loosen them.
+#
+# What a project supplies (see project.yaml):
+#   - an AgentProfile named `coder` that loads the reuse-first skill;
+#   - roleMapping for Author, Architect and Reviewer;
+#   - verify.commands for test, lint and duplication;
+#   - a container sandbox as the runner's default (the process sandbox
+#     cannot mount the rules read-only);
+#   - CI webhooks, so the `ci` step sees the pipeline of the run branch.
+apiVersion: bloomery.dev/v1alpha1
+kind: Pack
+metadata: {name: consistent-delivery, scope: org}
+spec:
+  version: 1.0.0
+  roles: [Author, Architect, Reviewer]
+  artifactTypes:
+    - name: design
+      path: docs/design.md
+      schema: {requiredHeadings: ["Context", "Shared pieces", "Stories"]}
+    - name: health
+      path: docs/architecture-health.md
+      schema: {requiredHeadings: ["Summary", "Findings", "Clean-ups"]}
+  policy:
+    mandatory:
+      verify: {required: true, requiredChecks: [test, lint, duplication], afterIntegrate: true}
+      skills: {required: [reuse-first]}
+    defaults:
+      verify: {maxFixRounds: 3}
+  checkRules: {digest: "sha256:51579651da946ce3bbde509384261a96969e6e3115c1a969037c983fd6e6738a"}
+  workflows:
+    - name: deliver-feature
+      spec:
+        inputs:
+          feature: {type: string, required: true}
+          details: {type: string}
+        start: design
+        nodes:
+          design:
+            type: agent
+            runBy: Author
+            agent: coder
+            prompt: |
+              Plan this feature for several developers working in parallel:
+
+              ${{ inputs.feature }}
+
+              ${{ has(inputs.details) ? inputs.details : "" }}
+
+              Read the code first. Write docs/design.md with three sections:
+              Context (what exists and what changes), Shared pieces (the
+              interfaces, types and helpers more than one story needs, with
+              the files they go in) and Stories (2 to 6 stories that can be
+              built at the same time once the shared pieces exist, none
+              depending on another). Prefer extending what the code base
+              already has over new shared pieces. Do not write application
+              code yet. In .bloomery/outputs.json, list the stories as
+              {"stories": [{"id": "...", "title": "..."}]}.
+              ${{ feedback != "" ? "\nThe architect asked for changes: " + feedback : "" }}
+            produces: [design]
+            outputsSchema:
+              type: object
+              required: [stories]
+              properties:
+                stories:
+                  type: array
+                  minItems: 1
+                  maxItems: 6
+                  items:
+                    type: object
+                    required: [id, title]
+                    properties:
+                      id: {type: string, pattern: "^[a-z0-9-]+$"}
+                      title: {type: string}
+            next: design-review
+          design-review:
+            type: human
+            approvers: {role: Architect, count: 1}
+            onReject: {goto: design, maxRejects: 2}
+            next: foundation
+          foundation:
+            type: agent
+            runBy: Author
+            agent: coder
+            prompt: |
+              Build only the shared pieces listed under "Shared pieces" in
+              docs/design.md, with their tests: interfaces, types and
+              helpers, in the files the design names. Do not build any
+              story. Every story starts from your commit.
+            next: stories
+          stories:
+            type: foreach
+            items: "nodes['design'].outputs.stories"
+            maxParallel: 3
+            template:
+              type: agent
+              agent: coder
+              prompt: |
+                Build story ${{ item.id }}: ${{ item.title }}
+
+                docs/design.md describes the feature and the shared pieces,
+                which are already in the code. Use them; do not write your
+                own versions. Other stories are being built at the same
+                time: stay inside your story and put nothing story-specific
+                in shared files. Add tests for your story.
+            # Merged one story at a time; an agent repairs conflicts, and the
+            # policy's verify.afterIntegrate checks the merged commit.
+            integrate: {strategy: sequential, onConflict: agentFix}
+            next: consolidate
+          consolidate:
+            type: agent
+            agent: coder
+            prompt: |
+              The stories of this feature were built in parallel and merged.
+              Read what they added on this branch, as a whole: code two
+              stories wrote twice, helpers that duplicate the shared pieces
+              or code that existed before, names and patterns that drifted
+              apart. Merge them into one version in the right place and
+              update the callers. Change no behaviour, keep every test
+              passing, and leave the stories' features complete. If nothing
+              needs merging, change nothing.
+            next: ci
+          ci:
+            type: wait
+            signal: ci.pipeline.succeeded
+            failOn: [ci.pipeline.failed]
+            timeout: 4h
+            next: review
+          review:
+            type: human
+            approvers: {role: Reviewer, count: 1}
+            separationOfDuties: true
+            onReject: {goto: consolidate, maxRejects: 2}
+            next: open-pr
+          open-pr:
+            type: action
+            action: scm.openMergeRequest
+            with: {title: "${{ inputs.feature }}"}
+
+    - name: architecture-health
+      spec:
+        start: survey
+        nodes:
+          survey:
+            type: agent
+            agent: coder
+            prompt: |
+              Check the health of this code base's architecture. Measure,
+              with the project's own tools and the rules in
+              $BLOOMERY_CHECK_RULES/consistent-delivery: duplicated code,
+              the largest files and modules, and dependency cycles between
+              packages or modules. Write docs/architecture-health.md with
+              Summary, Findings (each with the files and numbers) and
+              Clean-ups. Then make at most three small clean-ups that change
+              no behaviour, such as merging two copies of a helper, and list
+              them under Clean-ups; leave larger ones as proposals there.
+              ${{ feedback != "" ? "\nThe architect asked for changes: " + feedback : "" }}
+            produces: [health]
+            next: review
+          review:
+            type: human
+            approvers: {role: Architect, count: 1}
+            onReject: {goto: survey, maxRejects: 1}
+            next: open-pr
+          open-pr:
+            type: action
+            action: scm.openMergeRequest
+            with: {title: "Architecture health"}

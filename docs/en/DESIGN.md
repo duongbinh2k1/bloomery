@@ -1230,6 +1230,7 @@ bloomery/
 ├── web/                       # React UI (make web → internal/webui/dist → embed)
 ├── examples/
 │   ├── packs/speckit-lite/
+│   ├── packs/consistent-delivery/   # feature by parallel agents: pack, rules, skill (ADR 0053)
 │   ├── workflows/
 │   └── demo-repo/             # small sample repo with tests, used by `bloomery demo` and e2e
 ├── test/e2e/

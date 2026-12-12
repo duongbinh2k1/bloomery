@@ -66,6 +66,10 @@ governed.
   are held to the same rules and cannot loosen them.
 - Checks run again on the task's commit in a sandbox the agent never
   used, before it is pushed, when policy asks for it.
+- A reference pack for one feature built by several agents in parallel:
+  a shared foundation first, a required reuse-first skill, duplication
+  and size checks no agent can loosen, a consolidation step and a weekly
+  architecture health review.
 
 ### Planned
 

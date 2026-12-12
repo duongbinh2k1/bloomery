@@ -1,0 +1,53 @@
+# A project that adopts the consistent-delivery pack. With `bloomery dev`
+# running (its users are admin, alice, bob, carol, dave and erin):
+#
+#   bloomery check-rules push examples/packs/consistent-delivery/rules --as admin
+#   bloomery skill push examples/packs/consistent-delivery/skills/reuse-first \
+#       --scope org --version 1.0.0 --as admin
+#   bloomery apply -f examples/packs/consistent-delivery/ --as admin
+#   bloomery skill approve reuse-first --scope org --as carol
+#
+# The rules push prints the digest already pinned in pack.yaml; if you
+# change a rule file, pin the new digest. carol, a second organization
+# admin, approves the skill: whoever pushed it may not.
+#
+# Edit repo.url and verify.commands for your repository. alice writes
+# code, bob reviews the pull request, carol approves designs and the weekly
+# health report. The `coder` profile uses the scripted `mock` agent; switch
+# `harness` to claude-code (or a `cli` profile) on a runner that has it,
+# and give the runner a container sandbox (`docker`) as its default.
+apiVersion: bloomery.dev/v1alpha1
+kind: Organization
+metadata: {name: my-org}
+spec: {admins: [admin, carol]}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Unit
+metadata: {name: engineering, scope: org}
+spec: {}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Project
+metadata: {name: shop, scope: unit/engineering}
+spec:
+  repo: {provider: local, url: /path/to/your/repo}   # github and gitlab work too
+  defaultBranch: main
+  owners: [admin]
+  members: [alice, bob, carol]
+  jobRoles: {Dev: [alice], SA: [carol], Reviewer: [bob]}
+  packs:
+    - name: consistent-delivery
+      version: ^1.0.0
+      roleMapping: {Author: Dev, Architect: SA, Reviewer: Reviewer}
+  verify:
+    commands:
+      test: make test
+      lint: make lint && sh $BLOOMERY_CHECK_RULES/consistent-delivery/file-size.sh
+      duplication: npx --yes jscpd@4 --config $BLOOMERY_CHECK_RULES/consistent-delivery/jscpd.json .
+  schedules:
+    weekly-health: {workflow: architecture-health, cron: "0 6 * * 1", timezone: Europe/Berlin}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: AgentProfile
+metadata: {name: coder, scope: unit/engineering}
+spec: {harness: mock, maxTurns: 40, skills: [reuse-first]}

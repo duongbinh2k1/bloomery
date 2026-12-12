@@ -142,6 +142,44 @@ shows where `verify.commands` goes; the
 [Quickstart](quickstart.md#5-use-the-starter-pack-on-your-repository)
 walks through it.
 
+## The consistent-delivery pack
+
+`examples/packs/consistent-delivery/` is a reference for building one
+feature with several agents in parallel without the code drifting apart
+(ADR 0053):
+
+| Workflow | What it does |
+|---|---|
+| `deliver-feature` | An agent writes `docs/design.md` (Context, Shared pieces, Stories), an Architect approves it, an agent builds only the shared pieces, the stories run in parallel from that commit and are merged one at a time (an agent repairs conflicts, the checks run on the merged commit), an agent merges what the stories duplicated, CI passes, a Reviewer approves, a pull request opens. Inputs: `feature`, `details`. |
+| `architecture-health` | An agent reports duplication, large files and dependency cycles in `docs/architecture-health.md` and makes up to three small clean-ups; an Architect approves the pull request. Schedule it weekly in the project. |
+
+What keeps the stories consistent:
+
+- every story starts after the foundation, so the shared pieces exist;
+- policy requires the `reuse-first` skill (search before writing, extend
+  instead of copying, follow the surrounding patterns) in every agent
+  profile;
+- policy requires the checks `test`, `lint` and `duplication` after every
+  agent task and on the merged stories;
+- the pack's rule files (a jscpd configuration and `file-size.sh`) are
+  mounted read-only, so no agent can loosen them.
+
+To adopt it, push the rules and the skill, apply the pack with your
+project, and have a second admin approve the skill:
+
+```bash
+bloomery check-rules push examples/packs/consistent-delivery/rules --as admin
+bloomery skill push examples/packs/consistent-delivery/skills/reuse-first --scope org --version 1.0.0 --as admin
+bloomery apply -f examples/packs/consistent-delivery/ --as admin
+bloomery skill approve reuse-first --scope org --as carol
+```
+
+`project.yaml` shows what a project supplies: a `coder` profile that loads
+`reuse-first`, `roleMapping` for Author, Architect and Reviewer, the three
+verify commands, and the weekly schedule. Runners need a container
+sandbox for the rules, and the CI step needs your SCM's webhooks
+([Waiting for CI](workflows.md#waiting-for-ci)).
+
 ## Versioning
 
 Publishing a new pack version is applying the resource with a new

@@ -142,6 +142,41 @@ duyệt. `examples/starters/my-project.yaml` làm hai việc đầu và chỉ ch
 [Bắt đầu nhanh](quickstart.md#5-dùng-starter-pack-trên-repo-của-bạn) đi qua
 từng bước.
 
+## Pack consistent-delivery
+
+`examples/packs/consistent-delivery/` là mẫu tham khảo để nhiều agent xây
+song song một tính năng mà code không trôi mỗi nơi một kiểu (ADR 0053):
+
+| Workflow | Việc nó làm |
+|---|---|
+| `deliver-feature` | Một agent viết `docs/design.md` (Context, Shared pieces, Stories), Architect duyệt, một agent chỉ xây các phần dùng chung, các story chạy song song từ commit đó và được merge lần lượt (agent sửa xung đột, các check chạy trên commit đã merge), một agent gộp những gì các story viết trùng, CI pass, Reviewer duyệt, pull request được mở. Input: `feature`, `details`. |
+| `architecture-health` | Một agent báo cáo code trùng lặp, file lớn và vòng phụ thuộc trong `docs/architecture-health.md` và dọn tối đa ba chỗ nhỏ; Architect duyệt pull request. Đặt lịch hằng tuần trong project. |
+
+Những gì giữ các story nhất quán:
+
+- mọi story bắt đầu sau bước foundation, nên các phần dùng chung đã có sẵn;
+- policy bắt buộc mọi agent profile nạp skill `reuse-first` (tìm trước khi
+  viết, mở rộng thay vì chép, theo pattern của code xung quanh);
+- policy bắt buộc các check `test`, `lint` và `duplication` sau mỗi task
+  agent và trên các story đã merge;
+- các file luật của pack (cấu hình jscpd và `file-size.sh`) được mount
+  read-only, nên không agent nào nới lỏng được.
+
+Để áp dụng, push rules và skill, apply pack cùng project của bạn, rồi để
+một admin khác duyệt skill:
+
+```bash
+bloomery check-rules push examples/packs/consistent-delivery/rules --as admin
+bloomery skill push examples/packs/consistent-delivery/skills/reuse-first --scope org --version 1.0.0 --as admin
+bloomery apply -f examples/packs/consistent-delivery/ --as admin
+bloomery skill approve reuse-first --scope org --as carol
+```
+
+`project.yaml` cho thấy project cần cung cấp gì: profile `coder` nạp
+`reuse-first`, `roleMapping` cho Author, Architect và Reviewer, ba lệnh
+verify và lịch chạy hằng tuần. Runner cần sandbox container cho rules, và
+bước CI cần webhook của SCM ([Chờ CI](workflows.md#cho-ci)).
+
 ## Phiên bản
 
 Ra phiên bản pack mới là apply lại resource với `spec.version` mới. Project

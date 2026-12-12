@@ -1230,6 +1230,7 @@ bloomery/
 ├── web/                       # React UI (make web → internal/webui/dist → embed)
 ├── examples/
 │   ├── packs/speckit-lite/
+│   ├── packs/consistent-delivery/   # tính năng do nhiều agent song song: pack, rules, skill (ADR 0053)
 │   ├── workflows/
 │   └── demo-repo/             # repo mẫu nhỏ có test, dùng cho `bloomery demo` và e2e
 ├── test/e2e/

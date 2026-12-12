@@ -8,6 +8,12 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- The consistent-delivery pack (ADR 0053, `examples/packs/consistent-delivery`):
+  design → design review → shared foundation → parallel stories merged
+  with conflict repair and checks → consolidation of duplicates → CI →
+  review → pull request, plus a weekly `architecture-health` workflow;
+  requires the `reuse-first` skill and the checks test, lint and
+  duplication, with jscpd and file-size rules shipped read-only.
 - Lessons every run sees (ADR 0052): a `context.knowledge` entry with
   `all: true` reads every document of its sources (newest first, up to
   32 KiB) instead of searching, and policy `knowledge.required` adds such
