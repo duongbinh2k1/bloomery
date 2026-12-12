@@ -20,6 +20,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"strconv"
@@ -125,6 +126,14 @@ func New(cfg Config) *Provider {
 	if cfg.EgressProxyBinary == "" && runtime.GOOS == "linux" {
 		if exe, err := os.Executable(); err == nil {
 			cfg.EgressProxyBinary = exe
+		}
+	}
+	// The binary is bind-mounted into the proxy container, and docker and
+	// podman only mount absolute paths: a relative one names a file
+	// relative to the runner's working directory.
+	if cfg.EgressProxyBinary != "" && !filepath.IsAbs(cfg.EgressProxyBinary) {
+		if abs, err := filepath.Abs(cfg.EgressProxyBinary); err == nil {
+			cfg.EgressProxyBinary = abs
 		}
 	}
 	p := &Provider{cfg: cfg}

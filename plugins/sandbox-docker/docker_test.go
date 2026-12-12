@@ -2,6 +2,7 @@ package sandboxdocker
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -88,4 +89,15 @@ func TestTemplateKeyAndContainerfile(t *testing.T) {
 	ref, err := New(Config{}).BuildTemplate(t.Context(), sandbox.TemplateSpec{Name: "plain", Image: "alpine:3"}, nil)
 	require.NoError(t, err)
 	require.Equal(t, sandbox.TemplateRef{Name: "plain", Image: "alpine:3"}, ref, "no setup: the base image as is")
+}
+
+func TestEgressProxyBinaryIsAbsolute(t *testing.T) {
+	t.Chdir(t.TempDir())
+	wd, err := os.Getwd()
+	require.NoError(t, err)
+	p := New(Config{EgressProxyBinary: "bin/bloomery-linux"})
+	require.Equal(t, filepath.Join(wd, "bin", "bloomery-linux"), p.cfg.EgressProxyBinary,
+		"a relative path is resolved against the runner's working directory, since docker mounts only absolute paths")
+	p = New(Config{EgressProxyBinary: "/opt/bloomery"})
+	require.Equal(t, "/opt/bloomery", p.cfg.EgressProxyBinary)
 }
