@@ -102,6 +102,9 @@ func applyTransition(ctx context.Context, q *db.Queries, t NodeTransition, now t
 	if t.Finish {
 		p.FinishedAt = ts(now)
 	}
+	if t.To == NodeWaitingApproval {
+		p.WaitingSince = ts(now)
+	}
 	if _, err := q.UpdateNodeState(ctx, p); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("node %s version %d: %w", t.NodeID, t.Version, ErrConflict)

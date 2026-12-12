@@ -257,6 +257,10 @@ type Node struct {
 	ReadyAt     time.Time
 	StartedAt   *time.Time
 	FinishedAt  *time.Time
+	// WaitingSince is when this visit started waiting for approval: a
+	// human node, or a task node whose protected changes need review
+	// (ADR 0059). Nil for a visit that never waited.
+	WaitingSince *time.Time
 	// CostUSD is what this visit's tasks were charged; BudgetUSD a raised
 	// node ceiling replacing budget.nodeUsdMax (nil: the policy value).
 	CostUSD   float64

@@ -18,7 +18,8 @@ import (
 
 // TestProtectedChangeReview: policy protects a lint config across the
 // unit and sends changes to it to SA review instead of failing the task
-// (ADR 0040).
+// (ADR 0040). The unit also asks for a comment with every approval (ADR
+// 0059), which the review of protected changes obeys like any other.
 func TestProtectedChangeReview(t *testing.T) {
 	srvURL, users := startServerWith(t, nil)
 	r := runner{t: t, server: srvURL, users: users}
@@ -37,7 +38,7 @@ apiVersion: bloomery.dev/v1alpha1
 kind: Policy
 metadata: {name: checks, scope: unit/dev}
 spec:
-  mandatory: {verify: {protectedPaths: [.golangci.yml], protectedReviewRoles: [SA]}}
+  mandatory: {verify: {protectedPaths: [.golangci.yml], protectedReviewRoles: [SA]}, approval: {commentRequired: true}}
   defaults: {verify: {onProtectedChange: review}}
 ---
 apiVersion: bloomery.dev/v1alpha1
@@ -102,11 +103,22 @@ spec:
 	_, err = r.as("alice", "inbox", "approve", id, "impl")
 	require.ErrorContains(t, err, "holds none of the job roles SA")
 
-	r.must("carol", "inbox", "approve", id, "impl")
+	_, err = r.as("carol", "inbox", "approve", id, "impl")
+	require.ErrorContains(t, err, "policy approval.commentRequired: an approval of impl needs a comment")
+	r.must("carol", "inbox", "approve", id, "impl", "--comment", "the linter change is intended")
 	got := r.waitFor(id, "done", func(rv runView) bool { return rv.Status == "succeeded" || rv.Status == "failed" })
 	require.Equal(t, "succeeded", got.Status, "%+v", got)
 	branch := "bloomery/run-" + strings.ReplaceAll(id, "-", "")[:12]
 	require.Equal(t, "disable-all: true", gitE(t, bare, "show", branch+":.golangci.yml"), "the reviewed change is on the run's branch")
+	admin, err := authn.TokenFor(users, "admin")
+	require.NoError(t, err)
+	am, err := clientsFor(srvURL, admin).metrics.ApproverMetrics(t.Context(), connect.NewRequest(&bloomeryv1.ApproverMetricsRequest{Project: "code"}))
+	require.NoError(t, err)
+	require.Len(t, am.Msg.GetApprovers(), 1)
+	require.Equal(t, "carol", am.Msg.GetApprovers()[0].GetUser())
+	require.Equal(t, int64(1), am.Msg.GetApprovers()[0].GetDecideSeconds().GetSamples(), "the task node's wait for review was stamped")
+	_, err = c.metrics.ApproverMetrics(t.Context(), connect.NewRequest(&bloomeryv1.ApproverMetricsRequest{Project: "code"}))
+	require.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err), "carol is no org-admin")
 
 	id = start()
 	r.must("carol", "inbox", "reject", id, "impl", "--comment", "fix the code, not the linter")

@@ -76,6 +76,9 @@ governed.
   version, without a CLAUDE.md in the repository.
 - CI results from Jenkins, Buildkite and other CI outside the SCM, through
   a signed per-project webhook instead of a Bloomery token.
+- Approvals that get looked at: policy can require a comment and a
+  minimum time before approving, and org-admins see how approval steps
+  are decided, to calibrate them.
 
 ### Planned
 

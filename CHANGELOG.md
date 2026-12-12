@@ -251,6 +251,15 @@ and may change between minor versions.
   node on a signal such as `ci.pipeline.failed` instead of waiting for the
   timeout. GitHub Actions results now come from `workflow_run` events,
   taken together per commit (`ciWorkflows` narrows them).
+- Reviewer attention (ADR 0059): policy `approval.minReviewSeconds`
+  (floor) and `approval.commentRequired` (stickyTrue) refuse an approval
+  that comes too soon after the request appeared or has no comment, on
+  every path including Slack, whose Approve then asks for the comment;
+  per-approver metrics (time to decide, reject rate, approvals without a
+  comment or in quick succession) on the Metrics page and
+  `MetricsService.ApproverMetrics`, for org-admins only. Nodes record when
+  they started waiting for approval, which also corrects the Inbox time
+  of protected-change reviews.
 
 ### Changed
 - `scm.IssueEvent.Label` is replaced by `AddedLabels` (ADR 0056): Go SCM

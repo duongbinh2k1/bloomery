@@ -19,6 +19,10 @@ type Fixture struct {
 	Channel string
 	// Approve is sender clicking approve on the posted message.
 	Approve func(t *testing.T, msg chat.MessageRef, sender string) *http.Request
+	// ApproveWithComment is sender approving with comment a message whose
+	// approval has CommentRequired; the fixture walks any intermediate
+	// steps (a dialog) through p.
+	ApproveWithComment func(t *testing.T, p chat.Provider, msg chat.MessageRef, sender, comment string) *http.Request
 	// Reject is sender rejecting with comment; the fixture walks any
 	// intermediate steps (a dialog) through p.
 	Reject func(t *testing.T, p chat.Provider, msg chat.MessageRef, sender, comment string) *http.Request
@@ -60,6 +64,16 @@ func Run(t *testing.T, p chat.Provider, fx Fixture) {
 	rec = httptest.NewRecorder()
 	p.WriteReply(ctx, rec, in, chat.Reply{Text: "not allowed", Failed: true})
 	require.Equal(t, http.StatusOK, rec.Code)
+
+	commented := a
+	commented.CommentRequired = true
+	cmsg, err := p.Post(ctx, fx.Channel, commented)
+	require.NoError(t, err)
+	in, err = p.ReadInbound(ctx, fx.ApproveWithComment(t, p, cmsg, "U123", "ran the tests"))
+	require.NoError(t, err)
+	require.Equal(t, chat.KindApprove, in.Kind)
+	require.Equal(t, a.Ref, in.Ref)
+	require.Equal(t, "ran the tests", in.Comment, "an approval that needs a comment carries it")
 
 	in, err = p.ReadInbound(ctx, fx.Link(t, "U123", "ABCDEF"))
 	require.NoError(t, err)

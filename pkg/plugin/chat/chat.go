@@ -66,6 +66,10 @@ type Approval struct {
 	// FormOnly is true when the node has a form: the provider shows no
 	// decision buttons, only the URL.
 	FormOnly bool
+	// CommentRequired is true when an approval needs a comment (policy
+	// approval.commentRequired, ADR 0059): the provider asks for one before
+	// approving, as it does for a rejection.
+	CommentRequired bool
 }
 
 // MessageRef identifies a posted message.
@@ -92,7 +96,8 @@ type Interaction struct {
 	Sender string
 	// Ref is set for approve and reject.
 	Ref ApprovalRef
-	// Comment is required for reject.
+	// Comment is required for reject, and for approve when the approval
+	// asked for one (Approval.CommentRequired).
 	Comment string
 	// Code is set for link.
 	Code string

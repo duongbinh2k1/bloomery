@@ -244,7 +244,10 @@ mentions the linked people who may still approve, and it is updated as
 decisions arrive. Once the node is decided or the run stops, the buttons
 go away. A message from an earlier visit (before the run looped back)
 decides nothing. A node with a form shows only a link, because forms are
-filled in the UI.
+filled in the UI. When the policy requires a comment with every approval
+(`approval.commentRequired`), Approve opens a box for it, as Reject does;
+an approval that comes before `approval.minReviewSeconds` is answered
+with the seconds left (ADR 0059).
 
 ## Connecting Jira
 
@@ -812,6 +815,29 @@ shop     skill    api-standard  sha256:9a1b…        42     12    2026-11-30T16
   approval; `-o json` gives the full response.
 - Tasks run before this report existed show models without providers and
   no MCP servers.
+
+## Reviewer attention
+
+Org-admins see, below the process metrics on the web UI's Metrics page,
+how each person decided approvals on the selected runs (ADR 0059):
+
+| column | meaning |
+|---|---|
+| Decisions | approvals and rejections recorded |
+| Time to decide p50 | median time from the request appearing (the visit starting to wait) to the decision |
+| Rejected | share of decisions that were rejections |
+| Approved without comment | share of approvals with an empty comment |
+| Approved in quick succession | share of approvals recorded less than 60 s after the same person's previous decision, in any run |
+
+The first row totals everyone. The figures are there to calibrate
+approval steps, not to rate people: a step that is approved in seconds,
+in batches, without a word may need a smaller diff, a clearer request, a
+different reviewer, a policy (`approval.minReviewSeconds`,
+`approval.commentRequired`, see the policies guide) or no person at all.
+For that reason only org-admins may read them (`MetricsService.ApproverMetrics`),
+even for a project its owners otherwise see in full, and they are not
+exported to OpenTelemetry. Decisions in a subflow count for the run that
+called it.
 
 ## Watching it
 

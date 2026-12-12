@@ -28,6 +28,12 @@ func TestEvaluate(t *testing.T) {
 		{"root", ActionRunnerAdmin, Target{Kind: "Runner", Scope: "org"}, true},
 		{"uadmin", ActionRunnerAdmin, Target{Kind: "Runner", Scope: "org"}, false},
 		{"owner", ActionRunnerAdmin, Target{Kind: "Runner", Scope: "org"}, false},
+		{"root", ActionApproverMetrics, Target{Kind: "Metrics", Scope: "org"}, true},
+		{"root", ActionApproverMetrics, Target{Kind: "Metrics", Scope: "project/core"}, true},
+		{"uadmin", ActionApproverMetrics, Target{Kind: "Metrics", Scope: "org"}, false},
+		{"tadmin", ActionApproverMetrics, Target{Kind: "Metrics", Scope: "project/core"}, false}, // admin of the project's unit
+		{"owner", ActionApproverMetrics, Target{Kind: "Metrics", Scope: "project/core"}, false},
+		{"viewer", ActionApproverMetrics, Target{Kind: "Metrics", Scope: "project/core"}, false},
 		{"root", ActionResourceApply, Target{Kind: "Organization", Name: "acme"}, true},
 		{"uadmin", ActionResourceApply, Target{Kind: "Organization", Name: "acme"}, false},
 		{"uadmin", ActionResourceApply, Target{Kind: "Unit", Scope: "unit/dev", Name: "team-b"}, true},

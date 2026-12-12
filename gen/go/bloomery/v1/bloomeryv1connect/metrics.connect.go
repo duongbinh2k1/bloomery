@@ -39,6 +39,9 @@ const (
 	// MetricsServiceAIInventoryProcedure is the fully-qualified name of the MetricsService's
 	// AIInventory RPC.
 	MetricsServiceAIInventoryProcedure = "/bloomery.v1.MetricsService/AIInventory"
+	// MetricsServiceApproverMetricsProcedure is the fully-qualified name of the MetricsService's
+	// ApproverMetrics RPC.
+	MetricsServiceApproverMetricsProcedure = "/bloomery.v1.MetricsService/ApproverMetrics"
 )
 
 // MetricsServiceClient is a client for the bloomery.v1.MetricsService service.
@@ -51,6 +54,11 @@ type MetricsServiceClient interface {
 	// by the task attestations created in [since, until), per project (ADR
 	// 0049). Authorization is that of ProcessMetrics.
 	AIInventory(context.Context, *connect.Request[v1.AIInventoryRequest]) (*connect.Response[v1.AIInventoryResponse], error)
+	// ApproverMetrics reports, per approver, how decisions were taken on
+	// the top-level runs matching the filter and their subflows (ADR 0059).
+	// It is for calibrating approval steps, not for rating people: only
+	// org-admins may call it, with or without a project filter.
+	ApproverMetrics(context.Context, *connect.Request[v1.ApproverMetricsRequest]) (*connect.Response[v1.ApproverMetricsResponse], error)
 }
 
 // NewMetricsServiceClient constructs a client for the bloomery.v1.MetricsService service. By
@@ -78,13 +86,21 @@ func NewMetricsServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		approverMetrics: connect.NewClient[v1.ApproverMetricsRequest, v1.ApproverMetricsResponse](
+			httpClient,
+			baseURL+MetricsServiceApproverMetricsProcedure,
+			connect.WithSchema(metricsServiceMethods.ByName("ApproverMetrics")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // metricsServiceClient implements MetricsServiceClient.
 type metricsServiceClient struct {
-	processMetrics *connect.Client[v1.ProcessMetricsRequest, v1.ProcessMetricsResponse]
-	aIInventory    *connect.Client[v1.AIInventoryRequest, v1.AIInventoryResponse]
+	processMetrics  *connect.Client[v1.ProcessMetricsRequest, v1.ProcessMetricsResponse]
+	aIInventory     *connect.Client[v1.AIInventoryRequest, v1.AIInventoryResponse]
+	approverMetrics *connect.Client[v1.ApproverMetricsRequest, v1.ApproverMetricsResponse]
 }
 
 // ProcessMetrics calls bloomery.v1.MetricsService.ProcessMetrics.
@@ -97,6 +113,11 @@ func (c *metricsServiceClient) AIInventory(ctx context.Context, req *connect.Req
 	return c.aIInventory.CallUnary(ctx, req)
 }
 
+// ApproverMetrics calls bloomery.v1.MetricsService.ApproverMetrics.
+func (c *metricsServiceClient) ApproverMetrics(ctx context.Context, req *connect.Request[v1.ApproverMetricsRequest]) (*connect.Response[v1.ApproverMetricsResponse], error) {
+	return c.approverMetrics.CallUnary(ctx, req)
+}
+
 // MetricsServiceHandler is an implementation of the bloomery.v1.MetricsService service.
 type MetricsServiceHandler interface {
 	// ProcessMetrics computes the metrics over top-level runs matching the
@@ -107,6 +128,11 @@ type MetricsServiceHandler interface {
 	// by the task attestations created in [since, until), per project (ADR
 	// 0049). Authorization is that of ProcessMetrics.
 	AIInventory(context.Context, *connect.Request[v1.AIInventoryRequest]) (*connect.Response[v1.AIInventoryResponse], error)
+	// ApproverMetrics reports, per approver, how decisions were taken on
+	// the top-level runs matching the filter and their subflows (ADR 0059).
+	// It is for calibrating approval steps, not for rating people: only
+	// org-admins may call it, with or without a project filter.
+	ApproverMetrics(context.Context, *connect.Request[v1.ApproverMetricsRequest]) (*connect.Response[v1.ApproverMetricsResponse], error)
 }
 
 // NewMetricsServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -130,12 +156,21 @@ func NewMetricsServiceHandler(svc MetricsServiceHandler, opts ...connect.Handler
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	metricsServiceApproverMetricsHandler := connect.NewUnaryHandler(
+		MetricsServiceApproverMetricsProcedure,
+		svc.ApproverMetrics,
+		connect.WithSchema(metricsServiceMethods.ByName("ApproverMetrics")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/bloomery.v1.MetricsService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case MetricsServiceProcessMetricsProcedure:
 			metricsServiceProcessMetricsHandler.ServeHTTP(w, r)
 		case MetricsServiceAIInventoryProcedure:
 			metricsServiceAIInventoryHandler.ServeHTTP(w, r)
+		case MetricsServiceApproverMetricsProcedure:
+			metricsServiceApproverMetricsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -151,4 +186,8 @@ func (UnimplementedMetricsServiceHandler) ProcessMetrics(context.Context, *conne
 
 func (UnimplementedMetricsServiceHandler) AIInventory(context.Context, *connect.Request[v1.AIInventoryRequest]) (*connect.Response[v1.AIInventoryResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.MetricsService.AIInventory is not implemented"))
+}
+
+func (UnimplementedMetricsServiceHandler) ApproverMetrics(context.Context, *connect.Request[v1.ApproverMetricsRequest]) (*connect.Response[v1.ApproverMetricsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.MetricsService.ApproverMetrics is not implemented"))
 }

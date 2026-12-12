@@ -11,6 +11,102 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const approverMetrics = `-- name: ApproverMetrics :many
+WITH RECURSIVE top AS (
+    SELECT metric_runs.id FROM metric_runs
+    WHERE ($1::text = '' OR metric_runs.project = $1)
+      AND ($2::text = '' OR metric_runs.workflow = $2)
+      AND ($3::text = '' OR $3 = ANY (metric_runs.packs))
+      AND metric_runs.created_at >= $4 AND metric_runs.created_at < $5
+), tree AS (
+    SELECT top.id FROM top
+    UNION ALL
+    SELECT c.id FROM runs c JOIN tree ON c.parent_run_id = tree.id
+), d AS (
+    SELECT a.user_id, a.decision, a.comment,
+           extract(epoch FROM a.created_at - n.waiting_since)::float8 AS decide_seconds,
+           EXISTS (SELECT 1 FROM approvals p
+                   WHERE p.user_id = a.user_id AND p.id <> a.id
+                     AND p.created_at <= a.created_at
+                     AND p.created_at > a.created_at - make_interval(secs => $6::float8)) AS quick
+    FROM approvals a
+    JOIN tree ON tree.id = a.run_id
+    JOIN node_instances n ON n.id = a.node_id
+)
+SELECT d.user_id,
+    count(*)::bigint AS decisions,
+    count(*) FILTER (WHERE d.decision = 'reject')::bigint AS rejections,
+    count(*) FILTER (WHERE d.decision = 'approve')::bigint AS approvals,
+    count(*) FILTER (WHERE d.decision = 'approve' AND btrim(d.comment) = '')::bigint AS approvals_without_comment,
+    count(*) FILTER (WHERE d.decision = 'approve' AND d.quick)::bigint AS quick_approvals,
+    count(d.decide_seconds)::bigint AS timed,
+    COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY d.decide_seconds), 0)::float8 AS decide_median
+FROM d
+GROUP BY d.user_id
+ORDER BY d.user_id
+`
+
+type ApproverMetricsParams struct {
+	Project      string
+	Workflow     string
+	Pack         string
+	Since        pgtype.Timestamptz
+	Until        pgtype.Timestamptz
+	QuickSeconds float64
+}
+
+type ApproverMetricsRow struct {
+	UserID                  string
+	Decisions               int64
+	Rejections              int64
+	Approvals               int64
+	ApprovalsWithoutComment int64
+	QuickApprovals          int64
+	Timed                   int64
+	DecideMedian            float64
+}
+
+// Per-approver decisions on the runs matching the filter and their
+// subflows (ADR 0059); ratios are computed by the caller. A decision is
+// timed from when its visit started waiting; an approval is in quick
+// succession when the same person recorded another decision, in any run,
+// at most @quick_seconds before it.
+func (q *Queries) ApproverMetrics(ctx context.Context, arg ApproverMetricsParams) ([]ApproverMetricsRow, error) {
+	rows, err := q.db.Query(ctx, approverMetrics,
+		arg.Project,
+		arg.Workflow,
+		arg.Pack,
+		arg.Since,
+		arg.Until,
+		arg.QuickSeconds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ApproverMetricsRow{}
+	for rows.Next() {
+		var i ApproverMetricsRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.Decisions,
+			&i.Rejections,
+			&i.Approvals,
+			&i.ApprovalsWithoutComment,
+			&i.QuickApprovals,
+			&i.Timed,
+			&i.DecideMedian,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markMergeRequestMerged = `-- name: MarkMergeRequestMerged :many
 UPDATE merge_requests m SET merged_at = $1
 FROM runs r

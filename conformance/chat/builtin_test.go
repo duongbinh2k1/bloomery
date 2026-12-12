@@ -32,6 +32,17 @@ func TestSlack(t *testing.T) {
 		t.Fatalf("message %v not posted", ref)
 		return slacktest.Message{}
 	}
+	// viaModal clicks action, which opens a modal for the comment, and
+	// submits it.
+	viaModal := func(t *testing.T, p chat.Provider, m slacktest.Message, sender, action, comment string) *http.Request {
+		v, ok := slacktest.Button(m, action)
+		require.True(t, ok)
+		_, err := p.ReadInbound(t.Context(), fake.Click(target, sender, action, v, action))
+		require.ErrorIs(t, err, chat.ErrHandled, "%s opens a modal for the comment", action)
+		views := fake.Views()
+		require.NotEmpty(t, views)
+		return fake.Submit(target, sender, views[len(views)-1], comment)
+	}
 	Run(t, p, Fixture{
 		Channel: "C1",
 		Approve: func(t *testing.T, msg chat.MessageRef, sender string) *http.Request {
@@ -39,14 +50,14 @@ func TestSlack(t *testing.T) {
 			require.True(t, ok)
 			return fake.Click(target, sender, "bloomery.approve", v, "approve")
 		},
+		ApproveWithComment: func(t *testing.T, p chat.Provider, msg chat.MessageRef, sender, comment string) *http.Request {
+			m := message(t, msg)
+			_, ok := slacktest.Button(m, "bloomery.approve")
+			require.False(t, ok, "approving without a comment is not offered")
+			return viaModal(t, p, m, sender, "bloomery.approve-comment", comment)
+		},
 		Reject: func(t *testing.T, p chat.Provider, msg chat.MessageRef, sender, comment string) *http.Request {
-			v, ok := slacktest.Button(message(t, msg), "bloomery.reject")
-			require.True(t, ok)
-			_, err := p.ReadInbound(t.Context(), fake.Click(target, sender, "bloomery.reject", v, "reject"))
-			require.ErrorIs(t, err, chat.ErrHandled, "reject opens a modal for the comment")
-			views := fake.Views()
-			require.NotEmpty(t, views)
-			return fake.Submit(target, sender, views[len(views)-1], comment)
+			return viaModal(t, p, message(t, msg), sender, "bloomery.reject", comment)
 		},
 		Link: func(t *testing.T, sender, code string) *http.Request {
 			return fake.Command(target, sender, "link "+code)

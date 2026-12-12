@@ -167,6 +167,10 @@ func DefaultFields() []Field {
 		{Path: "approval.requiredForNodeTypes", Op: Superset, Type: TypeStringList},
 		{Path: "approval.minApprovers", Op: Floor, Type: TypeInt},
 		{Path: "approval.separationOfDuties", Op: StickyTrue, Type: TypeBool},
+		// Approvals wait this long after the visit starts waiting and carry
+		// a comment (ADR 0059).
+		{Path: "approval.minReviewSeconds", Op: Floor, Type: TypeInt},
+		{Path: "approval.commentRequired", Op: StickyTrue, Type: TypeBool},
 		{Path: "sandbox.minIsolation", Op: Ordered, Type: TypeEnum, Levels: isolationLevels},
 		{Path: "sandbox.egressAllow", Op: Subset, Type: TypeStringList},
 		{Path: "evidence.required", Op: StickyTrue, Type: TypeBool},

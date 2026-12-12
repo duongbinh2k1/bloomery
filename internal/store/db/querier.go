@@ -22,6 +22,12 @@ type Querier interface {
 	AddNodeCost(ctx context.Context, arg AddNodeCostParams) error
 	AddRunCost(ctx context.Context, arg AddRunCostParams) (AddRunCostRow, error)
 	AddSCIMGroupMembers(ctx context.Context, arg AddSCIMGroupMembersParams) error
+	// Per-approver decisions on the runs matching the filter and their
+	// subflows (ADR 0059); ratios are computed by the caller. A decision is
+	// timed from when its visit started waiting; an approval is in quick
+	// succession when the same person recorded another decision, in any run,
+	// at most @quick_seconds before it.
+	ApproverMetrics(ctx context.Context, arg ApproverMetricsParams) ([]ApproverMetricsRow, error)
 	CancelTask(ctx context.Context, arg CancelTaskParams) (int64, error)
 	// An open message that is not posted yet or no longer shows its node:
 	// the node stopped waiting, the run stopped, or decisions arrived.

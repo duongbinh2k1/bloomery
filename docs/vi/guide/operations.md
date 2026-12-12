@@ -236,7 +236,10 @@ Mỗi lượt chờ duyệt của node `human` có một tin nhắn. Tin nhắn 
 những người đã liên kết và còn được duyệt, và được cập nhật khi có quyết
 định mới. Khi node đã được quyết định hoặc run dừng, các nút biến mất.
 Tin của một lượt cũ (trước khi run quay lại) không quyết định được gì.
-Node có form chỉ hiện link, vì form phải điền trong UI.
+Node có form chỉ hiện link, vì form phải điền trong UI. Khi chính sách
+bắt buộc comment cho mọi lần duyệt (`approval.commentRequired`), Approve mở
+hộp nhập comment như Reject; lần duyệt đến trước `approval.minReviewSeconds`
+được trả lời kèm số giây còn lại (ADR 0059).
 
 ## Kết nối Jira
 
@@ -796,6 +799,30 @@ shop     skill    api-standard  sha256:9a1b…        42     12    2026-11-30T16
   và mỗi lần duyệt; `-o json` cho toàn bộ phản hồi.
 - Task chạy trước khi có báo cáo này hiện model không có provider và không
   có MCP server.
+
+## Mức chú tâm của người duyệt
+
+Org-admin thấy, bên dưới các chỉ số quy trình trên trang Metrics của UI
+web, cách mỗi người đã quyết định các lần duyệt trên những run được chọn
+(ADR 0059):
+
+| cột | ý nghĩa |
+|---|---|
+| Decisions | số lần duyệt và từ chối đã ghi |
+| Time to decide p50 | trung vị thời gian từ lúc yêu cầu xuất hiện (lượt bắt đầu chờ) tới lúc quyết định |
+| Rejected | tỷ lệ quyết định là từ chối |
+| Approved without comment | tỷ lệ lần duyệt có comment rỗng |
+| Approved in quick succession | tỷ lệ lần duyệt ghi cách quyết định trước đó của cùng người ấy, ở bất kỳ run nào, chưa tới 60 giây |
+
+Dòng đầu là tổng của mọi người. Các số này để hiệu chỉnh bước duyệt,
+không để chấm điểm con người: một bước được duyệt trong vài giây, theo lô,
+không một lời nào có thể cần diff nhỏ hơn, yêu cầu rõ hơn, người duyệt
+khác, một chính sách (`approval.minReviewSeconds`,
+`approval.commentRequired`, xem hướng dẫn chính sách) hoặc không cần người
+nào. Vì vậy chỉ org-admin được đọc chúng (`MetricsService.ApproverMetrics`),
+kể cả với project mà owner vẫn xem được đầy đủ, và chúng không được xuất
+sang OpenTelemetry. Quyết định trong một subflow được tính cho run đã gọi
+nó.
 
 ## Theo dõi
 

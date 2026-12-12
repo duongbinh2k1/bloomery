@@ -18,6 +18,13 @@ service MetricsService {
   rpc AIInventory(AIInventoryRequest) returns (AIInventoryResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
+  // ApproverMetrics reports, per approver, how decisions were taken on
+  // the top-level runs matching the filter and their subflows (ADR 0059).
+  // It is for calibrating approval steps, not for rating people: only
+  // org-admins may call it, with or without a project filter.
+  rpc ApproverMetrics(ApproverMetricsRequest) returns (ApproverMetricsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
 }
 
 message ProcessMetricsRequest {
@@ -86,4 +93,39 @@ message InventoryApproval {
   string scope = 1;
   string approved_by = 2;
   google.protobuf.Timestamp approved_at = 3;
+}
+
+// ApproverMetricsRequest is the filter of ProcessMetricsRequest.
+message ApproverMetricsRequest {
+  string project = 1;
+  string workflow = 2;
+  string pack = 3;
+  // Top-level runs created in [since, until); unset means unbounded.
+  google.protobuf.Timestamp since = 4;
+  google.protobuf.Timestamp until = 5;
+}
+
+message ApproverMetricsResponse {
+  repeated ApproverMetrics approvers = 1;
+  // An approval is in quick succession when the same person recorded
+  // another decision at most this many seconds before it.
+  int64 quick_succession_seconds = 2;
+}
+
+// ApproverMetrics are one person's decisions in the period.
+message ApproverMetrics {
+  string user = 1;
+  int64 decisions = 2;
+  int64 approvals = 3;
+  int64 rejections = 4;
+  // Median seconds from the visit waiting for approval to the decision.
+  MetricValue decide_seconds = 5;
+  // Share of decisions that were rejections.
+  MetricValue reject_rate = 6;
+  // Share of approvals with no comment.
+  MetricValue no_comment_rate = 7;
+  // Share of approvals in quick succession.
+  MetricValue quick_rate = 8;
+  int64 approvals_without_comment = 9;
+  int64 quick_approvals = 10;
 }

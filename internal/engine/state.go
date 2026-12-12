@@ -217,7 +217,7 @@ func nodeFromRow(n db.NodeInstance) (Node, error) {
 	return Node{
 		ID: idString(n.ID), Key: n.NodeKey, Visit: int(n.Visit), Type: n.Type, Status: NodeStatus(n.Status),
 		Outputs: outputs, Error: nerr, Feedback: n.Feedback, TriggeredBy: n.TriggeredBy,
-		ReadyAt: n.ReadyAt.Time, StartedAt: optTime(n.StartedAt), FinishedAt: optTime(n.FinishedAt), Version: n.Version,
+		ReadyAt: n.ReadyAt.Time, StartedAt: optTime(n.StartedAt), FinishedAt: optTime(n.FinishedAt), WaitingSince: optTime(n.WaitingSince), Version: n.Version,
 		CostUSD: numeric(n.CostUsd), BudgetUSD: optNumeric(n.BudgetUsd),
 		ItemIndex: optInt(n.ItemIndex), ParentID: optID(n.ParentNodeID),
 	}, nil

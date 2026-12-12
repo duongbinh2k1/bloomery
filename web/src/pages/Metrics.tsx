@@ -10,6 +10,7 @@ import { Donut, RunsChart } from "../components/charts";
 import { ErrorNote, PageHead } from "../components/ui";
 import { duration, percent, toDate, usd } from "../lib/format";
 import { byDay, byWorkflow, outcomes } from "../lib/series";
+import { ApproverPanel } from "./MetricsApprovers";
 import { useProjects } from "./Runs";
 
 const RANGES: [string, string, number][] = [
@@ -162,6 +163,7 @@ export function MetricsPage() {
         Headline figures come from the server{d ? ` (${d.runs.toString()} runs, ${usd(d.totalCostUsd)} spent)` : ""}. Charts and the table read the latest {CHART_RUNS} runs in range
         {recent.data && recent.data.length >= CHART_RUNS ? " and may leave older ones out" : ""}.
       </p>
+      {me.orgAdmin && <ApproverPanel filter={{ project, workflow, pack, since }} range={range} />}
     </>
   );
 }

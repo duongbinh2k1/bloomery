@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file bloomery/v1/metrics.proto.
  */
 export const file_bloomery_v1_metrics: GenFile = /*@__PURE__*/
-  fileDesc("ChlibG9vbWVyeS92MS9tZXRyaWNzLnByb3RvEgtibG9vbWVyeS52MSKeAQoVUHJvY2Vzc01ldHJpY3NSZXF1ZXN0Eg8KB3Byb2plY3QYASABKAkSEAoId29ya2Zsb3cYAiABKAkSDAoEcGFjaxgDIAEoCRIpCgVzaW5jZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKQoFdW50aWwYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIi0KC01ldHJpY1ZhbHVlEg0KBXZhbHVlGAEgASgBEg8KB3NhbXBsZXMYAiABKAMiogMKFlByb2Nlc3NNZXRyaWNzUmVzcG9uc2USDAoEcnVucxgBIAEoAxIWCg5zdWNjZWVkZWRfcnVucxgCIAEoAxIVCg1hY2NlcHRlZF9ydW5zGAMgASgDEhYKDnRvdGFsX2Nvc3RfdXNkGAQgASgBEjEKD2ZpcnN0X3Bhc3NfcmF0ZRgFIAEoCzIYLmJsb29tZXJ5LnYxLk1ldHJpY1ZhbHVlEiwKCnJld29ya19hdmcYBiABKAsyGC5ibG9vbWVyeS52MS5NZXRyaWNWYWx1ZRI3ChVhcHByb3ZhbF93YWl0X3NlY29uZHMYByABKAsyGC5ibG9vbWVyeS52MS5NZXRyaWNWYWx1ZRIzChFsZWFkX3RpbWVfc2Vjb25kcxgIIAEoCzIYLmJsb29tZXJ5LnYxLk1ldHJpY1ZhbHVlEjcKFWNvc3RfcGVyX2FjY2VwdGVkX3VzZBgJIAEoCzIYLmJsb29tZXJ5LnYxLk1ldHJpY1ZhbHVlEisKCWF1dG9fcmF0ZRgKIAEoCzIYLmJsb29tZXJ5LnYxLk1ldHJpY1ZhbHVlInsKEkFJSW52ZW50b3J5UmVxdWVzdBIPCgdwcm9qZWN0GAEgASgJEikKBXNpbmNlGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIpCgV1bnRpbBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiQAoTQUlJbnZlbnRvcnlSZXNwb25zZRIpCgVpdGVtcxgBIAMoCzIaLmJsb29tZXJ5LnYxLkludmVudG9yeUl0ZW0ijwIKDUludmVudG9yeUl0ZW0SDwoHcHJvamVjdBgBIAEoCRIMCgRraW5kGAIgASgJEgwKBG5hbWUYAyABKAkSDwoHdmVyc2lvbhgEIAEoCRIRCglwcm92aWRlcnMYBSADKAkSDQoFdGFza3MYBiABKAMSDAoEcnVucxgHIAEoAxIuCgpmaXJzdF91c2VkGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBItCglsYXN0X3VzZWQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjEKCWFwcHJvdmFscxgKIAMoCzIeLmJsb29tZXJ5LnYxLkludmVudG9yeUFwcHJvdmFsImgKEUludmVudG9yeUFwcHJvdmFsEg0KBXNjb3BlGAEgASgJEhMKC2FwcHJvdmVkX2J5GAIgASgJEi8KC2FwcHJvdmVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcDLHAQoOTWV0cmljc1NlcnZpY2USXgoOUHJvY2Vzc01ldHJpY3MSIi5ibG9vbWVyeS52MS5Qcm9jZXNzTWV0cmljc1JlcXVlc3QaIy5ibG9vbWVyeS52MS5Qcm9jZXNzTWV0cmljc1Jlc3BvbnNlIgOQAgESVQoLQUlJbnZlbnRvcnkSHy5ibG9vbWVyeS52MS5BSUludmVudG9yeVJlcXVlc3QaIC5ibG9vbWVyeS52MS5BSUludmVudG9yeVJlc3BvbnNlIgOQAgFCrAEKD2NvbS5ibG9vbWVyeS52MUIMTWV0cmljc1Byb3RvUAFaPmdpdGh1Yi5jb20vZHVvbmdiaW5oMmsxL2Jsb29tZXJ5L2dlbi9nby9ibG9vbWVyeS92MTtibG9vbWVyeXYxogIDQlhYqgILQmxvb21lcnkuVjHKAgtCbG9vbWVyeVxWMeICF0Jsb29tZXJ5XFYxXEdQQk1ldGFkYXRh6gIMQmxvb21lcnk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp]);
+  fileDesc("ChlibG9vbWVyeS92MS9tZXRyaWNzLnByb3RvEgtibG9vbWVyeS52MSKeAQoVUHJvY2Vzc01ldHJpY3NSZXF1ZXN0Eg8KB3Byb2plY3QYASABKAkSEAoId29ya2Zsb3cYAiABKAkSDAoEcGFjaxgDIAEoCRIpCgVzaW5jZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKQoFdW50aWwYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIi0KC01ldHJpY1ZhbHVlEg0KBXZhbHVlGAEgASgBEg8KB3NhbXBsZXMYAiABKAMiogMKFlByb2Nlc3NNZXRyaWNzUmVzcG9uc2USDAoEcnVucxgBIAEoAxIWCg5zdWNjZWVkZWRfcnVucxgCIAEoAxIVCg1hY2NlcHRlZF9ydW5zGAMgASgDEhYKDnRvdGFsX2Nvc3RfdXNkGAQgASgBEjEKD2ZpcnN0X3Bhc3NfcmF0ZRgFIAEoCzIYLmJsb29tZXJ5LnYxLk1ldHJpY1ZhbHVlEiwKCnJld29ya19hdmcYBiABKAsyGC5ibG9vbWVyeS52MS5NZXRyaWNWYWx1ZRI3ChVhcHByb3ZhbF93YWl0X3NlY29uZHMYByABKAsyGC5ibG9vbWVyeS52MS5NZXRyaWNWYWx1ZRIzChFsZWFkX3RpbWVfc2Vjb25kcxgIIAEoCzIYLmJsb29tZXJ5LnYxLk1ldHJpY1ZhbHVlEjcKFWNvc3RfcGVyX2FjY2VwdGVkX3VzZBgJIAEoCzIYLmJsb29tZXJ5LnYxLk1ldHJpY1ZhbHVlEisKCWF1dG9fcmF0ZRgKIAEoCzIYLmJsb29tZXJ5LnYxLk1ldHJpY1ZhbHVlInsKEkFJSW52ZW50b3J5UmVxdWVzdBIPCgdwcm9qZWN0GAEgASgJEikKBXNpbmNlGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIpCgV1bnRpbBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiQAoTQUlJbnZlbnRvcnlSZXNwb25zZRIpCgVpdGVtcxgBIAMoCzIaLmJsb29tZXJ5LnYxLkludmVudG9yeUl0ZW0ijwIKDUludmVudG9yeUl0ZW0SDwoHcHJvamVjdBgBIAEoCRIMCgRraW5kGAIgASgJEgwKBG5hbWUYAyABKAkSDwoHdmVyc2lvbhgEIAEoCRIRCglwcm92aWRlcnMYBSADKAkSDQoFdGFza3MYBiABKAMSDAoEcnVucxgHIAEoAxIuCgpmaXJzdF91c2VkGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBItCglsYXN0X3VzZWQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjEKCWFwcHJvdmFscxgKIAMoCzIeLmJsb29tZXJ5LnYxLkludmVudG9yeUFwcHJvdmFsImgKEUludmVudG9yeUFwcHJvdmFsEg0KBXNjb3BlGAEgASgJEhMKC2FwcHJvdmVkX2J5GAIgASgJEi8KC2FwcHJvdmVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKfAQoWQXBwcm92ZXJNZXRyaWNzUmVxdWVzdBIPCgdwcm9qZWN0GAEgASgJEhAKCHdvcmtmbG93GAIgASgJEgwKBHBhY2sYAyABKAkSKQoFc2luY2UYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEikKBXVudGlsGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJsChdBcHByb3Zlck1ldHJpY3NSZXNwb25zZRIvCglhcHByb3ZlcnMYASADKAsyHC5ibG9vbWVyeS52MS5BcHByb3Zlck1ldHJpY3MSIAoYcXVpY2tfc3VjY2Vzc2lvbl9zZWNvbmRzGAIgASgDItcCCg9BcHByb3Zlck1ldHJpY3MSDAoEdXNlchgBIAEoCRIRCglkZWNpc2lvbnMYAiABKAMSEQoJYXBwcm92YWxzGAMgASgDEhIKCnJlamVjdGlvbnMYBCABKAMSMAoOZGVjaWRlX3NlY29uZHMYBSABKAsyGC5ibG9vbWVyeS52MS5NZXRyaWNWYWx1ZRItCgtyZWplY3RfcmF0ZRgGIAEoCzIYLmJsb29tZXJ5LnYxLk1ldHJpY1ZhbHVlEjEKD25vX2NvbW1lbnRfcmF0ZRgHIAEoCzIYLmJsb29tZXJ5LnYxLk1ldHJpY1ZhbHVlEiwKCnF1aWNrX3JhdGUYCCABKAsyGC5ibG9vbWVyeS52MS5NZXRyaWNWYWx1ZRIhChlhcHByb3ZhbHNfd2l0aG91dF9jb21tZW50GAkgASgDEhcKD3F1aWNrX2FwcHJvdmFscxgKIAEoAzKqAgoOTWV0cmljc1NlcnZpY2USXgoOUHJvY2Vzc01ldHJpY3MSIi5ibG9vbWVyeS52MS5Qcm9jZXNzTWV0cmljc1JlcXVlc3QaIy5ibG9vbWVyeS52MS5Qcm9jZXNzTWV0cmljc1Jlc3BvbnNlIgOQAgESVQoLQUlJbnZlbnRvcnkSHy5ibG9vbWVyeS52MS5BSUludmVudG9yeVJlcXVlc3QaIC5ibG9vbWVyeS52MS5BSUludmVudG9yeVJlc3BvbnNlIgOQAgESYQoPQXBwcm92ZXJNZXRyaWNzEiMuYmxvb21lcnkudjEuQXBwcm92ZXJNZXRyaWNzUmVxdWVzdBokLmJsb29tZXJ5LnYxLkFwcHJvdmVyTWV0cmljc1Jlc3BvbnNlIgOQAgFCrAEKD2NvbS5ibG9vbWVyeS52MUIMTWV0cmljc1Byb3RvUAFaPmdpdGh1Yi5jb20vZHVvbmdiaW5oMmsxL2Jsb29tZXJ5L2dlbi9nby9ibG9vbWVyeS92MTtibG9vbWVyeXYxogIDQlhYqgILQmxvb21lcnkuVjHKAgtCbG9vbWVyeVxWMeICF0Jsb29tZXJ5XFYxXEdQQk1ldGFkYXRh6gIMQmxvb21lcnk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message bloomery.v1.ProcessMetricsRequest
@@ -295,6 +295,144 @@ export const InventoryApprovalSchema: GenMessage<InventoryApproval> = /*@__PURE_
   messageDesc(file_bloomery_v1_metrics, 6);
 
 /**
+ * ApproverMetricsRequest is the filter of ProcessMetricsRequest.
+ *
+ * @generated from message bloomery.v1.ApproverMetricsRequest
+ */
+export type ApproverMetricsRequest = Message<"bloomery.v1.ApproverMetricsRequest"> & {
+  /**
+   * @generated from field: string project = 1;
+   */
+  project: string;
+
+  /**
+   * @generated from field: string workflow = 2;
+   */
+  workflow: string;
+
+  /**
+   * @generated from field: string pack = 3;
+   */
+  pack: string;
+
+  /**
+   * Top-level runs created in [since, until); unset means unbounded.
+   *
+   * @generated from field: google.protobuf.Timestamp since = 4;
+   */
+  since?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp until = 5;
+   */
+  until?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message bloomery.v1.ApproverMetricsRequest.
+ * Use `create(ApproverMetricsRequestSchema)` to create a new message.
+ */
+export const ApproverMetricsRequestSchema: GenMessage<ApproverMetricsRequest> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_metrics, 7);
+
+/**
+ * @generated from message bloomery.v1.ApproverMetricsResponse
+ */
+export type ApproverMetricsResponse = Message<"bloomery.v1.ApproverMetricsResponse"> & {
+  /**
+   * @generated from field: repeated bloomery.v1.ApproverMetrics approvers = 1;
+   */
+  approvers: ApproverMetrics[];
+
+  /**
+   * An approval is in quick succession when the same person recorded
+   * another decision at most this many seconds before it.
+   *
+   * @generated from field: int64 quick_succession_seconds = 2;
+   */
+  quickSuccessionSeconds: bigint;
+};
+
+/**
+ * Describes the message bloomery.v1.ApproverMetricsResponse.
+ * Use `create(ApproverMetricsResponseSchema)` to create a new message.
+ */
+export const ApproverMetricsResponseSchema: GenMessage<ApproverMetricsResponse> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_metrics, 8);
+
+/**
+ * ApproverMetrics are one person's decisions in the period.
+ *
+ * @generated from message bloomery.v1.ApproverMetrics
+ */
+export type ApproverMetrics = Message<"bloomery.v1.ApproverMetrics"> & {
+  /**
+   * @generated from field: string user = 1;
+   */
+  user: string;
+
+  /**
+   * @generated from field: int64 decisions = 2;
+   */
+  decisions: bigint;
+
+  /**
+   * @generated from field: int64 approvals = 3;
+   */
+  approvals: bigint;
+
+  /**
+   * @generated from field: int64 rejections = 4;
+   */
+  rejections: bigint;
+
+  /**
+   * Median seconds from the visit waiting for approval to the decision.
+   *
+   * @generated from field: bloomery.v1.MetricValue decide_seconds = 5;
+   */
+  decideSeconds?: MetricValue | undefined;
+
+  /**
+   * Share of decisions that were rejections.
+   *
+   * @generated from field: bloomery.v1.MetricValue reject_rate = 6;
+   */
+  rejectRate?: MetricValue | undefined;
+
+  /**
+   * Share of approvals with no comment.
+   *
+   * @generated from field: bloomery.v1.MetricValue no_comment_rate = 7;
+   */
+  noCommentRate?: MetricValue | undefined;
+
+  /**
+   * Share of approvals in quick succession.
+   *
+   * @generated from field: bloomery.v1.MetricValue quick_rate = 8;
+   */
+  quickRate?: MetricValue | undefined;
+
+  /**
+   * @generated from field: int64 approvals_without_comment = 9;
+   */
+  approvalsWithoutComment: bigint;
+
+  /**
+   * @generated from field: int64 quick_approvals = 10;
+   */
+  quickApprovals: bigint;
+};
+
+/**
+ * Describes the message bloomery.v1.ApproverMetrics.
+ * Use `create(ApproverMetricsSchema)` to create a new message.
+ */
+export const ApproverMetricsSchema: GenMessage<ApproverMetrics> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_metrics, 9);
+
+/**
  * MetricsService reports process metrics (DESIGN §22.2).
  *
  * @generated from service bloomery.v1.MetricsService
@@ -323,6 +461,19 @@ export const MetricsService: GenService<{
     methodKind: "unary";
     input: typeof AIInventoryRequestSchema;
     output: typeof AIInventoryResponseSchema;
+  },
+  /**
+   * ApproverMetrics reports, per approver, how decisions were taken on
+   * the top-level runs matching the filter and their subflows (ADR 0059).
+   * It is for calibrating approval steps, not for rating people: only
+   * org-admins may call it, with or without a project filter.
+   *
+   * @generated from rpc bloomery.v1.MetricsService.ApproverMetrics
+   */
+  approverMetrics: {
+    methodKind: "unary";
+    input: typeof ApproverMetricsRequestSchema;
+    output: typeof ApproverMetricsResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_bloomery_v1_metrics, 0);
