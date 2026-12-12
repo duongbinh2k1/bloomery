@@ -6,7 +6,8 @@ hero:
   text: Cho AI agent đi qua quy trình giao phần mềm của bạn, không đi vòng qua nó.
   tagline: Agent viết code trong sandbox, gate kiểm kết quả, người duyệt, CI báo tín hiệu, merge request được mở. Mọi bước chạy dưới chính sách phân tầng, trần chi phí và bằng chứng có chữ ký.
   image:
-    src: /screenshots/run-detail-dark.png
+    light: /screenshots/run-detail-light.png
+    dark: /screenshots/run-detail-dark.png
     alt: Một run trong giao diện Bloomery với agent, gate, review, foreach qua các story, test và bước chờ CI
   actions:
     - theme: brand

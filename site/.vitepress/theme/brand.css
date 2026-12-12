@@ -27,4 +27,4 @@
   --vp-code-block-bg: #0c0f13;
 }
 
-.VPHero .image-src { max-width: 100%; border-radius: 12px; box-shadow: 0 24px 60px -20px rgb(0 0 0 / 0.5); }
+.VPHero .image-src, .VPHero .image-src img { max-width: 100%; border-radius: 12px; box-shadow: 0 24px 60px -20px rgb(0 0 0 / 0.5); }

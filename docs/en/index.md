@@ -6,7 +6,8 @@ hero:
   text: Run AI agents through your delivery process, not around it.
   tagline: Agents write code in sandboxes, gates check their work, people approve, CI signals, merge requests open. Every step runs under layered policy, a spending cap and signed evidence.
   image:
-    src: /screenshots/run-detail-dark.png
+    light: /screenshots/run-detail-light.png
+    dark: /screenshots/run-detail-dark.png
     alt: A run in the Bloomery UI with an agent, a gate, a review, a foreach over stories, tests and a wait for CI
   actions:
     - theme: brand
