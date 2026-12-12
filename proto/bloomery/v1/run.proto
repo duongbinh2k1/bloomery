@@ -438,4 +438,6 @@ message ScheduleFire {
   string run_id = 3;
   // Why a slot was skipped or rejected.
   string detail = 4;
+  // The current status of run_id's run; empty when there is no run.
+  string run_status = 5;
 }

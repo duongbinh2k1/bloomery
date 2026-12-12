@@ -3039,7 +3039,9 @@ type ScheduleFire struct {
 	// The run a started slot created.
 	RunId string `protobuf:"bytes,3,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
 	// Why a slot was skipped or rejected.
-	Detail        string `protobuf:"bytes,4,opt,name=detail,proto3" json:"detail,omitempty"`
+	Detail string `protobuf:"bytes,4,opt,name=detail,proto3" json:"detail,omitempty"`
+	// The current status of run_id's run; empty when there is no run.
+	RunStatus     string `protobuf:"bytes,5,opt,name=run_status,json=runStatus,proto3" json:"run_status,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3098,6 +3100,13 @@ func (x *ScheduleFire) GetRunId() string {
 func (x *ScheduleFire) GetDetail() string {
 	if x != nil {
 		return x.Detail
+	}
+	return ""
+}
+
+func (x *ScheduleFire) GetRunStatus() string {
+	if x != nil {
+		return x.RunStatus
 	}
 	return ""
 }
@@ -3345,12 +3354,14 @@ const file_bloomery_v1_run_proto_rawDesc = "" +
 	"\btimezone\x18\x04 \x01(\tR\btimezone\x12\x14\n" +
 	"\x05owner\x18\x05 \x01(\tR\x05owner\x127\n" +
 	"\tnext_slot\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\bnextSlot\x12-\n" +
-	"\x04last\x18\a \x01(\v2\x19.bloomery.v1.ScheduleFireR\x04last\"\x87\x01\n" +
+	"\x04last\x18\a \x01(\v2\x19.bloomery.v1.ScheduleFireR\x04last\"\xa6\x01\n" +
 	"\fScheduleFire\x12.\n" +
 	"\x04slot\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x04slot\x12\x18\n" +
 	"\aoutcome\x18\x02 \x01(\tR\aoutcome\x12\x15\n" +
 	"\x06run_id\x18\x03 \x01(\tR\x05runId\x12\x16\n" +
-	"\x06detail\x18\x04 \x01(\tR\x06detail2\x8f\a\n" +
+	"\x06detail\x18\x04 \x01(\tR\x06detail\x12\x1d\n" +
+	"\n" +
+	"run_status\x18\x05 \x01(\tR\trunStatus2\x8f\a\n" +
 	"\n" +
 	"RunService\x12G\n" +
 	"\bStartRun\x12\x1c.bloomery.v1.StartRunRequest\x1a\x1d.bloomery.v1.StartRunResponse\x12F\n" +

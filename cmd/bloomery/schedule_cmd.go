@@ -61,6 +61,9 @@ func lastFire(f *bloomeryv1.ScheduleFire) string {
 	out := f.GetSlot().AsTime().Format(time.RFC3339) + " " + f.GetOutcome()
 	if id := f.GetRunId(); id != "" {
 		out += " " + id
+		if st := f.GetRunStatus(); st != "" {
+			out += " (" + st + ")"
+		}
 	}
 	if d := f.GetDetail(); d != "" {
 		out += ": " + d

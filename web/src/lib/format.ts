@@ -16,6 +16,14 @@ export function ago(ts?: Timestamp, now: Date = new Date()): string {
   return duration((now.getTime() - d.getTime()) / 1000) + " ago";
 }
 
+/** How long until a future time: "in 3h 4m"; "due" once it has passed. */
+export function until(ts?: Timestamp, now: Date = new Date()): string {
+  const d = toDate(ts);
+  if (!d) return "—";
+  const s = (d.getTime() - now.getTime()) / 1000;
+  return s <= 0 ? "due" : `in ${duration(s)}`;
+}
+
 /** Seconds as a compact human duration: 42s, 3m 5s, 2h 4m, 3d 1h. */
 export function duration(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return "—";

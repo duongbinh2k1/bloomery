@@ -456,6 +456,12 @@ tại, input sai) được ghi là bị từ chối và phát event
 bloomery schedule list --project shop     # owner, slot kế tiếp, kết quả gần nhất
 ```
 
+Giao diện web hiện cùng danh sách này trên trang của project (Resources →
+Project → tên project), phía trên YAML: workflow, cron và múi giờ, owner,
+slot kế tiếp của từng lịch, và kết quả của slot gần nhất, là link tới run
+mà slot đó khởi chạy kèm trạng thái của run, hoặc lý do slot bị bỏ qua hay
+bị từ chối.
+
 ## Ví dụ
 
 `examples/workflows/demo.yaml` dùng mọi loại node trừ data plan của

@@ -577,6 +577,16 @@ pre.doc {
 .res-detail { min-width: 0; animation: rise 0.25s var(--ease-out) both; }
 .res-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--line); }
 .res-head h2 { font: 600 var(--text-xl) var(--font-body); }
+.res-schedules { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) 0; border-bottom: 1px solid var(--line); }
+.res-schedules > .note, .res-schedules > .error { margin: 0 var(--space-5); }
+.res-schedules-head { display: flex; align-items: baseline; gap: var(--space-2); padding: 0 var(--space-5); }
+.res-schedules-head h3 { font: 600 var(--text-lg) var(--font-body); letter-spacing: 0; }
+.res-table { overflow-x: auto; border-top: 1px solid var(--line); }
+.res-table .ledger th, .res-table .ledger td { white-space: nowrap; }
+.res-table .ledger th:first-child { padding-left: var(--space-5); }
+.fire { display: flex; flex-direction: column; gap: 2px; }
+.fire-line { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+.fire-detail { min-width: 13rem; max-width: 28rem; white-space: normal; }
 .code-view { margin: 0; padding: var(--space-4) 0; background: var(--sunk); font: var(--text-xs)/1.8 var(--font-mono); color: var(--text-2); overflow: auto; max-height: 70vh; counter-reset: none; }
 .code-line { display: block; padding-right: var(--space-5); white-space: pre; }
 .code-line:hover { background: var(--hover); }
