@@ -17,10 +17,13 @@ tiến trình), ADR 0024 (đóng gói OCI).
 | artifact | `fs`, `s3` (mọi store tương thích S3) |
 | action | `scm.openMergeRequest`, `scm.comment` |
 | events | `webhook` (CloudEvents, ký HMAC) |
+| chat | `slack`, `teams` (duyệt ngay trong kênh) |
+| tracker | `jira` |
+| secrets | `vault`, `file`, `aws-secretsmanager`, `gcp-secretmanager` |
 | data | `none`, `seed` |
 
 Chọn chúng trong `server.yaml` (`scm`, `gateway`, `signer`,
-`artifactStore`, `eventSinks`) và `runner.yaml` (`sandbox`, `harnesses`).
+`artifactStore`, `eventSinks`, `chat`, `trackers`, `secrets`) và `runner.yaml` (`sandbox`, `harnesses`).
 Mọi khóa cấu hình xem ở DESIGN §27.
 
 ## Dùng agent CLI khác

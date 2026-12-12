@@ -58,8 +58,11 @@ under rules your organization sets.
   checkpoints, plus process metrics: lead time, first-pass rate, autonomy
   and rework.
 - **Plugins for everything external.** Sandbox, agent harness, SCM, model
-  gateway, signer, artifacts and events are all plugins. They run
-  in-process or ship as signed OCI artifacts.
+  gateway, signer, artifacts, events, chat, issue trackers and secret
+  stores are all plugins. They run in-process or ship as signed OCI
+  artifacts. Builtin: GitHub, GitLab and Bitbucket Cloud; approvals in
+  Slack and Microsoft Teams; Jira tickets that follow the run; secrets
+  from Vault, AWS Secrets Manager, GCP Secret Manager or mounted files.
 
 ## Quickstart
 
@@ -78,6 +81,11 @@ not need a container runtime or a model API key: the demo uses the
 deterministic `mock` harness and a local Git repository. Sign in to the UI
 with a token from `.bloomery/users.yaml`, then continue with the
 [Quickstart guide](docs/en/guide/quickstart.md).
+
+To see a real model do the work, [examples/real-run](examples/real-run)
+has a business analyst, an architect and a developer agent build a small
+web app with Claude Code on DeepSeek in podman sandboxes, with reviews
+between the steps.
 
 ## A workflow
 
@@ -214,9 +222,9 @@ Also see: [architecture decisions](docs/adr/), [security review](docs/security-r
 ## Status
 
 v0.1 is feature-complete: milestones M0–M9 are done, and the self-checks for
-each one are recorded in [docs/PROGRESS.md](docs/PROGRESS.md). Since then:
-the skill and MCP registry (ADR 0025) with review in the UI. What changed is
-in the [changelog](CHANGELOG.md). APIs are
+each one are recorded in [docs/PROGRESS.md](docs/PROGRESS.md). What has
+shipped since (registries, more providers, holdout checks, runs from
+issues and schedules, among others) is in the [changelog](CHANGELOG.md). APIs are
 `v1alpha1` and may still change between minor versions. Planned work is
 listed in [docs/BACKLOG.md](docs/BACKLOG.md).
 

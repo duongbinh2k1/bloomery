@@ -36,6 +36,6 @@ features:
     details: Skills pinned by digest and MCP tools pinned by schema, usable only after someone other than the author approves them.
     link: /en/guide/skills
   - title: Any agent, any infrastructure
-    details: Claude Code, Codex or any CLI; process, Docker or your own sandbox; GitHub or a local Git host. All external parts are plugins.
+    details: Claude Code, Codex or any CLI; process, Docker or your own sandbox; GitHub, GitLab, Bitbucket or a local Git host; approvals in Slack or Teams; Jira tickets; secrets from Vault, AWS or GCP. All external parts are plugins.
     link: /en/guide/plugins
 ---

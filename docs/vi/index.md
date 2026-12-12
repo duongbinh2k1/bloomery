@@ -36,6 +36,6 @@ features:
     details: Skill ghim theo digest, tool MCP ghim theo schema, chỉ dùng được sau khi một người khác tác giả duyệt.
     link: /vi/guide/skills
   - title: Agent nào, hạ tầng nào cũng được
-    details: Claude Code, Codex hay CLI bất kỳ; sandbox process, Docker hay của riêng bạn; GitHub hay Git cục bộ. Mọi phần bên ngoài đều là plugin.
+    details: Claude Code, Codex hay CLI bất kỳ; sandbox process, Docker hay của riêng bạn; GitHub, GitLab, Bitbucket hay Git cục bộ; duyệt trong Slack hoặc Teams; ticket Jira; secret từ Vault, AWS hay GCP. Mọi phần bên ngoài đều là plugin.
     link: /vi/guide/plugins
 ---

@@ -17,10 +17,13 @@ DESIGN §23, ADR 0023 (out-of-process protocol), ADR 0024 (OCI packaging).
 | artifact | `fs`, `s3` (any S3-compatible store) |
 | action | `scm.openMergeRequest`, `scm.comment` |
 | events | `webhook` (CloudEvents, HMAC-signed) |
+| chat | `slack`, `teams` (approvals in a channel) |
+| tracker | `jira` |
+| secrets | `vault`, `file`, `aws-secretsmanager`, `gcp-secretmanager` |
 | data | `none`, `seed` |
 
 Pick them in `server.yaml` (`scm`, `gateway`, `signer`, `artifactStore`,
-`eventSinks`) and `runner.yaml` (`sandbox`, `harnesses`). See DESIGN §27
+`eventSinks`, `chat`, `trackers`, `secrets`) and `runner.yaml` (`sandbox`, `harnesses`). See DESIGN §27
 for every key.
 
 ## Using another agent CLI

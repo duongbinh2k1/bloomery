@@ -56,6 +56,7 @@ make generate-check    # fail nếu code sinh ra bị cũ (CI dùng)
 ./bin/bloomery report inventory --since 2026-01-01 -o csv --as admin   # kiểm kê AI từ attestation đã ký (ADR 0049): harness, model kèm provider, Skill và MCP theo digest kèm người duyệt
 ./bin/bloomery identity link github --login octocat --as alice   # mã dùng một lần; comment `/bloomery link <mã>` bằng login đó trên issue để liên kết (ADR 0029), rồi gắn nhãn hoặc `/bloomery run <wf>` để chạy workflow có `triggers.issue`
 ./bin/bloomery identity link slack --login U0123ABCD --as bob   # liên kết Slack member id (gửi `/bloomery link <mã>` trong Slack) để duyệt bằng nút trong kênh của `Project.spec.chat` (ADR 0037)
+./bin/bloomery identity link teams --login <entra-object-id> --as bob   # liên kết Microsoft Teams (gửi bot `link <mã>`), duyệt bằng Adaptive Card (ADR 0062)
 cd deploy/compose && cp .env.example .env && docker compose up -d --build   # profile compose: Postgres, server, runner, LiteLLM, MinIO
 ./bin/bloomery demo    # chạy trọn workflow mẫu §29 (agent → gate → review → foreach 2 story → integrate → test → chờ signal CI → MR) trong thư mục tạm, ~4s
 ./bin/bloomery demo --node-budget 0.01   # thêm kịch bản ngân sách: blocked(budget) → webhook budget.exceeded → owner nâng trần

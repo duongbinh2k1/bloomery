@@ -1294,6 +1294,9 @@ knowledge:                               # mặc định: không có connector (
   connectors:
     docs: {plugin: git, config: {allowedURLs: ["https://git.example.com/docs/"], tokenEnv: KNOWLEDGE_GIT_TOKEN}}
     shared: {plugin: files, config: {roots: {handbook: /srv/knowledge/handbook}}}
+chat:                                    # mặc định: không có (ADR 0037); spec.chat.provider của Project nêu tên một mục
+  slack: {botTokenEnv: SLACK_BOT_TOKEN, signingSecretEnv: SLACK_SIGNING_SECRET}
+  teams: {appID: "<bot app id>", tenantID: "<tenant id>", appPasswordEnv: TEAMS_APP_PASSWORD}   # ADR 0062
 trackers:                                # mặc định: không có (ADR 0039); spec.tracker.provider của Project nêu tên một mục
   jira: {url: "https://acme.atlassian.net", email: bot@acme.com, tokenEnv: JIRA_TOKEN, webhookSecretEnv: JIRA_WEBHOOK_SECRET}
 events: {retryBase: 30s, retryMax: 1h, retryFor: 24h}   # mặc định
