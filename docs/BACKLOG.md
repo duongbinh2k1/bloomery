@@ -69,7 +69,6 @@ a checked property. Listed in fix order; most need an ADR first.
 |---|---|---|
 | Protected paths: what is left | P3 | ADR 0040 is built. Left: posting protected-change reviews to chat (ADR 0037 only posts human nodes; a foreach item needs `key[index]` in the buttons); sending a rejection back to the agent as feedback instead of failing the run. |
 | Lessons as proposed checks | P3 | Lessons every run sees is built (ADR 0052). Left: a lesson may carry a proposed check that, once approved, becomes a change to the project's verify or the pack's check rules (ADR 0050), reviewed like any change to those files, never applied automatically. |
-| Guide: keeping many agents consistent | P3 | en and vi, in the sidebar: the reference pack's pattern, protected paths, pack checks, lessons. Write it once the P1 items exist, so it describes what Bloomery enforces. |
 | Shared board between parallel stories | P3 | Not planned for v0.2. A board that one sandbox writes and another reads is a new cross-task channel (prompt injection between agents, results that depend on scheduling). If ever built: server-brokered, append-only, structured entries only, within one run, attested. |
 
 ## Real-world risks (2026-12-12)

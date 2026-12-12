@@ -172,6 +172,9 @@ bloomery apply -f examples/packs/consistent-delivery/ --as admin
 bloomery skill approve reuse-first --scope org --as carol
 ```
 
+[Giữ nhiều agent nhất quán](consistency.md) giải thích từng cơ chế và cách
+dùng chúng khi không dùng pack.
+
 `project.yaml` cho thấy project cần cung cấp gì: profile `coder` nạp
 `reuse-first`, `roleMapping` cho Author, Architect và Reviewer, ba lệnh
 verify và lịch chạy hằng tuần. Runner cần sandbox container cho rules, và

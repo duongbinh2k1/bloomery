@@ -174,6 +174,9 @@ bloomery apply -f examples/packs/consistent-delivery/ --as admin
 bloomery skill approve reuse-first --scope org --as carol
 ```
 
+[Keeping many agents consistent](consistency.md) explains each mechanism
+and how to use them without the pack.
+
 `project.yaml` shows what a project supplies: a `coder` profile that loads
 `reuse-first`, `roleMapping` for Author, Architect and Reviewer, the three
 verify commands, and the weekly schedule. Runners need a container

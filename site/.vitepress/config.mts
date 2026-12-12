@@ -26,8 +26,8 @@ function sidebar(lang: 'en' | 'vi'): DefaultTheme.Sidebar {
     ? { start: 'Getting started', overview: 'Overview', compare: 'Compared with others', guides: 'Guides', ref: 'Reference', design: 'Design', adrs: 'Decisions (ADRs)', security: 'Security review', perf: 'Performance' }
     : { start: 'Bắt đầu', overview: 'Tổng quan', compare: 'So sánh với công cụ khác', guides: 'Hướng dẫn', ref: 'Tham khảo', design: 'Thiết kế', adrs: 'Quyết định kiến trúc (ADR, tiếng Anh)', security: 'Đánh giá bảo mật (tiếng Anh)', perf: 'Hiệu năng (tiếng Anh)' }
   const guide = lang === 'en'
-    ? [['quickstart', 'Quickstart'], ['workflows', 'Workflows'], ['policies', 'Policies'], ['packs', 'Packs'], ['skills', 'Skills and MCP'], ['plugins', 'Plugins'], ['operations', 'Operations']]
-    : [['quickstart', 'Bắt đầu nhanh'], ['workflows', 'Workflow'], ['policies', 'Chính sách'], ['packs', 'Pack'], ['skills', 'Skill và MCP'], ['plugins', 'Plugin'], ['operations', 'Vận hành']]
+    ? [['quickstart', 'Quickstart'], ['workflows', 'Workflows'], ['policies', 'Policies'], ['packs', 'Packs'], ['consistency', 'Keeping agents consistent'], ['skills', 'Skills and MCP'], ['plugins', 'Plugins'], ['operations', 'Operations']]
+    : [['quickstart', 'Bắt đầu nhanh'], ['workflows', 'Workflow'], ['policies', 'Chính sách'], ['packs', 'Pack'], ['consistency', 'Giữ agent nhất quán'], ['skills', 'Skill và MCP'], ['plugins', 'Plugin'], ['operations', 'Vận hành']]
   return [
     { text: t.start, items: [
       { text: t.overview, link: `/${lang}/` },

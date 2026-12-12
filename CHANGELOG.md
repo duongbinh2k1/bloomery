@@ -8,6 +8,9 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Guide "Keeping many agents consistent" (en, vi): the same starting point,
+  instructions and checks for agents working in parallel, the merged
+  result, and a policy to start from.
 - The consistent-delivery pack (ADR 0053, `examples/packs/consistent-delivery`):
   design → design review → shared foundation → parallel stories merged
   with conflict repair and checks → consolidation of duplicates → CI →
