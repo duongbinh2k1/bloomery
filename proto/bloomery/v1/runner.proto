@@ -250,6 +250,11 @@ message FetchKnowledgeRequest {
 message KnowledgeResult {
   string query = 1;
   repeated KnowledgePassage passages = 2;
+  // An all query (ADR 0052): every document of sources, newest first;
+  // omitted_documents did not fit in its byte limit.
+  bool all = 3;
+  repeated string sources = 4;
+  int32 omitted_documents = 5;
 }
 
 message FetchKnowledgeResponse {

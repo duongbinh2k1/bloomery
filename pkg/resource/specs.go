@@ -368,15 +368,22 @@ type KnowledgeSearch struct {
 	MaxCalls int `json:"maxCalls,omitempty" jsonschema:"minimum=1,maximum=100"`
 }
 
-// KnowledgeQuery is a search in the project's knowledge sources.
+// KnowledgeQuery is a search in the project's knowledge sources, or with
+// All every document of the named sources (ADR 0052).
 type KnowledgeQuery struct {
-	// Query is a template, rendered when the task is created.
-	Query string `json:"query" jsonschema:"required"`
+	// Query is a template, rendered when the task is created. Required
+	// unless All is set.
+	Query string `json:"query,omitempty"`
 	// Sources narrows the search to these source names; empty means every
-	// source the project may read.
+	// source the project may read. Required with All.
 	Sources []string `json:"sources,omitempty"`
-	// K is the number of passages (DefaultKnowledgePassages when 0).
+	// K is the number of passages (DefaultKnowledgePassages when 0). Not
+	// with All.
 	K int `json:"k,omitempty" jsonschema:"minimum=1,maximum=20"`
+	// All gives the agent every document of Sources, newest first, up to
+	// MaxKnowledgeAllBytes, instead of searching: for short sources every
+	// task must see, such as approved lessons.
+	All bool `json:"all,omitempty"`
 }
 
 // Bounds of a node's knowledge context and of any knowledge search.
@@ -385,8 +392,10 @@ const (
 	DefaultKnowledgePassages = 8
 	MaxNodeKnowledgePassages = 20
 	MaxKnowledgeQueryBytes   = 1000
-	DefaultKnowledgeCalls    = 20
-	MaxKnowledgeCalls        = 100
+	// MaxKnowledgeAllBytes bounds the text an All query returns.
+	MaxKnowledgeAllBytes  = 32 << 10
+	DefaultKnowledgeCalls = 20
+	MaxKnowledgeCalls     = 100
 )
 
 // ReservedKnowledgeMCPServer names the runner's builtin MCP server for

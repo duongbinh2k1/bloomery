@@ -179,6 +179,9 @@ func DefaultFields() []Field {
 		// Agents read only the passages pinned on their node, no search
 		// on demand through the runner's MCP gateway (ADR 0026).
 		{Path: "knowledge.requirePinned", Op: StickyTrue, Type: TypeBool},
+		// Every agent task gets every document of these sources, such as
+		// the approved lessons of its scope (ADR 0052).
+		{Path: "knowledge.required", Op: Superset, Type: TypeStringList},
 	}
 }
 

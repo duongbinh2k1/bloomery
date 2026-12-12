@@ -167,7 +167,8 @@ func (h *RunnerHandler) FetchKnowledge(ctx context.Context, req *connect.Request
 	}
 	resp := &bloomeryv1.FetchKnowledgeResponse{Results: make([]*bloomeryv1.KnowledgeResult, len(results))}
 	for i, r := range results {
-		resp.Results[i] = &bloomeryv1.KnowledgeResult{Query: r.Query, Passages: passagesPB(r.Passages)}
+		resp.Results[i] = &bloomeryv1.KnowledgeResult{Query: r.Query, Passages: passagesPB(r.Passages), All: r.All,
+			Sources: r.Sources, OmittedDocuments: int32(r.Omitted)} //nolint:gosec // at most pk.MaxDocuments per source
 	}
 	return connect.NewResponse(resp), nil
 }

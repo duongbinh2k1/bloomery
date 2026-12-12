@@ -355,6 +355,21 @@ The Inbox shows the same lessons. A decision syncs the lessons sources of
 the scope at once; without such a source an approved lesson is kept but
 not served.
 
+To make every agent read the approved lessons, not only nodes whose
+queries match them, require the sources by policy (ADR 0052):
+
+```yaml
+kind: Policy
+metadata: {name: lessons, scope: unit/payments}
+spec:
+  mandatory: {knowledge: {required: [lessons, code-lessons]}}
+```
+
+Each agent task below the unit then gets every document of those sources,
+newest first, up to 32 KiB, before its own queries; the attestation lists
+which lessons it read. Keep lessons short and reject outdated ones: the
+task log says when some no longer fit.
+
 ## Verify a release
 
 Release archives and the container image are signed keylessly in GitHub

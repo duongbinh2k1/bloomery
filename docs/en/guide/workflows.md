@@ -140,6 +140,21 @@ the task. Lessons of a task that failed are dropped. Each lesson waits in
 the Inbox of the people who may decide it (see the operations guide);
 nothing reaches other agents before a person approves it.
 
+An approved lesson reaches an agent only through its knowledge context.
+For sources every task should read whole, such as lessons, use an all
+query instead of a search (ADR 0052):
+
+```yaml
+      context:
+        knowledge:
+          - {all: true, sources: [code-lessons, lessons]}
+          - {query: "payment retries", k: 5}
+```
+
+It returns every document of the sources, newest first, up to 32 KiB; the
+task log says when some were left out. Policy `knowledge.required` adds
+the same to every agent task below a scope (see the operations guide).
+
 With `verify: true` the runner runs the project's checks after the agent
 (`Project.spec.verify.commands`, e.g. `test`). A failing check is fed back
 to the agent, up to `verify.maxFixRounds` rounds.

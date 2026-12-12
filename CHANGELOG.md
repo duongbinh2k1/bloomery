@@ -8,6 +8,11 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Lessons every run sees (ADR 0052): a `context.knowledge` entry with
+  `all: true` reads every document of its sources (newest first, up to
+  32 KiB) instead of searching, and policy `knowledge.required` adds such
+  a query to every agent task in scope, so approved lessons reach every
+  run.
 - Verify in a fresh sandbox (ADR 0051): with policy
   `verify.freshSandbox`, once the fix loop passes the runner checks the
   task's commit again in a new work tree and sandbox (setup and data plan

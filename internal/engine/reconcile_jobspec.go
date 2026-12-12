@@ -283,13 +283,22 @@ func lessonsSection(l *api.NodeLessons) map[string]any {
 	return map[string]any{"max": int64(n), "appliesTo": toAny(targets)}
 }
 
-// knowledgeSection renders the node's knowledge queries (ADR 0026). The
-// runner resolves them when the task starts, with the run's principal and
-// the policy frozen here; a source the policy already excludes fails the
-// node now. Nodes without queries get no section, so their JobSpec is
+// knowledgeSection renders the node's knowledge queries (ADR 0026), after
+// an all query over policy knowledge.required (ADR 0052). The runner
+// resolves them when the task starts, with the run's principal and the
+// policy frozen here; a source the policy already excludes fails the node
+// now. Nodes without queries get no section, so their JobSpec is
 // unchanged.
 func (b *builder) knowledgeSection(c *api.NodeContext, vars expr.Vars, pv policyView) (map[string]any, *Error) {
-	if c == nil || (len(c.Knowledge) == 0 && c.KnowledgeSearch == nil) {
+	required, _ := pv.list("knowledge.required")
+	if c == nil {
+		c = &api.NodeContext{}
+	}
+	if len(required) > 0 {
+		c = &api.NodeContext{KnowledgeSearch: c.KnowledgeSearch,
+			Knowledge: append([]api.KnowledgeQuery{{All: true, Sources: required}}, c.Knowledge...)}
+	}
+	if len(c.Knowledge) == 0 && c.KnowledgeSearch == nil {
 		return nil, nil
 	}
 	allowed, limited := pv.list("knowledge.allowedSources")
@@ -320,6 +329,13 @@ func (b *builder) knowledgeSection(c *api.NodeContext, vars expr.Vars, pv policy
 	}
 	queries := make([]any, 0, len(c.Knowledge))
 	for i, q := range c.Knowledge {
+		if e := checkSources(q.Sources); e != nil {
+			return nil, e
+		}
+		if q.All {
+			queries = append(queries, map[string]any{"all": true, "sources": toAny(q.Sources)})
+			continue
+		}
 		text, e := b.render(q.Query, vars)
 		if e != nil {
 			return nil, e
@@ -330,9 +346,6 @@ func (b *builder) knowledgeSection(c *api.NodeContext, vars expr.Vars, pv policy
 			return nil, &Error{Code: ErrCodeExpression, Message: fmt.Sprintf("context.knowledge[%d].query is empty after rendering", i)}
 		case len(text) > api.MaxKnowledgeQueryBytes:
 			return nil, &Error{Code: ErrCodeExpression, Message: fmt.Sprintf("context.knowledge[%d].query is longer than %d bytes after rendering", i, api.MaxKnowledgeQueryBytes)}
-		}
-		if e := checkSources(q.Sources); e != nil {
-			return nil, e
 		}
 		k := q.K
 		if k == 0 {

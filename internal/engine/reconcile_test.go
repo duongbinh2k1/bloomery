@@ -304,6 +304,35 @@ func TestReconcile(t *testing.T) {
 					map[string]any{"query": "glossary", "sources": []any{}, "k": int64(api.DefaultKnowledgePassages)},
 				}}, d.EnqueueTasks[0].JobSpec["knowledge"])
 			}},
+		{name: "knowledge.required reads its sources whole before the node's queries",
+			snap: func(s *Snapshot) {
+				withPolicy(map[string]any{"knowledge": map[string]any{"required": []any{"org-lessons", "lessons"}}})(s)
+				withContext(&api.NodeContext{Knowledge: []api.KnowledgeQuery{{Query: "glossary"}, {All: true, Sources: []string{"adrs"}}}})(s)
+			},
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				onlyTransition(t, d, "n1", NodeRunning)
+				require.Equal(t, map[string]any{"queries": []any{
+					map[string]any{"all": true, "sources": []any{"lessons", "org-lessons"}},
+					map[string]any{"query": "glossary", "sources": []any{}, "k": int64(api.DefaultKnowledgePassages)},
+					map[string]any{"all": true, "sources": []any{"adrs"}},
+				}}, d.EnqueueTasks[0].JobSpec["knowledge"])
+			}},
+		{name: "knowledge.required reaches nodes without a context",
+			snap:  withPolicy(map[string]any{"knowledge": map[string]any{"required": []any{"lessons"}}}),
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				onlyTransition(t, d, "n1", NodeRunning)
+				require.Equal(t, map[string]any{"queries": []any{map[string]any{"all": true, "sources": []any{"lessons"}}}},
+					d.EnqueueTasks[0].JobSpec["knowledge"])
+			}},
+		{name: "knowledge.required outside knowledge.allowedSources",
+			snap:  withPolicy(map[string]any{"knowledge": map[string]any{"required": []any{"lessons"}, "allowedSources": []any{"adrs"}}}),
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				tr := onlyTransition(t, d, "n1", NodeFailed)
+				require.Contains(t, tr.Error.Message, `knowledge source "lessons" is not in knowledge.allowedSources`)
+			}},
 		{name: "no knowledge queries, no knowledge section",
 			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
 			check: func(t *testing.T, d Decision) {

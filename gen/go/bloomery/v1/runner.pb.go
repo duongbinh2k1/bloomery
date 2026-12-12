@@ -1675,11 +1675,16 @@ func (x *FetchKnowledgeRequest) GetLeaseId() string {
 
 // KnowledgeResult is one query of the JobSpec's knowledge.queries, in order.
 type KnowledgeResult struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Query         string                 `protobuf:"bytes,1,opt,name=query,proto3" json:"query,omitempty"`
-	Passages      []*KnowledgePassage    `protobuf:"bytes,2,rep,name=passages,proto3" json:"passages,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Query    string                 `protobuf:"bytes,1,opt,name=query,proto3" json:"query,omitempty"`
+	Passages []*KnowledgePassage    `protobuf:"bytes,2,rep,name=passages,proto3" json:"passages,omitempty"`
+	// An all query (ADR 0052): every document of sources, newest first;
+	// omitted_documents did not fit in its byte limit.
+	All              bool     `protobuf:"varint,3,opt,name=all,proto3" json:"all,omitempty"`
+	Sources          []string `protobuf:"bytes,4,rep,name=sources,proto3" json:"sources,omitempty"`
+	OmittedDocuments int32    `protobuf:"varint,5,opt,name=omitted_documents,json=omittedDocuments,proto3" json:"omitted_documents,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *KnowledgeResult) Reset() {
@@ -1724,6 +1729,27 @@ func (x *KnowledgeResult) GetPassages() []*KnowledgePassage {
 		return x.Passages
 	}
 	return nil
+}
+
+func (x *KnowledgeResult) GetAll() bool {
+	if x != nil {
+		return x.All
+	}
+	return false
+}
+
+func (x *KnowledgeResult) GetSources() []string {
+	if x != nil {
+		return x.Sources
+	}
+	return nil
+}
+
+func (x *KnowledgeResult) GetOmittedDocuments() int32 {
+	if x != nil {
+		return x.OmittedDocuments
+	}
+	return 0
 }
 
 type FetchKnowledgeResponse struct {
@@ -2146,10 +2172,13 @@ const file_bloomery_v1_runner_proto_rawDesc = "" +
 	"\x06bundle\x18\x01 \x01(\fR\x06bundle\"K\n" +
 	"\x15FetchKnowledgeRequest\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x19\n" +
-	"\blease_id\x18\x02 \x01(\tR\aleaseId\"b\n" +
+	"\blease_id\x18\x02 \x01(\tR\aleaseId\"\xbb\x01\n" +
 	"\x0fKnowledgeResult\x12\x14\n" +
 	"\x05query\x18\x01 \x01(\tR\x05query\x129\n" +
-	"\bpassages\x18\x02 \x03(\v2\x1d.bloomery.v1.KnowledgePassageR\bpassages\"P\n" +
+	"\bpassages\x18\x02 \x03(\v2\x1d.bloomery.v1.KnowledgePassageR\bpassages\x12\x10\n" +
+	"\x03all\x18\x03 \x01(\bR\x03all\x12\x18\n" +
+	"\asources\x18\x04 \x03(\tR\asources\x12+\n" +
+	"\x11omitted_documents\x18\x05 \x01(\x05R\x10omittedDocuments\"P\n" +
 	"\x16FetchKnowledgeResponse\x126\n" +
 	"\aresults\x18\x01 \x03(\v2\x1c.bloomery.v1.KnowledgeResultR\aresults\"\x99\x01\n" +
 	"\x1dSearchKnowledgeForTaskRequest\x12\x17\n" +

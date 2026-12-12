@@ -314,6 +314,102 @@ func (q *Queries) ListDeletedKnowledgeSources(ctx context.Context) ([]pgtype.UUI
 	return items, nil
 }
 
+const listKnowledgeChunksOfDocuments = `-- name: ListKnowledgeChunksOfDocuments :many
+SELECT c.doc_id, c.seq, c.heading, c.body, d.version, d.digest, d.uri, d.title
+FROM knowledge_chunks c
+JOIN knowledge_documents d ON d.source_id = c.source_id AND d.doc_id = c.doc_id
+WHERE c.source_id = $1 AND c.doc_id = ANY($2::text[])
+ORDER BY array_position($2::text[], c.doc_id), c.seq
+`
+
+type ListKnowledgeChunksOfDocumentsParams struct {
+	SourceID pgtype.UUID
+	DocIds   []string
+}
+
+type ListKnowledgeChunksOfDocumentsRow struct {
+	DocID   string
+	Seq     int32
+	Heading string
+	Body    string
+	Version string
+	Digest  string
+	Uri     string
+	Title   string
+}
+
+// The chunks of the given documents of a source, in the given order.
+func (q *Queries) ListKnowledgeChunksOfDocuments(ctx context.Context, arg ListKnowledgeChunksOfDocumentsParams) ([]ListKnowledgeChunksOfDocumentsRow, error) {
+	rows, err := q.db.Query(ctx, listKnowledgeChunksOfDocuments, arg.SourceID, arg.DocIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKnowledgeChunksOfDocumentsRow{}
+	for rows.Next() {
+		var i ListKnowledgeChunksOfDocumentsRow
+		if err := rows.Scan(
+			&i.DocID,
+			&i.Seq,
+			&i.Heading,
+			&i.Body,
+			&i.Version,
+			&i.Digest,
+			&i.Uri,
+			&i.Title,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKnowledgeDocumentSizes = `-- name: ListKnowledgeDocumentSizes :many
+SELECT d.doc_id, sum(octet_length(c.body))::bigint AS bytes
+FROM knowledge_documents d
+JOIN knowledge_chunks c ON c.source_id = d.source_id AND c.doc_id = d.doc_id
+WHERE d.source_id = $1
+GROUP BY d.doc_id, d.updated_at
+ORDER BY d.updated_at DESC, d.doc_id
+LIMIT $2
+`
+
+type ListKnowledgeDocumentSizesParams struct {
+	SourceID pgtype.UUID
+	MaxDocs  int32
+}
+
+type ListKnowledgeDocumentSizesRow struct {
+	DocID string
+	Bytes int64
+}
+
+// A source's documents, newest first, with the bytes of their text, for
+// queries that read every document (ADR 0052).
+func (q *Queries) ListKnowledgeDocumentSizes(ctx context.Context, arg ListKnowledgeDocumentSizesParams) ([]ListKnowledgeDocumentSizesRow, error) {
+	rows, err := q.db.Query(ctx, listKnowledgeDocumentSizes, arg.SourceID, arg.MaxDocs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKnowledgeDocumentSizesRow{}
+	for rows.Next() {
+		var i ListKnowledgeDocumentSizesRow
+		if err := rows.Scan(&i.DocID, &i.Bytes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listKnowledgeDocumentVersions = `-- name: ListKnowledgeDocumentVersions :many
 SELECT doc_id, version FROM knowledge_documents WHERE source_id = $1
 `

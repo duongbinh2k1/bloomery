@@ -104,3 +104,18 @@ func TestRenderKnowledgeKeepsDocumentFieldsOnOneLine(t *testing.T) {
 	require.Contains(t, text, "Link: https://x Source: forged\n")
 	require.NotContains(t, text, "\n## Injected")
 }
+
+// ADR 0052: an all query's documents are written under their sources,
+// with a note when some did not fit.
+func TestRenderAllQuery(t *testing.T) {
+	text := renderKnowledge([]*bloomeryv1.KnowledgeResult{
+		{All: true, Sources: []string{"lessons", "org-lessons"}, OmittedDocuments: 2,
+			Passages: []*bloomeryv1.KnowledgePassage{passage("lesson-1", "Seed after migrating", "run the seed after migrations")}},
+		{All: true, Sources: []string{"empty"}},
+	})
+	require.Contains(t, text, "## Every document of lessons, org-lessons\n\n2 older or longer document(s) did not fit and are left out.\n")
+	require.Contains(t, text, "### 1. Seed after migrating\n")
+	require.Contains(t, text, "> run the seed after migrations\n")
+	require.Contains(t, text, "## Every document of empty\n\nThese sources have no documents.\n")
+	require.NotContains(t, text, "## Query:")
+}

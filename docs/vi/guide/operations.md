@@ -346,6 +346,21 @@ Inbox hiển thị cùng các lesson đó. Mỗi quyết định sync ngay các 
 lessons của scope; nếu chưa có source như vậy thì lesson đã duyệt vẫn được
 giữ nhưng không được phục vụ.
 
+Để mọi agent đều đọc lesson đã duyệt, không chỉ những node có query khớp,
+hãy bắt buộc các source đó bằng policy (ADR 0052):
+
+```yaml
+kind: Policy
+metadata: {name: lessons, scope: unit/payments}
+spec:
+  mandatory: {knowledge: {required: [lessons, code-lessons]}}
+```
+
+Khi đó mỗi task agent dưới unit nhận mọi tài liệu của các source này, mới
+nhất trước, tối đa 32 KiB, trước các query của chính nó; attestation liệt
+kê những lesson nó đã đọc. Giữ lesson ngắn và reject lesson lỗi thời: log
+của task ghi rõ khi có lesson không còn vừa.
+
 ## Kiểm một bản release
 
 File nén của bản release và container image được ký keyless trong GitHub

@@ -39,7 +39,8 @@ governed.
   nodes as pinned passages or searched on demand through the runner's
   MCP gateway, and listed in the signed evidence.
 - Lessons from runs: agents propose them, a person approves them in the
-  Inbox or the CLI, and only then do other agents find them.
+  Inbox or the CLI, and only then do other agents find them; policy can
+  give every agent the approved lessons of its scope.
 - Protected check files set by policy for every project: a change to a
   lint config or architecture test fails the task, or waits for a named
   role to approve it.

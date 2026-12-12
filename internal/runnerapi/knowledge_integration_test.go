@@ -26,6 +26,12 @@ type searchCall struct {
 type fakeSearcher struct {
 	calls []searchCall
 	docs  []knowledge.DocumentQuery
+	all   []knowledge.AllQuery
+}
+
+func (s *fakeSearcher) All(_ context.Context, actor string, q knowledge.AllQuery) (knowledge.AllResult, error) {
+	s.all = append(s.all, q)
+	return knowledge.AllResult{Passages: []knowledge.Passage{{Source: q.Sources[0], DocID: "lesson-1", Text: actor}}, Omitted: 2}, nil
 }
 
 func (s *fakeSearcher) Document(_ context.Context, actor string, q knowledge.DocumentQuery) ([]knowledge.Passage, bool, error) {
@@ -50,7 +56,8 @@ func TestFetchKnowledge(t *testing.T) {
 	  "spec":{"start":"impl","inputs":{"topic":{"type":"string","required":true}},
 	    "policy":{"mandatory":{"knowledge":{"maxClassification":"internal"}}},
 	    "nodes":{"impl":{"type":"agent","agent":"coder","sandbox":"box","prompt":"go",
-	      "context":{"knowledge":[{"query":"${{ inputs.topic }} rules","sources":["adrs"],"k":3},{"query":"glossary"}]}}}}}`), &m))
+	      "context":{"knowledge":[{"query":"${{ inputs.topic }} rules","sources":["adrs"],"k":3},{"query":"glossary"},
+	        {"all":true,"sources":["lessons"]}]}}}}}`), &m))
 	m["apiVersion"] = api.APIVersion
 	obj, err := api.Parse(m)
 	require.NoError(t, err)
@@ -68,7 +75,12 @@ func TestFetchKnowledge(t *testing.T) {
 
 	got, err := f.svc.FetchKnowledge(ctx, r1, tid, l.LeaseID)
 	require.NoError(t, err)
-	require.Len(t, got, 2)
+	require.Len(t, got, 3)
+	require.Equal(t, KnowledgeResult{All: true, Sources: []string{"lessons"}, Omitted: 2,
+		Passages: []knowledge.Passage{{Source: "lessons", DocID: "lesson-1", Text: "cody"}}}, got[2], "an all query (ADR 0052), as the run's principal")
+	require.Len(t, searcher.all, 1)
+	require.Equal(t, "code", searcher.all[0].Project)
+	require.Equal(t, "internal", searcher.all[0].TaskPolicy["knowledge.maxClassification"], "with the task's frozen policy")
 	require.Equal(t, "refund rules", got[0].Query)
 	require.Equal(t, "refund rules.md", got[0].Passages[0].DocID)
 	require.Len(t, searcher.calls, 2)

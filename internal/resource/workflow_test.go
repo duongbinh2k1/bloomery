@@ -180,6 +180,21 @@ func TestValidateWorkflowRejects(t *testing.T) {
 			want: "spec.nodes.design.context.knowledge[0].query: is required",
 		},
 		{
+			name: "all knowledge queries",
+			mutate: func(s *api.WorkflowSpec) {
+				setNode(s, "design", func(n *api.Node) {
+					n.Context = &api.NodeContext{Knowledge: []api.KnowledgeQuery{
+						{All: true, Sources: []string{"lessons"}}, {All: true, Query: "x", Sources: []string{"a"}},
+						{All: true, K: 3, Sources: []string{"a"}}, {All: true}, {All: true, Sources: []string{"a", "a"}},
+					}}
+				})
+			},
+			want: "spec.nodes.design.context.knowledge[1].query: not with all: an all query reads every document of its sources; " +
+				"spec.nodes.design.context.knowledge[2].k: not with all: an all query is bounded by 32768 bytes; " +
+				"spec.nodes.design.context.knowledge[3].sources: required with all; " +
+				`spec.nodes.design.context.knowledge[4].sources[1]: "a" is listed twice`,
+		},
+		{
 			name: "lesson bounds",
 			mutate: func(s *api.WorkflowSpec) {
 				setNode(s, "design", func(n *api.Node) {

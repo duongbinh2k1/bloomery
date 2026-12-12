@@ -97,3 +97,22 @@ JOIN knowledge_documents d ON d.source_id = c.source_id AND d.doc_id = c.doc_id
 WHERE c.source_id = sqlc.arg(source_id) AND c.doc_id = sqlc.arg(doc_id)
 ORDER BY c.seq
 LIMIT sqlc.arg(max_chunks);
+
+-- name: ListKnowledgeDocumentSizes :many
+-- A source's documents, newest first, with the bytes of their text, for
+-- queries that read every document (ADR 0052).
+SELECT d.doc_id, sum(octet_length(c.body))::bigint AS bytes
+FROM knowledge_documents d
+JOIN knowledge_chunks c ON c.source_id = d.source_id AND c.doc_id = d.doc_id
+WHERE d.source_id = sqlc.arg(source_id)
+GROUP BY d.doc_id, d.updated_at
+ORDER BY d.updated_at DESC, d.doc_id
+LIMIT sqlc.arg(max_docs);
+
+-- name: ListKnowledgeChunksOfDocuments :many
+-- The chunks of the given documents of a source, in the given order.
+SELECT c.doc_id, c.seq, c.heading, c.body, d.version, d.digest, d.uri, d.title
+FROM knowledge_chunks c
+JOIN knowledge_documents d ON d.source_id = c.source_id AND d.doc_id = c.doc_id
+WHERE c.source_id = sqlc.arg(source_id) AND c.doc_id = ANY(sqlc.arg(doc_ids)::text[])
+ORDER BY array_position(sqlc.arg(doc_ids)::text[], c.doc_id), c.seq;

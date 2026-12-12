@@ -139,6 +139,21 @@ Lesson của task fail bị bỏ. Mỗi lesson chờ trong Inbox của những n
 được quyết định (xem guide vận hành); không gì đến được agent khác trước
 khi có người duyệt.
 
+Lesson đã duyệt chỉ đến được agent qua knowledge context của nó. Với các
+source mà mọi task nên đọc trọn, như lesson, dùng query `all` thay cho tìm
+kiếm (ADR 0052):
+
+```yaml
+      context:
+        knowledge:
+          - {all: true, sources: [code-lessons, lessons]}
+          - {query: "payment retries", k: 5}
+```
+
+Query này trả mọi tài liệu của các source, mới nhất trước, tối đa 32 KiB;
+log của task ghi rõ khi có tài liệu bị bỏ. Policy `knowledge.required` thêm
+query tương tự cho mọi task agent dưới một scope (xem guide vận hành).
+
 Với `verify: true`, sau khi agent chạy xong runner chạy các lệnh kiểm của
 project (`Project.spec.verify.commands`, ví dụ `test`). Lệnh nào trượt thì
 kết quả được đưa lại cho agent, tối đa `verify.maxFixRounds` vòng.

@@ -197,6 +197,11 @@ type Querier interface {
 	ListIdentities(ctx context.Context, userID string) ([]ScmIdentity, error)
 	// Human nodes waiting for approval and nodes blocked(budget), in active runs.
 	ListInboxNodes(ctx context.Context, project string) ([]ListInboxNodesRow, error)
+	// The chunks of the given documents of a source, in the given order.
+	ListKnowledgeChunksOfDocuments(ctx context.Context, arg ListKnowledgeChunksOfDocumentsParams) ([]ListKnowledgeChunksOfDocumentsRow, error)
+	// A source's documents, newest first, with the bytes of their text, for
+	// queries that read every document (ADR 0052).
+	ListKnowledgeDocumentSizes(ctx context.Context, arg ListKnowledgeDocumentSizesParams) ([]ListKnowledgeDocumentSizesRow, error)
 	ListKnowledgeDocumentVersions(ctx context.Context, sourceID pgtype.UUID) ([]ListKnowledgeDocumentVersionsRow, error)
 	// Newest first; an empty state or scope matches any.
 	ListKnowledgeLessons(ctx context.Context, arg ListKnowledgeLessonsParams) ([]KnowledgeLesson, error)

@@ -266,6 +266,9 @@ func TestAgentProposesLessons(t *testing.T) {
          {"title": "Ledger is append-only", "body": "Never UPDATE ledger rows; append a reversal.", "appliesTo": "unit"}]
         JSON
         echo learned > notes.md
+  use:
+    commands:
+      - cp .bloomery/knowledge.md seen.md
 `)
 	resources := e2eResources(t, bare)
 	raw, err := os.ReadFile(resources)
@@ -350,4 +353,31 @@ spec:
 		15*time.Second, 50*time.Millisecond, "a withdrawn lesson is no longer served")
 	_, err = r.as("admin", "lesson", "approve", all[ledger].ID)
 	require.ErrorContains(t, err, "was rejected")
+
+	// ADR 0052: with policy knowledge.required, every agent task gets the
+	// approved lessons whole, without asking for them.
+	extra := filepath.Join(t.TempDir(), "required.yaml")
+	require.NoError(t, os.WriteFile(extra, []byte(`apiVersion: bloomery.dev/v1alpha1
+kind: Policy
+metadata: {name: lessons, scope: unit/dev}
+spec:
+  mandatory: {knowledge: {required: [lessons, code-lessons]}}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Workflow
+metadata: {name: use, scope: project/code}
+spec:
+  start: use
+  nodes:
+    use: {type: agent, agent: coder, sandbox: box, prompt: "seed the demo data"}
+`), 0o600))
+	r.must("admin", "apply", "-f", extra)
+	require.NoError(t, json.Unmarshal([]byte(r.must("alice", "run", "start", "--project", "code", "--workflow", "use", "-o", "json")), &v))
+	got = r.waitFor(v.ID, "done", func(rv runView) bool { return rv.Status == "succeeded" || rv.Status == "failed" })
+	require.Equal(t, "succeeded", got.Status, "%+v", got)
+	seen := gitE(t, bare, "show", "bloomery/run-"+strings.ReplaceAll(v.ID, "-", "")[:12]+":seen.md")
+	require.Contains(t, seen, "## Every document of code-lessons, lessons")
+	require.Contains(t, seen, "Seed after migrating", "the approved project lesson")
+	require.Contains(t, seen, "Lesson from project code", "quoted with where it comes from")
+	require.NotContains(t, seen, ledger, "a withdrawn lesson is not")
 }

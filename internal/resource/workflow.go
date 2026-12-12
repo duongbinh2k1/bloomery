@@ -451,6 +451,18 @@ func (v *wfValidator) checkContext(path string, c *api.NodeContext, env *expr.En
 	}
 	for i, q := range c.Knowledge {
 		p := fmt.Sprintf("%s.knowledge[%d]", path, i)
+		if q.All {
+			switch {
+			case q.Query != "":
+				v.addf(p+".query", "not with all: an all query reads every document of its sources")
+			case q.K != 0:
+				v.addf(p+".k", "not with all: an all query is bounded by %d bytes", api.MaxKnowledgeAllBytes)
+			case len(q.Sources) == 0:
+				v.addf(p+".sources", "required with all")
+			}
+			v.checkSourceNames(p+".sources", q.Sources)
+			continue
+		}
 		if v.require(p+".query", strings.TrimSpace(q.Query)) {
 			v.template(p+".query", q.Query, env)
 		}

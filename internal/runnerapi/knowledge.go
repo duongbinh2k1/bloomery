@@ -19,13 +19,19 @@ import (
 // permissions; *knowledge.Service satisfies it.
 type KnowledgeSearcher interface {
 	Search(ctx context.Context, actor string, q knowledge.Query) ([]knowledge.Passage, error)
+	All(ctx context.Context, actor string, q knowledge.AllQuery) (knowledge.AllResult, error)
 	Document(ctx context.Context, actor string, q knowledge.DocumentQuery) ([]knowledge.Passage, bool, error)
 }
 
-// KnowledgeResult is the passages of one JobSpec query.
+// KnowledgeResult is the passages of one JobSpec query. For an all query
+// (ADR 0052) Query is empty, Sources are what it read and Omitted counts
+// the documents past its byte limit.
 type KnowledgeResult struct {
 	Query    string
 	Passages []knowledge.Passage
+	All      bool
+	Sources  []string
+	Omitted  int
 }
 
 // taskKnowledge is the part of a JobSpec FetchKnowledge reads.
@@ -36,6 +42,7 @@ type taskKnowledge struct {
 			Query   string   `json:"query"`
 			Sources []string `json:"sources"`
 			K       int      `json:"k"`
+			All     bool     `json:"all"`
 		} `json:"queries"`
 		Search *struct {
 			Sources []string `json:"sources"`
@@ -65,6 +72,15 @@ func (s *Service) FetchKnowledge(ctx context.Context, r Runner, taskID, leaseID 
 	}
 	out := make([]KnowledgeResult, 0, len(spec.Knowledge.Queries))
 	for _, q := range spec.Knowledge.Queries {
+		if q.All {
+			res, err := s.opts.Knowledge.All(ctx, run.TriggeredBy, knowledge.AllQuery{
+				Project: run.Project, Sources: q.Sources, TaskPolicy: orEmptyPolicy(spec.Policy)})
+			if err != nil {
+				return nil, fmt.Errorf("knowledge of %v: %w", q.Sources, err)
+			}
+			out = append(out, KnowledgeResult{Passages: res.Passages, All: true, Sources: q.Sources, Omitted: res.Omitted})
+			continue
+		}
 		ps, err := s.opts.Knowledge.Search(ctx, run.TriggeredBy, knowledge.Query{
 			Project: run.Project, Text: q.Query, Sources: q.Sources, Limit: q.K, TaskPolicy: orEmptyPolicy(spec.Policy)})
 		if err != nil {
