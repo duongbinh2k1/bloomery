@@ -70,6 +70,8 @@ governed.
   a shared foundation first, a required reuse-first skill, duplication
   and size checks no agent can loosen, a consolidation step and a weekly
   architecture health review.
+- Secrets already committed to the repository are found before an agent
+  reads them: a warning by default, or the task stops when policy says so.
 
 ### Planned
 

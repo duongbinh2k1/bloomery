@@ -208,6 +208,14 @@ the branch. Paths with fake keys, such as test fixtures, go in
 `Project.spec.verify.secretAllow` (globs). Comments like `gitleaks:allow`
 in the code are ignored, because the agent could write them.
 
+Before an agent starts, the files already in the repository are scanned
+too, since the agent would read them and send them to its model (ADR
+0054). By default a finding is a warning in the task log and the
+attestation, and the agent runs. Policy `scan.onBaseSecret: fail` stops
+the task with `base_secret_detected` instead, until the secret is removed
+from the repository and rotated; `off` skips the scan.
+`verify.secretAllow` applies here too.
+
 Secrets printed during the task, by the agent, a check or the sandbox
 setup, show up as `[REDACTED]` in the task log and in the verify report
 (ADR 0033).

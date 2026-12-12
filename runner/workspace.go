@@ -196,6 +196,21 @@ func (w *workspace) previous(ctx context.Context, taskID string) (string, map[st
 	return tip, outputs, true, nil
 }
 
+// tracked lists the files of the checkout git tracks.
+func (w *workspace) tracked(ctx context.Context) ([]string, error) {
+	out, err := w.git.raw(ctx, w.Dir, "--git-dir", w.GitDir, "--work-tree", w.Dir, "ls-files", "-z")
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, p := range strings.Split(out, "\x00") {
+		if p != "" {
+			paths = append(paths, p)
+		}
+	}
+	return paths, nil
+}
+
 // changed lists paths changed in the work tree since HEAD (the task's
 // start), untracked files included.
 func (w *workspace) changed(ctx context.Context) ([]string, error) {

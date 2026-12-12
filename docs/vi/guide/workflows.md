@@ -207,6 +207,14 @@ gì lên nhánh. Đường dẫn chứa khóa giả, như fixture của test, đ
 `Project.spec.verify.secretAllow` (glob). Comment kiểu `gitleaks:allow`
 trong code bị bỏ qua, vì agent có thể tự viết chúng.
 
+Trước khi agent bắt đầu, các file đã có sẵn trong repository cũng được
+quét, vì agent sẽ đọc chúng và gửi tới model của nó (ADR 0054). Mặc định,
+một phát hiện chỉ là cảnh báo trong log task và trong attestation, và
+agent vẫn chạy. Policy `scan.onBaseSecret: fail` thì dừng task với
+`base_secret_detected`, cho tới khi secret được xoá khỏi repository và
+được thay mới; `off` bỏ qua bước quét. `verify.secretAllow` cũng áp dụng
+ở đây.
+
 Secret được in ra trong lúc task chạy, bởi agent, check hay bước dựng
 sandbox, hiện thành `[REDACTED]` trong log task và trong verify report
 (ADR 0033).

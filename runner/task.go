@@ -73,9 +73,11 @@ type jobSpec struct {
 	Lessons *lessonsSection `json:"lessons"`
 	Verify  *verifySpec     `json:"verify"`
 	Sandbox *sandboxSection `json:"sandbox"`
-	// Scan configures the secret scan before push (ADR 0032).
+	// Scan configures the secret scan before push (ADR 0032) and of the
+	// checkout before an agent starts (ADR 0054).
 	Scan *struct {
-		SecretAllow []string `json:"secretAllow"`
+		SecretAllow  []string `json:"secretAllow"`
+		OnBaseSecret string   `json:"onBaseSecret"`
 	} `json:"scan"`
 	Script *struct {
 		Run string `json:"run"`
@@ -144,6 +146,9 @@ type execution struct {
 	// secretScan is the secret scan's outcome for the attestation:
 	// checkPassed, checkFailed or "" when it did not run (ADR 0032).
 	secretScan string
+	// baseScan is the scan of the checkout before the agent started, nil
+	// when it did not run (ADR 0054).
+	baseScan *evidence.BaseSecretScan
 	// skills are the bundles installed for the agent (ADR 0025).
 	skills []harness.Skill
 	// knowledge lists the documents given to the agent (ADR 0026);
@@ -220,6 +225,9 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 		return x.integrate(ctx, ws)
 	}
 
+	if err := x.scanBase(ctx, ws); err != nil {
+		return outcome{}, err
+	}
 	x.changed = ws.changed
 	release, err := x.routeMCP(ctx)
 	if err != nil {

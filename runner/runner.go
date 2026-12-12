@@ -62,6 +62,8 @@ type Runner struct {
 	mcpErr  error
 	// scanner scans every change before it is pushed (ADR 0032).
 	scanner secretScanner
+	// baseScans remembers scans of checkouts agents start from (ADR 0054).
+	baseScans baseScanCache
 	// host reads the secrets the runner and its plugins use (ADR 0038).
 	host plugin.Host
 }

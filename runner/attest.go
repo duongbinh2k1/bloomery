@@ -93,5 +93,6 @@ func (x *execution) statement(res *bloomeryv1.TaskResult) (evidence.Statement, e
 		}
 	}
 	p.SecretScan = x.secretScan
+	p.BaseSecretScan = x.baseScan
 	return evidence.NewStatement(evidence.TaskPredicateType, subjects, p)
 }

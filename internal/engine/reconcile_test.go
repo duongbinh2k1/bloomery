@@ -368,6 +368,19 @@ func TestReconcile(t *testing.T) {
 				require.Equal(t, "review", v["onProtectedChange"])
 				require.Equal(t, []any{"SA", "Security"}, v["reviewRoles"], "every role from every layer must approve")
 			}},
+		{name: "policy scan.onBaseSecret reaches the runner",
+			snap:  withPolicy(map[string]any{"scan": map[string]any{"onBaseSecret": "fail"}}),
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				sc := d.EnqueueTasks[0].JobSpec["scan"].(map[string]any)
+				require.Equal(t, "fail", sc["onBaseSecret"])
+				require.Equal(t, []any{}, sc["secretAllow"])
+			}},
+		{name: "no scan.onBaseSecret leaves the runner's default",
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				require.NotContains(t, d.EnqueueTasks[0].JobSpec["scan"], "onBaseSecret")
+			}},
 		{name: "review without a role fails closed",
 			snap: func(s *Snapshot) {
 				withPolicy(map[string]any{"verify": map[string]any{"protectedPaths": []any{"ci/**"}, "onProtectedChange": "review"}})(s)

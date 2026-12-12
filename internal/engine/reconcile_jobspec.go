@@ -448,12 +448,17 @@ func (b *builder) workspaceSections(j job, spec api.Node, pv policyView) *Error 
 	sbx["minIsolation"], sbx["egressAllow"] = minIso, toAny(nonNil(egress))
 	j.spec["sandbox"] = sbx
 	// The runner scans the change for secrets before pushing it, skipping
-	// these paths (ADR 0032).
+	// these paths (ADR 0032), and the checkout before an agent starts,
+	// warning unless policy says otherwise (ADR 0054).
 	secretAllow := []string{}
 	if b.snap.Verify != nil {
 		secretAllow = nonNil(b.snap.Verify.SecretAllow)
 	}
-	j.spec["scan"] = map[string]any{"secretAllow": toAny(secretAllow)}
+	scan := map[string]any{"secretAllow": toAny(secretAllow)}
+	if mode, ok := pv.str("scan.onBaseSecret"); ok {
+		scan["onBaseSecret"] = mode
+	}
+	j.spec["scan"] = scan
 
 	data := map[string]any{"mode": "none"}
 	if spec.DataPlan != "" {

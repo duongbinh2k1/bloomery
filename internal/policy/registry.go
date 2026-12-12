@@ -132,6 +132,10 @@ var classificationLevels = []string{"restricted", "confidential", "internal", "p
 // What touching a protected path does, loosest to strictest (ADR 0040).
 var protectedChangeLevels = []string{"review", "fail"}
 
+// What a secret already in the repository does to an agent task, loosest
+// to strictest (ADR 0054). Unset means warn.
+var baseSecretLevels = []string{"off", "warn", "fail"}
+
 // Isolation levels for sandbox.minIsolation, lowest to highest (DESIGN §13.2).
 var isolationLevels = []string{"process", "container", "microvm"}
 
@@ -156,6 +160,8 @@ func DefaultFields() []Field {
 		{Path: "verify.protectedPaths", Op: Superset, Type: TypeStringList},
 		{Path: "verify.onProtectedChange", Op: Ordered, Type: TypeEnum, Levels: protectedChangeLevels},
 		{Path: "verify.protectedReviewRoles", Op: Superset, Type: TypeStringList},
+		// The runner scans the checkout before an agent starts (ADR 0054).
+		{Path: "scan.onBaseSecret", Op: Ordered, Type: TypeEnum, Levels: baseSecretLevels},
 		{Path: "budget.runUsdMax", Op: Ceiling, Type: TypeNumber},
 		{Path: "budget.nodeUsdMax", Op: Ceiling, Type: TypeNumber},
 		{Path: "approval.requiredForNodeTypes", Op: Superset, Type: TypeStringList},

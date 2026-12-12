@@ -8,6 +8,9 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Secret scan of the checkout before an agent starts (ADR 0054): policy
+  `scan.onBaseSecret` (`off`, `warn` by default, `fail`), findings in the
+  task log, `baseSecretScan` in the task attestation.
 - Guide "Keeping many agents consistent" (en, vi): the same starting point,
   instructions and checks for agents working in parallel, the merged
   result, and a policy to start from.

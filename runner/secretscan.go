@@ -166,8 +166,35 @@ func (x *execution) scanSecrets(ctx context.Context, dir string, allow []string)
 	if err != nil {
 		return fail("workspace_failed", "list changes: %v", err)
 	}
+	found, n, err := scanPaths(ctx, x.r.scanner, dir, changed, allow)
+	if err != nil {
+		return err
+	}
+	if len(found) == 0 {
+		x.secretScan = checkPassed
+		x.system(ctx, "secret scan passed (%d file(s))", n)
+		return nil
+	}
+	x.secretScan = checkFailed
+	return fail("secret_detected", "the change contains %d likely secret(s); nothing was pushed. Remove them, or list fixture paths in the project's verify.secretAllow: %s",
+		len(found), listFindings(found))
+}
+
+// scanPaths scans the workspace files at paths, skipping paths matching
+// allow and the harness's state directory, which is never committed; n is
+// the number of files read.
+func scanPaths(ctx context.Context, s secretScanner, dir string, paths, allow []string) (found []secretFinding, n int, err error) {
 	var files []scanFile
-	for _, p := range changed {
+	size := 0
+	flush := func() error {
+		f, err := s.scan(ctx, files)
+		if err != nil {
+			return fail("runner_error", "secret scan: %v", err)
+		}
+		found, n, files, size = append(found, f...), n+len(files), nil, 0
+		return nil
+	}
+	for _, p := range paths {
 		// Lessons go to shared knowledge: secretAllow never covers them.
 		if p == knowledgePath || p == harness.StateDir || strings.HasPrefix(p, harness.StateDir+"/") ||
 			(p != lessonsPath && slices.ContainsFunc(allow, func(g string) bool { return glob.Match(g, p) })) {
@@ -175,28 +202,42 @@ func (x *execution) scanSecrets(ctx context.Context, dir string, allow []string)
 		}
 		content, ok, err := readScannable(filepath.Join(dir, filepath.FromSlash(p)))
 		if err != nil {
-			return fail("workspace_failed", "secret scan: read %s: %v", p, err)
+			return nil, 0, fail("workspace_failed", "secret scan: read %s: %v", p, err)
 		}
-		if ok {
-			files = append(files, scanFile{Path: p, Content: content})
+		if !ok {
+			continue
+		}
+		files, size = append(files, scanFile{Path: p, Content: content}), size+len(content)
+		// A whole repository is scanned in batches, not held in memory.
+		if size >= maxScanBatchBytes {
+			if err := flush(); err != nil {
+				return nil, 0, err
+			}
 		}
 	}
-	found, err := x.r.scanner.scan(ctx, files)
-	if err != nil {
-		return fail("runner_error", "secret scan: %v", err)
+	if err := flush(); err != nil {
+		return nil, 0, err
 	}
-	if len(found) == 0 {
-		x.secretScan = checkPassed
-		x.system(ctx, "secret scan passed (%d file(s))", len(files))
-		return nil
+	return found, n, nil
+}
+
+// maxScanBatchBytes bounds the file contents held for one scan.
+const maxScanBatchBytes = 32 << 20
+
+// maxListedFindings bounds the findings a message names.
+const maxListedFindings = 20
+
+// listFindings names findings by path, line and rule, never the secret.
+func listFindings(found []secretFinding) string {
+	names := make([]string, 0, min(len(found), maxListedFindings))
+	for _, f := range found[:min(len(found), maxListedFindings)] {
+		names = append(names, f.String())
 	}
-	x.secretScan = checkFailed
-	names := make([]string, len(found))
-	for i, f := range found {
-		names[i] = f.String()
+	s := strings.Join(names, ", ")
+	if len(found) > maxListedFindings {
+		s += fmt.Sprintf(" and %d more", len(found)-maxListedFindings)
 	}
-	return fail("secret_detected", "the change contains %d likely secret(s); nothing was pushed. Remove them, or list fixture paths in the project's verify.secretAllow: %s",
-		len(found), strings.Join(names, ", "))
+	return s
 }
 
 // readScannable reads a regular text file of at most maxScanBytes; ok is

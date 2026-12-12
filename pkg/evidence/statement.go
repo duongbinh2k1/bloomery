@@ -120,6 +120,9 @@ type TaskPredicate struct {
 	// change for secrets before pushing it, "" when it did not get that
 	// far (ADR 0032).
 	SecretScan string `json:"secretScan,omitempty"`
+	// BaseSecretScan is the scan of the checkout before the agent
+	// started (ADR 0054); nil when it did not run.
+	BaseSecretScan *BaseSecretScan `json:"baseSecretScan,omitempty"`
 	// Changes are the files the task's commits changed, listed by the
 	// runner with git outside the sandbox (ADR 0046).
 	Changes *Changes `json:"changes,omitempty"`
@@ -232,4 +235,16 @@ type RunPredicate struct {
 	CIResult   string    `json:"ciResult,omitempty"`
 	CostUSD    float64   `json:"costUsd"`
 	FinishedAt time.Time `json:"finishedAt"`
+}
+
+// BaseSecretScan is the outcome of scanning the files an agent was about
+// to read (ADR 0054). It never holds a secret.
+type BaseSecretScan struct {
+	// Commit is the checkout that was scanned.
+	Commit string `json:"commit"`
+	// Result is "passed", "warned" (secrets found, the agent ran) or
+	// "failed" (secrets found, the task stopped before the agent).
+	Result string `json:"result"`
+	// Findings counts the likely secrets found.
+	Findings int `json:"findings,omitempty"`
 }

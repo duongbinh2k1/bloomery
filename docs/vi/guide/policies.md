@@ -42,7 +42,7 @@ Mỗi trường có một toán tử gộp:
 | `subset` | danh sách chỉ được thu hẹp | `agent.allowedHarnesses`, `agent.allowedTools`, `models.allowed`, `sandbox.egressAllow`, `mcp.allowedServers`, `skills.allowed`, `runner.allowedPools` |
 | `superset` | danh sách chỉ được mở rộng | `verify.requiredChecks`, `verify.protectedPaths`, `verify.protectedReviewRoles`, `approval.requiredForNodeTypes`, `artifacts.required`, `skills.required`, `runner.requiredLabels`, `knowledge.required` |
 | `stickyTrue` | đã true thì giữ true | `verify.required`, `verify.afterIntegrate`, `verify.freshSandbox`, `approval.separationOfDuties`, `evidence.required` |
-| `ordered` | chỉ được chuyển sang mức chặt hơn | `sandbox.minIsolation` (`process < container < microvm`), `verify.onProtectedChange` (`review < fail`) |
+| `ordered` | chỉ được chuyển sang mức chặt hơn | `sandbox.minIsolation` (`process < container < microvm`), `verify.onProtectedChange` (`review < fail`), `scan.onBaseSecret` (`off < warn < fail`) |
 
 Chính sách hiệu lực được tính lúc run bắt đầu (và lại lúc tạo mỗi task,
 thêm tầng Node), rồi đóng băng vào run.
