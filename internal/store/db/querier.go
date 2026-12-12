@@ -25,6 +25,9 @@ type Querier interface {
 	ClaimOutbox(ctx context.Context, max int32) ([]Outbox, error)
 	// Claims a slot; zero rows means another replica claimed it first.
 	ClaimScheduleSlot(ctx context.Context, arg ClaimScheduleSlotParams) (int64, error)
+	// An open row whose issue does not show its run as it is: the status
+	// changed or the run opened merge requests since the last sync.
+	ClaimTrackerIssue(ctx context.Context, now pgtype.Timestamptz) (TrackerIssue, error)
 	// A merge request whose run has a run attestation and whose verification
 	// result is not commented yet; locked so replicas comment each once.
 	ClaimUncommentedMergeRequest(ctx context.Context) (MergeRequest, error)
@@ -50,6 +53,7 @@ type Querier interface {
 	// no message yet.
 	EnqueueChatMessages(ctx context.Context, now pgtype.Timestamptz) (int64, error)
 	FailChatMessage(ctx context.Context, arg FailChatMessageParams) error
+	FailTrackerIssue(ctx context.Context, arg FailTrackerIssueParams) error
 	// Live resources of a kind with a name, in any of the given scopes.
 	FindLiveByKindName(ctx context.Context, arg FindLiveByKindNameParams) ([]Resource, error)
 	// Live resources of a kind with a name, in every scope (ADR 0025 sharedWith).
@@ -80,6 +84,7 @@ type Querier interface {
 	GetSkillBundle(ctx context.Context, digest string) (SkillBundle, error)
 	GetTask(ctx context.Context, id pgtype.UUID) (Task, error)
 	GetTaskForUpdate(ctx context.Context, id pgtype.UUID) (Task, error)
+	GetTrackerIssue(ctx context.Context, runID pgtype.UUID) (TrackerIssue, error)
 	// Extends a live lease; returns no row if the lease is gone.
 	HeartbeatTask(ctx context.Context, arg HeartbeatTaskParams) (Task, error)
 	IdentitiesOfUsers(ctx context.Context, arg IdentitiesOfUsersParams) ([]IdentitiesOfUsersRow, error)
@@ -110,6 +115,7 @@ type Querier interface {
 	InsertSkillBundle(ctx context.Context, arg InsertSkillBundleParams) (int64, error)
 	InsertTask(ctx context.Context, arg InsertTaskParams) (Task, error)
 	InsertTaskLog(ctx context.Context, arg InsertTaskLogParams) error
+	InsertTrackerIssue(ctx context.Context, arg InsertTrackerIssueParams) error
 	LastAudit(ctx context.Context, orgID pgtype.UUID) (LastAuditRow, error)
 	LastAuditCheckpoint(ctx context.Context, orgID pgtype.UUID) (AuditCheckpoint, error)
 	LastAuditHash(ctx context.Context, orgID pgtype.UUID) ([]byte, error)
@@ -173,6 +179,7 @@ type Querier interface {
 	// Records that a project's merge request was merged; returns the rows changed.
 	MarkMergeRequestMerged(ctx context.Context, arg MarkMergeRequestMergedParams) ([]MarkMergeRequestMergedRow, error)
 	MarkOutboxDispatched(ctx context.Context, arg MarkOutboxDispatchedParams) error
+	MarkTrackerIssue(ctx context.Context, arg MarkTrackerIssueParams) error
 	// The oldest queued task this runner can take (DESIGN §12.2). Locks the row;
 	// the caller then takes the run lock without waiting and leases it.
 	NextQueuedTask(ctx context.Context, arg NextQueuedTaskParams) (NextQueuedTaskRow, error)

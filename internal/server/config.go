@@ -41,6 +41,10 @@ type Config struct {
 	// plugin configs, e.g. {slack: {botTokenEnv: SLACK_BOT_TOKEN}}
 	// (ADR 0037). Unset means no chat.
 	Chat map[string]map[string]any `yaml:"chat"`
+	// Trackers maps issue tracker names (Project spec.tracker.provider)
+	// to their plugin configs, e.g. {jira: {url, email, tokenEnv}} (ADR
+	// 0039). Unset means no tracker.
+	Trackers map[string]map[string]any `yaml:"trackers"`
 	// ArtifactStore holds task artifacts. Unset means the fs plugin under
 	// ./.bloomery/artifacts.
 	ArtifactStore PluginConfig `yaml:"artifactStore"`

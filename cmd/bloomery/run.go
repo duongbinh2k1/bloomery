@@ -55,8 +55,12 @@ type serveConfig struct {
 	ArtifactStore server.PluginConfig
 	// Chat configures chat providers for approval requests (ADR 0037).
 	Chat map[string]map[string]any
+	// Trackers configures issue tracker providers (ADR 0039).
+	Trackers map[string]map[string]any
 	// ChatPoll overrides how often chat messages are checked (tests).
 	ChatPoll time.Duration
+	// TrackerPoll overrides how often tickets are synced (tests).
+	TrackerPoll time.Duration
 	// Signer signs attestations; zero means the file signer at
 	// ./.bloomery/server-key.pem.
 	Signer server.PluginConfig
@@ -196,9 +200,18 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	if err != nil {
 		return err
 	}
+	trackerFor, err := server.NewTrackerResolver(ctx, host, cfg.Trackers, cfg.SCM)
+	if err != nil {
+		return err
+	}
 	ids := identity.New(st, az)
 	runSvc := runs.New(st, svc, az, nil, runs.WithSCM(runs.SCMResolver(scmFor)), runs.WithArtifacts(arts),
-		runs.WithIssueTriggers(ids, cfg.PublicURL, log), runs.WithChat(runs.ChatResolver(chatFor)))
+		runs.WithIssueTriggers(ids, cfg.PublicURL, log), runs.WithChat(runs.ChatResolver(chatFor)),
+		runs.WithTrackers(runs.TrackerResolver(trackerFor)))
+	var trackerDeps runs.TrackerResolver
+	if len(cfg.Trackers) > 0 {
+		trackerDeps = runs.TrackerResolver(trackerFor)
+	}
 	var chatDeps runs.ChatResolver
 	if len(cfg.Chat) > 0 {
 		chatDeps = runs.ChatResolver(chatFor)
@@ -206,7 +219,7 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	srv, err := server.Listen(ctx, cfg.Listen, server.Deps{DB: st, Version: version, Log: log, Resources: svc, Skills: skillStore,
 		Auth: auth, AuthWeb: authWeb, Authorizer: az, Metrics: metrics.New(st, az), UI: webui.Handler(),
 		Runs: runSvc, Runners: runners,
-		Deliveries: deliveries.New(st, az), SCM: runs.SCMResolver(scmFor), Chat: chatDeps, Identity: ids})
+		Deliveries: deliveries.New(st, az), SCM: runs.SCMResolver(scmFor), Chat: chatDeps, Trackers: trackerDeps, Identity: ids})
 	if err != nil {
 		return err
 	}
@@ -219,6 +232,12 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 		chatDone := make(chan struct{})
 		go func() { runs.NewChatNotifier(runSvc, cfg.ChatPoll, log).Run(chatCtx); close(chatDone) }()
 		defer func() { stopChat(); <-chatDone }()
+	}
+	if len(cfg.Trackers) > 0 {
+		trCtx, stopTrackers := context.WithCancel(ctx)
+		trDone := make(chan struct{})
+		go func() { runs.NewTrackerSync(runSvc, cfg.TrackerPoll, log).Run(trCtx); close(trDone) }()
+		defer func() { stopTrackers(); <-trDone }()
 	}
 	schedCtx, stopSchedules := context.WithCancel(ctx)
 	schedDone := make(chan struct{})

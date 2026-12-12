@@ -273,7 +273,7 @@ func TestGitHubIssueTriggersStartRuns(t *testing.T) {
 	require.True(t, ok, out)
 	linkCmd := "/bloomery link " + strings.TrimSpace(cmd)
 	comment("mallory", linkCmd)
-	require.Contains(t, lastReply(), "not valid for your login", "a copied code is useless")
+	require.Contains(t, lastReply(), "not valid for your account", "a copied code is useless")
 	comment("octocat", linkCmd)
 	require.Contains(t, lastReply(), "@octocat is now linked to Bloomery user admin")
 	require.Contains(t, mustCLI(t, "identity", "list"), "octocat")

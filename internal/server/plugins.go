@@ -16,6 +16,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/gateway"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/signer"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/tracker"
 	"github.com/duongbinh2k1/bloomery/pkg/pluginhost"
 	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
@@ -39,6 +40,23 @@ type ChatResolver func(name string) (chat.Provider, error)
 func NewChatResolver(ctx context.Context, host plugin.Host, cfgs map[string]map[string]any) (ChatResolver, error) {
 	return resolver(cfgs, "chat", func(name string, c plugin.Config) (chat.Provider, error) {
 		return chat.Builtins.New(ctx, name, c, host)
+	})
+}
+
+// TrackerResolver returns the issue tracker provider configured under a name.
+type TrackerResolver func(name string) (tracker.Provider, error)
+
+// NewTrackerResolver builds every configured tracker provider up front
+// (ADR 0039). Tracker providers are builtin only. Their webhooks share
+// /hooks/<provider>/ with SCM providers, so a name may not be both.
+func NewTrackerResolver(ctx context.Context, host plugin.Host, cfgs, scmCfgs map[string]map[string]any) (TrackerResolver, error) {
+	for name := range cfgs {
+		if _, dup := scmCfgs[name]; dup {
+			return nil, fmt.Errorf("%q is configured both as an SCM and as a tracker; webhooks could not tell them apart", name)
+		}
+	}
+	return resolver(cfgs, "tracker", func(name string, c plugin.Config) (tracker.Provider, error) {
+		return tracker.Builtins.New(ctx, name, c, host)
 	})
 }
 

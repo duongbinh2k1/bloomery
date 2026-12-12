@@ -8,6 +8,14 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Jira (ADR 0039): label a ticket or comment `/bloomery run <workflow>`
+  to start a workflow as the linked Jira account's Bloomery user; the
+  ticket then links the run and its merge requests, and gets one comment
+  with the outcome and how to verify the evidence when the run ends.
+  Jira Cloud and Data Center, signed webhooks on the same `/hooks/` route.
+  New `Project.spec.tracker`, `trackers:` in server.yaml, and plugin
+  interface `pkg/plugin/tracker` with conformance tests. Setup:
+  [Connecting Jira](docs/en/guide/operations.md#connecting-jira).
 - Secret stores (ADR 0038): a `secrets:` block in server.yaml and
   runner.yaml maps the secret names settings use (`tokenEnv`,
   `secretEnv`, `providerKey.env`, …) to HashiCorp Vault (KV, dynamic

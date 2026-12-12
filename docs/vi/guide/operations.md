@@ -176,6 +176,66 @@ những người đã liên kết và còn được duyệt, và được cập 
 Tin của một lượt cũ (trước khi run quay lại) không quyết định được gì.
 Node có form chỉ hiện link, vì form phải điền trong UI.
 
+## Kết nối Jira
+
+Một ticket Jira có thể khởi động workflow, và ticket sẽ theo dõi run đó:
+có link tới run và các merge request của nó, và nhận một comment về kết
+quả cùng bằng chứng khi run kết thúc (ADR 0039). Dùng được với cả Jira
+Cloud và Jira Data Center.
+
+1. Tạo một tài khoản Jira cho Bloomery có quyền xem, comment và tạo link
+   trên issue của project. Với Cloud, tạo API token cho tài khoản đó;
+   với Data Center, tạo personal access token.
+2. Đưa token và một webhook secret cho server qua biến môi trường, rồi
+   bật tracker trong server.yaml:
+
+   ```yaml
+   publicURL: https://bloomery.example.com   # ticket link tới run
+   trackers:
+     jira:
+       url: https://acme.atlassian.net
+       email: bloomery@acme.com              # chỉ cho Cloud; bỏ đi khi dùng token Data Center
+       tokenEnv: JIRA_TOKEN                  # giá trị mặc định
+       webhookSecretEnv: JIRA_WEBHOOK_SECRET
+   ```
+
+   Tên (`jira`) không được trùng tên một SCM.
+3. Trong Jira, thêm webhook (System → WebHooks) với URL
+   `https://<server>/hooks/jira/<project bloomery>`, cùng secret, các
+   event **Issue updated** và **Comment created**, và một bộ lọc JQL như
+   `project = BILL`. Bloomery từ chối webhook không có chữ ký hợp lệ.
+4. Nối project Bloomery với project Jira, và cho một workflow trigger
+   theo issue:
+
+   ```yaml
+   kind: Project
+   spec:
+     tracker: {provider: jira, project: BILL}
+   ---
+   kind: Workflow
+   spec:
+     triggers:
+       issue:
+         label: bloomery
+         inputs: {requirement: "${{ issue.number }} ${{ issue.title }}: ${{ issue.body }}"}
+   ```
+
+   Với Jira, `issue.number` là key (`BILL-7`).
+5. Mỗi người liên kết tài khoản Jira một lần. Comment `/bloomery` trên
+   một ticket sẽ được trả lời bằng account id của họ (tên user trên Data
+   Center). Sau đó chạy:
+
+   ```bash
+   bloomery identity link jira --login 712020:3f2a…
+   ```
+
+   rồi comment lệnh `/bloomery link <mã>` được in ra trong vòng 15 phút.
+
+Gắn nhãn, hoặc comment `/bloomery run <workflow>`, sẽ khởi động run dưới
+tên user đã liên kết. Ticket được cập nhật theo run; ticket thuộc project
+Jira khác bị từ chối. Như issue GitHub, mô tả của ticket đi vào prompt
+của agent: hãy đọc trước khi gắn nhãn.
+
 ## Kiểm một bản release
 
 File nén của bản release và container image được ký keyless trong GitHub

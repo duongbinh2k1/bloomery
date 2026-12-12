@@ -21,4 +21,5 @@ import (
 	_ "github.com/duongbinh2k1/bloomery/plugins/secrets-file"        // secrets: file
 	_ "github.com/duongbinh2k1/bloomery/plugins/secrets-vault"       // secrets: vault
 	_ "github.com/duongbinh2k1/bloomery/plugins/signer-file"         // signer: file
+	_ "github.com/duongbinh2k1/bloomery/plugins/tracker-jira"        // tracker: jira
 )

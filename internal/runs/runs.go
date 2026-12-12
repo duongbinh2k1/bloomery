@@ -63,6 +63,8 @@ type Service struct {
 	log        *slog.Logger
 	// Chat providers for approval requests (ADR 0037).
 	chat ChatResolver
+	// Issue trackers whose tickets start runs and follow them (ADR 0039).
+	trackers TrackerResolver
 }
 
 // Option configures the service.
@@ -124,7 +126,7 @@ type startHooks struct {
 	// schedule names the schedule in the run's audit entry.
 	schedule string
 	// created runs in the creating transaction; an error rolls it back.
-	created func(q *db.Queries, runID pgtype.UUID) error
+	created func(ctx context.Context, q *db.Queries, runID pgtype.UUID) error
 }
 
 func (s *Service) startRun(ctx context.Context, actor, idemKey, project, workflow string, inputs map[string]any, hooks startHooks) (pgtype.UUID, error) {
@@ -165,7 +167,7 @@ func (s *Service) startRun(ctx context.Context, actor, idemKey, project, workflo
 				return nil, err
 			}
 			if hooks.created != nil {
-				if err := hooks.created(q, row.ID); err != nil {
+				if err := hooks.created(ctx, q, row.ID); err != nil {
 					return nil, err
 				}
 			}

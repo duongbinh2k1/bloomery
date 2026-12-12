@@ -52,8 +52,10 @@ var (
 
 var (
 	providerPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
-	loginPattern    = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,99}$`)
-	codeEncoding    = base32.StdEncoding.WithPadding(base32.NoPadding)
+	// Logins are SCM and chat logins, Jira account ids (712020:uuid) and
+	// Jira Data Center user names (which may be emails).
+	loginPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._:@-]{0,127}$`)
+	codeEncoding = base32.StdEncoding.WithPadding(base32.NoPadding)
 )
 
 // Link is one SCM login linked to a user.

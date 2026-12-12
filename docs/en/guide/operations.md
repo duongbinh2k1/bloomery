@@ -182,6 +182,68 @@ go away. A message from an earlier visit (before the run looped back)
 decides nothing. A node with a form shows only a link, because forms are
 filled in the UI.
 
+## Connecting Jira
+
+A Jira ticket can start a workflow, and the ticket then follows the run:
+it links the run and its merge requests, and gets one comment with the
+outcome and the evidence when the run ends (ADR 0039). Jira Cloud and
+Jira Data Center both work.
+
+1. Create a Jira account for Bloomery that can browse, comment on and
+   link issues of the project. On Cloud, make an API token for it; on
+   Data Center, a personal access token.
+2. Give the server the token and a webhook secret through the
+   environment, and enable the tracker in server.yaml:
+
+   ```yaml
+   publicURL: https://bloomery.example.com   # tickets link to the run
+   trackers:
+     jira:
+       url: https://acme.atlassian.net
+       email: bloomery@acme.com              # Cloud only; leave out for a Data Center token
+       tokenEnv: JIRA_TOKEN                  # the defaults
+       webhookSecretEnv: JIRA_WEBHOOK_SECRET
+   ```
+
+   The name (`jira`) may not also be an SCM name.
+3. In Jira, add a webhook (System → WebHooks) with the URL
+   `https://<server>/hooks/jira/<bloomery project>`, the same secret,
+   the events **Issue updated** and **Comment created**, and a JQL
+   filter such as `project = BILL`. Bloomery refuses webhooks without a
+   valid signature.
+4. Connect the Bloomery project to the Jira project, and give a workflow
+   an issue trigger:
+
+   ```yaml
+   kind: Project
+   spec:
+     tracker: {provider: jira, project: BILL}
+   ---
+   kind: Workflow
+   spec:
+     triggers:
+       issue:
+         label: bloomery
+         inputs: {requirement: "${{ issue.number }} ${{ issue.title }}: ${{ issue.body }}"}
+   ```
+
+   For Jira, `issue.number` is the key (`BILL-7`).
+5. Each person links their Jira account once. A comment `/bloomery` on
+   a ticket replies with their account id (the user name on Data
+   Center). Then they run:
+
+   ```bash
+   bloomery identity link jira --login 712020:3f2a…
+   ```
+
+   and post the printed `/bloomery link <code>` as a comment within 15
+   minutes.
+
+Adding the label, or commenting `/bloomery run <workflow>`, starts the
+run as the linked user. The ticket is updated as the run goes; a ticket
+of another Jira project is refused. Like a GitHub issue, a ticket's
+description reaches the agent's prompt: read it before labeling.
+
 ## Verify a release
 
 Release archives and the container image are signed keylessly in GitHub

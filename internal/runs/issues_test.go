@@ -3,9 +3,11 @@ package runs
 import (
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/require"
 
-	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
+	"github.com/duongbinh2k1/bloomery/internal/audit"
+	"github.com/duongbinh2k1/bloomery/internal/store/db"
 	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
@@ -31,7 +33,20 @@ func TestParseCommand(t *testing.T) {
 
 func TestTriggerInputs(t *testing.T) {
 	tr := api.IssueTrigger{Inputs: map[string]string{"requirement": "#${{ issue.number }} ${{ issue.title }} ${{ issue.labels[1] }}"}}
-	got, err := triggerInputs(tr, scm.IssueEvent{Number: "7", Title: "Search", Labels: []string{"a", "b"}})
+	got, err := triggerInputs(tr, issueFields{number: "7", title: "Search", labels: []string{"a", "b"}}, "alice")
 	require.NoError(t, err)
 	require.Equal(t, map[string]any{"requirement": "#7 Search b"}, got)
+}
+
+func TestFinalComment(t *testing.T) {
+	s := &Service{publicURL: "https://bloomery.example.com/"}
+	run := db.Run{ID: pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, Workflow: "fix-bug", Status: "failed"}
+	id := audit.UUIDString(run.ID)
+	got := s.finalComment(run, []db.MergeRequest{{ExternalID: "42", Url: "https://github.com/acme/billing/pull/42"}})
+	require.Contains(t, got, "Bloomery run `"+id+"` of `fix-bug` ended: **failed**.")
+	require.Contains(t, got, "- Merge request: [42](https://github.com/acme/billing/pull/42)")
+	require.Contains(t, got, "[run "+id+"](https://bloomery.example.com/runs/"+id+")")
+
+	s.publicURL = ""
+	require.NotContains(t, s.finalComment(run, nil), "Run and evidence", "no link without publicURL")
 }

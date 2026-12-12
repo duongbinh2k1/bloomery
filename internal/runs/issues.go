@@ -9,10 +9,13 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/duongbinh2k1/bloomery/internal/audit"
 	"github.com/duongbinh2k1/bloomery/internal/expr"
 	"github.com/duongbinh2k1/bloomery/internal/identity"
 	"github.com/duongbinh2k1/bloomery/internal/resource"
+	"github.com/duongbinh2k1/bloomery/internal/store/db"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
@@ -31,6 +34,38 @@ type Identities interface {
 // Without it, issue events are acknowledged and ignored.
 func WithIssueTriggers(ids Identities, publicURL string, log *slog.Logger) Option {
 	return func(s *Service) { s.identities, s.publicURL, s.log = ids, publicURL, log }
+}
+
+// issueEvent is something a person did on an issue, from an SCM (ADR
+// 0029) or an issue tracker (ADR 0039).
+type issueEvent struct {
+	kind        string // scm.IssueLabeled or scm.IssueCommented
+	sender      string
+	senderIsBot bool
+	// addedLabels are the labels added (labeled); comment is the comment
+	// (commented).
+	addedLabels []string
+	comment     string
+	issue       issueFields
+}
+
+// issueFields is the issue templates see as `issue`.
+type issueFields struct {
+	number, title, body, url, author string
+	labels                           []string
+}
+
+// issueSource is where an issue event came from and how to answer there.
+type issueSource struct {
+	// provider names the source and the identity links of its senders.
+	provider string
+	// reply posts a best-effort answer on the issue.
+	reply func(ctx context.Context, body string)
+	// mention renders a sender in a reply.
+	mention func(sender string) string
+	// tracked, when set, is recorded with every run the event starts, so
+	// the issue follows the run (ADR 0039).
+	tracked func(ctx context.Context, q *db.Queries, runID pgtype.UUID) error
 }
 
 // issueCommand is a parsed "/bloomery <verb> <arg>" comment.
@@ -56,32 +91,31 @@ func parseCommand(comment string) (issueCommand, bool) {
 	return c, true
 }
 
-const commandUsage = "Commands: `/bloomery run <workflow>` starts a workflow, `/bloomery link <code>` links your login (get a code with `bloomery identity link`)."
+const commandUsage = "Commands: `/bloomery run <workflow>` starts a workflow, `/bloomery link <code>` links your account (get a code with `bloomery identity link %s --login %s`)."
 
 // onIssue handles a verified issue event: a link command, a run command,
 // or a label that starts workflows. Problems the sender can fix are
-// replied on the issue and are not errors, so the provider does not
-// retry; it returns the ids of the runs started.
-func (s *Service) onIssue(ctx context.Context, provider, project string, repo api.RepoRef, delivery string, ev scm.IssueEvent) ([]string, error) {
-	if s.identities == nil || ev.SenderIsBot { // bots: our own replies must not loop
+// replied on the issue and are not errors, so the source does not retry;
+// it returns the ids of the runs started.
+func (s *Service) onIssue(ctx context.Context, src issueSource, project, delivery string, ev issueEvent) ([]string, error) {
+	if s.identities == nil || ev.senderIsBot { // bots: our own replies must not loop
 		return nil, nil
 	}
-	r := replier{s: s, repo: scm.RepoRef{Provider: repo.Provider, URL: repo.URL}, number: ev.Number}
 	var workflows []string
-	switch ev.Kind {
+	switch ev.kind {
 	case scm.IssueCommented:
-		cmd, ok := parseCommand(ev.Comment)
+		cmd, ok := parseCommand(ev.comment)
 		if !ok {
 			return nil, nil
 		}
 		switch {
 		case cmd.verb == "link" && cmd.arg != "":
-			s.link(ctx, r, provider, ev.Sender, cmd.arg)
+			s.link(ctx, src, ev.sender, cmd.arg)
 			return nil, nil
 		case cmd.verb == "run" && cmd.arg != "":
 			workflows = []string{cmd.arg}
 		default:
-			r.reply(ctx, commandUsage)
+			src.reply(ctx, fmt.Sprintf(commandUsage, src.provider, ev.sender))
 			return nil, nil
 		}
 	case scm.IssueLabeled:
@@ -90,7 +124,8 @@ func (s *Service) onIssue(ctx context.Context, provider, project string, repo ap
 			return nil, err
 		}
 		for _, name := range slices.Sorted(maps.Keys(triggers)) {
-			if l := triggers[name].Label; l != "" && strings.EqualFold(l, ev.Label) {
+			l := triggers[name].Label
+			if l != "" && slices.ContainsFunc(ev.addedLabels, func(a string) bool { return strings.EqualFold(a, l) }) {
 				workflows = append(workflows, name)
 			}
 		}
@@ -100,10 +135,10 @@ func (s *Service) onIssue(ctx context.Context, provider, project string, repo ap
 	default:
 		return nil, nil
 	}
-	user, err := s.identities.UserFor(ctx, provider, ev.Sender)
+	user, err := s.identities.UserFor(ctx, src.provider, ev.sender)
 	if errors.Is(err, identity.ErrNotFound) {
-		r.reply(ctx, fmt.Sprintf("@%s, your %s login is not linked to a Bloomery user, so nothing was started. Run `bloomery identity link %s --login %s` and post the command it prints.",
-			ev.Sender, provider, provider, ev.Sender))
+		src.reply(ctx, fmt.Sprintf("%s, your %s account is not linked to a Bloomery user, so nothing was started. Run `bloomery identity link %s --login %s` and post the command it prints.",
+			src.mention(ev.sender), src.provider, src.provider, ev.sender))
 		return nil, nil
 	}
 	if err != nil {
@@ -111,7 +146,7 @@ func (s *Service) onIssue(ctx context.Context, provider, project string, repo ap
 	}
 	var started []string
 	for _, wf := range workflows {
-		id, err := s.startFromIssue(ctx, r, user, provider, project, delivery, wf, ev)
+		id, err := s.startFromIssue(ctx, src, user, project, delivery, wf, ev)
 		if err != nil {
 			return started, err
 		}
@@ -123,68 +158,77 @@ func (s *Service) onIssue(ctx context.Context, provider, project string, repo ap
 }
 
 // startFromIssue starts workflow for user, or replies why it did not.
-func (s *Service) startFromIssue(ctx context.Context, r replier, user, provider, project, delivery, workflow string, ev scm.IssueEvent) (string, error) {
+func (s *Service) startFromIssue(ctx context.Context, src issueSource, user, project, delivery, workflow string, ev issueEvent) (string, error) {
 	triggers, err := s.resources.IssueTriggers(ctx, project)
 	if err != nil {
 		return "", err
 	}
 	tr, ok := triggers[workflow]
 	if !ok {
-		r.reply(ctx, fmt.Sprintf("Workflow `%s` does not exist in project %s or does not accept issue triggers (spec.triggers.issue).", workflow, project))
+		src.reply(ctx, fmt.Sprintf("Workflow `%s` does not exist in project %s or does not accept issue triggers (spec.triggers.issue).", workflow, project))
 		return "", nil
 	}
-	inputs, err := triggerInputs(tr, ev)
+	inputs, err := triggerInputs(tr, ev.issue, ev.sender)
 	if err != nil {
-		r.reply(ctx, fmt.Sprintf("Workflow `%s` could not read this issue: %v", workflow, err))
+		src.reply(ctx, fmt.Sprintf("Workflow `%s` could not read this issue: %v", workflow, err))
 		return "", nil
 	}
 	key := ""
 	if delivery != "" {
-		key = provider + ":" + delivery + ":" + workflow
+		key = src.provider + ":" + delivery + ":" + workflow
 	}
-	v, err := s.StartRun(ctx, user, key, project, workflow, inputs)
+	runID, err := s.startRun(ctx, user, key, project, workflow, inputs, startHooks{created: src.tracked})
 	var rej *resource.AdmissionError
 	if errors.As(err, &rej) {
-		r.reply(ctx, fmt.Sprintf("Workflow `%s` was not started for %s: %s", workflow, user, rej.Error()))
+		src.reply(ctx, fmt.Sprintf("Workflow `%s` was not started for %s: %s", workflow, user, rej.Error()))
 		return "", nil
 	}
 	if err != nil {
 		return "", err
 	}
-	id := audit.UUIDString(v.Row.ID)
+	id := audit.UUIDString(runID)
 	msg := fmt.Sprintf("Started `%s` for %s: run %s.", workflow, user, id)
 	if s.publicURL != "" {
-		msg = fmt.Sprintf("Started `%s` for %s: [run %s](%s/runs/%s).", workflow, user, id, s.publicURL, id)
+		msg = fmt.Sprintf("Started `%s` for %s: [run %s](%s).", workflow, user, id, s.runURL(id))
 	}
-	r.reply(ctx, msg)
+	src.reply(ctx, msg)
 	return id, nil
 }
 
+// runURL is the run's page under publicURL ("" without one).
+func (s *Service) runURL(id string) string {
+	if s.publicURL == "" {
+		return ""
+	}
+	return strings.TrimRight(s.publicURL, "/") + "/runs/" + id
+}
+
 // link redeems a link code posted by sender and replies with the outcome.
-func (s *Service) link(ctx context.Context, r replier, provider, sender, code string) {
-	l, err := s.identities.Redeem(ctx, provider, sender, code)
+func (s *Service) link(ctx context.Context, src issueSource, sender, code string) {
+	l, err := s.identities.Redeem(ctx, src.provider, sender, code)
 	switch {
 	case err == nil:
-		r.reply(ctx, fmt.Sprintf("@%s is now linked to Bloomery user %s.", l.Login, l.User))
+		src.reply(ctx, fmt.Sprintf("%s is now linked to Bloomery user %s.", src.mention(l.Login), l.User))
 	case errors.Is(err, identity.ErrBadCode), errors.Is(err, identity.ErrInvalid):
-		r.reply(ctx, fmt.Sprintf("@%s, that code is not valid for your login: it may have expired or been made for another login.", sender))
+		src.reply(ctx, fmt.Sprintf("%s, that code is not valid for your account: it may have expired or been made for another account.", src.mention(sender)))
 	default:
-		s.logger().ErrorContext(ctx, "redeem identity link code", "provider", provider, "error", err)
+		s.logger().ErrorContext(ctx, "redeem identity link code", "provider", src.provider, "error", err)
 	}
 }
 
-// triggerInputs renders the trigger's input templates over the issue.
-func triggerInputs(tr api.IssueTrigger, ev scm.IssueEvent) (map[string]any, error) {
+// triggerInputs renders the trigger's input templates over the issue;
+// actor is whoever labeled or commented.
+func triggerInputs(tr api.IssueTrigger, is issueFields, actor string) (map[string]any, error) {
 	env, err := expr.NewEnv(expr.ContextTrigger)
 	if err != nil {
 		return nil, err
 	}
-	labels := make([]any, len(ev.Labels))
-	for i, l := range ev.Labels {
+	labels := make([]any, len(is.labels))
+	for i, l := range is.labels {
 		labels[i] = l
 	}
-	vars := expr.Vars{Issue: map[string]any{"number": ev.Number, "title": ev.Title, "body": ev.Body, "url": ev.URL,
-		"author": ev.Author, "actor": ev.Sender, "labels": labels}}
+	vars := expr.Vars{Issue: map[string]any{"number": is.number, "title": is.title, "body": is.body, "url": is.url,
+		"author": is.author, "actor": actor, "labels": labels}}
 	out := make(map[string]any, len(tr.Inputs))
 	for name, src := range tr.Inputs {
 		tpl, err := env.ParseTemplate(src)
@@ -198,25 +242,29 @@ func triggerInputs(tr api.IssueTrigger, ev scm.IssueEvent) (map[string]any, erro
 	return out, nil
 }
 
-// replier posts best-effort replies on one issue (ADR 0029): a failed
-// reply is logged, never retried, and changes no state.
-type replier struct {
-	s      *Service
-	repo   scm.RepoRef
-	number string
-}
-
-func (r replier) reply(ctx context.Context, body string) {
-	if r.s.scm == nil {
-		return
+// scmIssue adapts an SCM issue event (ADR 0029): replies are comments on
+// the issue or pull request through the repository's provider.
+func (s *Service) scmIssue(provider string, repo api.RepoRef, ev scm.IssueEvent) (issueSource, issueEvent) {
+	ref := scm.RepoRef{Provider: repo.Provider, URL: repo.URL}
+	src := issueSource{provider: provider, mention: func(login string) string { return "@" + login },
+		reply: func(ctx context.Context, body string) {
+			if s.scm == nil {
+				return
+			}
+			p, err := s.scm(ref.Provider)
+			if err == nil {
+				err = p.CommentIssue(ctx, ref, ev.Number, body)
+			}
+			if err != nil && !errors.Is(err, scm.ErrNotSupported) {
+				s.logger().WarnContext(ctx, "reply on issue", "provider", ref.Provider, "issue", ev.Number, "error", err)
+			}
+		}}
+	var added []string
+	if ev.Label != "" {
+		added = []string{ev.Label}
 	}
-	p, err := r.s.scm(r.repo.Provider)
-	if err == nil {
-		err = p.CommentIssue(ctx, r.repo, r.number, body)
-	}
-	if err != nil && !errors.Is(err, scm.ErrNotSupported) {
-		r.s.logger().WarnContext(ctx, "reply on issue", "provider", r.repo.Provider, "issue", r.number, "error", err)
-	}
+	return src, issueEvent{kind: ev.Kind, sender: ev.Sender, senderIsBot: ev.SenderIsBot, addedLabels: added, comment: ev.Comment,
+		issue: issueFields{number: ev.Number, title: ev.Title, body: ev.Body, url: ev.URL, author: ev.Author, labels: ev.Labels}}
 }
 
 func (s *Service) logger() *slog.Logger {

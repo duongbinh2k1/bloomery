@@ -66,7 +66,9 @@ expected within the first months, **P3** later or for specific sectors.
 | Knowledge sources with permission-aware retrieval and lessons | P1 | ADR 0026. |
 | Run triggers: more events | P2 | Issue labels and comments (ADR 0029) and project schedules (ADR 0036) start runs. Still missing: issue assignment, MR comment commands, GitLab issue and note hooks, a generic inbound webhook. |
 | Schedules in the UI | P3 | `bloomery schedule list` exists only in the CLI; show schedules with their next slot and last outcome on the project page. |
-| Issue tracker integration (Jira, GitLab issues) | P1 | Start a run from a ticket, link the run and its MR back, post status and the evidence link. Most enterprise work is tracked there, not in git. |
+| Jira transitions | P2 | Move the ticket through its workflow as the run goes (e.g. In Progress → In Review → Done), configured per project. ADR 0039 only links and comments. |
+| GitLab issues as a tracker | P2 | GitLab issues start runs through the SCM provider (ADR 0029) but get no run link or final comment; a `tracker.Provider` for GitLab, or tracker sync for SCM issues, would close the gap. |
+| gRPC adapter for `tracker.Provider` | P3 | Trackers are builtin only (ADR 0039), like chat. An adapter would let Linear, Azure Boards, ServiceNow ship as external plugins. |
 | Chat: Teams, other notifications | P2 | Slack approvals shipped (ADR 0037). Left: a Microsoft Teams and Google Chat provider, a gRPC adapter for external chat plugins, and other notices in the channel (a failed run, a blocked budget, a rejected schedule), which event sinks carry today. |
 | Secret stores: AWS and GCP, lease renewal | P2 | ADR 0038 shipped `vault` and `file` (CSI driver covers the clouds meanwhile). Left: native `aws-secretsmanager` and `gcp-secretmanager` stores (with their workload identities), renewing and revoking Vault leases instead of re-reading, and rotation for out-of-process plugins without a restart. |
 | Personal data in agent output | P2 | Pattern rules are unreliable for names, emails and customer records (ADR 0032). Needs data classification on projects first. |

@@ -375,6 +375,20 @@ type TaskLog struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type TrackerIssue struct {
+	RunID         pgtype.UUID
+	Provider      string
+	IssueKey      string
+	ShownStatus   string
+	ShownMrs      int32
+	Closed        bool
+	Attempts      int32
+	NextAttemptAt pgtype.Timestamptz
+	LastError     string
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+}
+
 type WebhookDelivery struct {
 	ID            int64
 	OutboxID      int64

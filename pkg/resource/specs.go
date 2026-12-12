@@ -46,6 +46,19 @@ type ProjectSpec struct {
 	// Chat posts the project's approval requests to a chat channel where
 	// people can decide them (ADR 0037).
 	Chat *ProjectChat `json:"chat,omitempty"`
+	// Tracker is the issue tracker whose tickets start the project's
+	// workflows and show their runs (ADR 0039).
+	Tracker *ProjectTracker `json:"tracker,omitempty"`
+}
+
+// ProjectTracker names the tracker project a Bloomery project takes
+// tickets from.
+type ProjectTracker struct {
+	// Provider is a tracker provider configured on the server, such as jira.
+	Provider string `json:"provider" jsonschema:"required,maxLength=32,pattern=^[a-z0-9][a-z0-9-]*$"`
+	// Project is the tracker's project key (Jira: BILL). Events about
+	// issues of other projects are refused.
+	Project string `json:"project" jsonschema:"required,maxLength=64,pattern=^[A-Za-z][A-Za-z0-9_]*$"`
 }
 
 // ProjectChat names where approval requests go.

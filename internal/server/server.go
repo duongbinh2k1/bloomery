@@ -63,6 +63,9 @@ type Deps struct {
 	// Chat resolves providers for chat callbacks under /chat/ (ADR 0037);
 	// nil leaves them unmounted.
 	Chat runs.ChatResolver
+	// Trackers resolves issue tracker providers whose webhooks arrive
+	// under /hooks/ too (ADR 0039); nil serves SCM webhooks only.
+	Trackers runs.TrackerResolver
 	// Identity serves IdentityService; nil leaves it unmounted.
 	Identity *identity.Service
 }
@@ -114,7 +117,7 @@ func Listen(ctx context.Context, listen string, deps Deps) (*Server, error) {
 	}
 	if deps.Runs != nil && deps.SCM != nil {
 		// Providers authenticate inbound webhooks themselves (DESIGN §21).
-		mux.Handle(api.HooksPrefix, api.NewHooksHandler(deps.Runs, deps.SCM, deps.Log))
+		mux.Handle(api.HooksPrefix, api.NewHooksHandler(deps.Runs, deps.SCM, deps.Trackers, deps.Log))
 		public = append(public, api.HooksPrefix)
 	}
 	if deps.Runs != nil && deps.Chat != nil {

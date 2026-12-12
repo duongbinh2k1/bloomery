@@ -171,7 +171,7 @@ func (s *Scheduler) fire(ctx context.Context, p scheduled, name string, sc api.S
 	case err != nil && !errors.Is(err, pgx.ErrNoRows):
 		return false, fmt.Errorf("load previous run: %w", err)
 	}
-	claim := func(q *db.Queries, runID pgtype.UUID) error {
+	claim := func(ctx context.Context, q *db.Queries, runID pgtype.UUID) error {
 		n, err := q.ClaimScheduleSlot(ctx, db.ClaimScheduleSlotParams{ProjectID: p.id, Schedule: name,
 			Slot: pgtype.Timestamptz{Time: slot, Valid: true}, Outcome: OutcomeStarted, RunID: runID,
 			Now: pgtype.Timestamptz{Time: s.svc.now(), Valid: true}})

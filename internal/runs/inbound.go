@@ -39,7 +39,7 @@ type InboundResult struct {
 // the project on ev.Branch (every running run when the event names no
 // branch), waking them (DESIGN §21); an issue event may link an identity
 // or start runs (ADR 0029).
-func (s *Service) DeliverInbound(ctx context.Context, provider, project string, ev scm.InboundEvent) (_ InboundResult, err error) {
+func (s *Service) DeliverInbound(ctx context.Context, provider, project string, ev scm.InboundEvent) (InboundResult, error) {
 	spec, err := s.projectSpec(ctx, project)
 	if errors.Is(err, resource.ErrNotFound) || (err == nil && spec.Repo.Provider != provider) {
 		return InboundResult{}, ErrUnknownHook
@@ -62,28 +62,42 @@ func (s *Service) DeliverInbound(ctx context.Context, provider, project string, 
 			return InboundResult{}, reject(ref, resource.ReasonInvalid, "payload", "must be a JSON object of at most %d bytes", MaxPayloadBytes)
 		}
 	}
-	if ev.DeliveryID != "" {
-		if err := s.recordDelivery(ctx, provider, project, ev.DeliveryID); err != nil {
-			return InboundResult{}, err
+	var res InboundResult
+	err = s.deliverOnce(ctx, provider, project, ev.DeliveryID, func() error {
+		if ev.Issue != nil {
+			src, iev := s.scmIssue(provider, spec.Repo, *ev.Issue)
+			ids, err := s.onIssue(ctx, src, project, ev.DeliveryID, iev)
+			res.Runs = ids
+			return err
 		}
-		defer func() {
-			if err != nil { // let the provider's retry through
-				_ = s.store.Queries().ForgetInboundDelivery(context.WithoutCancel(ctx), db.ForgetInboundDeliveryParams{
-					Provider: provider, Project: project, DeliveryID: ev.DeliveryID})
+		if ev.MergedMR != "" {
+			if err := s.markMerged(ctx, provider, project, ev.MergedMR); err != nil {
+				return err
 			}
-		}()
-	}
-	if ev.Issue != nil {
-		ids, err := s.onIssue(ctx, provider, project, spec.Repo, ev.DeliveryID, *ev.Issue)
-		return InboundResult{Runs: ids}, err
-	}
-	if ev.MergedMR != "" {
-		if err := s.markMerged(ctx, provider, project, ev.MergedMR); err != nil {
-			return InboundResult{}, err
 		}
+		ids, err := s.signalRuns(ctx, provider, project, ev, raw)
+		res.Signals = ids
+		return err
+	})
+	return res, err
+}
+
+// deliverOnce runs handle unless the delivery id was handled before
+// (ErrDuplicateDelivery). When handle fails the id is forgotten, so the
+// provider's retry gets through. An empty id is not deduplicated.
+func (s *Service) deliverOnce(ctx context.Context, provider, project, id string, handle func() error) error {
+	if id == "" {
+		return handle()
 	}
-	ids, err := s.signalRuns(ctx, provider, project, ev, raw)
-	return InboundResult{Signals: ids}, err
+	if err := s.recordDelivery(ctx, provider, project, id); err != nil {
+		return err
+	}
+	err := handle()
+	if err != nil {
+		_ = s.store.Queries().ForgetInboundDelivery(context.WithoutCancel(ctx), db.ForgetInboundDeliveryParams{
+			Provider: provider, Project: project, DeliveryID: id})
+	}
+	return err
 }
 
 // signalRuns sends the signal to every running run of project on
