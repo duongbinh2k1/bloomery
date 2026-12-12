@@ -106,7 +106,7 @@ spec:
 - `commentRequired` refuses an approval whose comment is empty. Form
   values do not count as a comment.
 - Both apply wherever a decision is made: the web Inbox, `bloomery inbox
-  approve` (add `--comment`), forms, Slack (Approve opens a box for the
+  approve` (add `--comment`), forms, Slack and Teams (Approve opens a box for the
   comment) and reviews of protected changes.
 - Rejections are never delayed: they stop the change, and they always need
   a comment anyway.

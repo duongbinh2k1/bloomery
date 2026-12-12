@@ -104,7 +104,7 @@ spec:
 - `commentRequired` từ chối lần duyệt có comment rỗng. Giá trị của form
   không được tính là comment.
 - Cả hai áp dụng ở mọi nơi ra quyết định: Hộp việc trên web, `bloomery
-  inbox approve` (thêm `--comment`), form, Slack (Approve mở hộp nhập
+  inbox approve` (thêm `--comment`), form, Slack và Teams (Approve mở hộp nhập
   comment) và duyệt thay đổi được bảo vệ.
 - Reject không bao giờ bị trì hoãn: nó dừng thay đổi, và vốn luôn phải có
   comment.

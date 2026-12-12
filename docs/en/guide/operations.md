@@ -277,6 +277,64 @@ filled in the UI. When the policy requires a comment with every approval
 an approval that comes before `approval.minReviewSeconds` is answered
 with the seconds left (ADR 0059).
 
+## Approvals in Microsoft Teams
+
+The `teams` provider does the same in a Teams channel (ADR 0062). It is a
+Bot Framework bot: it posts an Adaptive Card per waiting approval, and
+Teams sends each click to Bloomery signed by the Bot Connector.
+
+1. Register the bot. In the Azure portal, create an **Azure Bot**
+   resource (single tenant), note its **Microsoft App ID** and tenant id,
+   and create a client secret for it. Set the messaging endpoint to
+   `https://<server>/chat/teams` and enable the **Microsoft Teams**
+   channel. Bloomery must be reachable from the Bot Connector at that
+   address.
+2. Package a Teams app whose manifest declares the bot with the `team`
+   and `personal` scopes, and install it in the team that owns the
+   channel. A bot can only post in a team it is installed in.
+3. Give the server the client secret through the environment (or a
+   secret store) and enable the provider in server.yaml:
+
+   ```yaml
+   publicURL: https://bloomery.example.com
+   chat:
+     teams:
+       appID: 00000000-0000-0000-0000-000000000000
+       tenantID: 11111111-1111-1111-1111-111111111111
+       appPasswordEnv: TEAMS_APP_PASSWORD   # the default
+       # serviceURL: https://smba.infra.gcc.teams.microsoft.com/teams  # government clouds
+       # tokenURL: https://login.microsoftonline.com/botframework.com/oauth2/v2.0/token  # multi-tenant bots
+   ```
+
+4. Copy the channel id (**Get link to channel**: the `19:…@thread.tacv2`
+   part, URL-decoded) and set it on the project:
+
+   ```yaml
+   kind: Project
+   spec:
+     chat: {provider: teams, channel: "19:abc123@thread.tacv2"}
+   ```
+
+5. Each approver links their account once. In a personal chat with the
+   bot, any message is answered with their object id. Then they run:
+
+   ```bash
+   bloomery identity link teams --login 7faf8ab2-3d56-4244-b585-20c8a42ed2b8
+   ```
+
+   and send the bot the printed `/bloomery link <code>` within 15
+   minutes. In a channel, @mention the bot before the command. Teams has
+   no private replies, so the answer there is visible to the channel; use
+   the personal chat.
+
+Approve is one click. Reject opens a form in the card for the comment,
+and so does Approve when the policy requires a comment. The answer to a
+click is shown only to the person who clicked. Everything else behaves
+as in Slack: one card per visit, updated as decisions arrive, mentions
+of the linked approvers, and no buttons once decided. Activities from
+another tenant are refused. Bloomery's tests run against a fake Teams;
+report anything a real tenant does differently.
+
 ## Connecting Jira
 
 A Jira ticket can start a workflow, and the ticket then follows the run:

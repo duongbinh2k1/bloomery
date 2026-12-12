@@ -269,6 +269,63 @@ bắt buộc comment cho mọi lần duyệt (`approval.commentRequired`), Appro
 hộp nhập comment như Reject; lần duyệt đến trước `approval.minReviewSeconds`
 được trả lời kèm số giây còn lại (ADR 0059).
 
+## Duyệt trong Microsoft Teams
+
+Provider `teams` làm điều tương tự trong một kênh Teams (ADR 0062). Đây
+là một bot Bot Framework: gửi một Adaptive Card cho mỗi yêu cầu đang chờ
+duyệt, và Teams gửi mỗi lần bấm tới Bloomery, có chữ ký của Bot Connector.
+
+1. Đăng ký bot. Trong Azure portal, tạo một resource **Azure Bot**
+   (single tenant), ghi lại **Microsoft App ID** và tenant id, rồi tạo
+   một client secret cho nó. Đặt messaging endpoint là
+   `https://<server>/chat/teams` và bật kênh **Microsoft Teams**. Bot
+   Connector phải gọi được tới Bloomery ở địa chỉ này.
+2. Đóng gói một Teams app có manifest khai báo bot với scope `team` và
+   `personal`, rồi cài app vào team chứa kênh. Bot chỉ gửi được tin vào
+   team đã cài nó.
+3. Đưa client secret cho server qua biến môi trường (hoặc secret store) và
+   bật provider trong server.yaml:
+
+   ```yaml
+   publicURL: https://bloomery.example.com
+   chat:
+     teams:
+       appID: 00000000-0000-0000-0000-000000000000
+       tenantID: 11111111-1111-1111-1111-111111111111
+       appPasswordEnv: TEAMS_APP_PASSWORD   # giá trị mặc định
+       # serviceURL: https://smba.infra.gcc.teams.microsoft.com/teams  # cloud chính phủ
+       # tokenURL: https://login.microsoftonline.com/botframework.com/oauth2/v2.0/token  # bot multi-tenant
+   ```
+
+4. Lấy channel id (**Get link to channel**: phần `19:…@thread.tacv2`, đã
+   giải mã URL) và đặt vào project:
+
+   ```yaml
+   kind: Project
+   spec:
+     chat: {provider: teams, channel: "19:abc123@thread.tacv2"}
+   ```
+
+5. Mỗi người duyệt liên kết tài khoản một lần. Trong chat riêng với bot,
+   gửi tin bất kỳ để nhận object id của mình. Rồi chạy:
+
+   ```bash
+   bloomery identity link teams --login 7faf8ab2-3d56-4244-b585-20c8a42ed2b8
+   ```
+
+   và gửi cho bot lệnh `/bloomery link <mã>` được in ra trong vòng 15
+   phút. Trong kênh thì phải @mention bot trước lệnh. Teams không có phản
+   hồi riêng tư, nên câu trả lời trong kênh ai cũng thấy; hãy dùng chat
+   riêng.
+
+Approve chỉ cần một lần bấm. Reject mở một form ngay trong card để nhập
+comment; Approve cũng vậy khi chính sách bắt buộc comment. Câu trả lời cho
+một lần bấm chỉ người bấm thấy. Phần còn lại giống Slack: một card cho mỗi
+lượt, được cập nhật khi có quyết định mới, mention những người duyệt đã
+liên kết, và hết nút khi đã quyết định. Activity từ tenant khác bị từ
+chối. Test của Bloomery chạy trên một Teams giả; nếu tenant thật hoạt động
+khác, hãy báo lại.
+
 ## Kết nối Jira
 
 Một ticket Jira có thể khởi động workflow, và ticket sẽ theo dõi run đó:

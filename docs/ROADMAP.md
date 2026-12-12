@@ -31,7 +31,7 @@ governed.
 - The declarative `cli` harness, to run any agent CLI with a headless
   mode.
 - Workflows shipped in packs, and a starter pack (`fix-issue`).
-- Approvals from Slack.
+- Approvals from Slack and Microsoft Teams.
 - Secret stores: HashiCorp Vault and mounted secret files.
 - A secret scan of everything an agent pushes.
 - Knowledge sources: Markdown from Git repositories and directories,
