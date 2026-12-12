@@ -5,6 +5,7 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -84,6 +85,16 @@ spec:
 	inbox := r.must("carol", "inbox", "list")
 	require.Contains(t, inbox, "protected_change")
 	require.Contains(t, inbox, "changed protected path(s): .golangci.yml")
+	// The item lists what the decision is about, readable from the CLI.
+	require.Contains(t, inbox, "Artifacts of run "+id)
+	require.Contains(t, inbox, diffID+"  impl  ")
+	require.Contains(t, r.must("carol", "run", "artifact", id, diffID), "+disable-all: true")
+	items, err := c.inbox.ListInbox(t.Context(), connect.NewRequest(&bloomeryv1.ListInboxRequest{Project: "code"}))
+	require.NoError(t, err)
+	require.NotEmpty(t, items.Msg.GetItems())
+	require.True(t, slices.ContainsFunc(items.Msg.GetItems()[0].GetArtifacts(), func(a *bloomeryv1.Artifact) bool {
+		return a.GetId() == diffID && a.GetNodeKey() == "impl" && a.GetPath() != ""
+	}))
 	require.NotContains(t, r.must("alice", "inbox", "list"), id, "alice holds no reviewing role")
 
 	_, err = r.as("bob", "inbox", "approve", id, "impl")

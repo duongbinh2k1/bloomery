@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/duongbinh2k1/bloomery/internal/audit"
 	"github.com/duongbinh2k1/bloomery/internal/engine"
@@ -43,6 +44,20 @@ func (s *Service) ListArtifacts(ctx context.Context, actor, runID string) ([]Art
 	out := make([]Artifact, len(rows))
 	for i, r := range rows {
 		out[i] = Artifact{r}
+	}
+	return out, nil
+}
+
+// latestArtifacts are the run's newest artifact at each node, foreach item
+// and path, newest first, at most MaxInboxArtifacts.
+func (s *Service) latestArtifacts(ctx context.Context, runID pgtype.UUID) ([]Artifact, error) {
+	rows, err := s.store.Queries().LatestRunArtifacts(ctx, db.LatestRunArtifactsParams{RunID: runID, MaxRows: MaxInboxArtifacts})
+	if err != nil {
+		return nil, fmt.Errorf("list latest artifacts: %w", err)
+	}
+	out := make([]Artifact, len(rows))
+	for i, r := range rows {
+		out[i] = Artifact{db.ListRunArtifactsRow(r)}
 	}
 	return out, nil
 }

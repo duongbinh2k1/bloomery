@@ -248,7 +248,13 @@ type InboxItem struct {
 	// Files and Roles of a protected_change item: the protected paths the
 	// agent changed and the roles still to approve (ADR 0040).
 	Files, Roles []string
+	// Artifacts are what the decision is about: the run's newest at each
+	// node, item and path, newest first, at most MaxInboxArtifacts.
+	Artifacts []Artifact
 }
+
+// MaxInboxArtifacts bounds the artifacts listed with an Inbox item.
+const MaxInboxArtifacts = 20
 
 // Inbox item kinds.
 const (
@@ -265,6 +271,16 @@ func (s *Service) ListInbox(ctx context.Context, actor, project string) ([]Inbox
 	}
 	var out []InboxItem
 	views := map[string]View{}
+	artifacts := map[string][]Artifact{}
+	latest := func(id pgtype.UUID) ([]Artifact, error) {
+		key := audit.UUIDString(id)
+		if a, ok := artifacts[key]; ok {
+			return a, nil
+		}
+		a, err := s.latestArtifacts(ctx, id)
+		artifacts[key] = a
+		return a, err
+	}
 	for _, r := range rows {
 		runID := audit.UUIDString(r.RunID)
 		v, ok := views[runID]
@@ -290,14 +306,19 @@ func (s *Service) ListInbox(ctx context.Context, actor, project string) ([]Inbox
 		if _, err := s.mayDecide(ctx, actor, v.Row, v.Snap, v.State, node, engine.DecisionApprove); err != nil || decided(v.State, node.ID, actor) {
 			continue
 		}
+		arts, err := latest(r.RunID)
+		if err != nil {
+			return nil, err
+		}
 		if rv, ok := reviewOf(v.State, node); ok {
 			out = append(out, InboxItem{Kind: InboxProtected, RunID: runID, Project: r.Project, Workflow: r.Workflow, Node: node,
-				Files: rv.Files, Roles: missingRoles(v.State, node, rv), Required: len(rv.Roles), Approvals: approvals(v.State, node.ID)})
+				Files: rv.Files, Roles: missingRoles(v.State, node, rv), Required: len(rv.Roles), Approvals: approvals(v.State, node.ID),
+				Artifacts: arts})
 			continue
 		}
 		spec := v.Snap.Spec.Nodes[node.Key]
 		item := InboxItem{Kind: InboxApproval, RunID: runID, Project: r.Project, Workflow: r.Workflow, Node: node,
-			Required: requiredApprovals(v.Snap, spec), Approvals: approvals(v.State, node.ID)}
+			Required: requiredApprovals(v.Snap, spec), Approvals: approvals(v.State, node.ID), Artifacts: arts}
 		if spec.Approvers != nil {
 			item.Role = spec.Approvers.Role
 		}

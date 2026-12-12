@@ -168,3 +168,14 @@ func TestSystemPromptUntrustedNote(t *testing.T) {
 	require.Equal(t, systemPrompt+untrustedNote+" k", marked)
 	require.Contains(t, marked, "<untrusted-input>")
 }
+
+// The media type of an artifact does not depend on the runner's host.
+func TestMediaType(t *testing.T) {
+	for p, want := range map[string]string{
+		"docs/spec.md": "text/markdown; charset=utf-8", "docs/NOTES.MD": "text/markdown; charset=utf-8",
+		"api.yaml": "application/yaml", "c.yml": "application/yaml", "report.json": "application/json",
+		"plan.txt": "text/plain; charset=utf-8", "chart.png": "image/png", "blob": "",
+	} {
+		require.Equal(t, want, mediaType(p), p)
+	}
+}

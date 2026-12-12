@@ -612,6 +612,7 @@ Quy tắc:
 - Khi reject: nếu có `onReject.goto` thì tạo visit mới cho node đích, kèm `feedback` = các comment. Engine **tự sinh artifact `retro-<node>.md`** từ comment (không gọi LLM). Vượt `maxRejects` thì run `failed`.
 - `separationOfDuties: true` nghĩa là người kích hoạt run hoặc người chạy node trước không được duyệt.
 - Inbox gom bốn loại: phê duyệt, nhập liệu (form), gửi signal thủ công, gỡ chặn ngân sách.
+- Mục phê duyệt, form hay protected-change mang theo thứ cần quyết định: artifact mới nhất của run ở mỗi node, mỗi item của foreach và mỗi path, mới nhất trước, tối đa 20 (`InboxItem.artifacts`; `ListArtifacts` có đầy đủ). UI render artifact Markdown ngay trong mục như dữ liệu không tin cậy: không render raw HTML, bỏ link `javascript:` và các đích không an toàn khác, không bao giờ tải ảnh (ảnh từ xa có thể mang dữ liệu ra ngoài qua URL), và link mở mà không gửi referrer. `bloomery inbox list` liệt kê các artifact này và `bloomery run artifact <run> <id>` in một artifact.
 
 ---
 
@@ -1163,6 +1164,7 @@ bloomery get      <kind> [name] [-o yaml|json]
 bloomery policy   explain --project P [--workflow W] [--node N]
 bloomery run      start <workflow> --project P --input k=v | -f inputs.yaml
 bloomery run      get|list|cancel|watch|signal <runId> ...
+bloomery run      artifact <runId> <artifactId>
 bloomery inbox    list | approve <id> [-m ...] | reject <id> -m ...
 bloomery evidence export <runId>
 bloomery verify   <bundle.json> [--trust keys.json]

@@ -1942,8 +1942,12 @@ type InboxItem struct {
 	// For protected_change items (ADR 0040): the protected paths the agent
 	// changed, and the job roles that have not approved yet. The diff is the
 	// task's protected-changes artifact.
-	Files         []string `protobuf:"bytes,16,rep,name=files,proto3" json:"files,omitempty"`
-	MissingRoles  []string `protobuf:"bytes,17,rep,name=missing_roles,json=missingRoles,proto3" json:"missing_roles,omitempty"`
+	Files        []string `protobuf:"bytes,16,rep,name=files,proto3" json:"files,omitempty"`
+	MissingRoles []string `protobuf:"bytes,17,rep,name=missing_roles,json=missingRoles,proto3" json:"missing_roles,omitempty"`
+	// What the decision is about: the run's newest artifact at each node,
+	// foreach item and path, newest first, at most 20 (ListArtifacts has
+	// them all). Empty for budget items.
+	Artifacts     []*Artifact `protobuf:"bytes,18,rep,name=artifacts,proto3" json:"artifacts,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2093,6 +2097,13 @@ func (x *InboxItem) GetFiles() []string {
 func (x *InboxItem) GetMissingRoles() []string {
 	if x != nil {
 		return x.MissingRoles
+	}
+	return nil
+}
+
+func (x *InboxItem) GetArtifacts() []*Artifact {
+	if x != nil {
+		return x.Artifacts
 	}
 	return nil
 }
@@ -3250,7 +3261,7 @@ const file_bloomery_v1_run_proto_rawDesc = "" +
 	"\x0fWatchRunRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"6\n" +
 	"\x10WatchRunResponse\x12\"\n" +
-	"\x03run\x18\x01 \x01(\v2\x10.bloomery.v1.RunR\x03run\"\xfc\x03\n" +
+	"\x03run\x18\x01 \x01(\v2\x10.bloomery.v1.RunR\x03run\"\xb1\x04\n" +
 	"\tInboxItem\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x18\n" +
 	"\aproject\x18\x02 \x01(\tR\aproject\x12\x1a\n" +
@@ -3269,7 +3280,8 @@ const file_bloomery_v1_run_proto_rawDesc = "" +
 	"\bcost_usd\x18\x0e \x01(\x01R\acostUsd\x12+\n" +
 	"\x04form\x18\x0f \x01(\v2\x17.google.protobuf.StructR\x04form\x12\x14\n" +
 	"\x05files\x18\x10 \x03(\tR\x05files\x12#\n" +
-	"\rmissing_roles\x18\x11 \x03(\tR\fmissingRoles\",\n" +
+	"\rmissing_roles\x18\x11 \x03(\tR\fmissingRoles\x123\n" +
+	"\tartifacts\x18\x12 \x03(\v2\x15.bloomery.v1.ArtifactR\tartifacts\",\n" +
 	"\x10ListInboxRequest\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\"A\n" +
 	"\x11ListInboxResponse\x12,\n" +
@@ -3462,54 +3474,55 @@ var file_bloomery_v1_run_proto_depIdxs = []int32{
 	2,  // 33: bloomery.v1.WatchRunResponse.run:type_name -> bloomery.v1.Run
 	47, // 34: bloomery.v1.InboxItem.waiting_since:type_name -> google.protobuf.Timestamp
 	46, // 35: bloomery.v1.InboxItem.form:type_name -> google.protobuf.Struct
-	28, // 36: bloomery.v1.ListInboxResponse.items:type_name -> bloomery.v1.InboxItem
-	2,  // 37: bloomery.v1.RaiseBudgetResponse.run:type_name -> bloomery.v1.Run
-	2,  // 38: bloomery.v1.ApproveResponse.run:type_name -> bloomery.v1.Run
-	2,  // 39: bloomery.v1.RejectResponse.run:type_name -> bloomery.v1.Run
-	47, // 40: bloomery.v1.Artifact.created_at:type_name -> google.protobuf.Timestamp
-	37, // 41: bloomery.v1.ListArtifactsResponse.artifacts:type_name -> bloomery.v1.Artifact
-	37, // 42: bloomery.v1.GetArtifactResponse.artifact:type_name -> bloomery.v1.Artifact
-	44, // 43: bloomery.v1.ListSchedulesResponse.schedules:type_name -> bloomery.v1.Schedule
-	47, // 44: bloomery.v1.Schedule.next_slot:type_name -> google.protobuf.Timestamp
-	45, // 45: bloomery.v1.Schedule.last:type_name -> bloomery.v1.ScheduleFire
-	47, // 46: bloomery.v1.ScheduleFire.slot:type_name -> google.protobuf.Timestamp
-	16, // 47: bloomery.v1.RunService.StartRun:input_type -> bloomery.v1.StartRunRequest
-	18, // 48: bloomery.v1.RunService.GetRun:input_type -> bloomery.v1.GetRunRequest
-	38, // 49: bloomery.v1.RunService.ListArtifacts:input_type -> bloomery.v1.ListArtifactsRequest
-	40, // 50: bloomery.v1.RunService.GetArtifact:input_type -> bloomery.v1.GetArtifactRequest
-	6,  // 51: bloomery.v1.RunService.ListTasks:input_type -> bloomery.v1.ListTasksRequest
-	10, // 52: bloomery.v1.RunService.GetTaskLogs:input_type -> bloomery.v1.GetTaskLogsRequest
-	20, // 53: bloomery.v1.RunService.ListRuns:input_type -> bloomery.v1.ListRunsRequest
-	22, // 54: bloomery.v1.RunService.CancelRun:input_type -> bloomery.v1.CancelRunRequest
-	24, // 55: bloomery.v1.RunService.SendSignal:input_type -> bloomery.v1.SendSignalRequest
-	26, // 56: bloomery.v1.RunService.WatchRun:input_type -> bloomery.v1.WatchRunRequest
-	42, // 57: bloomery.v1.RunService.ListSchedules:input_type -> bloomery.v1.ListSchedulesRequest
-	29, // 58: bloomery.v1.InboxService.ListInbox:input_type -> bloomery.v1.ListInboxRequest
-	33, // 59: bloomery.v1.InboxService.Approve:input_type -> bloomery.v1.ApproveRequest
-	35, // 60: bloomery.v1.InboxService.Reject:input_type -> bloomery.v1.RejectRequest
-	31, // 61: bloomery.v1.InboxService.RaiseBudget:input_type -> bloomery.v1.RaiseBudgetRequest
-	0,  // 62: bloomery.v1.InboxService.SubmitForm:input_type -> bloomery.v1.SubmitFormRequest
-	17, // 63: bloomery.v1.RunService.StartRun:output_type -> bloomery.v1.StartRunResponse
-	19, // 64: bloomery.v1.RunService.GetRun:output_type -> bloomery.v1.GetRunResponse
-	39, // 65: bloomery.v1.RunService.ListArtifacts:output_type -> bloomery.v1.ListArtifactsResponse
-	41, // 66: bloomery.v1.RunService.GetArtifact:output_type -> bloomery.v1.GetArtifactResponse
-	7,  // 67: bloomery.v1.RunService.ListTasks:output_type -> bloomery.v1.ListTasksResponse
-	11, // 68: bloomery.v1.RunService.GetTaskLogs:output_type -> bloomery.v1.GetTaskLogsResponse
-	21, // 69: bloomery.v1.RunService.ListRuns:output_type -> bloomery.v1.ListRunsResponse
-	23, // 70: bloomery.v1.RunService.CancelRun:output_type -> bloomery.v1.CancelRunResponse
-	25, // 71: bloomery.v1.RunService.SendSignal:output_type -> bloomery.v1.SendSignalResponse
-	27, // 72: bloomery.v1.RunService.WatchRun:output_type -> bloomery.v1.WatchRunResponse
-	43, // 73: bloomery.v1.RunService.ListSchedules:output_type -> bloomery.v1.ListSchedulesResponse
-	30, // 74: bloomery.v1.InboxService.ListInbox:output_type -> bloomery.v1.ListInboxResponse
-	34, // 75: bloomery.v1.InboxService.Approve:output_type -> bloomery.v1.ApproveResponse
-	36, // 76: bloomery.v1.InboxService.Reject:output_type -> bloomery.v1.RejectResponse
-	32, // 77: bloomery.v1.InboxService.RaiseBudget:output_type -> bloomery.v1.RaiseBudgetResponse
-	1,  // 78: bloomery.v1.InboxService.SubmitForm:output_type -> bloomery.v1.SubmitFormResponse
-	63, // [63:79] is the sub-list for method output_type
-	47, // [47:63] is the sub-list for method input_type
-	47, // [47:47] is the sub-list for extension type_name
-	47, // [47:47] is the sub-list for extension extendee
-	0,  // [0:47] is the sub-list for field type_name
+	37, // 36: bloomery.v1.InboxItem.artifacts:type_name -> bloomery.v1.Artifact
+	28, // 37: bloomery.v1.ListInboxResponse.items:type_name -> bloomery.v1.InboxItem
+	2,  // 38: bloomery.v1.RaiseBudgetResponse.run:type_name -> bloomery.v1.Run
+	2,  // 39: bloomery.v1.ApproveResponse.run:type_name -> bloomery.v1.Run
+	2,  // 40: bloomery.v1.RejectResponse.run:type_name -> bloomery.v1.Run
+	47, // 41: bloomery.v1.Artifact.created_at:type_name -> google.protobuf.Timestamp
+	37, // 42: bloomery.v1.ListArtifactsResponse.artifacts:type_name -> bloomery.v1.Artifact
+	37, // 43: bloomery.v1.GetArtifactResponse.artifact:type_name -> bloomery.v1.Artifact
+	44, // 44: bloomery.v1.ListSchedulesResponse.schedules:type_name -> bloomery.v1.Schedule
+	47, // 45: bloomery.v1.Schedule.next_slot:type_name -> google.protobuf.Timestamp
+	45, // 46: bloomery.v1.Schedule.last:type_name -> bloomery.v1.ScheduleFire
+	47, // 47: bloomery.v1.ScheduleFire.slot:type_name -> google.protobuf.Timestamp
+	16, // 48: bloomery.v1.RunService.StartRun:input_type -> bloomery.v1.StartRunRequest
+	18, // 49: bloomery.v1.RunService.GetRun:input_type -> bloomery.v1.GetRunRequest
+	38, // 50: bloomery.v1.RunService.ListArtifacts:input_type -> bloomery.v1.ListArtifactsRequest
+	40, // 51: bloomery.v1.RunService.GetArtifact:input_type -> bloomery.v1.GetArtifactRequest
+	6,  // 52: bloomery.v1.RunService.ListTasks:input_type -> bloomery.v1.ListTasksRequest
+	10, // 53: bloomery.v1.RunService.GetTaskLogs:input_type -> bloomery.v1.GetTaskLogsRequest
+	20, // 54: bloomery.v1.RunService.ListRuns:input_type -> bloomery.v1.ListRunsRequest
+	22, // 55: bloomery.v1.RunService.CancelRun:input_type -> bloomery.v1.CancelRunRequest
+	24, // 56: bloomery.v1.RunService.SendSignal:input_type -> bloomery.v1.SendSignalRequest
+	26, // 57: bloomery.v1.RunService.WatchRun:input_type -> bloomery.v1.WatchRunRequest
+	42, // 58: bloomery.v1.RunService.ListSchedules:input_type -> bloomery.v1.ListSchedulesRequest
+	29, // 59: bloomery.v1.InboxService.ListInbox:input_type -> bloomery.v1.ListInboxRequest
+	33, // 60: bloomery.v1.InboxService.Approve:input_type -> bloomery.v1.ApproveRequest
+	35, // 61: bloomery.v1.InboxService.Reject:input_type -> bloomery.v1.RejectRequest
+	31, // 62: bloomery.v1.InboxService.RaiseBudget:input_type -> bloomery.v1.RaiseBudgetRequest
+	0,  // 63: bloomery.v1.InboxService.SubmitForm:input_type -> bloomery.v1.SubmitFormRequest
+	17, // 64: bloomery.v1.RunService.StartRun:output_type -> bloomery.v1.StartRunResponse
+	19, // 65: bloomery.v1.RunService.GetRun:output_type -> bloomery.v1.GetRunResponse
+	39, // 66: bloomery.v1.RunService.ListArtifacts:output_type -> bloomery.v1.ListArtifactsResponse
+	41, // 67: bloomery.v1.RunService.GetArtifact:output_type -> bloomery.v1.GetArtifactResponse
+	7,  // 68: bloomery.v1.RunService.ListTasks:output_type -> bloomery.v1.ListTasksResponse
+	11, // 69: bloomery.v1.RunService.GetTaskLogs:output_type -> bloomery.v1.GetTaskLogsResponse
+	21, // 70: bloomery.v1.RunService.ListRuns:output_type -> bloomery.v1.ListRunsResponse
+	23, // 71: bloomery.v1.RunService.CancelRun:output_type -> bloomery.v1.CancelRunResponse
+	25, // 72: bloomery.v1.RunService.SendSignal:output_type -> bloomery.v1.SendSignalResponse
+	27, // 73: bloomery.v1.RunService.WatchRun:output_type -> bloomery.v1.WatchRunResponse
+	43, // 74: bloomery.v1.RunService.ListSchedules:output_type -> bloomery.v1.ListSchedulesResponse
+	30, // 75: bloomery.v1.InboxService.ListInbox:output_type -> bloomery.v1.ListInboxResponse
+	34, // 76: bloomery.v1.InboxService.Approve:output_type -> bloomery.v1.ApproveResponse
+	36, // 77: bloomery.v1.InboxService.Reject:output_type -> bloomery.v1.RejectResponse
+	32, // 78: bloomery.v1.InboxService.RaiseBudget:output_type -> bloomery.v1.RaiseBudgetResponse
+	1,  // 79: bloomery.v1.InboxService.SubmitForm:output_type -> bloomery.v1.SubmitFormResponse
+	64, // [64:80] is the sub-list for method output_type
+	48, // [48:64] is the sub-list for method input_type
+	48, // [48:48] is the sub-list for extension type_name
+	48, // [48:48] is the sub-list for extension extendee
+	0,  // [0:48] is the sub-list for field type_name
 }
 
 func init() { file_bloomery_v1_run_proto_init() }

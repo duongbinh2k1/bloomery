@@ -8,6 +8,16 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Artifacts in the Inbox: an approval, form or protected-change item lists
+  the run's newest artifact at each node and path (`InboxItem.artifacts`),
+  and the UI renders Markdown ones in the item, so a BA or PO reads the
+  spec where they approve it. Raw HTML is not rendered, unsafe links are
+  dropped and images are never loaded. The run page's Artifacts tab
+  renders Markdown too. `bloomery inbox list` lists them and the new
+  `bloomery run artifact <run> <id>` prints one.
+- The runner records Markdown, YAML, JSON, TOML, CSV and text artifacts
+  with a fixed media type instead of the host's mime table, which on some
+  hosts made a `.md` artifact `application/octet-stream`.
 - SCIM provisioning (ADR 0048): with `auth.scim`, the identity provider
   creates, deactivates and deletes users and manages groups under
   `/scim/v2/` with its own bearer token. Pushed memberships grant

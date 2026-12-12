@@ -76,10 +76,12 @@ chạy run, `bob` duyệt, `admin` là owner của project.
 ./bin/bloomery run start --project greet --workflow demo --as alice --watch
 ```
 
-Khi run tới **review**, duyệt với tư cách bob:
+Khi run tới **review**, đọc bản kế hoạch agent đã viết rồi duyệt với tư
+cách bob (trên UI, mục trong Inbox hiển thị luôn bản kế hoạch):
 
 ```bash
 ./bin/bloomery inbox list --as bob
+./bin/bloomery run artifact <run-id> <artifact-id> --as bob
 ./bin/bloomery inbox approve <run-id> review --as bob
 ```
 

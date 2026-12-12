@@ -123,6 +123,20 @@ SELECT a.id, a.run_id, a.task_id, a.name, a.path, a.sha256, a.size, a.store_uri,
 FROM artifacts a JOIN node_instances n ON n.id = a.node_id
 WHERE a.run_id = $1 ORDER BY a.created_at, a.id;
 
+-- name: LatestRunArtifacts :many
+-- The newest artifact at each node, foreach item and path of a run,
+-- newest first: what an approver looks at in the Inbox.
+SELECT * FROM (
+    SELECT DISTINCT ON (n.node_key, n.item_index, a.path)
+           a.id, a.run_id, a.task_id, a.name, a.path, a.sha256, a.size, a.store_uri, a.media_type, a.created_at,
+           n.node_key, n.visit, n.item_index
+    FROM artifacts a JOIN node_instances n ON n.id = a.node_id
+    WHERE a.run_id = @run_id
+    ORDER BY n.node_key, n.item_index, a.path, a.created_at DESC, a.id DESC
+) latest
+ORDER BY created_at DESC, id DESC
+LIMIT @max_rows;
+
 -- name: GetRunArtifact :one
 SELECT a.id, a.run_id, a.task_id, a.name, a.path, a.sha256, a.size, a.store_uri, a.media_type, a.created_at,
        a.content, n.node_key, n.visit

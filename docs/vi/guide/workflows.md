@@ -305,7 +305,8 @@ với `onReject.maxRejects`; admission từ chối chu trình không giới hạ
 ```bash
 bloomery run start --project shop --workflow fix-bug --input issue="Crash on empty cart" --watch
 bloomery run get <run-id>
-bloomery inbox list                       # các phê duyệt đang chờ bạn
+bloomery inbox list                       # các phê duyệt đang chờ bạn, kèm artifact cần đọc
+bloomery run artifact <run-id> <artifact-id>
 bloomery inbox approve <run-id> review
 bloomery run signal <run-id> ci.pipeline.succeeded
 bloomery run cancel <run-id>

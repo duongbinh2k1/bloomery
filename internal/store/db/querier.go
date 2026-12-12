@@ -168,6 +168,9 @@ type Querier interface {
 	LastStartedScheduleRun(ctx context.Context, arg LastStartedScheduleRunParams) (LastStartedScheduleRunRow, error)
 	// Who wrote the current generation of a live resource.
 	LatestRevisionAuthor(ctx context.Context, arg LatestRevisionAuthorParams) (string, error)
+	// The newest artifact at each node, foreach item and path of a run,
+	// newest first: what an approver looks at in the Inbox.
+	LatestRunArtifacts(ctx context.Context, arg LatestRunArtifactsParams) ([]LatestRunArtifactsRow, error)
 	LeaseKnowledgeSync(ctx context.Context, arg LeaseKnowledgeSyncParams) error
 	LeaseTask(ctx context.Context, arg LeaseTaskParams) (Task, error)
 	ListAPITokens(ctx context.Context, userID string) ([]ApiToken, error)

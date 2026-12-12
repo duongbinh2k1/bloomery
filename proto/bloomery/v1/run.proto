@@ -323,6 +323,10 @@ message InboxItem {
   // task's protected-changes artifact.
   repeated string files = 16;
   repeated string missing_roles = 17;
+  // What the decision is about: the run's newest artifact at each node,
+  // foreach item and path, newest first, at most 20 (ListArtifacts has
+  // them all). Empty for budget items.
+  repeated Artifact artifacts = 18;
 }
 
 message ListInboxRequest {

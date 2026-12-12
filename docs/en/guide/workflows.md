@@ -309,7 +309,8 @@ A cycle in the graph needs a `gate` with `maxVisits` or a `human` node with
 ```bash
 bloomery run start --project shop --workflow fix-bug --input issue="Crash on empty cart" --watch
 bloomery run get <run-id>
-bloomery inbox list                       # approvals waiting for you
+bloomery inbox list                       # approvals waiting for you, with the artifacts to read
+bloomery run artifact <run-id> <artifact-id>
 bloomery inbox approve <run-id> review
 bloomery run signal <run-id> ci.pipeline.succeeded
 bloomery run cancel <run-id>

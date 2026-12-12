@@ -356,6 +356,33 @@ pre.doc {
   overflow: auto; font: var(--text-xs)/1.7 var(--font-mono); color: var(--text-2); max-height: 36rem;
 }
 
+/* ---------- artifacts an approver reads (rendered Markdown) ---------- */
+.artifact-picks { gap: var(--space-2); flex-wrap: wrap; }
+.artifact-picks .btn.selected { border-color: var(--ember); background: var(--ember-wash); color: var(--ember-soft); }
+.artifact-picks .btn .note { font-size: var(--text-xs); }
+.artifact-body { max-height: 36rem; overflow: auto; }
+.md { color: var(--text-2); line-height: 1.65; max-width: 72ch; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md h1, .md h2, .md h3, .md h4 { font-family: var(--font-display); color: var(--text); line-height: 1.25; margin: 1.4em 0 0.5em; }
+.md h1 { font-size: 1.5rem; }
+.md h2 { font-size: 1.2rem; padding-bottom: var(--space-1); border-bottom: 1px solid var(--line); }
+.md h3 { font-size: 1.05rem; }
+.md p, .md ul, .md ol, .md blockquote, .md table, .md pre { margin: 0 0 0.9em; }
+.md ul, .md ol { padding-left: 1.4em; }
+.md li + li { margin-top: 0.2em; }
+.md a { color: var(--ember-text); }
+.md code { font: 0.9em var(--font-mono); background: var(--sunk); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0 0.3em; }
+.md pre { padding: var(--space-3) var(--space-4); background: var(--well); border: 1px solid var(--line); border-radius: var(--radius); overflow: auto; }
+.md pre code { background: none; border: 0; padding: 0; font-size: var(--text-xs); line-height: 1.7; }
+.md blockquote { border-left: 2px solid var(--border-strong); padding-left: var(--space-3); color: var(--muted); }
+.md table { border-collapse: collapse; display: block; overflow-x: auto; }
+.md th, .md td { border: 1px solid var(--line); padding: var(--space-1) var(--space-3); text-align: left; }
+.md th { color: var(--text); background: var(--panel-2); }
+.md hr { border: 0; border-top: 1px solid var(--line); margin: 1.5em 0; }
+.md input[type="checkbox"] { height: auto; margin-right: 0.4em; }
+.md-image { font: var(--text-xs) var(--font-mono); color: var(--faint); border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); padding: 0 0.4em; }
+
 /* ---------- run detail ---------- */
 .run-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-6); margin-bottom: var(--space-5); }
 .run-title { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }

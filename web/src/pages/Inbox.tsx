@@ -5,6 +5,7 @@ import type { JsonObject } from "@bufbuild/protobuf";
 import type { InboxItem } from "@gen/run_pb";
 import type { SkillReview } from "@gen/resource_pb";
 import { api, idem } from "../api";
+import { ArtifactPicker } from "../components/ArtifactView";
 import { SchemaForm } from "../components/SchemaForm";
 import { SkillFiles } from "../components/SkillFiles";
 import { Empty, ErrorNote, PageHead } from "../components/ui";
@@ -301,6 +302,7 @@ function Item({ item }: { item: InboxItem }) {
           </div>
         </dl>
         {item.feedback && <div className="feedback">Earlier feedback: {item.feedback}</div>}
+        {item.kind !== "budget" && <ArtifactPicker runId={item.runId} artifacts={item.artifacts} />}
         <ErrorNote error={approve.error ?? reject.error ?? submit.error ?? raise.error} />
         {item.kind === "budget" && (
           <form
@@ -336,9 +338,8 @@ function Item({ item }: { item: InboxItem }) {
         {item.kind === "protected_change" && (
           <p className="note">
             The agent changed files that policy protects, such as lint rules or tests. Read the diff (artifact{" "}
-            <span className="mono">protected-changes</span> on the{" "}
-            <Link to={`/runs/${item.runId}`}>run page</Link>) before approving: each listed role approves once, and a rejection
-            fails the run.
+            <span className="mono">protected-changes</span> above) before approving: each listed role approves once, and a
+            rejection fails the run.
           </p>
         )}
         {(item.kind === "approval" || item.kind === "form" || item.kind === "protected_change") && (

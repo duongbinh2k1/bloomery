@@ -612,6 +612,7 @@ Rules:
 - On rejection: if `onReject.goto` is set, a new visit of the target node is created with `feedback` = the comments. The engine **automatically generates a `retro-<node>.md` artifact** from the comments (no LLM call). Exceeding `maxRejects` fails the run.
 - `separationOfDuties: true` means whoever triggered the run or ran the previous node may not approve.
 - The inbox gathers four kinds of items: approvals, input (forms), manual signals, budget unblocks.
+- An approval, form or protected-change item carries what the decision is about: the run's newest artifact at each node, foreach item and path, newest first, at most 20 (`InboxItem.artifacts`; `ListArtifacts` has them all). The UI renders Markdown artifacts in the item as untrusted input: raw HTML is not rendered, `javascript:` and other unsafe link targets are dropped, images are never loaded (a remote image would carry data out in its URL), and links open without a referrer. `bloomery inbox list` lists them and `bloomery run artifact <run> <id>` prints one.
 
 ---
 
@@ -1163,6 +1164,7 @@ bloomery get      <kind> [name] [-o yaml|json]
 bloomery policy   explain --project P [--workflow W] [--node N]
 bloomery run      start <workflow> --project P --input k=v | -f inputs.yaml
 bloomery run      get|list|cancel|watch|signal <runId> ...
+bloomery run      artifact <runId> <artifactId>
 bloomery inbox    list | approve <id> [-m ...] | reject <id> -m ...
 bloomery evidence export <runId>
 bloomery verify   <bundle.json> [--trust keys.json]

@@ -179,6 +179,9 @@ func (h *RunHandler) ListInbox(ctx context.Context, req *connect.Request[bloomer
 			Feedback: it.Node.Feedback, WaitingSince: timestamppb.New(runs.WaitingSince(it.Node)),
 			Kind: it.Kind, CostUsd: it.Node.CostUSD, Files: it.Files, MissingRoles: it.Roles,
 		})
+		for _, a := range it.Artifacts {
+			resp.Items[len(resp.Items)-1].Artifacts = append(resp.Items[len(resp.Items)-1].Artifacts, toArtifact(a))
+		}
 		if it.Form != nil {
 			if f, err := structpb.NewStruct(it.Form); err == nil {
 				resp.Items[len(resp.Items)-1].Form = f

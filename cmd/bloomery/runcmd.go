@@ -18,7 +18,7 @@ import (
 
 func newRunCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "run", Short: "Start and inspect workflow runs"}
-	cmd.AddCommand(newRunStartCmd(), newRunGetCmd(), newRunListCmd(), newRunWatchCmd(), newRunCancelCmd(), newRunSignalCmd())
+	cmd.AddCommand(newRunStartCmd(), newRunGetCmd(), newRunListCmd(), newRunWatchCmd(), newRunCancelCmd(), newRunSignalCmd(), newRunArtifactCmd())
 	return cmd
 }
 
@@ -105,6 +105,24 @@ func newRunGetCmd() *cobra.Command {
 		return printRun(cmd.OutOrStdout(), resp.Msg.GetRun(), output)
 	}
 	cmd.Flags().StringVarP(&output, "output", "o", "table", "output format: table or json")
+	return cmd
+}
+
+func newRunArtifactCmd() *cobra.Command {
+	cmd := &cobra.Command{Use: "artifact <run-id> <artifact-id>", Short: "Print an artifact of a run (up to 8 MiB)", Args: cobra.ExactArgs(2)}
+	newClients := serverFlag(cmd)
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		c, err := newClients()
+		if err != nil {
+			return err
+		}
+		resp, err := c.runs.GetArtifact(cmd.Context(), connect.NewRequest(&bloomeryv1.GetArtifactRequest{RunId: args[0], Id: args[1]}))
+		if err != nil {
+			return rpcError("get artifact", err)
+		}
+		_, err = cmd.OutOrStdout().Write(resp.Msg.GetContent())
+		return err
+	}
 	return cmd
 }
 
@@ -385,7 +403,7 @@ func newInboxListCmd() *cobra.Command {
 					it.GetRunId(), it.GetNodeKey(), strings.Join(it.GetFiles(), ", "))
 			}
 		}
-		return nil
+		return printInboxArtifacts(cmd.OutOrStdout(), resp.Msg.GetItems())
 	}
 	cmd.Flags().StringVar(&project, "project", "", "only this project")
 	return cmd
@@ -464,4 +482,29 @@ func nonNilStrings(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+// printInboxArtifacts lists, once per run, the artifacts the decisions are
+// about, with the command that prints one.
+func printInboxArtifacts(w io.Writer, items []*bloomeryv1.InboxItem) error {
+	seen := map[string]bool{}
+	for _, it := range items {
+		if len(it.GetArtifacts()) == 0 || seen[it.GetRunId()] {
+			continue
+		}
+		seen[it.GetRunId()] = true
+		if _, err := fmt.Fprintf(w, "\nArtifacts of run %s (bloomery run artifact %s <id>):\n", it.GetRunId(), it.GetRunId()); err != nil {
+			return err
+		}
+		for _, a := range it.GetArtifacts() {
+			node := a.GetNodeKey()
+			if a.ItemIndex != nil {
+				node = fmt.Sprintf("%s[%d]", node, a.GetItemIndex())
+			}
+			if _, err := fmt.Fprintf(w, "  %s  %s  %s (%d bytes)\n", a.GetId(), node, a.GetPath(), a.GetSize()); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

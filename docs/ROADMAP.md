@@ -53,11 +53,11 @@ governed.
   before anything is pushed.
 - SCIM provisioning: the identity provider pushes users and groups, and
   deactivating someone ends their sessions, tokens and roles at once.
+- The spec or design an approver signs off, rendered in the Inbox item next
+  to the decision.
 
 ### Planned
 
-- **Reviewing artifacts in the Inbox.** The spec or design an approver
-  is asked to sign off, rendered next to the decision.
 - **An AI inventory report.** Harnesses, models, Skills and MCP servers in
   use, with who approved them, from the signed evidence.
 - **Postgres behind PgBouncer.** Documented requirements and settings

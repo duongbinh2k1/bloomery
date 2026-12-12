@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { JsonObject } from "@bufbuild/protobuf";
 import type { NodeInstance, TaskLogLine } from "@gen/run_pb";
 import { api, errorText, idem } from "../api";
+import { ArtifactContent } from "../components/ArtifactView";
 import { Chip, Empty, ErrorNote } from "../components/ui";
 import { shortId, span, usd, when } from "../lib/format";
 
@@ -111,19 +112,12 @@ function Logs({ runId, taskId, live }: { runId: string; taskId: string; live: bo
   );
 }
 
-const TEXT = /^(text\/|application\/(json|yaml|x-yaml|xml|toml))|markdown/;
-
 export function ArtifactsTab({ runId }: { runId: string }) {
   const arts = useQuery({ queryKey: ["artifacts", runId], queryFn: () => api.runs.listArtifacts({ runId }) });
   const [open, setOpen] = useState<string>();
-  const content = useQuery({
-    queryKey: ["artifact", runId, open],
-    queryFn: () => api.runs.getArtifact({ runId, id: open! }),
-    enabled: !!open,
-  });
   const list = arts.data?.artifacts ?? [];
   if (arts.isSuccess && list.length === 0) return <Empty>No artifacts yet.</Empty>;
-  const shown = content.data?.artifact;
+  const shown = list.find((a) => a.id === open);
   return (
     <div className="stack">
       <ErrorNote error={arts.error} />
@@ -154,15 +148,10 @@ export function ArtifactsTab({ runId }: { runId: string }) {
           ))}
         </tbody>
       </table>
-      <ErrorNote error={content.error} />
-      {shown && content.data && (
+      {shown && (
         <div className="stack">
           <h3>{shown.path}</h3>
-          {TEXT.test(shown.mediaType) ? (
-            <pre className="doc">{new TextDecoder().decode(content.data.content)}</pre>
-          ) : (
-            <p className="note">Binary content ({shown.size.toString()} bytes, {shown.mediaType}).</p>
-          )}
+          <ArtifactContent runId={runId} artifact={shown} />
         </div>
       )}
     </div>

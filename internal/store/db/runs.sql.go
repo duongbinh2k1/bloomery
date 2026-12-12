@@ -830,6 +830,76 @@ func (q *Queries) InsertTask(ctx context.Context, arg InsertTaskParams) (Task, e
 	return i, err
 }
 
+const latestRunArtifacts = `-- name: LatestRunArtifacts :many
+SELECT id, run_id, task_id, name, path, sha256, size, store_uri, media_type, created_at, node_key, visit, item_index FROM (
+    SELECT DISTINCT ON (n.node_key, n.item_index, a.path)
+           a.id, a.run_id, a.task_id, a.name, a.path, a.sha256, a.size, a.store_uri, a.media_type, a.created_at,
+           n.node_key, n.visit, n.item_index
+    FROM artifacts a JOIN node_instances n ON n.id = a.node_id
+    WHERE a.run_id = $1
+    ORDER BY n.node_key, n.item_index, a.path, a.created_at DESC, a.id DESC
+) latest
+ORDER BY created_at DESC, id DESC
+LIMIT $2
+`
+
+type LatestRunArtifactsParams struct {
+	RunID   pgtype.UUID
+	MaxRows int32
+}
+
+type LatestRunArtifactsRow struct {
+	ID        pgtype.UUID
+	RunID     pgtype.UUID
+	TaskID    pgtype.UUID
+	Name      string
+	Path      string
+	Sha256    []byte
+	Size      int64
+	StoreUri  string
+	MediaType string
+	CreatedAt pgtype.Timestamptz
+	NodeKey   string
+	Visit     int32
+	ItemIndex pgtype.Int4
+}
+
+// The newest artifact at each node, foreach item and path of a run,
+// newest first: what an approver looks at in the Inbox.
+func (q *Queries) LatestRunArtifacts(ctx context.Context, arg LatestRunArtifactsParams) ([]LatestRunArtifactsRow, error) {
+	rows, err := q.db.Query(ctx, latestRunArtifacts, arg.RunID, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LatestRunArtifactsRow{}
+	for rows.Next() {
+		var i LatestRunArtifactsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RunID,
+			&i.TaskID,
+			&i.Name,
+			&i.Path,
+			&i.Sha256,
+			&i.Size,
+			&i.StoreUri,
+			&i.MediaType,
+			&i.CreatedAt,
+			&i.NodeKey,
+			&i.Visit,
+			&i.ItemIndex,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listActiveChildRunIDs = `-- name: ListActiveChildRunIDs :many
 SELECT id FROM runs WHERE parent_run_id = $1 AND status IN ('pending', 'running')
 `

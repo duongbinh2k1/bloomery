@@ -77,10 +77,12 @@ In another terminal:
 ./bin/bloomery run start --project greet --workflow demo --as alice --watch
 ```
 
-When the run reaches **review**, approve it as bob:
+When the run reaches **review**, read the plan the agent wrote and approve
+it as bob (in the UI, the Inbox item shows the plan):
 
 ```bash
 ./bin/bloomery inbox list --as bob
+./bin/bloomery run artifact <run-id> <artifact-id> --as bob
 ./bin/bloomery inbox approve <run-id> review --as bob
 ```
 

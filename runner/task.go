@@ -486,7 +486,7 @@ func (x *execution) upload(ctx context.Context, wsDir string) ([]*bloomeryv1.Art
 			return nil, fail("artifact_failed", "read %s: %v", p, err)
 		}
 		sum := sha256.Sum256(data)
-		mt := mime.TypeByExtension(path.Ext(clean))
+		mt := mediaType(clean)
 		req := &bloomeryv1.UploadArtifactRequest{
 			TaskId: x.spec.TaskID, LeaseId: x.lease.GetLeaseId(), Path: clean, MediaType: mt, Sha256: sum[:], Content: data,
 		}
@@ -659,4 +659,24 @@ func (x *execution) secretAllow() []string {
 		return nil
 	}
 	return x.spec.Scan.SecretAllow
+}
+
+// textTypes are the media types of common document formats, fixed here
+// because mime.TypeByExtension knows them only from the host's mime
+// files: the same artifact would be text on one runner and binary on
+// another.
+var textTypes = map[string]string{
+	".md": "text/markdown; charset=utf-8", ".markdown": "text/markdown; charset=utf-8",
+	".txt": "text/plain; charset=utf-8", ".csv": "text/csv; charset=utf-8",
+	".yaml": "application/yaml", ".yml": "application/yaml", ".toml": "application/toml",
+	".json": "application/json",
+}
+
+// mediaType is the media type of an artifact at p, from its extension.
+func mediaType(p string) string {
+	ext := strings.ToLower(path.Ext(p))
+	if t, ok := textTypes[ext]; ok {
+		return t
+	}
+	return mime.TypeByExtension(ext)
 }
