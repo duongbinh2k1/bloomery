@@ -139,7 +139,7 @@ const greetMock = `nodes:
 // sandbox, commits with the task trailer and pushes the run branch; the
 // server's action worker then opens a local merge request.
 func TestRunnerEndToEnd(t *testing.T) {
-	server, users := startServerWithUsers(t)
+	server, users := startServerWith(t, func(c *serveConfig) { c.PublicURL = "https://bloomery.example.com" })
 	r := runner{t: t, server: server, users: users}
 	bare := e2eRepo(t, greetMock)
 	r.must("admin", "apply", "-f", e2eResources(t, bare))
@@ -195,6 +195,23 @@ func TestRunnerEndToEnd(t *testing.T) {
 	mrs, err = scmlocal.New(scmlocal.Config{}).ListMergeRequests(t.Context(), scm.RepoRef{Provider: "local", URL: bare})
 	require.NoError(t, err)
 	require.Len(t, mrs[0].Comments, 1, "commented once")
+
+	// ADR 0060: the merge request's commit shows the evidence status, with
+	// a link to the run's evidence.
+	var statuses []scmlocal.CommitStatus
+	require.Eventually(t, func() bool {
+		statuses, err = scmlocal.New(scmlocal.Config{}).CommitStatuses(t.Context(), scm.RepoRef{Provider: "local", URL: bare}, mrs[0].SourceSHA)
+		return err == nil && len(statuses) > 0
+	}, 10*time.Second, 50*time.Millisecond)
+	require.Len(t, statuses, 1)
+	st := statuses[0].CommitStatus
+	require.Equal(t, scm.EvidenceStatusName, st.Name)
+	require.Equal(t, scm.StatusSuccess, st.State)
+	require.Equal(t, "Evidence verified; run succeeded", st.Title)
+	require.Equal(t, "https://bloomery.example.com/runs/"+v.ID+"?tab=evidence", st.DetailsURL)
+	require.Equal(t, branch, st.Ref)
+	require.Equal(t, v.ID, st.ExternalID)
+	require.Contains(t, st.Summary, "Bloomery evidence verified")
 }
 
 // M3 DoD 2: a runner dies mid-task; the lease expires, another runner

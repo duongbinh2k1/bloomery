@@ -114,3 +114,21 @@ FOR UPDATE OF mr SKIP LOCKED;
 
 -- name: MarkMergeRequestCommented :exec
 UPDATE merge_requests SET verification_commented_at = @now WHERE id = @id;
+
+-- name: ClaimMergeRequestForCheck :one
+-- A merge request whose run has a run attestation, whose evidence status
+-- is not reported yet and is not waiting to retry (ADR 0060); locked so
+-- replicas report each once.
+SELECT mr.* FROM merge_requests mr
+WHERE mr.check_reported_at IS NULL
+  AND (mr.check_retry_at IS NULL OR mr.check_retry_at <= @now)
+  AND EXISTS (SELECT 1 FROM attestations a WHERE a.subject_kind = 'run' AND a.subject_id = mr.run_id)
+ORDER BY mr.created_at, mr.id
+LIMIT 1
+FOR UPDATE OF mr SKIP LOCKED;
+
+-- name: MarkMergeRequestCheckReported :exec
+UPDATE merge_requests SET check_reported_at = @now WHERE id = @id;
+
+-- name: DeferMergeRequestCheck :exec
+UPDATE merge_requests SET check_attempts = check_attempts + 1, check_retry_at = @retry_at WHERE id = @id;

@@ -27,6 +27,7 @@ const (
 	SCMProvider_GetBranchHead_FullMethodName        = "/bloomery.plugin.v1alpha1.SCMProvider/GetBranchHead"
 	SCMProvider_CommentIssue_FullMethodName         = "/bloomery.plugin.v1alpha1.SCMProvider/CommentIssue"
 	SCMProvider_VerifyInboundWebhook_FullMethodName = "/bloomery.plugin.v1alpha1.SCMProvider/VerifyInboundWebhook"
+	SCMProvider_SetCommitStatus_FullMethodName      = "/bloomery.plugin.v1alpha1.SCMProvider/SetCommitStatus"
 )
 
 // SCMProviderClient is the client API for SCMProvider service.
@@ -43,6 +44,9 @@ type SCMProviderClient interface {
 	GetBranchHead(ctx context.Context, in *GetBranchHeadRequest, opts ...grpc.CallOption) (*GetBranchHeadResponse, error)
 	CommentIssue(ctx context.Context, in *CommentIssueRequest, opts ...grpc.CallOption) (*Empty, error)
 	VerifyInboundWebhook(ctx context.Context, in *InboundWebhook, opts ...grpc.CallOption) (*InboundEvent, error)
+	// SetCommitStatus shows a result on a commit (ADR 0060). A plugin built
+	// before it answers Unimplemented, which hosts read as not supported.
+	SetCommitStatus(ctx context.Context, in *SetCommitStatusRequest, opts ...grpc.CallOption) (*Empty, error)
 }
 
 type sCMProviderClient struct {
@@ -133,6 +137,16 @@ func (c *sCMProviderClient) VerifyInboundWebhook(ctx context.Context, in *Inboun
 	return out, nil
 }
 
+func (c *sCMProviderClient) SetCommitStatus(ctx context.Context, in *SetCommitStatusRequest, opts ...grpc.CallOption) (*Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Empty)
+	err := c.cc.Invoke(ctx, SCMProvider_SetCommitStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // SCMProviderServer is the server API for SCMProvider service.
 // All implementations must embed UnimplementedSCMProviderServer
 // for forward compatibility.
@@ -147,6 +161,9 @@ type SCMProviderServer interface {
 	GetBranchHead(context.Context, *GetBranchHeadRequest) (*GetBranchHeadResponse, error)
 	CommentIssue(context.Context, *CommentIssueRequest) (*Empty, error)
 	VerifyInboundWebhook(context.Context, *InboundWebhook) (*InboundEvent, error)
+	// SetCommitStatus shows a result on a commit (ADR 0060). A plugin built
+	// before it answers Unimplemented, which hosts read as not supported.
+	SetCommitStatus(context.Context, *SetCommitStatusRequest) (*Empty, error)
 	mustEmbedUnimplementedSCMProviderServer()
 }
 
@@ -180,6 +197,9 @@ func (UnimplementedSCMProviderServer) CommentIssue(context.Context, *CommentIssu
 }
 func (UnimplementedSCMProviderServer) VerifyInboundWebhook(context.Context, *InboundWebhook) (*InboundEvent, error) {
 	return nil, status.Error(codes.Unimplemented, "method VerifyInboundWebhook not implemented")
+}
+func (UnimplementedSCMProviderServer) SetCommitStatus(context.Context, *SetCommitStatusRequest) (*Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetCommitStatus not implemented")
 }
 func (UnimplementedSCMProviderServer) mustEmbedUnimplementedSCMProviderServer() {}
 func (UnimplementedSCMProviderServer) testEmbeddedByValue()                     {}
@@ -346,6 +366,24 @@ func _SCMProvider_VerifyInboundWebhook_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _SCMProvider_SetCommitStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetCommitStatusRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SCMProviderServer).SetCommitStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SCMProvider_SetCommitStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SCMProviderServer).SetCommitStatus(ctx, req.(*SetCommitStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // SCMProvider_ServiceDesc is the grpc.ServiceDesc for SCMProvider service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -384,6 +422,10 @@ var SCMProvider_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "VerifyInboundWebhook",
 			Handler:    _SCMProvider_VerifyInboundWebhook_Handler,
+		},
+		{
+			MethodName: "SetCommitStatus",
+			Handler:    _SCMProvider_SetCommitStatus_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

@@ -93,3 +93,39 @@ func TestErrors(t *testing.T) {
 	require.ErrorIs(t, err, scm.ErrNotSupported)
 	require.ErrorIs(t, p.CommentMergeRequest(ctx, scm.MRRef{Repo: scm.RepoRef{URL: rel}, ID: "abc"}, "x"), scm.ErrNotFound)
 }
+
+// ADR 0060: statuses are recorded per commit, the latest per name.
+func TestCommitStatuses(t *testing.T) {
+	base, rel := repo(t)
+	p := New(Config{BaseDir: base})
+	ctx := t.Context()
+	r := scm.RepoRef{Provider: Name, URL: rel}
+	sha, err := p.GetBranchHead(ctx, r, "main")
+	require.NoError(t, err)
+	st := scm.CommitStatus{SHA: sha, Ref: "main", Name: "bloomery/evidence", State: scm.StatusFailure, Title: "Run failed",
+		ExternalID: "run-1"}
+	require.NoError(t, p.SetCommitStatus(ctx, r, st))
+	other := st
+	other.Name, other.State = "lint", scm.StatusSuccess
+	require.NoError(t, p.SetCommitStatus(ctx, r, other))
+	st.State, st.Title, st.DetailsURL = scm.StatusSuccess, "Evidence verified", "https://b.example.com/runs/1"
+	require.NoError(t, p.SetCommitStatus(ctx, r, st))
+
+	got, err := p.CommitStatuses(ctx, r, sha)
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	require.Equal(t, other, got[0].CommitStatus)
+	require.Equal(t, st, got[1].CommitStatus, "the latest status of a name replaces the earlier one")
+	none, err := p.CommitStatuses(ctx, r, strings.Repeat("0", 40))
+	require.NoError(t, err)
+	require.Empty(t, none)
+
+	for _, bad := range []string{strings.Repeat("0", 40), "HEAD", "../../config", sha[:12]} {
+		missing := st
+		missing.SHA = bad
+		require.ErrorIs(t, p.SetCommitStatus(ctx, r, missing), scm.ErrNotFound, bad)
+	}
+	invalid := st
+	invalid.State = "pending"
+	require.Error(t, p.SetCommitStatus(ctx, r, invalid))
+}

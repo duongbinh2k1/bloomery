@@ -14,6 +14,9 @@ service SCMProvider {
   rpc GetBranchHead(GetBranchHeadRequest) returns (GetBranchHeadResponse);
   rpc CommentIssue(CommentIssueRequest) returns (Empty);
   rpc VerifyInboundWebhook(InboundWebhook) returns (InboundEvent);
+  // SetCommitStatus shows a result on a commit (ADR 0060). A plugin built
+  // before it answers Unimplemented, which hosts read as not supported.
+  rpc SetCommitStatus(SetCommitStatusRequest) returns (Empty);
 }
 
 message SCMInfo {
@@ -72,6 +75,18 @@ message GetBranchHeadRequest {
 
 message GetBranchHeadResponse {
   string sha = 1;
+}
+
+message SetCommitStatusRequest {
+  RepoRef repo = 1;
+  string sha = 2;
+  string ref = 3;
+  string name = 4;
+  string state = 5;
+  string title = 6;
+  string summary = 7;
+  string details_url = 8;
+  string external_id = 9;
 }
 
 message Header {

@@ -1,20 +1,27 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import type { GetRunResponse, NodeInstance } from "@gen/run_pb";
 import { api, idem } from "../api";
 import { Graph } from "../components/Graph";
 import { Chip, ErrorNote, PageHead, Tabs } from "../components/ui";
 import { shortId, span, usd, when } from "../lib/format";
+import { type RunTab as Tab, tabOf } from "../lib/runTab";
 import { terminal, tone } from "../lib/status";
 import { ArtifactsTab, EvidenceTab, SignalTab, TasksTab } from "./RunTabs";
 
-type Tab = "nodes" | "tasks" | "artifacts" | "evidence" | "signal";
 
 export function RunPage() {
   const { id = "" } = useParams();
   const qc = useQueryClient();
-  const [tab, setTab] = useState<Tab>("nodes");
+  const [params, setParams] = useSearchParams();
+  const tab = tabOf(params.get("tab"));
+  const setTab = (t: Tab) => {
+    const next = new URLSearchParams(params);
+    if (t === "nodes") next.delete("tab");
+    else next.set("tab", t);
+    setParams(next, { replace: true });
+  };
   const [selected, setSelected] = useState<string>();
   const run = useQuery({
     queryKey: ["run", id],

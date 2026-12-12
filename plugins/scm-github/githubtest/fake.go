@@ -34,6 +34,35 @@ type Repo struct {
 	Pulls        []*Pull
 	Issues       []*Issue
 	WorkflowRuns []WorkflowRun
+	// CheckRuns are those Apps wrote, oldest first.
+	CheckRuns []CheckRun
+	// Statuses are the commit statuses written, oldest first: GitHub
+	// keeps them all and shows the latest of each context.
+	Statuses []Status
+}
+
+// CheckRun is a check run an App wrote.
+type CheckRun struct {
+	ID         int64
+	AppID      int64
+	Name       string
+	HeadSHA    string
+	ExternalID string
+	Conclusion string
+	DetailsURL string
+	Title      string
+	Summary    string
+	// Updates counts the PATCHes after creation.
+	Updates int
+}
+
+// Status is a commit status.
+type Status struct {
+	SHA         string
+	State       string
+	TargetURL   string
+	Description string
+	Context     string
 }
 
 // WorkflowRun is a GitHub Actions workflow run on a commit.
@@ -105,6 +134,10 @@ func New(static string) *Server {
 	mux.HandleFunc("POST /repos/{owner}/{repo}/pulls", s.createPull)
 	mux.HandleFunc("POST /repos/{owner}/{repo}/issues/{number}/comments", s.comment)
 	mux.HandleFunc("GET /repos/{owner}/{repo}/actions/runs", s.listWorkflowRuns)
+	mux.HandleFunc("GET /repos/{owner}/{repo}/commits/{sha}/check-runs", s.listCheckRuns)
+	mux.HandleFunc("POST /repos/{owner}/{repo}/check-runs", s.createCheckRun)
+	mux.HandleFunc("PATCH /repos/{owner}/{repo}/check-runs/{id}", s.updateCheckRun)
+	mux.HandleFunc("POST /repos/{owner}/{repo}/statuses/{sha}", s.createStatus)
 	mux.HandleFunc("GET /repos/{owner}/{repo}/installation", s.installation)
 	mux.HandleFunc("POST /app/installations/{id}/access_tokens", s.accessToken)
 	s.Server = httptest.NewServer(mux)
@@ -193,6 +226,9 @@ func (s *Server) Repo(path string) Repo {
 		c.Comments = slices.Clone(is.Comments)
 		out.Issues = append(out.Issues, &c)
 	}
+	out.WorkflowRuns = slices.Clone(r.WorkflowRuns)
+	out.CheckRuns = slices.Clone(r.CheckRuns)
+	out.Statuses = slices.Clone(r.Statuses)
 	return out
 }
 
@@ -214,6 +250,8 @@ const (
 	needPullsWrite   = "pull_requests:write"
 	needIssuesWrite  = "issues:write"
 	needActionsRead  = "actions:read"
+	needChecksWrite  = "checks:write"
+	needStatusWrite  = "statuses:write"
 )
 
 // authorize checks the bearer token may do need on repo and returns the
@@ -399,6 +437,156 @@ func (s *Server) comment(w http.ResponseWriter, r *http.Request) {
 	}
 	*target = append(*target, in.Body)
 	writeJSON(w, http.StatusCreated, map[string]any{"id": len(*target), "body": in.Body})
+}
+
+// hasCommit reports whether sha is a branch head or a pull request head;
+// the fake knows no other commits.
+func (r *Repo) hasCommit(sha string) bool {
+	for _, b := range r.Branches {
+		if b == sha {
+			return true
+		}
+	}
+	return slices.ContainsFunc(r.Pulls, func(p *Pull) bool { return p.SHA == sha })
+}
+
+// checkRunAuth authorizes a check run call: only App installation tokens
+// may write check runs. It returns the App's id.
+func (s *Server) checkRunAuth(w http.ResponseWriter, r *http.Request) (*Repo, int64, bool) {
+	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	repo, ok := s.authorize(w, r, needChecksWrite)
+	if !ok {
+		return nil, 0, false
+	}
+	if s.grants[token] == nil {
+		writeError(w, http.StatusForbidden, "You must authenticate via a GitHub App.")
+		return nil, 0, false
+	}
+	return repo, s.app.id, true
+}
+
+type checkRunJSON struct {
+	Name       string `json:"name"`
+	HeadSHA    string `json:"head_sha"`
+	ExternalID string `json:"external_id"`
+	Conclusion string `json:"conclusion"`
+	DetailsURL string `json:"details_url"`
+	Output     struct {
+		Title   string `json:"title"`
+		Summary string `json:"summary"`
+	} `json:"output"`
+}
+
+var checkConclusions = []string{"action_required", "cancelled", "failure", "neutral", "success", "skipped", "timed_out"}
+
+func (in checkRunJSON) valid() bool {
+	return in.Name != "" && slices.Contains(checkConclusions, in.Conclusion) && in.Output.Title != "" && in.Output.Summary != "" &&
+		len(in.Output.Summary) <= 65535
+}
+
+// listCheckRuns lists a commit's check runs, filtered by check_name and
+// app_id; filter=latest (the default) keeps the newest per name and App.
+func (s *Server) listCheckRuns(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	repo, ok := s.authorize(w, r, "checks:read")
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	seen := map[string]bool{}
+	out := []map[string]any{}
+	for i := len(repo.CheckRuns) - 1; i >= 0; i-- {
+		c := repo.CheckRuns[i]
+		key := fmt.Sprintf("%d/%s", c.AppID, c.Name)
+		if c.HeadSHA != r.PathValue("sha") || (q.Get("check_name") != "" && q.Get("check_name") != c.Name) ||
+			(q.Get("app_id") != "" && q.Get("app_id") != strconv.FormatInt(c.AppID, 10)) ||
+			(q.Get("filter") != "all" && seen[key]) {
+			continue
+		}
+		seen[key] = true
+		out = append(out, map[string]any{"id": c.ID, "name": c.Name, "head_sha": c.HeadSHA, "external_id": c.ExternalID,
+			"status": "completed", "conclusion": c.Conclusion, "app": map[string]any{"id": c.AppID}})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"total_count": len(out), "check_runs": out})
+}
+
+func (s *Server) createCheckRun(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	repo, appID, ok := s.checkRunAuth(w, r)
+	if !ok {
+		return
+	}
+	var in checkRunJSON
+	if json.NewDecoder(r.Body).Decode(&in) != nil || !in.valid() || in.HeadSHA == "" {
+		writeError(w, http.StatusUnprocessableEntity, "Validation Failed")
+		return
+	}
+	if !repo.hasCommit(in.HeadSHA) {
+		writeError(w, http.StatusUnprocessableEntity, "No commit found for SHA: "+in.HeadSHA)
+		return
+	}
+	s.seq++
+	c := CheckRun{ID: int64(s.seq), AppID: appID, Name: in.Name, HeadSHA: in.HeadSHA, ExternalID: in.ExternalID,
+		Conclusion: in.Conclusion, DetailsURL: in.DetailsURL, Title: in.Output.Title, Summary: in.Output.Summary}
+	repo.CheckRuns = append(repo.CheckRuns, c)
+	writeJSON(w, http.StatusCreated, map[string]any{"id": c.ID, "name": c.Name, "head_sha": c.HeadSHA})
+}
+
+func (s *Server) updateCheckRun(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	repo, appID, ok := s.checkRunAuth(w, r)
+	if !ok {
+		return
+	}
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	i := slices.IndexFunc(repo.CheckRuns, func(c CheckRun) bool { return c.ID == id && c.AppID == appID })
+	if i < 0 {
+		writeError(w, http.StatusNotFound, "Not Found")
+		return
+	}
+	var in checkRunJSON
+	if json.NewDecoder(r.Body).Decode(&in) != nil || !in.valid() {
+		writeError(w, http.StatusUnprocessableEntity, "Validation Failed")
+		return
+	}
+	c := &repo.CheckRuns[i]
+	c.Name, c.ExternalID, c.Conclusion, c.DetailsURL = in.Name, in.ExternalID, in.Conclusion, in.DetailsURL
+	c.Title, c.Summary = in.Output.Title, in.Output.Summary
+	c.Updates++
+	writeJSON(w, http.StatusOK, map[string]any{"id": c.ID, "name": c.Name, "head_sha": c.HeadSHA})
+}
+
+func (s *Server) createStatus(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	repo, ok := s.authorize(w, r, needStatusWrite)
+	if !ok {
+		return
+	}
+	var in struct {
+		State       string `json:"state"`
+		TargetURL   string `json:"target_url"`
+		Description string `json:"description"`
+		Context     string `json:"context"`
+	}
+	if json.NewDecoder(r.Body).Decode(&in) != nil || !slices.Contains([]string{"error", "failure", "pending", "success"}, in.State) {
+		writeError(w, http.StatusUnprocessableEntity, "Validation Failed")
+		return
+	}
+	sha := r.PathValue("sha")
+	if !repo.hasCommit(sha) {
+		writeError(w, http.StatusUnprocessableEntity, "No commit found for SHA: "+sha)
+		return
+	}
+	if in.Context == "" {
+		in.Context = "default"
+	}
+	repo.Statuses = append(repo.Statuses, Status{SHA: sha, State: in.State, TargetURL: in.TargetURL, Description: in.Description,
+		Context: in.Context})
+	writeJSON(w, http.StatusCreated, map[string]any{"state": in.State, "context": in.Context})
 }
 
 func (s *Server) installation(w http.ResponseWriter, r *http.Request) {

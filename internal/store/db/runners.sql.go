@@ -76,8 +76,45 @@ func (q *Queries) ClaimJoinToken(ctx context.Context, arg ClaimJoinTokenParams) 
 	return i, err
 }
 
+const claimMergeRequestForCheck = `-- name: ClaimMergeRequestForCheck :one
+SELECT mr.id, mr.run_id, mr.node_id, mr.task_id, mr.provider, mr.external_id, mr.url, mr.source_branch, mr.target_branch, mr.source_sha, mr.created_at, mr.verification_commented_at, mr.merged_at, mr.check_reported_at, mr.check_attempts, mr.check_retry_at FROM merge_requests mr
+WHERE mr.check_reported_at IS NULL
+  AND (mr.check_retry_at IS NULL OR mr.check_retry_at <= $1)
+  AND EXISTS (SELECT 1 FROM attestations a WHERE a.subject_kind = 'run' AND a.subject_id = mr.run_id)
+ORDER BY mr.created_at, mr.id
+LIMIT 1
+FOR UPDATE OF mr SKIP LOCKED
+`
+
+// A merge request whose run has a run attestation, whose evidence status
+// is not reported yet and is not waiting to retry (ADR 0060); locked so
+// replicas report each once.
+func (q *Queries) ClaimMergeRequestForCheck(ctx context.Context, now pgtype.Timestamptz) (MergeRequest, error) {
+	row := q.db.QueryRow(ctx, claimMergeRequestForCheck, now)
+	var i MergeRequest
+	err := row.Scan(
+		&i.ID,
+		&i.RunID,
+		&i.NodeID,
+		&i.TaskID,
+		&i.Provider,
+		&i.ExternalID,
+		&i.Url,
+		&i.SourceBranch,
+		&i.TargetBranch,
+		&i.SourceSha,
+		&i.CreatedAt,
+		&i.VerificationCommentedAt,
+		&i.MergedAt,
+		&i.CheckReportedAt,
+		&i.CheckAttempts,
+		&i.CheckRetryAt,
+	)
+	return i, err
+}
+
 const claimUncommentedMergeRequest = `-- name: ClaimUncommentedMergeRequest :one
-SELECT mr.id, mr.run_id, mr.node_id, mr.task_id, mr.provider, mr.external_id, mr.url, mr.source_branch, mr.target_branch, mr.source_sha, mr.created_at, mr.verification_commented_at, mr.merged_at FROM merge_requests mr
+SELECT mr.id, mr.run_id, mr.node_id, mr.task_id, mr.provider, mr.external_id, mr.url, mr.source_branch, mr.target_branch, mr.source_sha, mr.created_at, mr.verification_commented_at, mr.merged_at, mr.check_reported_at, mr.check_attempts, mr.check_retry_at FROM merge_requests mr
 WHERE mr.verification_commented_at IS NULL
   AND EXISTS (SELECT 1 FROM attestations a WHERE a.subject_kind = 'run' AND a.subject_id = mr.run_id)
 ORDER BY mr.created_at, mr.id
@@ -104,6 +141,9 @@ func (q *Queries) ClaimUncommentedMergeRequest(ctx context.Context) (MergeReques
 		&i.CreatedAt,
 		&i.VerificationCommentedAt,
 		&i.MergedAt,
+		&i.CheckReportedAt,
+		&i.CheckAttempts,
+		&i.CheckRetryAt,
 	)
 	return i, err
 }
@@ -168,6 +208,20 @@ func (q *Queries) CompleteTask(ctx context.Context, arg CompleteTaskParams) (Tas
 		&i.ReqLabels,
 	)
 	return i, err
+}
+
+const deferMergeRequestCheck = `-- name: DeferMergeRequestCheck :exec
+UPDATE merge_requests SET check_attempts = check_attempts + 1, check_retry_at = $1 WHERE id = $2
+`
+
+type DeferMergeRequestCheckParams struct {
+	RetryAt pgtype.Timestamptz
+	ID      pgtype.UUID
+}
+
+func (q *Queries) DeferMergeRequestCheck(ctx context.Context, arg DeferMergeRequestCheckParams) error {
+	_, err := q.db.Exec(ctx, deferMergeRequestCheck, arg.RetryAt, arg.ID)
+	return err
 }
 
 const getRunner = `-- name: GetRunner :one
@@ -321,7 +375,7 @@ INSERT INTO merge_requests (run_id, node_id, task_id, provider, external_id, url
                             target_branch, source_sha, created_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 ON CONFLICT (task_id) DO UPDATE SET url = EXCLUDED.url
-RETURNING id, run_id, node_id, task_id, provider, external_id, url, source_branch, target_branch, source_sha, created_at, verification_commented_at, merged_at
+RETURNING id, run_id, node_id, task_id, provider, external_id, url, source_branch, target_branch, source_sha, created_at, verification_commented_at, merged_at, check_reported_at, check_attempts, check_retry_at
 `
 
 type InsertMergeRequestParams struct {
@@ -365,6 +419,9 @@ func (q *Queries) InsertMergeRequest(ctx context.Context, arg InsertMergeRequest
 		&i.CreatedAt,
 		&i.VerificationCommentedAt,
 		&i.MergedAt,
+		&i.CheckReportedAt,
+		&i.CheckAttempts,
+		&i.CheckRetryAt,
 	)
 	return i, err
 }
@@ -508,7 +565,7 @@ func (q *Queries) LeaseTask(ctx context.Context, arg LeaseTaskParams) (Task, err
 }
 
 const listMergeRequests = `-- name: ListMergeRequests :many
-SELECT id, run_id, node_id, task_id, provider, external_id, url, source_branch, target_branch, source_sha, created_at, verification_commented_at, merged_at FROM merge_requests WHERE run_id = $1 ORDER BY created_at, id
+SELECT id, run_id, node_id, task_id, provider, external_id, url, source_branch, target_branch, source_sha, created_at, verification_commented_at, merged_at, check_reported_at, check_attempts, check_retry_at FROM merge_requests WHERE run_id = $1 ORDER BY created_at, id
 `
 
 func (q *Queries) ListMergeRequests(ctx context.Context, runID pgtype.UUID) ([]MergeRequest, error) {
@@ -534,6 +591,9 @@ func (q *Queries) ListMergeRequests(ctx context.Context, runID pgtype.UUID) ([]M
 			&i.CreatedAt,
 			&i.VerificationCommentedAt,
 			&i.MergedAt,
+			&i.CheckReportedAt,
+			&i.CheckAttempts,
+			&i.CheckRetryAt,
 		); err != nil {
 			return nil, err
 		}
@@ -655,6 +715,20 @@ func (q *Queries) ListTaskLogs(ctx context.Context, arg ListTaskLogsParams) ([]T
 		return nil, err
 	}
 	return items, nil
+}
+
+const markMergeRequestCheckReported = `-- name: MarkMergeRequestCheckReported :exec
+UPDATE merge_requests SET check_reported_at = $1 WHERE id = $2
+`
+
+type MarkMergeRequestCheckReportedParams struct {
+	Now pgtype.Timestamptz
+	ID  pgtype.UUID
+}
+
+func (q *Queries) MarkMergeRequestCheckReported(ctx context.Context, arg MarkMergeRequestCheckReportedParams) error {
+	_, err := q.db.Exec(ctx, markMergeRequestCheckReported, arg.Now, arg.ID)
+	return err
 }
 
 const markMergeRequestCommented = `-- name: MarkMergeRequestCommented :exec

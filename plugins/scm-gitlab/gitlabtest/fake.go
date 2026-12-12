@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,6 +21,29 @@ type Project struct {
 	MergeRequests []*MergeRequest
 	Tokens        []AccessToken
 	Issues        []*Issue
+	// Statuses are the external jobs set on commits, oldest first.
+	Statuses []CommitStatus
+}
+
+// CommitStatus is an external job set through the commit status API.
+type CommitStatus struct {
+	SHA         string `json:"sha"`
+	Ref         string `json:"ref"`
+	Name        string `json:"name"`
+	State       string `json:"state"`
+	Description string `json:"description"`
+	TargetURL   string `json:"target_url"`
+}
+
+// hasCommit reports whether sha is a branch head or a merge request head;
+// the fake knows no other commits.
+func (p *Project) hasCommit(sha string) bool {
+	for _, b := range p.Branches {
+		if b == sha {
+			return true
+		}
+	}
+	return slices.ContainsFunc(p.MergeRequests, func(mr *MergeRequest) bool { return mr.SHA == sha })
 }
 
 // Issue is a fake issue; its iid is its position, from 1.
@@ -102,7 +126,8 @@ func (s *Server) Project(path string) Project {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p := s.projects[path]
-	out := Project{Branches: map[string]string{}, Tokens: append([]AccessToken(nil), p.Tokens...)}
+	out := Project{Branches: map[string]string{}, Tokens: append([]AccessToken(nil), p.Tokens...),
+		Statuses: slices.Clone(p.Statuses)}
 	for k, v := range p.Branches {
 		out.Branches[k] = v
 	}
@@ -206,6 +231,24 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		is := p.Issues[iid-1]
 		is.Notes = append(is.Notes, in.Body)
 		writeJSON(w, http.StatusCreated, map[string]any{"id": len(is.Notes), "body": in.Body})
+	case r.Method == http.MethodPost && len(parts) == 2 && parts[0] == "statuses":
+		var in CommitStatus
+		if json.NewDecoder(r.Body).Decode(&in) != nil ||
+			!slices.Contains([]string{"pending", "running", "success", "failed", "canceled", "skipped"}, in.State) ||
+			len(in.Description) > 255 || len(in.TargetURL) > 255 || len(in.Ref) > 255 {
+			http.Error(w, `{"message":"400 Bad request"}`, http.StatusBadRequest)
+			return
+		}
+		in.SHA, _ = url.PathUnescape(parts[1])
+		if !p.hasCommit(in.SHA) {
+			http.Error(w, `{"message":"404 References for commit Not Found"}`, http.StatusNotFound)
+			return
+		}
+		if in.Name == "" {
+			in.Name = "default"
+		}
+		p.Statuses = append(p.Statuses, in)
+		writeJSON(w, http.StatusCreated, map[string]any{"id": len(p.Statuses), "sha": in.SHA, "name": in.Name, "status": in.State})
 	case r.Method == http.MethodPost && tail == "access_tokens":
 		var in AccessToken
 		if json.NewDecoder(r.Body).Decode(&in) != nil {

@@ -343,6 +343,38 @@ func (p *Provider) CommentIssue(ctx context.Context, repo scm.RepoRef, number, b
 	return err
 }
 
+// gitlabStates maps commit status states to GitLab's.
+var gitlabStates = map[string]string{scm.StatusSuccess: "success", scm.StatusFailure: "failed"}
+
+// SetCommitStatus implements scm.Provider (ADR 0060): an external job named
+// st.Name with the title as description and the link as target URL, in
+// the pipeline of st.Ref on the commit (GitLab creates an external
+// pipeline when there is none). GitLab only updates a job of that name
+// while it is pending or running, so a repeat adds a finished job and the
+// newest one is shown. The summary does not fit a description: it is not
+// sent.
+func (p *Provider) SetCommitStatus(ctx context.Context, repo scm.RepoRef, st scm.CommitStatus) error {
+	if err := st.Validate(); err != nil {
+		return err
+	}
+	proj, err := project(repo)
+	if err != nil {
+		return err
+	}
+	in := map[string]any{"state": gitlabStates[st.State], "name": st.Name, "description": st.Title}
+	if st.Ref != "" {
+		in["ref"] = st.Ref
+	}
+	if st.DetailsURL != "" {
+		in["target_url"] = st.DetailsURL
+	}
+	err = p.call(ctx, http.MethodPost, proj+"/statuses/"+url.PathEscape(st.SHA), nil, in, nil)
+	if isStatus(err, http.StatusNotFound) {
+		return fmt.Errorf("commit %s: %w: %w", st.SHA, scm.ErrNotFound, err)
+	}
+	return err
+}
+
 // mergeRequestHook is the part of a GitLab "Merge Request Hook" payload used here.
 type mergeRequestHook struct {
 	ObjectAttributes struct {
@@ -379,6 +411,9 @@ type pipelineHook struct {
 		SHA    string `json:"sha"`
 		Status string `json:"status"`
 	} `json:"object_attributes"`
+	Builds []struct {
+		Name string `json:"name"`
+	} `json:"builds"`
 }
 
 // VerifyInboundWebhook implements scm.Provider: X-Gitlab-Token must equal
@@ -425,6 +460,21 @@ func (p *Provider) verifyInbound(r *http.Request) (scm.InboundEvent, error) {
 	}
 }
 
+// onlyEvidenceJobs reports a pipeline that holds nothing but Bloomery's
+// evidence status: the external pipeline GitLab creates for it when the
+// commit has none. Its result is Bloomery's own, never CI's (ADR 0060).
+func onlyEvidenceJobs(h pipelineHook) bool {
+	if len(h.Builds) == 0 {
+		return false
+	}
+	for _, b := range h.Builds {
+		if b.Name != scm.EvidenceStatusName {
+			return false
+		}
+	}
+	return true
+}
+
 // pipelineEvent maps a finished pipeline to a CI signal.
 func pipelineEvent(body []byte) (scm.InboundEvent, error) {
 	var h pipelineHook
@@ -432,6 +482,9 @@ func pipelineEvent(body []byte) (scm.InboundEvent, error) {
 		return scm.InboundEvent{}, fmt.Errorf("scm gitlab: decode pipeline hook: %w", err)
 	}
 	a := h.ObjectAttributes
+	if onlyEvidenceJobs(h) {
+		return scm.InboundEvent{}, scm.ErrIgnoredEvent
+	}
 	var signal string
 	switch a.Status {
 	case "success":

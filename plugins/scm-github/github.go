@@ -85,6 +85,9 @@ type Provider struct {
 	ciApp         string
 	// ciWorkflows narrows the workflows that count; empty means all.
 	ciWorkflows []string
+	// appID is the GitHub App's id, 0 with a token: only Apps can write
+	// check runs, so a token writes commit statuses (ADR 0060).
+	appID int64
 }
 
 // New checks c and that the credentials it names are set.
@@ -109,7 +112,7 @@ func newProvider(ctx context.Context, c Config, host plugin.Host, now func() tim
 		return nil, err
 	}
 	return &Provider{api: api, creds: creds, webhookSecret: host.Var(orDefault(c.WebhookSecretEnv, DefaultWebhookSecretEnv)),
-		ciApp: orDefault(c.CIApp, DefaultCIApp), ciWorkflows: c.CIWorkflows}, nil
+		ciApp: orDefault(c.CIApp, DefaultCIApp), ciWorkflows: c.CIWorkflows, appID: c.AppID}, nil
 }
 
 func newCredentials(ctx context.Context, c Config, host plugin.Host, api *client, now func() time.Time) (credentials, error) {
@@ -262,4 +265,74 @@ func (p *Provider) comment(ctx context.Context, ref scm.RepoRef, number, body st
 		return fmt.Errorf("issue %s: %w", number, scm.ErrNotFound)
 	}
 	return err
+}
+
+// SetCommitStatus implements scm.Provider (ADR 0060). A GitHub App writes a
+// check run, which shows the title, the Markdown summary and the link; a
+// repeat updates the App's check run of the same name and external id
+// instead of adding one. GitHub lets only Apps write check runs, so with a
+// token it writes a commit status: the title and the link, under the name
+// as its context; GitHub keeps the latest status of each context.
+func (p *Provider) SetCommitStatus(ctx context.Context, ref scm.RepoRef, st scm.CommitStatus) error {
+	if err := st.Validate(); err != nil {
+		return err
+	}
+	repo, err := parseRepo(ref.URL)
+	if err != nil {
+		return err
+	}
+	if p.appID != 0 {
+		err = p.checkRun(ctx, repo, st)
+	} else {
+		err = p.commitStatus(ctx, repo, st)
+	}
+	var ae *apiError
+	if errors.As(err, &ae) && (ae.status == http.StatusNotFound ||
+		(ae.status == http.StatusUnprocessableEntity && strings.Contains(ae.message, "No commit found"))) {
+		return fmt.Errorf("commit %s: %w: %w", st.SHA, scm.ErrNotFound, err)
+	}
+	return err
+}
+
+// checkRun creates the check run, or updates the one an earlier call
+// created: the App's latest check run of this name on the commit, when its
+// external id matches.
+func (p *Provider) checkRun(ctx context.Context, repo repoPath, st scm.CommitStatus) error {
+	summary := st.Summary
+	if summary == "" {
+		summary = st.Title
+	}
+	body := map[string]any{"name": st.Name, "conclusion": st.State, "external_id": st.ExternalID,
+		"output": map[string]any{"title": st.Title, "summary": summary}}
+	if st.DetailsURL != "" {
+		body["details_url"] = st.DetailsURL
+	}
+	if st.ExternalID != "" {
+		var list struct {
+			CheckRuns []struct {
+				ID         int64  `json:"id"`
+				ExternalID string `json:"external_id"`
+			} `json:"check_runs"`
+		}
+		q := url.Values{"check_name": {st.Name}, "app_id": {strconv.FormatInt(p.appID, 10)}, "filter": {"latest"}, "per_page": {pageSize}}
+		if err := p.call(ctx, repo, http.MethodGet, "/commits/"+url.PathEscape(st.SHA)+"/check-runs", q, nil, &list); err != nil {
+			return err
+		}
+		for _, cr := range list.CheckRuns {
+			if cr.ExternalID == st.ExternalID {
+				return p.call(ctx, repo, http.MethodPatch, "/check-runs/"+strconv.FormatInt(cr.ID, 10), nil, body, nil)
+			}
+		}
+	}
+	body["head_sha"] = st.SHA
+	return p.call(ctx, repo, http.MethodPost, "/check-runs", nil, body, nil)
+}
+
+// commitStatus maps the states to GitHub's success and failure.
+func (p *Provider) commitStatus(ctx context.Context, repo repoPath, st scm.CommitStatus) error {
+	body := map[string]any{"state": st.State, "description": st.Title, "context": st.Name}
+	if st.DetailsURL != "" {
+		body["target_url"] = st.DetailsURL
+	}
+	return p.call(ctx, repo, http.MethodPost, "/statuses/"+url.PathEscape(st.SHA), nil, body, nil)
 }
