@@ -125,7 +125,7 @@ tool, with "one command, under five minutes" as the bar.
 | Plugin SDKs for TypeScript and Python | P2 | A2 defers them. Plus `bloomery plugin init` templates and a conformance runner external authors can use in their own CI. |
 | Remote sandbox providers | P2 | Besides Kubernetes (enterprise table): E2B, Daytona, Modal for teams without runner hosts. Must keep keys on the runner and egress control. |
 | Backstage plugin | P2 | Platform teams (A1) run Backstage: show runs and evidence per component and start workflows from it. |
-| Docs site and comparison | P2 | Hosted docs, a "Bloomery vs agent orchestrators" page, recorded demo; the README links to them. |
+| Recorded demo | P2 | The docs site and comparison page shipped (ADR 0034). Left: a short recording of a run with a real agent (issue → run → review → PR) for the README and the site home page; needs the real-agent run first. |
 | GitOps guides | P3 | `apply -f --prune` with Argo CD or Flux; a Terraform/OpenTofu provider only if asked for. |
 | A2A | P3 | A2A 1.0 is stable under the Linux Foundation but production use is uneven. Expose workflows as A2A agents and add an `a2a` node type once demand shows (DESIGN §30 lists A2A). |
 | Editor entry point | P3 | A thin VS Code extension to start runs and answer the inbox; the UI itself stays out of the editor (non-goal). |
