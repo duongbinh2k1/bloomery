@@ -585,6 +585,7 @@ for field in effective.mandatory:
 - Personal API tokens and service account tokens are both scoped and expiring.
 - **v0.1 (ADR 0011):** a users file holds static users with bearer tokens (`Authorization: Bearer`); `bloomery dev` generates one with random tokens in `.bloomery/users.yaml`. Users marked `org-admin` there bootstrap an empty installation. `bloomery server` refuses to start unless a users file is set or authentication is explicitly disabled.
 - **As built (M8, ADR 0021):** besides users-file tokens, the server accepts personal API tokens (`blp_…`, `AuthService.CreateAPIToken|ListAPITokens|RevokeAPIToken`, 30 days by default, at most 365) and browser sessions (`bloomery_session` cookie, server-side, 12h by default). OIDC sign-in uses the authorization code flow with PKCE and a nonce under `/auth/login` and `/auth/callback`; the user id is the `usernameClaim` (default `preferred_username`). A cookie only authenticates a POST with a Connect/JSON/proto content type and a matching `Origin` (CSRF). `auth.tokenLogin` (on in `bloomery dev`) lets a browser sign in with a pasted token. `AuthService.WhoAmI` returns the user, sign-in method and whether they are org-admin.
+- **Groups (ADR 0043):** with `auth.oidc.groupsClaim` set, each OIDC sign-in reads the user's groups (ID token, else userinfo) into `user_groups`, replacing that user's earlier ones, with an audit entry and `dev.bloomery.user.groups.synced` when they change. A membership counts for `auth.oidc.groupsMaxAge` (default 24h) after the sign-in that saw it, whatever credential the user then presents (session, API token, a scheduled run, a chat approval). `WhoAmI` returns them. SCIM provisioning is planned.
 - Runners use a **runner-specific credential**, obtained with a single-use join token. The credential is bound to the runner's Ed25519 public key.
 - **SCM identity links (ADR 0029):** a user links one login per SCM provider by proving control of both: `IdentityService.CreateLinkCode` (CLI `bloomery identity link github --login L`) returns a one-time code bound to the user, provider and login (15 minutes, only its sha256 stored), and the person comments `/bloomery link <code>` as that login on an issue of a connected repository. The verified webhook's sender must be that login. A login belongs to at most one user. `ListLinks` shows your links (everyone's for an org-admin with `all`); `Unlink` removes yours, and an org-admin may remove anyone's but never create one. Linking and unlinking are audited (`identity.link`, `identity.unlink`) and evented.
 
@@ -597,7 +598,7 @@ for field in effective.mandatory:
 
 Rules:
 - Admins can see everything in their scope but **may not run or approve nodes** without the matching job role.
-- **Where bindings live (v0.1):** `Organization.spec.admins`, `Unit.spec.admins` (covers the subtree), `Project.spec.owners/members/viewers`; anyone in `Project.spec.jobRoles` counts as a member.
+- **Where bindings live (v0.1):** `Organization.spec.admins`, `Unit.spec.admins` (covers the subtree), `Project.spec.owners/members/viewers`; anyone in `Project.spec.jobRoles` counts as a member. Each entry is a user id or `group:<name>`, matching every user currently in that identity provider group by its exact name (ADR 0043); Skill and McpServer `owners` accept it too. Chat mentions for an approval reach the group members Bloomery has seen sign in.
 - **Default rules:** authenticated users may read configuration. Applying needs an admin role over the scope, or project-owner for project-scoped resources (a Project itself is managed by its unit's admins). Starting runs, sending signals and deciding approvals need project membership. Cancelling needs an admin role, project-owner, or being the run's trigger.
 - The authz engine is a function `Authorize(subject, action, resource) (bool, reason)`. The default implementation is in code. The interface allows swapping in OpenFGA or Cedar via plugin (v0.2).
 
@@ -1245,7 +1246,8 @@ auth:
   usersFile: /etc/bloomery/users.yaml   # v0.1: static users + bearer tokens (ADR 0011)
   # disabled: true                      # local testing only; usersFile, oidc or disabled is required
   oidc: {issuer: "https://idp.example.com", clientId: bloomery, clientSecretEnv: BLOOMERY_OIDC_CLIENT_SECRET,
-         redirectUrl: "https://bloomery.example.com/auth/callback", usernameClaim: preferred_username}   # ADR 0021
+         redirectUrl: "https://bloomery.example.com/auth/callback", usernameClaim: preferred_username,   # ADR 0021
+         groupsClaim: groups, groupsMaxAge: 24h}   # ADR 0043; unset groupsClaim reads no groups
   sessionTTL: 12h                       # default
   tokenLogin: false                     # default; `bloomery dev` turns it on
 signer: {plugin: file, config: {path: /var/lib/bloomery/server.key}}   # default: {plugin: file, config: {path: .bloomery/server-key.pem, create: true}}
@@ -1416,6 +1418,7 @@ Recorded in `docs/adr/NNNN-<name>.md` using the template: Context, Decision, Con
 | 0040 | Protected paths from policy, with review instead of failure |
 | 0041 | Runs started from untrusted content |
 | 0042 | Runner pools and placement |
+| 0043 | Roles from identity provider groups |
 
 ---
 

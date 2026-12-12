@@ -14,6 +14,27 @@ import (
 type Subject struct {
 	// ID is the user or service account id; "anonymous" when auth is disabled.
 	ID string
+	// Groups are the identity provider groups the subject is in now (ADR
+	// 0043).
+	Groups []string
+}
+
+// GroupPrefix marks a role list entry naming an identity provider group:
+// group:<name> (ADR 0043). User ids cannot contain ':'.
+const GroupPrefix = "group:"
+
+// In reports whether the subject is in a role list: named, or in a group
+// the list names.
+func (s Subject) In(list []string) bool {
+	for _, e := range list {
+		if e == s.ID {
+			return true
+		}
+		if g, ok := strings.CutPrefix(e, GroupPrefix); ok && slices.Contains(s.Groups, g) {
+			return true
+		}
+	}
+	return false
 }
 
 // Anonymous is the subject when authentication is disabled.
@@ -102,14 +123,25 @@ type ProjectRoles struct {
 	JobRoles map[string][]string
 }
 
-// IsMember reports whether user is an owner, member or job-role holder.
-func (p ProjectRoles) IsMember(user string) bool {
-	return api.ProjectSpec{Owners: p.Owners, Members: p.Members, JobRoles: p.JobRoles}.IsMember(user)
+// IsMember reports whether sub may run work in the project: an owner,
+// member or job-role holder (DESIGN §11.2).
+func (p ProjectRoles) IsMember(sub Subject) bool {
+	if sub.In(p.Owners) || sub.In(p.Members) {
+		return true
+	}
+	for _, holders := range p.JobRoles {
+		if sub.In(holders) {
+			return true
+		}
+	}
+	return false
 }
 
-// DirectorySource loads the current Directory.
+// DirectorySource loads the current Directory and who is in which group.
 type DirectorySource interface {
 	Directory(ctx context.Context) (Directory, error)
+	// Groups are the groups user is in now (ADR 0043).
+	Groups(ctx context.Context, user string) ([]string, error)
 }
 
 // RBAC is the default scoped-RBAC authorizer.
@@ -127,6 +159,9 @@ func (r RBAC) Authorize(ctx context.Context, sub Subject, action Action, target 
 		return Decision{}, fmt.Errorf("load role bindings: %w", err)
 	}
 	dir.OrgAdmins = append(slices.Clone(dir.OrgAdmins), r.OrgAdmins...)
+	if sub.Groups, err = r.Source.Groups(ctx, sub.ID); err != nil {
+		return Decision{}, fmt.Errorf("load groups of %s: %w", sub.ID, err)
+	}
 	return Evaluate(dir, sub, action, target), nil
 }
 
@@ -146,7 +181,7 @@ func Evaluate(dir Directory, sub Subject, action Action, t Target) Decision {
 		if admin != "" {
 			return allow("%s", admin)
 		}
-		if project != nil && t.Kind != api.KindProject && slices.Contains(project.Owners, sub.ID) {
+		if project != nil && t.Kind != api.KindProject && sub.In(project.Owners) {
 			return allow("project-owner")
 		}
 		return deny("needs an admin role over %s%s", scopeName(t.Scope), ownerHint(project, t))
@@ -166,10 +201,10 @@ func Evaluate(dir Directory, sub Subject, action Action, t Target) Decision {
 	if project == nil {
 		return deny("project %q not found", t.Scope)
 	}
-	member := project.IsMember(sub.ID)
+	member := project.IsMember(sub)
 	switch action {
 	case ActionRunRead:
-		if admin != "" || member || slices.Contains(project.Viewers, sub.ID) {
+		if admin != "" || member || sub.In(project.Viewers) {
 			return allow("can view the project")
 		}
 	case ActionRunStart, ActionRunSignal, ActionRunDecide:
@@ -178,11 +213,11 @@ func Evaluate(dir Directory, sub Subject, action Action, t Target) Decision {
 			return allow("project member")
 		}
 	case ActionRunBudget:
-		if slices.Contains(project.Owners, sub.ID) {
+		if sub.In(project.Owners) {
 			return allow("project owner")
 		}
 	case ActionRunCancel:
-		if admin != "" || slices.Contains(project.Owners, sub.ID) || (t.Owner != "" && t.Owner == sub.ID) {
+		if admin != "" || sub.In(project.Owners) || (t.Owner != "" && t.Owner == sub.ID) {
 			return allow("admin, project owner or the run's trigger")
 		}
 	default:
@@ -215,11 +250,11 @@ func scopeChain(dir Directory, t Target, scope api.Scope) ([]string, *ProjectRol
 
 // adminOf returns the role making sub an admin over units, or "".
 func adminOf(dir Directory, sub Subject, units []string) string {
-	if slices.Contains(dir.OrgAdmins, sub.ID) {
+	if sub.In(dir.OrgAdmins) {
 		return RoleOrgAdmin
 	}
 	for i := len(units); i > 0; i-- {
-		if slices.Contains(dir.UnitAdmins[strings.Join(units[:i], "/")], sub.ID) {
+		if sub.In(dir.UnitAdmins[strings.Join(units[:i], "/")]) {
 			return RoleUnitAdmin
 		}
 	}

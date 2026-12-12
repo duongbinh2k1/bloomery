@@ -482,6 +482,51 @@ ngắn, không cần xoay.
 --file new.yaml`, hoặc sửa file) rồi khởi động lại. Với OIDC: thu hồi API
 token cá nhân qua `AuthService.RevokeAPIToken`.
 
+## Vai trò từ nhóm của identity provider
+
+Thay vì liệt kê từng người trong mọi project, hãy gán vai trò cho các
+nhóm mà identity provider đã có sẵn (ADR 0043). Cho server biết claim nào
+chứa nhóm:
+
+```yaml
+auth:
+  oidc:
+    issuer: https://idp.example.com
+    clientId: bloomery
+    redirectUrl: https://bloomery.example.com/auth/callback
+    groupsClaim: groups      # đọc từ ID token, nếu không có thì từ userinfo
+    groupsMaxAge: 24h        # mặc định
+```
+
+Sau đó dùng `group:<tên>` ở mọi chỗ ghi tên user: `admins` của org và
+unit, `owners`, `members`, `viewers` và `jobRoles` của project, và
+`owners` của Skill hay McpServer.
+
+```yaml
+kind: Project
+metadata: {name: core-gl, scope: unit/payments}
+spec:
+  owners: [group:payments-leads]
+  jobRoles:
+    Dev: [group:core-devs, ana]
+    QA: [group:qa]
+```
+
+- **Tên phải khớp chính xác** với tên provider gửi. Keycloak gửi `/team`
+  có dấu gạch chéo khi bật đường dẫn nhóm đầy đủ; Entra ID gửi object id
+  của nhóm trừ khi app được cấu hình gửi tên. `bloomery whoami` (hoặc
+  tooltip ở tên bạn trong UI) cho thấy các nhóm mà Bloomery nhận được.
+- **Nhóm được làm mới ở mỗi lần đăng nhập** và có hiệu lực trong
+  `groupsMaxAge` sau đó, cho cả phiên trình duyệt lẫn API token. Người bị
+  gỡ khỏi một nhóm trên provider sẽ mất vai trò của nhóm đó trong khoảng
+  thời gian này; người chỉ dùng API token phải đăng nhập lại trong khoảng
+  đó để giữ vai trò đến từ nhóm. Vai trò gán theo tên user không hết hạn.
+- Entra ID bỏ claim khi user thuộc quá nhiều nhóm (overage), và Bloomery
+  không lần theo trường hợp này: hãy giới hạn claim ở các nhóm được gán
+  cho ứng dụng.
+- Mỗi lần nhóm của user thay đổi đều được ghi audit (`user.groups.sync`)
+  và phát event `dev.bloomery.user.groups.synced`.
+
 ## Runner pool
 
 Mặc định mọi runner tham gia pool `default` và nhận mọi task. Muốn giữ code

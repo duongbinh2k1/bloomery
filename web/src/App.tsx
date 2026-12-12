@@ -91,7 +91,7 @@ function Shell() {
           <span className="avatar" aria-hidden="true">
             {me.user.slice(0, 2)}
           </span>
-          <span className="who">
+          <span className="who" title={me.groups.length > 0 ? `Groups: ${me.groups.join(", ")}` : undefined}>
             <span className="mono">{me.user}</span>
             <small>{me.orgAdmin ? "org-admin" : "member"}</small>
           </span>

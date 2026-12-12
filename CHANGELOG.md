@@ -8,6 +8,14 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Roles from identity provider groups (ADR 0043): `auth.oidc.groupsClaim`
+  reads a user's groups at each sign-in (from the ID token, else
+  userinfo), and `group:<name>` grants roles wherever a user name goes:
+  org and unit admins, project owners, members, viewers and job roles,
+  Skill and McpServer owners. Memberships count for
+  `auth.oidc.groupsMaxAge` (24h) after the sign-in, for sessions and API
+  tokens alike, and every change is audited. `WhoAmI` and the new
+  `bloomery whoami` show the caller's groups.
 - Runner pools and placement (ADR 0042): `runsOn: {pool, labels}` on a
   project or an agent, script or foreach node places its tasks; a runner
   takes a task only from its own pool and when it declares every label.

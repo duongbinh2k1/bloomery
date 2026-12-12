@@ -163,13 +163,20 @@ const (
 	ownerProjectPrefix = "project:" // the owners of a project, e.g. project:shop
 )
 
-// isOwner reports whether actor is one of owners: listed by name, an
-// admin of a listed unit, or an owner of a listed project.
+// isOwner reports whether actor is one of owners: listed by name, in a
+// listed group (ADR 0043), an admin of a listed unit, or an owner of a
+// listed project.
 func (s *Service) isOwner(ctx context.Context, owners []string, actor string) (bool, error) {
-	if slices.Contains(owners, actor) {
+	sub, err := s.Subject(ctx, actor)
+	if err != nil {
+		return false, err
+	}
+	if sub.In(owners) {
 		return true, nil
 	}
-	if !slices.ContainsFunc(owners, func(o string) bool { return strings.Contains(o, ":") }) {
+	if !slices.ContainsFunc(owners, func(o string) bool {
+		return strings.HasPrefix(o, ownerUnitPrefix) || strings.HasPrefix(o, ownerProjectPrefix)
+	}) {
 		return false, nil
 	}
 	dir, err := s.Directory(ctx)
@@ -179,11 +186,11 @@ func (s *Service) isOwner(ctx context.Context, owners []string, actor string) (b
 	for _, o := range owners {
 		switch {
 		case strings.HasPrefix(o, ownerUnitPrefix):
-			if slices.Contains(dir.UnitAdmins[strings.TrimPrefix(o, ownerUnitPrefix)], actor) {
+			if sub.In(dir.UnitAdmins[strings.TrimPrefix(o, ownerUnitPrefix)]) {
 				return true, nil
 			}
 		case strings.HasPrefix(o, ownerProjectPrefix):
-			if slices.Contains(dir.Projects[strings.TrimPrefix(o, ownerProjectPrefix)].Owners, actor) {
+			if sub.In(dir.Projects[strings.TrimPrefix(o, ownerProjectPrefix)].Owners) {
 				return true, nil
 			}
 		}

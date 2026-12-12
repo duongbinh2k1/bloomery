@@ -8,10 +8,12 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"time"
 
 	"github.com/Masterminds/semver/v3"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/duongbinh2k1/bloomery/internal/authz"
 	"github.com/duongbinh2k1/bloomery/internal/policy"
 	"github.com/duongbinh2k1/bloomery/internal/schedule"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
@@ -29,6 +31,7 @@ type AdmissionHook interface {
 type admitter struct {
 	// actor applies the resource.
 	actor  string
+	now    time.Time
 	l      *loader
 	policy *policy.Registry
 	obj    api.Object
@@ -40,8 +43,11 @@ func (s *Service) admit(ctx context.Context, q *db.Queries, actor string, obj ap
 	if err != nil {
 		return reject(obj.Ref(), ReasonInvalid, "metadata.scope", "%v", err)
 	}
-	a := &admitter{actor: actor, l: &loader{q: q, pending: &obj}, policy: s.policy, obj: obj, scope: scope}
+	a := &admitter{actor: actor, now: s.now(), l: &loader{q: q, pending: &obj}, policy: s.policy, obj: obj, scope: scope}
 	if err := a.checkScopeExists(ctx); err != nil {
+		return err
+	}
+	if err := a.checkPrincipals(); err != nil {
 		return err
 	}
 	switch obj.Kind {
@@ -153,9 +159,16 @@ func (a *admitter) project(ctx context.Context) error {
 		layers = append(layers, packLayer(use.Name))
 	}
 	problems = append(problems, checkSchedules(spec.Schedules)...)
-	if len(spec.Schedules) > 0 && !spec.IsMember(a.actor) {
-		problems = append(problems, Problem{Path: "spec.schedules", Message: fmt.Sprintf(
-			"scheduled runs start as the user who applies the project (ADR 0036), and %s is not a member of it: add them to owners or members", a.actor)})
+	if len(spec.Schedules) > 0 {
+		groups, err := groupsOf(ctx, a.l.q, a.actor, a.now)
+		if err != nil {
+			return err
+		}
+		roles := authz.ProjectRoles{Owners: spec.Owners, Members: spec.Members, JobRoles: spec.JobRoles}
+		if !roles.IsMember(authz.Subject{ID: a.actor, Groups: groups}) {
+			problems = append(problems, Problem{Path: "spec.schedules", Message: fmt.Sprintf(
+				"scheduled runs start as the user who applies the project (ADR 0036), and %s is not a member of it: add them to owners or members", a.actor)})
+		}
 	}
 	if len(problems) > 0 {
 		return &AdmissionError{Ref: ref, Reason: reason, Problems: problems}

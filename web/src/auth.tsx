@@ -7,6 +7,8 @@ export interface Me {
   user: string;
   method: string;
   orgAdmin: boolean;
+  /** Identity provider groups the user is in now (ADR 0043). */
+  groups: string[];
 }
 
 const MeContext = createContext<Me | null>(null);

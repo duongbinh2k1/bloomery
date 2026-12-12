@@ -64,7 +64,9 @@ type WhoAmIResponse struct {
 	// static, apiToken, session, or none (authentication disabled).
 	Method string `protobuf:"bytes,2,opt,name=method,proto3" json:"method,omitempty"`
 	// True for org-admins: the UI shows the runner and admin pages.
-	OrgAdmin      bool `protobuf:"varint,3,opt,name=org_admin,json=orgAdmin,proto3" json:"org_admin,omitempty"`
+	OrgAdmin bool `protobuf:"varint,3,opt,name=org_admin,json=orgAdmin,proto3" json:"org_admin,omitempty"`
+	// Identity provider groups the caller is in now (ADR 0043).
+	Groups        []string `protobuf:"bytes,4,rep,name=groups,proto3" json:"groups,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -118,6 +120,13 @@ func (x *WhoAmIResponse) GetOrgAdmin() bool {
 		return x.OrgAdmin
 	}
 	return false
+}
+
+func (x *WhoAmIResponse) GetGroups() []string {
+	if x != nil {
+		return x.Groups
+	}
+	return nil
 }
 
 type APIToken struct {
@@ -475,11 +484,12 @@ var File_bloomery_v1_auth_proto protoreflect.FileDescriptor
 const file_bloomery_v1_auth_proto_rawDesc = "" +
 	"\n" +
 	"\x16bloomery/v1/auth.proto\x12\vbloomery.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x0f\n" +
-	"\rWhoAmIRequest\"Y\n" +
+	"\rWhoAmIRequest\"q\n" +
 	"\x0eWhoAmIResponse\x12\x12\n" +
 	"\x04user\x18\x01 \x01(\tR\x04user\x12\x16\n" +
 	"\x06method\x18\x02 \x01(\tR\x06method\x12\x1b\n" +
-	"\torg_admin\x18\x03 \x01(\bR\borgAdmin\"\x9d\x02\n" +
+	"\torg_admin\x18\x03 \x01(\bR\borgAdmin\x12\x16\n" +
+	"\x06groups\x18\x04 \x03(\tR\x06groups\"\x9d\x02\n" +
 	"\bAPIToken\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x129\n" +

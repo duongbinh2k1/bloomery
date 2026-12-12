@@ -93,9 +93,10 @@ func TestResolveConfig(t *testing.T) {
 		},
 		{
 			name: "oidc alone configures auth",
-			file: "database: {url: postgres://file}\nauth: {oidc: {issuer: 'https://idp', clientId: ui, redirectUrl: 'https://b/auth/callback'}, tokenLogin: true, sessionTTL: 2h}\n",
+			file: "database: {url: postgres://file}\nauth: {oidc: {issuer: 'https://idp', clientId: ui, redirectUrl: 'https://b/auth/callback', groupsClaim: groups, groupsMaxAge: 8h}, tokenLogin: true, sessionTTL: 2h}\n",
 			want: Config{Listen: DefaultListen, Database: DatabaseConfig{URL: "postgres://file"}, Auth: AuthConfig{
-				OIDC:       &authn.OIDCConfig{Issuer: "https://idp", ClientID: "ui", RedirectURL: "https://b/auth/callback"},
+				OIDC: &authn.OIDCConfig{Issuer: "https://idp", ClientID: "ui", RedirectURL: "https://b/auth/callback",
+					GroupsClaim: "groups", GroupsMaxAge: 8 * time.Hour},
 				TokenLogin: true, SessionTTL: 2 * time.Hour}},
 		},
 		{

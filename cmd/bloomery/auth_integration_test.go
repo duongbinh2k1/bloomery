@@ -6,8 +6,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/cookiejar"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -173,4 +176,78 @@ func TestUIIsPublicAPIIsNot(t *testing.T) {
 	require.Equal(t, http.StatusUnauthorized, status)
 	code, _ := get("/hooks/local/x")
 	require.Equal(t, http.StatusMethodNotAllowed, code, "webhook paths are not the UI")
+}
+
+// ADR 0043: groups seen at OIDC sign-in grant the roles bound to
+// group:<name>, for sessions and API tokens alike, until groupsMaxAge.
+func TestOIDCGroupsGrantRoles(t *testing.T) {
+	idp := oidctest.New("bloomery-ui")
+	t.Cleanup(idp.Close)
+	addr := freeAddr(t)
+	base, _ := startServerWith(t, func(sc *serveConfig) {
+		sc.Listen = addr
+		sc.OIDC = &authn.OIDCConfig{Issuer: idp.URL, ClientID: "bloomery-ui", RedirectURL: "http://" + addr + "/auth/callback",
+			GroupsClaim: "groups", GroupsMaxAge: 3 * time.Second}
+	})
+	t.Setenv("BLOOMERY_SERVER", base)
+	fixtures := filepath.Join(t.TempDir(), "org.yaml")
+	require.NoError(t, os.WriteFile(fixtures, []byte("apiVersion: bloomery.dev/v1alpha1\nkind: Organization\n"+
+		"metadata: {name: acme}\nspec: {admins: [admin, 'group:/platform']}\n"), 0o600))
+	mustCLI(t, "apply", "-f", fixtures)
+
+	signIn := func(claims map[string]any) *authClient {
+		idp.SignInAs(claims)
+		c := newAuthClient(t, base)
+		resp, err := c.http.Get(base + "/auth/login") //nolint:noctx // test
+		require.NoError(t, err)
+		_ = resp.Body.Close()
+		require.Equal(t, http.StatusOK, resp.StatusCode)
+		return c
+	}
+
+	// Groups from the ID token.
+	ana := signIn(map[string]any{"preferred_username": "ana", "groups": []any{"/platform", "/dev", "/dev"}})
+	status, me := ana.whoami(nil)
+	require.Equal(t, http.StatusOK, status, me)
+	require.Equal(t, []any{"/dev", "/platform"}, me["groups"])
+	require.Equal(t, true, me["orgAdmin"], "an org-admin through group:/platform")
+
+	// An API token carries the same groups.
+	status, created := ana.call("bloomery.v1.AuthService/CreateAPIToken", `{"name":"ci","ttlDays":7}`, nil)
+	require.Equal(t, http.StatusOK, status, created)
+	bearer := map[string]string{"Authorization": "Bearer " + created["token"].(string)}
+	status, me = newAuthClient(t, base).whoami(bearer)
+	require.Equal(t, http.StatusOK, status)
+	require.Equal(t, true, me["orgAdmin"])
+	t.Setenv(envToken, created["token"].(string))
+	require.Contains(t, mustCLI(t, "whoami"), "groups:    /dev, /platform\n")
+
+	// The claim only in userinfo; and names match exactly.
+	idp.UserInfo(map[string]any{"groups": []any{"/Platform"}})
+	bo := signIn(map[string]any{"preferred_username": "bo"})
+	_, me = bo.whoami(nil)
+	require.Equal(t, []any{"/Platform"}, me["groups"])
+	require.Nil(t, me["orgAdmin"])
+
+	// Signing in again replaces the groups.
+	ana = signIn(map[string]any{"preferred_username": "ana", "groups": "/dev"})
+	_, me = ana.whoami(nil)
+	require.Equal(t, []any{"/dev"}, me["groups"])
+	require.Nil(t, me["orgAdmin"], "removed from /platform in the provider")
+
+	// Memberships end after groupsMaxAge without a new sign-in.
+	signIn(map[string]any{"preferred_username": "ana", "groups": []any{"/platform"}})
+	_, me = newAuthClient(t, base).whoami(bearer)
+	require.Equal(t, true, me["orgAdmin"])
+	require.Eventually(t, func() bool {
+		_, me = newAuthClient(t, base).whoami(bearer)
+		return me["orgAdmin"] == nil && me["groups"] == nil
+	}, 10*time.Second, 200*time.Millisecond)
+
+	// A malformed claim fails the sign-in.
+	idp.SignInAs(map[string]any{"preferred_username": "cy", "groups": []any{1}})
+	resp, err := newAuthClient(t, base).http.Get(base + "/auth/login") //nolint:noctx // test
+	require.NoError(t, err)
+	_ = resp.Body.Close()
+	require.Equal(t, http.StatusForbidden, resp.StatusCode)
 }

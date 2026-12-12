@@ -441,6 +441,14 @@ type TrackerIssue struct {
 	UpdatedAt     pgtype.Timestamptz
 }
 
+type UserGroup struct {
+	UserID    string
+	GroupName string
+	Source    string
+	SyncedAt  pgtype.Timestamptz
+	ExpiresAt pgtype.Timestamptz
+}
+
 type WebhookDelivery struct {
 	ID            int64
 	OutboxID      int64

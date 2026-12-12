@@ -5,10 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/duongbinh2k1/bloomery/internal/authz"
+	"github.com/duongbinh2k1/bloomery/internal/store/db"
 	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
@@ -63,6 +66,26 @@ func (s *Service) Directory(ctx context.Context) (authz.Directory, error) {
 			Members: spec.Members, Viewers: spec.Viewers, JobRoles: spec.JobRoles}
 	}
 	return dir, nil
+}
+
+// Groups are the identity provider groups user is in now (ADR 0043). It
+// implements authz.DirectorySource.
+func (s *Service) Groups(ctx context.Context, user string) ([]string, error) {
+	return groupsOf(ctx, s.store.Queries(), user, s.now())
+}
+
+// Subject is user with the groups they are in now.
+func (s *Service) Subject(ctx context.Context, user string) (authz.Subject, error) {
+	groups, err := s.Groups(ctx, user)
+	return authz.Subject{ID: user, Groups: groups}, err
+}
+
+func groupsOf(ctx context.Context, q *db.Queries, user string, now time.Time) ([]string, error) {
+	groups, err := q.ActiveUserGroups(ctx, db.ActiveUserGroupsParams{UserID: user, Now: pgtype.Timestamptz{Time: now, Valid: true}})
+	if err != nil {
+		return nil, fmt.Errorf("load groups of %s: %w", user, err)
+	}
+	return groups, nil
 }
 
 // listLive returns every live resource of kind, in all scopes.

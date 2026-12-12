@@ -44,6 +44,13 @@ type OIDCConfig struct {
 	// UsernameClaim is the ID token claim used as the user id in
 	// resources (default preferred_username).
 	UsernameClaim string `yaml:"usernameClaim" json:"usernameClaim"`
+	// GroupsClaim names the claim listing the user's groups (ADR 0043);
+	// unset, groups are not read. When the ID token lacks it the userinfo
+	// endpoint is asked.
+	GroupsClaim string `yaml:"groupsClaim" json:"groupsClaim"`
+	// GroupsMaxAge is how long groups seen at a sign-in count (default
+	// 24h): a membership removed in the provider ends within it.
+	GroupsMaxAge time.Duration `yaml:"groupsMaxAge" json:"groupsMaxAge"`
 }
 
 // WebConfig configures the /auth/ endpoints.
@@ -66,6 +73,7 @@ type Web struct {
 	oauth    *oauth2.Config // without the client secret
 	secret   plugin.SecretVar
 	verifier *oidc.IDTokenVerifier
+	provider *oidc.Provider
 	claim    string
 	secure   bool
 }
@@ -93,7 +101,11 @@ func NewWeb(ctx context.Context, cfg WebConfig) (*Web, error) {
 		if _, err := w.clientSecret(ctx); err != nil {
 			return nil, err
 		}
+		if c.GroupsMaxAge < 0 {
+			return nil, errors.New("auth.oidc: groupsMaxAge must not be negative")
+		}
 		w.verifier = p.Verifier(&oidc.Config{ClientID: c.ClientID})
+		w.provider = p
 		w.claim = orDefault(c.UsernameClaim, "preferred_username")
 		w.secure = strings.HasPrefix(c.RedirectURL, "https://")
 	}
@@ -227,6 +239,15 @@ func (w *Web) callback(rw http.ResponseWriter, r *http.Request) {
 		fail(http.StatusForbidden, fmt.Sprintf("claim %s is not a valid user id", w.claim), nil)
 		return
 	}
+	groups, err := w.groups(r.Context(), user, claims, tok)
+	if err != nil {
+		fail(http.StatusForbidden, "groups claim", err)
+		return
+	}
+	if err := w.syncGroups(r.Context(), user, groups); err != nil {
+		fail(http.StatusInternalServerError, "groups", err)
+		return
+	}
 	if err := w.startSession(rw, r, user, "oidc"); err != nil {
 		fail(http.StatusInternalServerError, "session", err)
 		return
@@ -278,6 +299,59 @@ func (w *Web) logout(rw http.ResponseWriter, r *http.Request) {
 
 func (w *Web) secureFor(r *http.Request) bool {
 	return w.secure || r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
+}
+
+// groups are the groups this sign-in shows for user (ADR 0043); nil when
+// groups are not configured.
+func (w *Web) groups(ctx context.Context, user string, claims map[string]any, tok *oauth2.Token) ([]string, error) {
+	c := w.cfg.OIDC
+	if c.GroupsClaim == "" {
+		return nil, nil
+	}
+	groups, ok, err := groupsClaim(claims, c.GroupsClaim)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		// Providers leave the claim out for a user in no groups, or put it
+		// in userinfo only. Without an answer there the user has no groups:
+		// groups only grant roles, so this fails safe.
+		if groups, err = w.userinfoGroups(ctx, tok); err != nil {
+			w.cfg.Log.WarnContext(ctx, "groups claim not in the ID token or userinfo", "user", user, "claim", c.GroupsClaim, "error", err)
+			groups = nil
+		}
+	}
+	return groups, nil
+}
+
+// syncGroups stores user's groups for groupsMaxAge.
+func (w *Web) syncGroups(ctx context.Context, user string, groups []string) error {
+	c := w.cfg.OIDC
+	if c.GroupsClaim == "" {
+		return nil
+	}
+	maxAge := c.GroupsMaxAge
+	if maxAge == 0 {
+		maxAge = DefaultGroupsMaxAge
+	}
+	dropped, err := w.cfg.Credentials.SyncGroups(ctx, user, GroupSourceOIDC, groups, w.cfg.Credentials.now().Add(maxAge))
+	if dropped > 0 {
+		w.cfg.Log.WarnContext(ctx, "too many groups at sign-in; the rest are ignored", "user", user, "kept", MaxGroups, "dropped", dropped)
+	}
+	return err
+}
+
+func (w *Web) userinfoGroups(ctx context.Context, tok *oauth2.Token) ([]string, error) {
+	info, err := w.provider.UserInfo(ctx, oauth2.StaticTokenSource(tok))
+	if err != nil {
+		return nil, fmt.Errorf("userinfo: %w", err)
+	}
+	var claims map[string]any
+	if err := info.Claims(&claims); err != nil {
+		return nil, fmt.Errorf("userinfo claims: %w", err)
+	}
+	groups, _, err := groupsClaim(claims, w.cfg.OIDC.GroupsClaim)
+	return groups, err
 }
 
 func (w *Web) startSession(rw http.ResponseWriter, r *http.Request, user, method string) error {

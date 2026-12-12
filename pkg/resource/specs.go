@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"slices"
 
 	"github.com/gowebpki/jcs"
 )
@@ -70,20 +69,6 @@ type ProjectChat struct {
 	// Channel is the provider's channel id (for Slack, C0123456789; the
 	// app must be a member of it).
 	Channel string `json:"channel" jsonschema:"required,maxLength=80,pattern=^[A-Za-z0-9][A-Za-z0-9_.-]*$"`
-}
-
-// IsMember reports whether user may run work in the project: an owner,
-// member or job-role holder (DESIGN §11.2).
-func (p ProjectSpec) IsMember(user string) bool {
-	if slices.Contains(p.Owners, user) || slices.Contains(p.Members, user) {
-		return true
-	}
-	for _, users := range p.JobRoles {
-		if slices.Contains(users, user) {
-			return true
-		}
-	}
-	return false
 }
 
 // Schedule starts a workflow of the project on a cron schedule (ADR 0036).

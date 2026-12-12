@@ -33,6 +33,8 @@ message WhoAmIResponse {
   string method = 2;
   // True for org-admins: the UI shows the runner and admin pages.
   bool org_admin = 3;
+  // Identity provider groups the caller is in now (ADR 0043).
+  repeated string groups = 4;
 }
 
 message APIToken {

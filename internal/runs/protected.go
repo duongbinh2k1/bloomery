@@ -59,13 +59,17 @@ func (s *Service) reviewRole(ctx context.Context, actor string, row db.Run, snap
 			"separation of duties: %s cannot review protected changes made by an agent working for them", actor)
 	}
 	pack := resource.SourcePack(snap.WorkflowSource)
+	sub, err := s.resources.Subject(ctx, actor)
+	if err != nil {
+		return "", err
+	}
 	var held []string
 	for _, role := range r.Roles {
 		holders, err := s.roleHolders(ctx, row.Project, pack, role)
 		if err != nil {
 			return "", err
 		}
-		if slices.Contains(holders, actor) {
+		if sub.In(holders) {
 			held = append(held, role)
 		}
 	}

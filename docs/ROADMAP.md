@@ -26,6 +26,8 @@ governed.
   and issue text reaches agents marked as untrusted, never shell commands.
 - Runner pools: tasks stay on runners in a project's network zone or with
   the right hardware, enforced by policy.
+- Roles from identity provider groups: `group:<name>` in admins, owners,
+  members and job roles, refreshed at each OIDC sign-in.
 - The declarative `cli` harness, to run any agent CLI with a headless
   mode.
 - Workflows shipped in packs, and a starter pack (`fix-issue`).
@@ -44,8 +46,8 @@ governed.
 
 ### Planned
 
-- **Roles from IdP groups.** Job roles, owners and admins from OIDC
-  groups, then SCIM deprovisioning.
+- **SCIM.** The identity provider pushes users and groups, and
+  deactivating a user revokes their sessions and tokens.
 - **Subflows.** A workflow step that runs another workflow, for chains
   from an epic to features and for shared steps such as a security
   review.

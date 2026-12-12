@@ -11,6 +11,8 @@ import (
 )
 
 type Querier interface {
+	// The groups user is in now, from every source (ADR 0043).
+	ActiveUserGroups(ctx context.Context, arg ActiveUserGroupsParams) ([]string, error)
 	AddNodeCost(ctx context.Context, arg AddNodeCostParams) error
 	AddRunCost(ctx context.Context, arg AddRunCostParams) (pgtype.UUID, error)
 	CancelTask(ctx context.Context, arg CancelTaskParams) (int64, error)
@@ -56,6 +58,7 @@ type Querier interface {
 	// A user has at most one outstanding code per provider; expired codes of
 	// anyone are dropped along the way.
 	DeleteLinkCodesOf(ctx context.Context, arg DeleteLinkCodesOfParams) error
+	DeleteUserGroupsBySource(ctx context.Context, arg DeleteUserGroupsBySourceParams) error
 	DeleteWakeup(ctx context.Context, runID pgtype.UUID) error
 	// Waiting human nodes of running runs in projects with spec.chat that have
 	// no message yet.
@@ -136,6 +139,7 @@ type Querier interface {
 	InsertTask(ctx context.Context, arg InsertTaskParams) (Task, error)
 	InsertTaskLog(ctx context.Context, arg InsertTaskLogParams) error
 	InsertTrackerIssue(ctx context.Context, arg InsertTrackerIssueParams) error
+	InsertUserGroups(ctx context.Context, arg InsertUserGroupsParams) error
 	LastAudit(ctx context.Context, orgID pgtype.UUID) (LastAuditRow, error)
 	LastAuditCheckpoint(ctx context.Context, orgID pgtype.UUID) (AuditCheckpoint, error)
 	LastAuditHash(ctx context.Context, orgID pgtype.UUID) ([]byte, error)
@@ -262,6 +266,9 @@ type Querier interface {
 	UpsertServerKey(ctx context.Context, arg UpsertServerKeyParams) error
 	// Keeps the earliest due time when a wakeup already exists.
 	UpsertWakeup(ctx context.Context, arg UpsertWakeupParams) error
+	UserGroupsBySource(ctx context.Context, arg UserGroupsBySourceParams) ([]string, error)
+	// Users with an unexpired membership of any of groups.
+	UsersInGroups(ctx context.Context, arg UsersInGroupsParams) ([]string, error)
 }
 
 var _ Querier = (*Queries)(nil)

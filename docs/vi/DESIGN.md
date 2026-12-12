@@ -585,6 +585,7 @@ for field in effective.mandatory:
 - Token API cá nhân và token service account đều có scope và hạn dùng.
 - **v0.1 (ADR 0011):** một users file chứa user tĩnh kèm bearer token (`Authorization: Bearer`); `bloomery dev` tự sinh file này với token ngẫu nhiên ở `.bloomery/users.yaml`. User được đánh dấu `org-admin` trong file dùng để khởi tạo một bản cài đặt trống. `bloomery server` không chạy nếu chưa có users file hoặc chưa tắt xác thực một cách tường minh.
 - **Cách hiện thực (M8, ADR 0021):** ngoài token trong users file, server nhận personal API token (`blp_…`, `AuthService.CreateAPIToken|ListAPITokens|RevokeAPIToken`, mặc định 30 ngày, tối đa 365) và session trình duyệt (cookie `bloomery_session`, lưu phía server, mặc định 12 giờ). Đăng nhập OIDC dùng authorization code flow với PKCE và nonce qua `/auth/login` và `/auth/callback`; user id lấy từ `usernameClaim` (mặc định `preferred_username`). Cookie chỉ xác thực request POST có content type Connect/JSON/proto và `Origin` khớp (chống CSRF). `auth.tokenLogin` (bật trong `bloomery dev`) cho trình duyệt đăng nhập bằng cách dán token. `AuthService.WhoAmI` trả về user, cách đăng nhập và có phải org-admin không.
+- **Nhóm (ADR 0043):** khi đặt `auth.oidc.groupsClaim`, mỗi lần đăng nhập OIDC đọc các nhóm của user (từ ID token, nếu không có thì từ userinfo) vào `user_groups`, thay cho các nhóm trước đó của user đó, kèm một bản ghi audit và event `dev.bloomery.user.groups.synced` khi có thay đổi. Một membership có hiệu lực trong `auth.oidc.groupsMaxAge` (mặc định 24h) kể từ lần đăng nhập ghi nhận nó, bất kể sau đó user dùng credential nào (phiên, API token, run theo lịch, duyệt qua chat). `WhoAmI` trả về danh sách nhóm này. SCIM provisioning đã được lên kế hoạch.
 - Runner dùng **credential riêng của runner**, lấy được bằng join token dùng một lần. Credential gắn với public key Ed25519 của runner.
 - **Liên kết danh tính SCM (ADR 0029):** mỗi user liên kết một login cho mỗi provider SCM bằng cách chứng minh kiểm soát cả hai phía: `IdentityService.CreateLinkCode` (CLI `bloomery identity link github --login L`) trả về một mã dùng một lần gắn với user, provider và login đó (15 phút, server chỉ lưu sha256), rồi người đó dùng chính login ấy comment `/bloomery link <mã>` trên một issue của repo đã kết nối. Sender của webhook đã xác thực phải đúng login đó. Mỗi login thuộc tối đa một user. `ListLinks` liệt kê liên kết của mình (của mọi người nếu là org-admin và đặt `all`); `Unlink` gỡ liên kết của mình, org-admin gỡ được của bất kỳ ai nhưng không bao giờ tạo hộ. Việc liên kết và gỡ đều có audit (`identity.link`, `identity.unlink`) và event.
 
@@ -597,7 +598,7 @@ for field in effective.mandatory:
 
 Quy tắc:
 - Admin xem được mọi thứ trong scope nhưng **không được chạy hay duyệt node** nếu không có job role tương ứng.
-- **Nơi lưu gán quyền (v0.1):** `Organization.spec.admins`, `Unit.spec.admins` (áp cho cả cây con), `Project.spec.owners/members/viewers`; ai có tên trong `Project.spec.jobRoles` được tính là member.
+- **Nơi lưu gán quyền (v0.1):** `Organization.spec.admins`, `Unit.spec.admins` (áp cho cả cây con), `Project.spec.owners/members/viewers`; ai có tên trong `Project.spec.jobRoles` được tính là member. Mỗi mục là một user id hoặc `group:<tên>`, khớp với mọi user hiện thuộc nhóm đó trên identity provider theo đúng tên (ADR 0043); `owners` của Skill và McpServer cũng nhận dạng này. Thông báo duyệt qua chat chỉ tới được những thành viên nhóm mà Bloomery đã thấy đăng nhập.
 - **Luật mặc định:** user đã xác thực được đọc cấu hình. Apply cần quyền admin trên scope đó, hoặc project-owner với resource thuộc project (bản thân Project do admin của unit quản lý). Khởi chạy run, gửi signal và quyết định duyệt cần là member của project. Hủy run cần quyền admin, project-owner, hoặc là người khởi chạy run.
 - Engine authz dạng hàm `Authorize(subject, action, resource) (bool, reason)`. Hiện thực mặc định viết trong code. Interface cho phép thay bằng OpenFGA hoặc Cedar qua plugin (v0.2).
 
@@ -1245,7 +1246,8 @@ auth:
   usersFile: /etc/bloomery/users.yaml   # v0.1: user tĩnh + bearer token (ADR 0011)
   # disabled: true                      # chỉ để thử cục bộ; bắt buộc có usersFile, oidc hoặc disabled
   oidc: {issuer: "https://idp.example.com", clientId: bloomery, clientSecretEnv: BLOOMERY_OIDC_CLIENT_SECRET,
-         redirectUrl: "https://bloomery.example.com/auth/callback", usernameClaim: preferred_username}   # ADR 0021
+         redirectUrl: "https://bloomery.example.com/auth/callback", usernameClaim: preferred_username,   # ADR 0021
+         groupsClaim: groups, groupsMaxAge: 24h}   # ADR 0043; không đặt groupsClaim thì không đọc nhóm
   sessionTTL: 12h                       # mặc định
   tokenLogin: false                     # mặc định; `bloomery dev` bật lên
 signer: {plugin: file, config: {path: /var/lib/bloomery/server.key}}   # mặc định: {plugin: file, config: {path: .bloomery/server-key.pem, create: true}}
@@ -1416,6 +1418,7 @@ Ghi trong `docs/adr/NNNN-<tên>.md` theo mẫu: Context, Decision, Consequences,
 | 0040 | Protected path từ chính sách, duyệt thay vì thất bại |
 | 0041 | Run khởi chạy từ nội dung không tin cậy |
 | 0042 | Runner pool và nơi chạy task |
+| 0043 | Vai trò từ nhóm của identity provider |
 
 ---
 

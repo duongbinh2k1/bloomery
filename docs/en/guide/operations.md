@@ -495,6 +495,51 @@ short-lived and need no rotation.
 init --file new.yaml`, or edit the file) and restart. With OIDC, personal
 API tokens are revoked through `AuthService.RevokeAPIToken`.
 
+## Roles from identity provider groups
+
+Instead of listing people in every project, bind roles to the groups
+your identity provider already has (ADR 0043). Tell the server which
+claim holds them:
+
+```yaml
+auth:
+  oidc:
+    issuer: https://idp.example.com
+    clientId: bloomery
+    redirectUrl: https://bloomery.example.com/auth/callback
+    groupsClaim: groups      # read from the ID token, else from userinfo
+    groupsMaxAge: 24h        # default
+```
+
+Then use `group:<name>` wherever a user name goes: org and unit
+`admins`, a project's `owners`, `members`, `viewers` and `jobRoles`, and
+the `owners` of a Skill or McpServer.
+
+```yaml
+kind: Project
+metadata: {name: core-gl, scope: unit/payments}
+spec:
+  owners: [group:payments-leads]
+  jobRoles:
+    Dev: [group:core-devs, ana]
+    QA: [group:qa]
+```
+
+- **Names match exactly**, as the provider sends them. Keycloak sends
+  `/team` with a slash when full group paths are on; Entra ID sends group
+  object ids unless the app is set to send names. `bloomery whoami` (or
+  the tooltip on your name in the UI) shows the groups Bloomery sees.
+- **Groups are refreshed at each sign-in** and count for `groupsMaxAge`
+  after it, for the browser session and for API tokens alike. Someone
+  removed from a group in the provider loses its roles within that time;
+  someone who only uses an API token must sign in again within it to keep
+  roles that come from groups. Roles given by user name do not expire.
+- Entra ID leaves the claim out when a user is in too many groups
+  (overage), and Bloomery does not follow it: limit the claim to groups
+  assigned to the application.
+- Every change of a user's groups is audited (`user.groups.sync`) and
+  emitted as `dev.bloomery.user.groups.synced`.
+
 ## Runner pools
 
 By default every runner joins pool `default` and takes any task. To keep

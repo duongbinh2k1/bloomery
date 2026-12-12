@@ -26,6 +26,7 @@ type Provider struct {
 	key      *rsa.PrivateKey
 	mu       sync.Mutex
 	user     map[string]any
+	info     map[string]any
 	codes    map[string]grant
 }
 
@@ -46,6 +47,7 @@ func New(clientID string) *Provider {
 	mux.HandleFunc("/jwks", p.jwks)
 	mux.HandleFunc("/authorize", p.authorize)
 	mux.HandleFunc("/token", p.token)
+	mux.HandleFunc("/userinfo", p.userinfo)
 	p.Server = httptest.NewServer(mux)
 	return p
 }
@@ -57,6 +59,27 @@ func (p *Provider) SignInAs(claims map[string]any) {
 	p.user = claims
 }
 
+// UserInfo sets the claims the userinfo endpoint returns besides sub.
+func (p *Provider) UserInfo(claims map[string]any) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.info = claims
+}
+
+func (p *Provider) userinfo(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Authorization") != "Bearer at" {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	claims := map[string]any{"sub": "subject-1"}
+	for k, v := range p.info {
+		claims[k] = v
+	}
+	writeJSON(w, claims)
+}
+
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(v)
@@ -64,7 +87,7 @@ func writeJSON(w http.ResponseWriter, v any) {
 
 func (p *Provider) discovery(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, map[string]any{"issuer": p.URL, "authorization_endpoint": p.URL + "/authorize",
-		"token_endpoint": p.URL + "/token", "jwks_uri": p.URL + "/jwks", "id_token_signing_alg_values_supported": []string{"RS256"},
+		"token_endpoint": p.URL + "/token", "userinfo_endpoint": p.URL + "/userinfo", "jwks_uri": p.URL + "/jwks", "id_token_signing_alg_values_supported": []string{"RS256"},
 		"response_types_supported": []string{"code"}, "subject_types_supported": []string{"public"}})
 }
 

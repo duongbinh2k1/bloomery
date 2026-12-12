@@ -38,7 +38,16 @@ func (h *AuthHandler) WhoAmI(ctx context.Context, _ *connect.Request[bloomeryv1.
 		}
 		admin = d.Allowed
 	}
-	return connect.NewResponse(&bloomeryv1.WhoAmIResponse{User: sub.ID, Method: authn.MethodFrom(ctx), OrgAdmin: admin}), nil
+	var groups []string
+	if h.creds != nil {
+		g, err := h.creds.Groups(ctx, sub.ID)
+		if err != nil {
+			h.log.ErrorContext(ctx, "whoami groups", "error", err)
+			return nil, connect.NewError(connect.CodeInternal, errors.New("load groups"))
+		}
+		groups = g
+	}
+	return connect.NewResponse(&bloomeryv1.WhoAmIResponse{User: sub.ID, Method: authn.MethodFrom(ctx), OrgAdmin: admin, Groups: groups}), nil
 }
 
 func (h *AuthHandler) needCreds() error {

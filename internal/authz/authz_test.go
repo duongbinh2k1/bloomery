@@ -67,11 +67,51 @@ func TestEvaluate(t *testing.T) {
 }
 
 type fakeSource struct {
-	dir Directory
-	err error
+	dir    Directory
+	groups map[string][]string
+	err    error
 }
 
 func (f fakeSource) Directory(context.Context) (Directory, error) { return f.dir, f.err }
+
+func (f fakeSource) Groups(_ context.Context, user string) ([]string, error) {
+	return f.groups[user], nil
+}
+
+func TestGroupsHoldRoles(t *testing.T) {
+	dir := Directory{
+		OrgAdmins:  []string{"group:platform"},
+		UnitAdmins: map[string][]string{"pay": {"group:/pay-leads"}},
+		Projects: map[string]ProjectRoles{"core": {UnitPath: []string{"pay"}, Owners: []string{"group:core-owners"},
+			Viewers: []string{"group:auditors"}, JobRoles: map[string][]string{"Dev": {"group:core-devs"}}}},
+	}
+	r := RBAC{Source: fakeSource{dir: dir, groups: map[string][]string{
+		"ana": {"platform"}, "lee": {"/pay-leads"}, "dev": {"core-devs"}, "own": {"core-owners"},
+		"aud": {"auditors"}, "eve": {"Platform", "core"}}}}
+	cases := []struct {
+		user   string
+		action Action
+		target Target
+		allow  bool
+	}{
+		{"ana", ActionRunnerAdmin, Target{Scope: "org"}, true},
+		{"lee", ActionResourceApply, Target{Kind: "Policy", Scope: "project/core"}, true},
+		{"dev", ActionRunStart, Target{Scope: "project/core"}, true},
+		{"own", ActionRunBudget, Target{Scope: "project/core"}, true},
+		{"aud", ActionRunRead, Target{Scope: "project/core"}, true},
+		{"aud", ActionRunStart, Target{Scope: "project/core"}, false},
+		// Names match exactly, and a group is not a user.
+		{"eve", ActionRunnerAdmin, Target{Scope: "org"}, false},
+		{"eve", ActionRunStart, Target{Scope: "project/core"}, false},
+	}
+	for _, c := range cases {
+		d, err := r.Authorize(t.Context(), Subject{ID: c.user}, c.action, c.target)
+		require.NoError(t, err)
+		require.Equalf(t, c.allow, d.Allowed, "%s %s %s: %s", c.user, c.action, c.target, d.Reason)
+	}
+	require.True(t, Subject{ID: "x", Groups: []string{"a"}}.In([]string{"y", "group:a"}))
+	require.False(t, Subject{ID: "a"}.In([]string{"group:a"}))
+}
 
 func TestRBACBootstrapAdmins(t *testing.T) {
 	r := RBAC{Source: fakeSource{dir: Directory{}}, OrgAdmins: []string{"admin"}}

@@ -11,12 +11,58 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const activeUserGroups = `-- name: ActiveUserGroups :many
+SELECT DISTINCT group_name FROM user_groups
+WHERE user_id = $1 AND (expires_at IS NULL OR expires_at > $2)
+ORDER BY group_name
+`
+
+type ActiveUserGroupsParams struct {
+	UserID string
+	Now    pgtype.Timestamptz
+}
+
+// The groups user is in now, from every source (ADR 0043).
+func (q *Queries) ActiveUserGroups(ctx context.Context, arg ActiveUserGroupsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, activeUserGroups, arg.UserID, arg.Now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var group_name string
+		if err := rows.Scan(&group_name); err != nil {
+			return nil, err
+		}
+		items = append(items, group_name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteExpiredSessions = `-- name: DeleteExpiredSessions :exec
 DELETE FROM sessions WHERE expires_at < $1
 `
 
 func (q *Queries) DeleteExpiredSessions(ctx context.Context, before pgtype.Timestamptz) error {
 	_, err := q.db.Exec(ctx, deleteExpiredSessions, before)
+	return err
+}
+
+const deleteUserGroupsBySource = `-- name: DeleteUserGroupsBySource :exec
+DELETE FROM user_groups WHERE user_id = $1 AND source = $2
+`
+
+type DeleteUserGroupsBySourceParams struct {
+	UserID string
+	Source string
+}
+
+func (q *Queries) DeleteUserGroupsBySource(ctx context.Context, arg DeleteUserGroupsBySourceParams) error {
+	_, err := q.db.Exec(ctx, deleteUserGroupsBySource, arg.UserID, arg.Source)
 	return err
 }
 
@@ -128,6 +174,31 @@ func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) er
 	return err
 }
 
+const insertUserGroups = `-- name: InsertUserGroups :exec
+INSERT INTO user_groups (user_id, group_name, source, synced_at, expires_at)
+SELECT $1, g, $2, $3, $4
+FROM unnest($5::text[]) AS g
+`
+
+type InsertUserGroupsParams struct {
+	UserID    string
+	Source    string
+	SyncedAt  pgtype.Timestamptz
+	ExpiresAt pgtype.Timestamptz
+	Groups    []string
+}
+
+func (q *Queries) InsertUserGroups(ctx context.Context, arg InsertUserGroupsParams) error {
+	_, err := q.db.Exec(ctx, insertUserGroups,
+		arg.UserID,
+		arg.Source,
+		arg.SyncedAt,
+		arg.ExpiresAt,
+		arg.Groups,
+	)
+	return err
+}
+
 const listAPITokens = `-- name: ListAPITokens :many
 SELECT id, user_id, name, digest, created_at, expires_at, revoked_at, last_used_at FROM api_tokens WHERE user_id = $1 ORDER BY created_at DESC, id
 `
@@ -226,4 +297,67 @@ type TouchAPITokenParams struct {
 func (q *Queries) TouchAPIToken(ctx context.Context, arg TouchAPITokenParams) error {
 	_, err := q.db.Exec(ctx, touchAPIToken, arg.Now, arg.ID, arg.StaleBefore)
 	return err
+}
+
+const userGroupsBySource = `-- name: UserGroupsBySource :many
+SELECT group_name FROM user_groups
+WHERE user_id = $1 AND source = $2
+ORDER BY group_name
+`
+
+type UserGroupsBySourceParams struct {
+	UserID string
+	Source string
+}
+
+func (q *Queries) UserGroupsBySource(ctx context.Context, arg UserGroupsBySourceParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, userGroupsBySource, arg.UserID, arg.Source)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var group_name string
+		if err := rows.Scan(&group_name); err != nil {
+			return nil, err
+		}
+		items = append(items, group_name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const usersInGroups = `-- name: UsersInGroups :many
+SELECT DISTINCT user_id FROM user_groups
+WHERE group_name = ANY($1::text[]) AND (expires_at IS NULL OR expires_at > $2)
+ORDER BY user_id
+`
+
+type UsersInGroupsParams struct {
+	Groups []string
+	Now    pgtype.Timestamptz
+}
+
+// Users with an unexpired membership of any of groups.
+func (q *Queries) UsersInGroups(ctx context.Context, arg UsersInGroupsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, usersInGroups, arg.Groups, arg.Now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var user_id string
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

@@ -145,7 +145,11 @@ func (s *Service) mayDecideHuman(ctx context.Context, actor string, row db.Run, 
 		if err != nil {
 			return err
 		}
-		if !slices.Contains(holders, actor) {
+		sub, err := s.resources.Subject(ctx, actor)
+		if err != nil {
+			return err
+		}
+		if !sub.In(holders) {
 			return reject(ref, resource.ReasonForbidden, "node_key", "%s does not hold job role %q required to decide %s", actor, spec.Approvers.Role, node.Key)
 		}
 	}
@@ -174,6 +178,28 @@ func previousNode(st engine.RunState, node engine.Node) (engine.Node, bool) {
 		}
 	}
 	return best, found
+}
+
+// roleMembers are the users a role list names, directly or through a
+// group they are in now (ADR 0043).
+func roleMembers(ctx context.Context, q *db.Queries, holders []string, now time.Time) ([]string, error) {
+	var users, groups []string
+	for _, h := range holders {
+		if g, ok := strings.CutPrefix(h, authz.GroupPrefix); ok {
+			groups = append(groups, g)
+		} else {
+			users = append(users, h)
+		}
+	}
+	if len(groups) > 0 {
+		in, err := q.UsersInGroups(ctx, db.UsersInGroupsParams{Groups: groups, Now: pgtype.Timestamptz{Time: now, Valid: true}})
+		if err != nil {
+			return nil, fmt.Errorf("look up group members: %w", err)
+		}
+		users = append(users, in...)
+	}
+	slices.Sort(users)
+	return slices.Compact(users), nil
 }
 
 // roleHolders resolves a job role in project. A role of a workflow shipped
