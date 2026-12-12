@@ -170,7 +170,7 @@ func (badResume) Resume(context.Context, sandbox.Sandbox, string, harness.RunReq
 func TestChecksLeaveTheWorkTreeAlone(t *testing.T) {
 	ctx := t.Context()
 	repo, base := bare(t)
-	g := newGit("Bloomery Runner", "runner@bloomery.invalid", "")
+	g := newGit("Bloomery Runner", "runner@bloomery.invalid", "", "")
 	ws, err := prepareWorkspace(ctx, g, filepath.Join(t.TempDir(), "task"), repo, "", base, "", "bloomery/run-1")
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(ws.Dir, ".gitignore"), []byte("ignored/\nREADME\n"), 0o600))

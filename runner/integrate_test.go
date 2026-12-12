@@ -54,7 +54,7 @@ func integrateExec(t *testing.T, test string) (*execution, *workspace, *uploads,
 	ctx := t.Context()
 	repo, base := bare(t)
 	storyBranches(t, repo)
-	g := newGit("Bloomery Runner", "runner@bloomery.invalid", "")
+	g := newGit("Bloomery Runner", "runner@bloomery.invalid", "", "")
 	mirror, err := g.mirror(ctx, t.TempDir(), repo)
 	require.NoError(t, err)
 	const runBranch = "bloomery/run-1"
@@ -143,7 +143,7 @@ func conflictExec(t *testing.T, step harnessmock.Step) (*execution, *workspace, 
 		gitT(t, w, "commit", "-q", "-m", "story "+story)
 		gitT(t, w, "push", "-q", "origin", "HEAD:refs/heads/story-"+story)
 	}
-	g := newGit("Bloomery Runner", "runner@bloomery.invalid", "")
+	g := newGit("Bloomery Runner", "runner@bloomery.invalid", "", "")
 	mirror, err := g.mirror(ctx, t.TempDir(), repo)
 	require.NoError(t, err)
 	const runBranch = "bloomery/run-1"

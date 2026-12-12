@@ -196,6 +196,13 @@ type outcome struct {
 	changes *evidence.Changes
 }
 
+// git authenticates with the lease's SCM token, as the user its provider
+// names (ADR 0061).
+func (x *execution) git() gitCmd {
+	c := x.lease.GetCredentials()
+	return newGit(x.r.cfg.GitAuthorName, x.r.cfg.GitAuthorEmail, c.GetScmToken(), c.GetScmTokenUser())
+}
+
 // run executes the pipeline (DESIGN §12.4; no signing before M5). The
 // sandbox and workspace are always removed.
 func (x *execution) run(ctx context.Context) (outcome, error) {
@@ -205,7 +212,7 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 			x.log.WarnContext(ctx, "remove workspace", "error", err)
 		}
 	}()
-	git := newGit(x.r.cfg.GitAuthorName, x.r.cfg.GitAuthorEmail, x.lease.GetCredentials().GetScmToken())
+	git := x.git()
 	mirror, err := git.mirror(ctx, x.r.cfg.CacheDir, x.spec.Repo.URL)
 	if err != nil {
 		return outcome{}, fail("workspace_failed", "%v", err)

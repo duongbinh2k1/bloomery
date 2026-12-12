@@ -39,6 +39,9 @@ message SCMToken {
   string value = 1;
   // expires_at_unix_ms is zero when the token does not expire.
   int64 expires_at_unix_ms = 2;
+  // git_user is the user name git sends with the token over HTTPS; empty
+  // means oauth2 (ADR 0061).
+  string git_user = 3;
 }
 
 message OpenMergeRequestRequest {

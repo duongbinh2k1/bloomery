@@ -41,3 +41,8 @@ func TestCommitStatusValidate(t *testing.T) {
 		})
 	}
 }
+
+func TestTokenGitUsername(t *testing.T) {
+	require.Equal(t, "oauth2", scm.Token{Value: "t"}.GitUsername(), "no user named: oauth2")
+	require.Equal(t, "x-token-auth", scm.Token{Value: "t", GitUser: "x-token-auth"}.GitUsername())
+}

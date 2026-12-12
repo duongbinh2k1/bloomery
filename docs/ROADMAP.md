@@ -85,6 +85,8 @@ governed.
 - Approvals that get looked at: policy can require a comment and a
   minimum time before approving, and org-admins see how approval steps
   are decided, to calibrate them.
+- Bitbucket Cloud as an SCM, with CI results from any tool that reports
+  build statuses.
 
 ### Planned
 
@@ -103,7 +105,7 @@ Picked by demand from pilots; any of these may move into v0.2:
 - Kubernetes sandbox (one Pod per task) and a Helm chart.
 - Monthly budgets per unit and project, and a cost report for chargeback.
 - Retention, legal hold, and audit export to a SIEM.
-- Bitbucket and Azure DevOps; GitLab issue triggers.
+- Azure DevOps.
 - Microsoft Teams approvals; AWS and GCP secret managers.
 
 ## Later

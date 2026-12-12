@@ -20,6 +20,7 @@ import (
 
 	"github.com/duongbinh2k1/bloomery/pkg/evidence"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 )
 
 // Commit trailers (ADR 0012).
@@ -41,7 +42,9 @@ type gitCmd struct {
 	env []string
 }
 
-func newGit(authorName, authorEmail, token string) gitCmd {
+// newGit authenticates git with token as the password of gitUser (empty:
+// scm.DefaultGitUser, for servers that send none).
+func newGit(authorName, authorEmail, token, gitUser string) gitCmd {
 	env := []string{
 		"PATH=" + os.Getenv("PATH"), "HOME=" + os.TempDir(), "LANG=C",
 		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0",
@@ -49,10 +52,14 @@ func newGit(authorName, authorEmail, token string) gitCmd {
 		"GIT_COMMITTER_NAME=" + authorName, "GIT_COMMITTER_EMAIL=" + authorEmail,
 	}
 	if token != "" {
-		// Through the environment, not argv, so it never shows in ps. Basic
-		// auth with a fixed user name is what GitLab (and GitHub) accept for
-		// access tokens over HTTPS.
-		basic := base64.StdEncoding.EncodeToString([]byte("oauth2:" + token))
+		// Through the environment, not argv, so it never shows in ps. The
+		// SCM provider names the user (scm.Token.GitUser): Bitbucket
+		// Cloud access tokens need x-token-auth, GitLab and GitHub accept
+		// oauth2 (ADR 0061).
+		if gitUser == "" {
+			gitUser = scm.DefaultGitUser
+		}
+		basic := base64.StdEncoding.EncodeToString([]byte(gitUser + ":" + token))
 		env = append(env, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http.extraHeader",
 			"GIT_CONFIG_VALUE_0=Authorization: Basic "+basic)
 	}

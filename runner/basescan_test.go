@@ -34,7 +34,7 @@ func TestScanBase(t *testing.T) {
 	gitT(t, w, "push", "origin", "HEAD:main")
 	base := gitT(t, w, "rev-parse", "HEAD")
 
-	g := newGit("Bloomery Runner", "runner@bloomery.invalid", "")
+	g := newGit("Bloomery Runner", "runner@bloomery.invalid", "", "")
 	ws, err := prepareWorkspace(ctx, g, filepath.Join(t.TempDir(), "t1"), repo, "", base, "", "bloomery/run-1")
 	require.NoError(t, err)
 	// An untracked file the runner wrote is not part of the repository.

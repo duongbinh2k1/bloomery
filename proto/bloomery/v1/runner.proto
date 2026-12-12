@@ -103,6 +103,9 @@ message Credentials {
   string gateway_url = 3;
   string gateway_key = 4;
   google.protobuf.Timestamp gateway_key_expires_at = 5;
+  // The user name git sends with scm_token over HTTPS (HTTP Basic); empty
+  // from servers before ADR 0061, which means oauth2.
+  string scm_token_user = 6;
 }
 
 message HeartbeatRequest {

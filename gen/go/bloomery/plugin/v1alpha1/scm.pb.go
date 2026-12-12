@@ -190,8 +190,11 @@ type SCMToken struct {
 	Value string                 `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
 	// expires_at_unix_ms is zero when the token does not expire.
 	ExpiresAtUnixMs int64 `protobuf:"varint,2,opt,name=expires_at_unix_ms,json=expiresAtUnixMs,proto3" json:"expires_at_unix_ms,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// git_user is the user name git sends with the token over HTTPS; empty
+	// means oauth2 (ADR 0061).
+	GitUser       string `protobuf:"bytes,3,opt,name=git_user,json=gitUser,proto3" json:"git_user,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SCMToken) Reset() {
@@ -236,6 +239,13 @@ func (x *SCMToken) GetExpiresAtUnixMs() int64 {
 		return x.ExpiresAtUnixMs
 	}
 	return 0
+}
+
+func (x *SCMToken) GetGitUser() string {
+	if x != nil {
+		return x.GitUser
+	}
+	return ""
 }
 
 type OpenMergeRequestRequest struct {
@@ -1062,10 +1072,11 @@ const file_bloomery_plugin_v1alpha1_scm_proto_rawDesc = "" +
 	"\x04repo\x18\x01 \x01(\v2!.bloomery.plugin.v1alpha1.RepoRefR\x04repo\x12\x1f\n" +
 	"\vpush_prefix\x18\x02 \x01(\tR\n" +
 	"pushPrefix\x12\x15\n" +
-	"\x06ttl_ms\x18\x03 \x01(\x03R\x05ttlMs\"M\n" +
+	"\x06ttl_ms\x18\x03 \x01(\x03R\x05ttlMs\"h\n" +
 	"\bSCMToken\x12\x14\n" +
 	"\x05value\x18\x01 \x01(\tR\x05value\x12+\n" +
-	"\x12expires_at_unix_ms\x18\x02 \x01(\x03R\x0fexpiresAtUnixMs\"\xfb\x01\n" +
+	"\x12expires_at_unix_ms\x18\x02 \x01(\x03R\x0fexpiresAtUnixMs\x12\x19\n" +
+	"\bgit_user\x18\x03 \x01(\tR\agitUser\"\xfb\x01\n" +
 	"\x17OpenMergeRequestRequest\x125\n" +
 	"\x04repo\x18\x01 \x01(\v2!.bloomery.plugin.v1alpha1.RepoRefR\x04repo\x12#\n" +
 	"\rsource_branch\x18\x02 \x01(\tR\fsourceBranch\x12#\n" +

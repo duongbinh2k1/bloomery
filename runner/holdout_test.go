@@ -93,7 +93,7 @@ func holdoutExec(t *testing.T, script string, verify verifySpec) (*execution, *w
 	t.Helper()
 	ctx := t.Context()
 	repo, base := bare(t)
-	g := newGit("Bloomery Runner", "runner@bloomery.invalid", "")
+	g := newGit("Bloomery Runner", "runner@bloomery.invalid", "", "")
 	ws, err := prepareWorkspace(ctx, g, filepath.Join(t.TempDir(), "task"), repo, "", base, "", "bloomery/run-1")
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(ws.Dir, "feature.txt"), []byte("answer=42\n"), 0o600))

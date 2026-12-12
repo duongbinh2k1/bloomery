@@ -216,11 +216,62 @@ set in server.yaml.
 - On GitLab, "Pipelines must succeed" keeps a merge request whose status
   failed from merging. GitLab cannot require a job by name, so a later
   push whose pipeline lacks the status is not held back.
+- On Bitbucket Cloud it is a build status keyed `bloomery/evidence`, with
+  the title as its description; Bloomery does not count it as CI. A
+  merge check on builds treats it like any other build.
 - If the SCM refuses the status, Bloomery retries for about three and a
   half hours and then gives up with event
   `dev.bloomery.mr.check_abandoned`; the comment is not affected. Merge
   requests that were already commented on when the server was upgraded
   get no status.
+
+## Connecting Bitbucket Cloud
+
+The `bitbucket` SCM provider works with Bitbucket Cloud through an access
+token (ADR 0061). Bitbucket Data Center is not supported.
+
+1. Create a repository access token (Repository settings → Access tokens),
+   or a project or workspace token on a Premium plan, with the scopes
+   **Repositories: Write** and **Pull requests: Write**. App passwords
+   and personal API tokens are not supported.
+2. Configure the server and give it the token and a random webhook
+   secret:
+
+   ```yaml
+   scm:
+     bitbucket: {}   # ciKeys: [my-ci] counts only those build status keys
+   ```
+
+   ```bash
+   export BITBUCKET_TOKEN=…
+   export BITBUCKET_WEBHOOK_SECRET=…
+   ```
+
+3. In each repository (Repository settings → Webhooks), add a webhook to
+   `https://<bloomery>/hooks/bitbucket/<project>` with that secret, for
+   the repository events **Build status created** and **Build status
+   updated** and the pull request event **Merged**. Bloomery checks
+   `X-Hub-Signature` and ignores a redelivered `X-Request-UUID`; a webhook
+   without a secret is refused.
+4. Point the Bloomery project at the repository:
+   `repo: {provider: bitbucket, url: https://bitbucket.org/acme/shop.git}`.
+5. Restrict pushes to the main branch (Repository settings → Branch
+   restrictions). The token cannot be limited to a branch prefix and the
+   runner receives it, so this is what keeps an agent from pushing to
+   `main`.
+
+Build statuses decide CI, whichever tool reports them (Bitbucket
+Pipelines, Jenkins, Bamboo…): a `FAILED` or `STOPPED` status becomes
+`ci.pipeline.failed` at once, and the commit becomes
+`ci.pipeline.succeeded` once every build status on it is `SUCCESSFUL`.
+The payload has the same keys as GitLab pipelines, with the build status
+key as `pipelineId`. A status without a `refname` names no branch, so it
+reaches every waiting run of the project; let your CI set it. A merged
+pull request marks it accepted.
+
+Bitbucket Cloud removed its issue tracker in August 2026, so runs cannot
+start from Bitbucket issues or comments; start them from
+[Jira](#connecting-jira) instead.
 
 ## Approvals in Slack
 

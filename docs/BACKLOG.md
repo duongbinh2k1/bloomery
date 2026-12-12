@@ -103,7 +103,7 @@ expected within the first months, **P3** later or for specific sectors.
 | Periodic budgets and chargeback | P2 | Budgets are per run and node. Add monthly ceilings per unit and project, alerts at thresholds, and a cost report by unit, project, workflow and model for chargeback. Cost per merged merge request already exists (`CostPerAccepted`, by project, workflow and pack); add cost per foreach item and an export. |
 | Retention, legal hold and SIEM export | P2 | No retention for logs, artifacts, evidence or audit. Per-scope retention policies, legal hold on a run, and a documented audit/event export (OTel logs or syslog/CEF through an EventSink). |
 | Kubernetes sandbox and Helm chart | P2 | One Pod per task (no Docker socket on nodes), RuntimeClass for Kata; Helm chart for server and runners (DESIGN §30). |
-| Bitbucket, Azure DevOps SCMs | P2 | Common in enterprises. GitHub shipped (ADR 0028). |
+| Bitbucket, Azure DevOps SCMs | P2 | Common in enterprises. GitHub shipped (ADR 0028); Bitbucket Cloud shipped (ADR 0061). Left: Azure DevOps. |
 | Agent and workflow evaluation | P2 | Compare models, skills and workflow versions on acceptance rate, rework and cost; run Pack eval suites before rolling a skill or model out. |
 | Air-gapped installation | P3 | DESIGN Q2. Offline bundle of images, plugins and embedded Postgres; no outbound calls at start. |
 | Compliance reports | P3 | Exportable report per period: runs, approvals, policy exceptions, evidence verification status, mapped to ISO 27001 / SOC 2 controls (DESIGN Q1). |

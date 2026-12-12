@@ -210,10 +210,60 @@ liên kết tới tab Evidence của run khi server.yaml có `publicURL`.
 - Trên GitLab, "Pipelines must succeed" giữ merge request có status hỏng
   không cho merge. GitLab không bắt buộc được một job theo tên, nên lần
   push sau mà pipeline không có status này thì không bị giữ lại.
+- Trên Bitbucket Cloud, đó là một build status có key `bloomery/evidence`,
+  lấy tiêu đề làm mô tả; Bloomery không tính nó là CI. Merge check về
+  build coi nó như mọi build khác.
 - Nếu SCM từ chối status, Bloomery thử lại trong khoảng ba tiếng rưỡi rồi
   bỏ cuộc với event `dev.bloomery.mr.check_abandoned`; comment không bị
   ảnh hưởng. Merge request đã được comment trước khi nâng cấp server thì
   không có status.
+
+## Kết nối Bitbucket Cloud
+
+Provider SCM `bitbucket` làm việc với Bitbucket Cloud bằng một access
+token (ADR 0061). Không hỗ trợ Bitbucket Data Center.
+
+1. Tạo một repository access token (Repository settings → Access tokens),
+   hoặc token cấp project hay workspace nếu dùng gói Premium, với các
+   scope **Repositories: Write** và **Pull requests: Write**. Không hỗ trợ
+   app password và API token cá nhân.
+2. Cấu hình server, đưa cho nó token và một secret ngẫu nhiên cho
+   webhook:
+
+   ```yaml
+   scm:
+     bitbucket: {}   # ciKeys: [my-ci] chỉ tính các key build status đó
+   ```
+
+   ```bash
+   export BITBUCKET_TOKEN=…
+   export BITBUCKET_WEBHOOK_SECRET=…
+   ```
+
+3. Trong mỗi repository (Repository settings → Webhooks), thêm webhook
+   tới `https://<bloomery>/hooks/bitbucket/<project>` với secret đó, cho
+   các sự kiện repository **Build status created** và **Build status
+   updated** và sự kiện pull request **Merged**. Bloomery kiểm
+   `X-Hub-Signature` và bỏ qua lần gửi lại có cùng `X-Request-UUID`;
+   webhook không có secret bị từ chối.
+4. Trỏ project Bloomery tới repository:
+   `repo: {provider: bitbucket, url: https://bitbucket.org/acme/shop.git}`.
+5. Hạn chế push vào nhánh chính (Repository settings → Branch
+   restrictions). Token không giới hạn được theo tiền tố nhánh và runner
+   nhận chính token đó, nên đây là điều ngăn agent push vào `main`.
+
+Build status quyết định CI, bất kể công cụ nào báo (Bitbucket Pipelines,
+Jenkins, Bamboo…): status `FAILED` hoặc `STOPPED` thành ngay
+`ci.pipeline.failed`, còn commit thành `ci.pipeline.succeeded` khi mọi
+build status trên nó đều `SUCCESSFUL`. Payload có cùng các khóa như
+pipeline của GitLab, với key của build status làm `pipelineId`. Status
+không có `refname` thì không chỉ nhánh nào, nên tới mọi run đang chờ của
+project; hãy để CI đặt trường này. Pull request đã merge được ghi nhận là
+được chấp nhận.
+
+Bitbucket Cloud đã bỏ issue tracker từ tháng 8/2026, nên không chạy run
+từ issue hay comment trên Bitbucket được; hãy chạy từ
+[Jira](#ket-noi-jira).
 
 ## Duyệt trong Slack
 
