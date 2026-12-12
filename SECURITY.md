@@ -26,3 +26,17 @@ Particularly in scope, because Bloomery's design depends on them:
 
 The threat model and the checks behind it are in the
 [security review](docs/security-review.md).
+
+## Known limitations
+
+These are known and documented, so they are not vulnerabilities on their
+own; a way around the stated mitigations is.
+
+- **Verify runs in the agent's sandbox.** A task's build and test checks
+  run in the sandbox the agent used, so the agent could influence them
+  (for example through ignored files or changed tools). The verify report
+  is feedback for the agent, not an independent result: require the
+  SCM's CI before merge with a `wait` node. Re-running the checks in a
+  fresh sandbox is planned.
+- The other gaps are listed under
+  [Gaps](docs/security-review.md#gaps) in the security review.

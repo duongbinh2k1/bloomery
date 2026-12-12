@@ -41,8 +41,14 @@ Tests marked *(int)* need `-tags integration`; *(docker)* needs Docker.
 
 | Mitigation | Evidence |
 |---|---|
-| `protectedPaths` fail the task | `runner`: `TestProtectedPathModified`, `TestMatchGlob` |
+| `protectedPaths` fail the task | `runner`: `TestProtectedPathModified`; `pkg/glob`: `TestMatch` |
 | Independent CI, human reviewers | `TestInboundHookSignalsRuns` *(int)*; `internal/runs`: `TestPairApprovalAndSeparationOfDuties` *(int)* |
+
+Known limitation: verify checks run in the agent's own sandbox (gap 5),
+so a passing verify report shows that the checks passed in an
+environment the agent could change. Treat it as feedback for the agent's
+fix loop; the independent check is the SCM's CI on the pushed commit,
+which a `wait` node can require.
 
 ### SCM credential leak
 
@@ -129,3 +135,16 @@ the body, so anyone holding it can forge new events. Keep it secret, serve
    isolation available.
 4. **`process` sandbox has no rlimits or read-only mounts**; it is for
    development and is marked low assurance in evidence.
+5. **Verify runs in the agent's sandbox** (§17.1, `runner/verify.go`). The
+   build, test and other project checks run in the same sandbox and
+   workspace the agent used, after it finishes. The agent can leave
+   things there that change the result: ignored files (build caches,
+   dependency directories), files outside the workspace in the sandbox,
+   changed tools, or processes still running. The runner-side checks are
+   not affected: `protectedPaths` compares the workspace with the base
+   commit, and the `contract` check is done by the runner itself. Until checks
+   run once more in a fresh sandbox built from the commit (BACKLOG), the
+   verify report is evidence that the checks passed in the agent's
+   environment, not in a clean one. Rely on the SCM's CI for the
+   authoritative result: end workflows with a `wait` node on
+   `ci.pipeline.succeeded` before merge, and protect the default branch.
