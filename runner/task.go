@@ -141,6 +141,9 @@ type execution struct {
 	started time.Time
 	// changed lists workspace paths changed since the base commit.
 	changed func(ctx context.Context) ([]string, error)
+	// workTree is the task's workspace, whose files the checks may not
+	// change (see observeChecks).
+	workTree *workspace
 	// report is the verify report, set once checks have run.
 	report *verifyReport
 	// secretScan is the secret scan's outcome for the attestation:
@@ -234,6 +237,7 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 		return outcome{}, err
 	}
 	x.changed = ws.changed
+	x.workTree = ws
 	release, err := x.routeMCP(ctx)
 	if err != nil {
 		return outcome{}, err

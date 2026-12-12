@@ -146,7 +146,7 @@ func (x *execution) agentLoop(ctx context.Context, sb sandbox.Sandbox, h harness
 			return res, nil
 		}
 		vctx, endV := startSpan(ctx, "verify.check", attribute.Int("bloomery.round", round))
-		checks, cerr := x.runChecks(vctx, sb, v)
+		checks, cerr := x.observeChecks(vctx, sb, v)
 		endV(cerr)
 		if cerr != nil {
 			return res, cerr
@@ -201,6 +201,40 @@ func failureSummary(checks []checkResult) string {
 		s = s[:maxSummaryBytes] + "\n[truncated]\n"
 	}
 	return s
+}
+
+// observeChecks runs the checks, then undoes what they wrote to the work
+// tree (bytecode, coverage, build output): the commit holds the agent's
+// work only, and a fix round starts from it.
+func (x *execution) observeChecks(ctx context.Context, sb sandbox.Sandbox, v *verifySpec) ([]checkResult, error) {
+	if x.workTree == nil {
+		return x.runChecks(ctx, sb, v)
+	}
+	before, err := x.workTree.snapshot(ctx)
+	if err != nil {
+		return nil, fail("workspace_failed", "snapshot the work tree before the checks: %v", err)
+	}
+	checks, err := x.runChecks(ctx, sb, v)
+	if err != nil {
+		return nil, err
+	}
+	undone, err := x.workTree.restore(ctx, before)
+	if err != nil {
+		return nil, fail("workspace_failed", "undo what the checks wrote: %v", err)
+	}
+	if len(undone) > 0 {
+		x.system(ctx, "the checks changed %d file(s), put back so they stay out of the commit: %s", len(undone), summarizePaths(undone))
+	}
+	return checks, nil
+}
+
+// summarizePaths lists the first few paths and counts the rest.
+func summarizePaths(paths []string) string {
+	const shown = 5
+	if len(paths) <= shown {
+		return strings.Join(paths, ", ")
+	}
+	return fmt.Sprintf("%s and %d more", strings.Join(paths[:shown], ", "), len(paths)-shown)
 }
 
 // runChecks runs every check in order; all of them run even after a failure

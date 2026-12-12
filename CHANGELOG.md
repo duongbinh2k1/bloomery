@@ -299,6 +299,13 @@ and may change between minor versions.
   GitHub Actions is the CI (ADR 0035).
 
 ### Fixed
+- Checks no longer leak into commits (ADR 0065): files a verify check adds
+  or changes in the agent's work tree (`__pycache__`, coverage, build
+  output) are put back before the commit.
+- The docker sandbox resolves a relative `egressProxyBinary` before
+  mounting it; podman and docker mount only absolute paths.
+- Merge request and ticket comments name `bloomery verify`, the offline
+  verifier, instead of a command that does not exist.
 - A sandbox asked for a read-only mount it cannot enforce now refuses it
   (`sandbox.ErrNotSupported`) instead of mounting it writable: the
   `process` sandbox and the example `sandbox-echo` plugin did. The sandbox

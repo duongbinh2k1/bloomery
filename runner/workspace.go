@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -56,6 +57,11 @@ func newGit(authorName, authorEmail, token string) gitCmd {
 			"GIT_CONFIG_VALUE_0=Authorization: Basic "+basic)
 	}
 	return gitCmd{env: env}
+}
+
+// with returns a copy of g with more environment.
+func (g gitCmd) with(env ...string) gitCmd {
+	return gitCmd{env: append(slices.Clip(g.env), env...)}
 }
 
 func (g gitCmd) run(ctx context.Context, dir string, args ...string) (string, error) {
@@ -304,9 +310,73 @@ func (w *workspace) checkout(ctx context.Context, commit, dir string) error {
 // stage stages the work tree for a commit, leaving out the files the
 // runner and the harness write for themselves.
 func (w *workspace) stage(ctx context.Context) error {
-	_, err := w.g(ctx, "add", "--all", "--", ".", ":(exclude)"+outputsPath, ":(exclude)"+knowledgePath,
-		":(exclude)"+lessonsPath, ":(exclude)"+harness.StateDir)
+	_, err := w.g(ctx, stageArgs()...)
 	return err
+}
+
+func stageArgs() []string {
+	return []string{"add", "--all", "--", ".", ":(exclude)" + outputsPath, ":(exclude)" + knowledgePath,
+		":(exclude)" + lessonsPath, ":(exclude)" + harness.StateDir}
+}
+
+// snapshot returns the tree the work tree would commit now, staged through
+// a scratch index: the task's index is not touched.
+func (w *workspace) snapshot(ctx context.Context) (string, error) {
+	idx := filepath.Join(filepath.Dir(w.GitDir), "snapshot.index")
+	defer func() { _ = os.Remove(idx) }()
+	g := w.git.with("GIT_INDEX_FILE=" + idx)
+	dir := []string{"--git-dir", w.GitDir, "--work-tree", w.Dir}
+	if _, err := g.run(ctx, w.Dir, append(dir, "read-tree", "HEAD")...); err != nil {
+		return "", err
+	}
+	if _, err := g.run(ctx, w.Dir, append(dir, stageArgs()...)...); err != nil {
+		return "", err
+	}
+	return g.run(ctx, w.Dir, append(dir, "write-tree")...)
+}
+
+// restore puts the work tree back to tree t, the index untouched: files
+// added since t are removed, files changed or removed come back. Ignored
+// files are left alone, as they are never committed. It returns the paths
+// it put back.
+func (w *workspace) restore(ctx context.Context, t string) ([]string, error) {
+	now, err := w.snapshot(ctx)
+	if err != nil || now == t {
+		return nil, err
+	}
+	out, err := w.git.raw(ctx, w.Dir, "--git-dir", w.GitDir, "diff", "--name-status", "-z", "--no-renames", t, now)
+	if err != nil {
+		return nil, err
+	}
+	fields := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
+	var added, back, paths []string
+	for i := 0; i+1 < len(fields); i += 2 {
+		status, path := fields[i], fields[i+1]
+		paths = append(paths, path)
+		if status == "A" {
+			added = append(added, path)
+		} else {
+			back = append(back, path)
+		}
+	}
+	// Through an os.Root: a sandbox could swap a directory for a symlink
+	// out of the work tree.
+	root, err := os.OpenRoot(w.Dir)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	for _, p := range added {
+		if err := root.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("remove %s: %w", p, err)
+		}
+	}
+	if len(back) > 0 {
+		if _, err := w.g(ctx, append([]string{"restore", "--source", t, "--worktree", "--"}, back...)...); err != nil {
+			return nil, err
+		}
+	}
+	return paths, nil
 }
 
 // tree stages the work tree and returns its tree id; during a merge this

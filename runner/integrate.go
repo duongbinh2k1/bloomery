@@ -183,6 +183,7 @@ func (x *execution) resolveConflict(ctx context.Context, ws *workspace, box *mer
 		return harness.Usage{}, fail(codeIntegrate, "snapshot the merge: %v", err)
 	}
 	x.changed = func(ctx context.Context) ([]string, error) { return ws.changedSince(ctx, before) }
+	x.workTree = ws
 	sb, h, err := box.agent(ctx)
 	if err != nil {
 		return harness.Usage{}, err

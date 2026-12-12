@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -159,4 +162,46 @@ type badResume struct{ harness.Harness }
 
 func (badResume) Resume(context.Context, sandbox.Sandbox, string, harness.RunRequest) (harness.RunResult, error) {
 	return harness.RunResult{}, errors.New("session gone")
+}
+
+// The checks run in the agent's work tree; what they write there (bytecode,
+// coverage, a file they touch) is put back so the commit holds only the
+// agent's work, and the agent's own changes stay.
+func TestChecksLeaveTheWorkTreeAlone(t *testing.T) {
+	ctx := t.Context()
+	repo, base := bare(t)
+	g := newGit("Bloomery Runner", "runner@bloomery.invalid", "")
+	ws, err := prepareWorkspace(ctx, g, filepath.Join(t.TempDir(), "task"), repo, "", base, "", "bloomery/run-1")
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(ws.Dir, ".gitignore"), []byte("ignored/\nREADME\n"), 0o600))
+
+	x, _, fl := newExec(t, agentSpec(t, `{"enabled":true,"commands":{"test":"mkdir -p __pycache__ ignored && echo x > __pycache__/app.pyc && echo x > ignored/keep && echo changed > README && rm agent-gone.txt"}}`))
+	sb, err := x.r.sandbox.Create(ctx, sandbox.Spec{Mounts: []sandbox.Mount{{Source: ws.Dir, Target: WorkspaceMount}}, Workdir: WorkspaceMount})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = sb.Destroy(context.Background()) })
+	x.workTree = ws
+	put(t, sb, map[string]string{".bloomery/mock.yaml": `nodes:
+  impl:
+    files: [{path: app.py, content: "print(1)"}, {path: agent-gone.txt, content: "the agent's"}]
+`})
+
+	_, err = x.work(ctx, sb)
+	require.NoError(t, err)
+	require.Equal(t, statusPassed, x.report.Result)
+
+	require.NoFileExists(t, filepath.Join(ws.Dir, "__pycache__", "app.pyc"), "a file a check added is removed")
+	got, err := os.ReadFile(filepath.Join(ws.Dir, "README"))
+	require.NoError(t, err)
+	require.Equal(t, "hi", string(got), "a tracked file a check changed is put back, even one the .gitignore matches")
+	require.FileExists(t, filepath.Join(ws.Dir, "agent-gone.txt"), "a file of the agent's a check removed comes back")
+	require.FileExists(t, filepath.Join(ws.Dir, "app.py"), "the agent's work stays")
+	require.FileExists(t, filepath.Join(ws.Dir, "ignored", "keep"), "ignored files are never committed and are left alone")
+
+	sha, changed, err := ws.commit(ctx, commitInfo{TaskID: "t", NodeKey: "impl"})
+	require.NoError(t, err)
+	require.True(t, changed)
+	files := gitT(t, ws.Dir, "--git-dir", ws.GitDir, "ls-tree", "-r", "--name-only", sha)
+	require.Equal(t, []string{".bloomery/mock.yaml", ".gitignore", "README", "agent-gone.txt", "app.py"}, strings.Fields(files))
+	x.logs.flush(ctx, true)
+	require.Contains(t, fl.text("system"), "the checks changed 3 file(s)")
 }
