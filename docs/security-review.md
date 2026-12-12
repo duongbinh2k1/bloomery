@@ -44,6 +44,7 @@ Tests marked *(int)* need `-tags integration`; *(docker)* needs Docker.
 | Mitigation | Evidence |
 |---|---|
 | `protectedPaths` fail the task | `runner`: `TestProtectedPathModified`; `pkg/glob`: `TestMatch` |
+| Policy protects check files in every project; changes wait for each review role, never the run's own principal (ADR 0040) | `engine`: `TestReconcileProtectedReview`; `runnerapi`: `TestProtectedReview`; `cmd/bloomery`: `TestProtectedChangeReview` *(int)* |
 | Independent CI, human reviewers | `TestInboundHookSignalsRuns` *(int)*; `internal/runs`: `TestPairApprovalAndSeparationOfDuties` *(int)* |
 
 Known limitation: verify checks run in the agent's own sandbox (gap 5),

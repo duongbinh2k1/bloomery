@@ -104,8 +104,12 @@ type TaskPredicate struct {
 	Usage      Usage          `json:"usage"`
 	StartedAt  time.Time      `json:"startedAt"`
 	FinishedAt time.Time      `json:"finishedAt"`
-	// ProtectedPaths is "passed", "failed" or "" when none were configured.
+	// ProtectedPaths is "passed", "failed", "review" (changes awaiting
+	// approval, ADR 0040) or "" when none were configured.
 	ProtectedPaths string `json:"protectedPathsCheck,omitempty"`
+	// ProtectedChanges are the protected paths the change touches under
+	// review (ADR 0040).
+	ProtectedChanges []string `json:"protectedChanges,omitempty"`
 	// SecretScan is "passed" or "failed" when the runner scanned the
 	// change for secrets before pushing it, "" when it did not get that
 	// far (ADR 0032).

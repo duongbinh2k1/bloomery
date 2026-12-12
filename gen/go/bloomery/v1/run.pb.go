@@ -1708,21 +1708,28 @@ type InboxItem struct {
 	Project  string                 `protobuf:"bytes,2,opt,name=project,proto3" json:"project,omitempty"`
 	Workflow string                 `protobuf:"bytes,3,opt,name=workflow,proto3" json:"workflow,omitempty"`
 	NodeId   string                 `protobuf:"bytes,4,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
-	NodeKey  string                 `protobuf:"bytes,5,opt,name=node_key,json=nodeKey,proto3" json:"node_key,omitempty"`
-	Visit    int32                  `protobuf:"varint,6,opt,name=visit,proto3" json:"visit,omitempty"`
+	// The node to decide: key, or key[index] for a foreach child.
+	NodeKey string `protobuf:"bytes,5,opt,name=node_key,json=nodeKey,proto3" json:"node_key,omitempty"`
+	Visit   int32  `protobuf:"varint,6,opt,name=visit,proto3" json:"visit,omitempty"`
 	// Job role required to decide; empty means any project member.
 	Role         string                 `protobuf:"bytes,7,opt,name=role,proto3" json:"role,omitempty"`
 	Required     int32                  `protobuf:"varint,8,opt,name=required,proto3" json:"required,omitempty"`
 	Approvals    int32                  `protobuf:"varint,9,opt,name=approvals,proto3" json:"approvals,omitempty"`
 	Feedback     string                 `protobuf:"bytes,10,opt,name=feedback,proto3" json:"feedback,omitempty"`
 	WaitingSince *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=waiting_since,json=waitingSince,proto3" json:"waiting_since,omitempty"`
-	// approval (decide with Approve/Reject) or budget (RaiseBudget).
+	// approval or protected_change (decide with Approve/Reject), form
+	// (SubmitForm) or budget (RaiseBudget).
 	Kind string `protobuf:"bytes,12,opt,name=kind,proto3" json:"kind,omitempty"`
 	// For budget items: why the node is blocked, and what it spent.
 	Reason  string  `protobuf:"bytes,13,opt,name=reason,proto3" json:"reason,omitempty"`
 	CostUsd float64 `protobuf:"fixed64,14,opt,name=cost_usd,json=costUsd,proto3" json:"cost_usd,omitempty"`
 	// For form items: the JSON Schema to fill in (SubmitForm).
-	Form          *structpb.Struct `protobuf:"bytes,15,opt,name=form,proto3" json:"form,omitempty"`
+	Form *structpb.Struct `protobuf:"bytes,15,opt,name=form,proto3" json:"form,omitempty"`
+	// For protected_change items (ADR 0040): the protected paths the agent
+	// changed, and the job roles that have not approved yet. The diff is the
+	// task's protected-changes artifact.
+	Files         []string `protobuf:"bytes,16,rep,name=files,proto3" json:"files,omitempty"`
+	MissingRoles  []string `protobuf:"bytes,17,rep,name=missing_roles,json=missingRoles,proto3" json:"missing_roles,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1858,6 +1865,20 @@ func (x *InboxItem) GetCostUsd() float64 {
 func (x *InboxItem) GetForm() *structpb.Struct {
 	if x != nil {
 		return x.Form
+	}
+	return nil
+}
+
+func (x *InboxItem) GetFiles() []string {
+	if x != nil {
+		return x.Files
+	}
+	return nil
+}
+
+func (x *InboxItem) GetMissingRoles() []string {
+	if x != nil {
+		return x.MissingRoles
 	}
 	return nil
 }
@@ -2995,7 +3016,7 @@ const file_bloomery_v1_run_proto_rawDesc = "" +
 	"\x0fWatchRunRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"6\n" +
 	"\x10WatchRunResponse\x12\"\n" +
-	"\x03run\x18\x01 \x01(\v2\x10.bloomery.v1.RunR\x03run\"\xc1\x03\n" +
+	"\x03run\x18\x01 \x01(\v2\x10.bloomery.v1.RunR\x03run\"\xfc\x03\n" +
 	"\tInboxItem\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x18\n" +
 	"\aproject\x18\x02 \x01(\tR\aproject\x12\x1a\n" +
@@ -3012,7 +3033,9 @@ const file_bloomery_v1_run_proto_rawDesc = "" +
 	"\x04kind\x18\f \x01(\tR\x04kind\x12\x16\n" +
 	"\x06reason\x18\r \x01(\tR\x06reason\x12\x19\n" +
 	"\bcost_usd\x18\x0e \x01(\x01R\acostUsd\x12+\n" +
-	"\x04form\x18\x0f \x01(\v2\x17.google.protobuf.StructR\x04form\",\n" +
+	"\x04form\x18\x0f \x01(\v2\x17.google.protobuf.StructR\x04form\x12\x14\n" +
+	"\x05files\x18\x10 \x03(\tR\x05files\x12#\n" +
+	"\rmissing_roles\x18\x11 \x03(\tR\fmissingRoles\",\n" +
 	"\x10ListInboxRequest\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\"A\n" +
 	"\x11ListInboxResponse\x12,\n" +

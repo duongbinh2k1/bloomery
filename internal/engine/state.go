@@ -140,7 +140,7 @@ func loadState(ctx context.Context, q *db.Queries, row db.Run) (RunState, error)
 		return st, fmt.Errorf("list approvals: %w", err)
 	}
 	for _, a := range approvals {
-		ap := Approval{NodeID: idString(a.NodeID), UserID: a.UserID, Decision: a.Decision, Comment: a.Comment, CreatedAt: a.CreatedAt.Time}
+		ap := Approval{NodeID: idString(a.NodeID), UserID: a.UserID, Decision: a.Decision, Comment: a.Comment, CreatedAt: a.CreatedAt.Time, Role: a.Role}
 		if len(a.Form) > 0 {
 			if err := json.Unmarshal(a.Form, &ap.Form); err != nil {
 				return st, fmt.Errorf("decode approval form: %w", err)
@@ -195,9 +195,10 @@ func taskFromRow(t db.Task) (Task, error) {
 		return Task{}, fmt.Errorf("decode task error: %w", err)
 	}
 	var res struct {
-		Outputs map[string]any `json:"outputs"`
-		Commit  string         `json:"commit"`
-		Branch  string         `json:"branch"`
+		Outputs         map[string]any   `json:"outputs"`
+		Commit          string           `json:"commit"`
+		Branch          string           `json:"branch"`
+		ProtectedReview *ProtectedReview `json:"protectedReview"`
 	}
 	if len(t.Result) > 0 {
 		if err := json.Unmarshal(t.Result, &res); err != nil {
@@ -205,7 +206,7 @@ func taskFromRow(t db.Task) (Task, error) {
 		}
 	}
 	return Task{ID: idString(t.ID), NodeID: idString(t.NodeID), Kind: t.Kind, Status: TaskStatus(t.Status),
-		Attempt: int(t.Attempt), Outputs: res.Outputs, Error: terr,
+		Attempt: int(t.Attempt), Outputs: res.Outputs, Error: terr, ProtectedReview: res.ProtectedReview,
 		Commit: res.Commit, Branch: res.Branch, FinishedAt: t.FinishedAt.Time}, nil
 }
 

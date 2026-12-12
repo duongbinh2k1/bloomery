@@ -226,7 +226,7 @@ func (s *Service) mentions(ctx context.Context, q *db.Queries, provider string, 
 	}
 	var users []string
 	for _, u := range holders {
-		if !decided(st, node.ID, u) && s.mayDecide(ctx, u, row, snap, st, node) == nil {
+		if _, err := s.mayDecide(ctx, u, row, snap, st, node, engine.DecisionApprove); err == nil && !decided(st, node.ID, u) {
 			users = append(users, u)
 		}
 	}

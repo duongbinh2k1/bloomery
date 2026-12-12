@@ -40,9 +40,9 @@ Each field has one merge operator:
 | `ceiling` | the lowest number wins | `agent.maxTurns`, `task.timeoutMinutes`, `verify.maxFixRounds`, `budget.runUsdMax`, `budget.nodeUsdMax`, `skills.maxRiskTier`, `skills.maxActive` |
 | `floor` | the highest number wins | `approval.minApprovers` |
 | `subset` | lists can only shrink | `agent.allowedHarnesses`, `agent.allowedTools`, `models.allowed`, `sandbox.egressAllow`, `mcp.allowedServers`, `skills.allowed` |
-| `superset` | lists can only grow | `verify.requiredChecks`, `approval.requiredForNodeTypes`, `artifacts.required`, `skills.required` |
+| `superset` | lists can only grow | `verify.requiredChecks`, `verify.protectedPaths`, `verify.protectedReviewRoles`, `approval.requiredForNodeTypes`, `artifacts.required`, `skills.required` |
 | `stickyTrue` | once true, stays true | `verify.required`, `approval.separationOfDuties`, `evidence.required` |
-| `ordered` | can only rise along `process < container < microvm` | `sandbox.minIsolation` |
+| `ordered` | can only move to a stricter level | `sandbox.minIsolation` (`process < container < microvm`), `verify.onProtectedChange` (`review < fail`) |
 
 The effective policy is computed when a run starts (and again for each task,
 adding the Node layer) and frozen into the run.

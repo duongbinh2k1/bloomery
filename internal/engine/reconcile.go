@@ -378,16 +378,26 @@ func (b *builder) stepTask(n Node, spec api.Node) error {
 			ReqHarness: j.reqHarness, ReqIsolation: j.reqIsolation,
 		})
 		return nil
-	case NodeRunning:
+	case NodeRunning, NodeWaitingApproval:
 	default:
 		return nil
 	}
 	t, ok := b.latestTask(n.ID)
 	if !ok {
-		return fmt.Errorf("run %s: running node %s/%d has no task", b.st.Run.ID, n.Key, n.Visit)
+		return fmt.Errorf("run %s: %s node %s/%d has no task", b.st.Run.ID, n.Status, n.Key, n.Visit)
 	}
 	switch t.Status {
 	case TaskSucceeded:
+		if t.ProtectedReview != nil { // ADR 0040
+			if n.Status == NodeRunning {
+				b.awaitReview(n)
+				return nil
+			}
+			if !b.stepReview(n, t) {
+				return nil
+			}
+			return b.next(n, spec)
+		}
 		b.succeed(n, orEmpty(t.Outputs), false)
 		return b.next(n, spec)
 	case TaskFailed:

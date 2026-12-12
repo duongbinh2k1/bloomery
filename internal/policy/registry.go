@@ -129,6 +129,9 @@ func (r *Registry) isPrefix(path string) bool {
 // strictest: a ceiling of "public" is stricter than one of "restricted".
 var classificationLevels = []string{"restricted", "confidential", "internal", "public"}
 
+// What touching a protected path does, loosest to strictest (ADR 0040).
+var protectedChangeLevels = []string{"review", "fail"}
+
 // Isolation levels for sandbox.minIsolation, lowest to highest (DESIGN §13.2).
 var isolationLevels = []string{"process", "container", "microvm"}
 
@@ -143,6 +146,11 @@ func DefaultFields() []Field {
 		{Path: "verify.required", Op: StickyTrue, Type: TypeBool},
 		{Path: "verify.maxFixRounds", Op: Ceiling, Type: TypeInt},
 		{Path: "verify.requiredChecks", Op: Superset, Type: TypeStringList},
+		// Protected paths and what touching one does (ADR 0040): fail is
+		// stricter than review, and each listed role must approve.
+		{Path: "verify.protectedPaths", Op: Superset, Type: TypeStringList},
+		{Path: "verify.onProtectedChange", Op: Ordered, Type: TypeEnum, Levels: protectedChangeLevels},
+		{Path: "verify.protectedReviewRoles", Op: Superset, Type: TypeStringList},
 		{Path: "budget.runUsdMax", Op: Ceiling, Type: TypeNumber},
 		{Path: "budget.nodeUsdMax", Op: Ceiling, Type: TypeNumber},
 		{Path: "approval.requiredForNodeTypes", Op: Superset, Type: TypeStringList},

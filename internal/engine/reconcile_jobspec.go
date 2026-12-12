@@ -343,14 +343,43 @@ func (b *builder) verifySection(spec api.Node, pv policyView) map[string]any {
 		protected = nonNil(b.snap.Verify.ProtectedPaths)
 	}
 	checks, _ := pv.list("verify.requiredChecks")
+	fromPolicy, _ := pv.list("verify.protectedPaths")
+	mode, roles := protectedChange(pv)
 	return map[string]any{
 		"enabled":      spec.Verify || pv.bool("verify.required"),
 		"maxFixRounds": pv.int("verify.maxFixRounds", 0),
 		"checks":       toAny(nonNil(checks)),
 		"commands":     commands,
 		// Checked after every agent round, whether or not verify is enabled.
-		"protectedPaths": toAny(protected),
+		"protectedPaths":    toAny(unionSorted(protected, fromPolicy)),
+		"onProtectedChange": mode,
+		"reviewRoles":       toAny(roles),
 	}
+}
+
+// protectedChange is what touching a protected path does (ADR 0040):
+// review by every listed role, or fail. Review with no role to approve
+// fails closed.
+func protectedChange(pv policyView) (mode string, roles []string) {
+	roles, _ = pv.list("verify.protectedReviewRoles")
+	if m, _ := pv.str("verify.onProtectedChange"); m == ProtectedChangeReview && len(roles) > 0 {
+		return ProtectedChangeReview, unionSorted(roles)
+	}
+	return ProtectedChangeFail, []string{}
+}
+
+// unionSorted merges string lists without duplicates, in order.
+func unionSorted(lists ...[]string) []string {
+	out := []string{}
+	for _, l := range lists {
+		for _, s := range l {
+			if !slices.Contains(out, s) {
+				out = append(out, s)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // workspaceSections adds sandbox, dataPlan and produces for nodes that run

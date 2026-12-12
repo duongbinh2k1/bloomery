@@ -265,6 +265,7 @@ message InboxItem {
   string project = 2;
   string workflow = 3;
   string node_id = 4;
+  // The node to decide: key, or key[index] for a foreach child.
   string node_key = 5;
   int32 visit = 6;
   // Job role required to decide; empty means any project member.
@@ -273,13 +274,19 @@ message InboxItem {
   int32 approvals = 9;
   string feedback = 10;
   google.protobuf.Timestamp waiting_since = 11;
-  // approval (decide with Approve/Reject) or budget (RaiseBudget).
+  // approval or protected_change (decide with Approve/Reject), form
+  // (SubmitForm) or budget (RaiseBudget).
   string kind = 12;
   // For budget items: why the node is blocked, and what it spent.
   string reason = 13;
   double cost_usd = 14;
   // For form items: the JSON Schema to fill in (SubmitForm).
   google.protobuf.Struct form = 15;
+  // For protected_change items (ADR 0040): the protected paths the agent
+  // changed, and the job roles that have not approved yet. The diff is the
+  // task's protected-changes artifact.
+  repeated string files = 16;
+  repeated string missing_roles = 17;
 }
 
 message ListInboxRequest {

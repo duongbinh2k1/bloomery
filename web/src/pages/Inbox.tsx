@@ -19,6 +19,7 @@ const KIND: Record<string, [string, string]> = {
   approval: ["Approval", "wait"],
   form: ["Form", "info"],
   budget: ["Budget", "block"],
+  protected_change: ["Protected files", "block"],
 };
 
 export function InboxPage() {
@@ -213,6 +214,7 @@ function SkillItem({ skill: s }: { skill: SkillReview }) {
 function title(it: InboxItem): string {
   if (it.kind === "budget") return `${it.nodeKey} hit its budget`;
   if (it.kind === "form") return `Fill in ${it.nodeKey}`;
+  if (it.kind === "protected_change") return `Review ${it.nodeKey}'s change to protected files`;
   return `Approve ${it.nodeKey}`;
 }
 
@@ -257,7 +259,18 @@ function Item({ item }: { item: InboxItem }) {
               {item.project} / {item.workflow} · <span className="mono">{shortId(item.runId)}</span>
             </dd>
           </div>
-          {item.kind === "budget" ? (
+          {item.kind === "protected_change" ? (
+            <>
+              <div>
+                <dt>Changed</dt>
+                <dd className="mono">{item.files.join(", ")}</dd>
+              </div>
+              <div>
+                <dt>Still to approve</dt>
+                <dd>{item.missingRoles.map((r) => `job role ${r}`).join(", ")}</dd>
+              </div>
+            </>
+          ) : item.kind === "budget" ? (
             <>
               <div>
                 <dt>Why</dt>
@@ -320,17 +333,30 @@ function Item({ item }: { item: InboxItem }) {
             </SchemaForm>
           </div>
         )}
-        {(item.kind === "approval" || item.kind === "form") && (
+        {item.kind === "protected_change" && (
+          <p className="note">
+            The agent changed files that policy protects, such as lint rules or tests. Read the diff (artifact{" "}
+            <span className="mono">protected-changes</span> on the{" "}
+            <Link to={`/runs/${item.runId}`}>run page</Link>) before approving: each listed role approves once, and a rejection
+            fails the run.
+          </p>
+        )}
+        {(item.kind === "approval" || item.kind === "form" || item.kind === "protected_change") && (
           <div className="row">
-            {item.kind === "approval" && (
+            {item.kind !== "form" && (
               <label className="field" style={{ flex: "1 1 100%" }}>
                 <span>
-                  Comment <span className="hint">required to reject; it goes back to the node that redoes the work</span>
+                  Comment{" "}
+                  <span className="hint">
+                    {item.kind === "protected_change"
+                      ? "required to reject; it says why the run fails"
+                      : "required to reject; it goes back to the node that redoes the work"}
+                  </span>
                 </span>
                 <textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="What should change?" />
               </label>
             )}
-            {item.kind === "approval" && (
+            {item.kind !== "form" && (
               <button className="btn primary" onClick={() => approve.mutate()} disabled={busy}>
                 Approve
               </button>

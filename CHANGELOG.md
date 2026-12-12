@@ -8,6 +8,12 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Protected paths from policy (ADR 0040): policy `verify.protectedPaths`
+  adds to each project's list, and `verify.onProtectedChange: review` with
+  `verify.protectedReviewRoles` lets a change to a protected file wait for
+  one approval per role (Inbox or `bloomery inbox approve`) instead of
+  failing the task. The diff is uploaded as artifact `protected-changes`
+  and the files are listed in the task attestation.
 - Lessons from runs (ADR 0026 step D): an agent node with `lessons`
   may propose lessons in `.bloomery/lessons.json`; they wait for a person
   (`bloomery lesson list|show|approve|reject`, or the Inbox) and, once

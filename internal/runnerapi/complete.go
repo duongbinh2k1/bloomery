@@ -146,6 +146,11 @@ type Result struct {
 	// Lessons the agent proposes (ADR 0026); recorded only when the task
 	// succeeded, and only if its node allows them.
 	Lessons []knowledge.Proposal
+	// ProtectedChanges are protected paths changed under review (ADR
+	// 0040); the node waits for approval.
+	ProtectedChanges []string
+	// review is ProtectedChanges checked against the leased JobSpec.
+	review *engine.ProtectedReview
 }
 
 // verifyArtifacts checks each named artifact is in the store with the
@@ -232,9 +237,12 @@ func (s *Service) complete(ctx context.Context, r *Runner, taskID, leaseID, key 
 		return "", err
 	}
 	if !res.Succeeded {
-		res.Lessons = nil
+		res.Lessons, res.ProtectedChanges = nil, nil
 	}
 	if err := s.checkLessons(first, res.Lessons); err != nil {
+		return "", err
+	}
+	if res.review, err = protectedReview(first, res.ProtectedChanges); err != nil {
 		return "", err
 	}
 	var att *taskAttestation
@@ -327,6 +335,9 @@ func (s *Service) record(ctx context.Context, q *db.Queries, r *Runner, t db.Tas
 	result := map[string]any{
 		"outputs": outputs, "commit": res.Commit, "branch": res.Branch, "artifacts": arts,
 		"usage": res.Usage, "startedAt": res.StartedAt, "finishedAt": res.FinishedAt, "reusedCommit": res.ReusedCommit,
+	}
+	if res.review != nil {
+		result["protectedReview"] = res.review
 	}
 	costUSD := res.Usage.CostUSD
 	if gwUsage != nil {

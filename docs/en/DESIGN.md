@@ -573,7 +573,7 @@ for field in effective.mandatory:
 
 ### 10.4 Policy fields in v0.1
 
-`agent.allowedHarnesses`, `agent.allowedTools`, `agent.maxTurns`, `models.allowed`, `task.timeoutMinutes`, `verify.required`, `verify.maxFixRounds`, `verify.requiredChecks`, `budget.runUsdMax`, `budget.nodeUsdMax`, `approval.requiredForNodeTypes`, `approval.minApprovers`, `approval.separationOfDuties`, `sandbox.minIsolation`, `sandbox.egressAllow`, `evidence.required`, `artifacts.required`, `mcp.allowedServers`, `skills.allowed`, `skills.required`, `skills.maxRiskTier`, `skills.maxActive` (default 20), `knowledge.allowedSources` (subset), `knowledge.maxClassification` (ordered, `public` the strictest: a lower layer may only lower it), `knowledge.requirePinned` (stickyTrue: no on-demand search).
+`agent.allowedHarnesses`, `agent.allowedTools`, `agent.maxTurns`, `models.allowed`, `task.timeoutMinutes`, `verify.required`, `verify.maxFixRounds`, `verify.requiredChecks`, `verify.protectedPaths` (superset), `verify.onProtectedChange` (ordered `review` < `fail`; unset means `fail`), `verify.protectedReviewRoles` (superset; ADR 0040), `budget.runUsdMax`, `budget.nodeUsdMax`, `approval.requiredForNodeTypes`, `approval.minApprovers`, `approval.separationOfDuties`, `sandbox.minIsolation`, `sandbox.egressAllow`, `evidence.required`, `artifacts.required`, `mcp.allowedServers`, `skills.allowed`, `skills.required`, `skills.maxRiskTier`, `skills.maxActive` (default 20), `knowledge.allowedSources` (subset), `knowledge.maxClassification` (ordered, `public` the strictest: a lower layer may only lower it), `knowledge.requirePinned` (stickyTrue: no on-demand search).
 
 ---
 
@@ -849,7 +849,7 @@ loop:
 ```
 
 - Checks run **inside the sandbox but are driven by the runner**: the agent does not choose the commands; they come from the JobSpec.
-- **Preventing agents from editing tests:** `verify.protectedPaths` (globs) are checked after the agent runs. If the agent modified a file in this list, it fails with reason `protected_path_modified`, unless policy allows it.
+- **Preventing agents from editing tests and check rules:** the JobSpec's `verify.protectedPaths` (globs) is the union of `Project.spec.verify.protectedPaths` and policy `verify.protectedPaths`, so an organization or unit can protect lint configs and architecture tests in every project. The runner lists the workspace's changes with git outside the sandbox. Under `verify.onProtectedChange: fail` (the default) a hit after any agent round fails the task with `protected_path_modified`. **As built (ADR 0040):** under `review`, with `verify.protectedReviewRoles` set, the rounds go on; the hits in the final change are committed and pushed, reported in `TaskResult.protected_changes` and the attestation (`protectedPathsCheck: review`, `protectedChanges`), and their diff is uploaded as artifact `protected-changes`. The server checks them against the leased JobSpec and stores them with the roles from that JobSpec. The node then waits in `waiting_approval` until a holder of each role approves (each approval records the role it counts for, `approvals.role`); the person who started the run and the one the node ran for may not decide. Approval adds `outputs.protectedReview: {files, approvedBy}`; a rejection fails the node with `protected_change_rejected`. `review` without a role fails closed. Script and integrate tasks are not checked. A foreach child is decided as `key[index]`. These reviews are not posted to chat.
 - **Secrets never reach the branch (ADR 0032):** before any agent or script task commits, the runner scans the files it changed with Betterleaks' default rules. Inline `gitleaks:allow`/`betterleaks:allow` comments are ignored, and the harness state directory is skipped because it is never committed. A finding fails the task with `secret_detected` and nothing is pushed. The error lists `path:line (rule)`, never the secret. `Project.spec.verify.secretAllow` (globs) lists fixture paths to skip; it reaches the runner in the JobSpec's `scan` section. The task attestation records `secretScan: passed|failed`.
 - **Secrets never reach logs or reports (ADR 0033):** the runner cuts output at line ends and replaces every secret the same detector finds with `[REDACTED]` before task logs leave it; a batch it cannot check is withheld. Check output in the verify report is redacted before upload; the agent's fix rounds still see it in full inside the sandbox.
 - Details (ADR 0013): a standard check with no project command is `skipped`, a required one fails the task with `check_missing`; every check runs every round; the report is uploaded as artifact `verify-report` (never committed), for failed tasks too; protected paths (`**` globs) are checked after every agent round, verify or not, and fail at once; failure codes `verify_failed`, `check_missing`, `protected_path_modified`.
@@ -915,7 +915,7 @@ type SCMProvider interface {
 
 | Predicate type | Signed by | Subject | Predicate (summary) |
 |---|---|---|---|
-| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), artifacts (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness and version, model, `attempts`, `verifyReport` (digest + summary), `usage`, `startedAt/finishedAt`, `protectedPathsCheck`, `secretScan`, `skills` (name, digest), `knowledge` (documents read: source, scope, document, version, digest), `mcp` (calls per tool) |
+| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), artifacts (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness and version, model, `attempts`, `verifyReport` (digest + summary), `usage`, `startedAt/finishedAt`, `protectedPathsCheck`, `protectedChanges` (ADR 0040), `secretScan`, `skills` (name, digest), `knowledge` (documents read: source, scope, document, version, digest), `mcp` (calls per tool) |
 | `https://bloomery.dev/attestation/node/v0.1` | Server | digests of task attestations | `runId`, `nodeKey`, `visit`, `approvals[]` (user, decision, time), `effectivePolicyDigest`, `budget` |
 | `https://bloomery.dev/attestation/run/v0.1` | Server | digests of node attestations, final commit, MR | `workflowRevision`, `snapshotDigest`, `ciResult`, `cost`, `outcome` |
 
@@ -1412,6 +1412,7 @@ Recorded in `docs/adr/NNNN-<name>.md` using the template: Context, Decision, Con
 | 0037 | Approvals in chat |
 | 0038 | Secret stores |
 | 0039 | Issue trackers |
+| 0040 | Protected paths from policy, with review instead of failure |
 
 ---
 

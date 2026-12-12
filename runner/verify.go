@@ -17,7 +17,6 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/duongbinh2k1/bloomery/pkg/glob"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
 )
@@ -57,6 +56,16 @@ type verifySpec struct {
 	Checks         []string          `json:"checks"`
 	Commands       map[string]string `json:"commands"`
 	ProtectedPaths []string          `json:"protectedPaths"`
+	// OnProtectedChange is "review" or "fail" (ADR 0040); ReviewRoles
+	// approve the changes under review.
+	OnProtectedChange string   `json:"onProtectedChange"`
+	ReviewRoles       []string `json:"reviewRoles"`
+}
+
+// review reports whether protected changes wait for approval instead of
+// failing the task (ADR 0040).
+func (v *verifySpec) review() bool {
+	return v != nil && v.OnProtectedChange == protectedReview && len(v.ProtectedPaths) > 0
 }
 
 // produced is one `produces` entry with its contract (DESIGN §17.3).
@@ -118,8 +127,10 @@ func (x *execution) agentLoop(ctx context.Context, sb sandbox.Sandbox, h harness
 		if res.ExitCode != 0 {
 			return res, fail("harness_failed", "harness exited with %d", res.ExitCode)
 		}
-		if err := x.checkProtected(ctx, v.ProtectedPaths); err != nil {
-			return res, err
+		if !v.review() {
+			if err := x.checkProtected(ctx, v.ProtectedPaths); err != nil {
+				return res, err
+			}
 		}
 		if !v.Enabled {
 			return res, nil
@@ -338,37 +349,6 @@ func validateJSONSchema(name string, data []byte, schema map[string]any) error {
 	}
 	if err := sch.Validate(inst); err != nil {
 		return fmt.Errorf("does not match its JSON Schema: %w", err)
-	}
-	return nil
-}
-
-// checkProtected fails the task when the agent changed a protected path
-// (DESIGN §17.1). It runs after every agent round, verify or not.
-func (x *execution) checkProtected(ctx context.Context, globs []string) error {
-	if len(globs) == 0 {
-		return nil
-	}
-	if x.changed == nil {
-		return fail("runner_error", "protected paths are set but the workspace cannot list changes")
-	}
-	changed, err := x.changed(ctx)
-	if err != nil {
-		return fail("workspace_failed", "list changes: %v", err)
-	}
-	var hit []string
-	for _, p := range changed {
-		if p == knowledgePath { // written by the runner, never committed
-			continue
-		}
-		for _, g := range globs {
-			if glob.Match(g, p) {
-				hit = append(hit, p)
-				break
-			}
-		}
-	}
-	if len(hit) > 0 {
-		return fail("protected_path_modified", "the agent modified protected path(s): %s", strings.Join(hit, ", "))
 	}
 	return nil
 }

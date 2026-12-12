@@ -164,6 +164,8 @@ type outcome struct {
 	artifacts []*bloomeryv1.ArtifactRef
 	usage     harness.Usage
 	lessons   []*bloomeryv1.LessonProposal
+	// protected are the protected paths changed under review (ADR 0040).
+	protected []string
 }
 
 // run executes the pipeline (DESIGN §12.4; no signing before M5). The
@@ -223,6 +225,9 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 	if err == nil {
 		err = x.scanSecrets(ctx, ws.Dir, x.secretAllow())
 	}
+	if err == nil {
+		out.protected, err = x.reviewHits(ctx)
+	}
 	if err != nil {
 		// Keep the verify report of a failed task (DESIGN §17.1).
 		return outcome{artifacts: x.uploadReport(ctx)}, err
@@ -244,6 +249,9 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 		return outcome{}, err
 	}
 	out.artifacts = append(out.artifacts, x.uploadReport(ctx)...)
+	if len(out.protected) > 0 {
+		out.artifacts = append(out.artifacts, x.uploadProtectedDiff(ctx, ws, sha, out.protected)...)
+	}
 	return out, nil
 }
 
@@ -488,7 +496,7 @@ func (x *execution) result(out outcome, err error) *bloomeryv1.TaskResult {
 		Usage: &bloomeryv1.Usage{InputTokens: out.usage.InputTokens, OutputTokens: out.usage.OutputTokens, CostUsd: out.usage.CostUSD},
 	}
 	if err == nil {
-		res.Lessons = out.lessons
+		res.Lessons, res.ProtectedChanges = out.lessons, out.protected
 	}
 	if err != nil {
 		var te *taskError

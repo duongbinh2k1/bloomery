@@ -77,6 +77,20 @@ const (
 	TaskKindIntegrate = "integrate"
 )
 
+// What touching a protected path does (verify.onProtectedChange, ADR 0040).
+const (
+	ProtectedChangeFail   = "fail"
+	ProtectedChangeReview = "review"
+)
+
+// ProtectedReview is what a task node waits for when its agent changed
+// protected paths under verify.onProtectedChange: review (ADR 0040): one
+// approval from a holder of each role.
+type ProtectedReview struct {
+	Files []string `json:"files"`
+	Roles []string `json:"roles"`
+}
+
 // Approval decisions.
 const (
 	DecisionApprove = "approve"
@@ -221,7 +235,10 @@ type Task struct {
 	Attempt int
 	// Outputs are the node outputs reported by a succeeded task.
 	Outputs map[string]any
-	Error   *Error
+	// ProtectedReview is set when the task's protected changes wait for
+	// approval (ADR 0040).
+	ProtectedReview *ProtectedReview
+	Error           *Error
 	// Commit is the head of Branch after the task pushed (ADR 0035).
 	Commit     string
 	Branch     string
@@ -237,6 +254,9 @@ type Approval struct {
 	CreatedAt time.Time
 	// Form holds the values submitted on a node with a form (SubmitForm).
 	Form map[string]any
+	// Role is the job role a protected-change approval counts for (ADR
+	// 0040); empty on human nodes.
+	Role string
 }
 
 // Signal is an external event sent to a run.

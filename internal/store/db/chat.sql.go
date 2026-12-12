@@ -62,7 +62,7 @@ SELECT n.id, n.run_id, p.spec->'chat'->>'provider', p.spec->'chat'->>'channel', 
 FROM node_instances n
 JOIN runs r ON r.id = n.run_id
 JOIN resources p ON p.id = r.project_id
-WHERE n.status = 'waiting_approval' AND r.status = 'running'
+WHERE n.status = 'waiting_approval' AND n.type = 'human' AND r.status = 'running'
   AND p.deleted_at IS NULL AND p.spec->'chat'->>'provider' IS NOT NULL AND p.spec->'chat'->>'channel' IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM chat_messages c WHERE c.node_id = n.id)
 ON CONFLICT (node_id) DO NOTHING

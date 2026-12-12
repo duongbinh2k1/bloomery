@@ -15,6 +15,7 @@ import (
 const (
 	checkPassed = "passed"
 	checkFailed = "failed"
+	checkReview = "review"
 )
 
 // attest signs the task attestation for res with the runner key (DESIGN
@@ -72,8 +73,11 @@ func (x *execution) statement(res *bloomeryv1.TaskResult) (evidence.Statement, e
 	}
 	if v := x.spec.Verify; v != nil && len(v.ProtectedPaths) > 0 {
 		p.ProtectedPaths = checkPassed
-		if res.GetErrorCode() == "protected_path_modified" {
+		switch {
+		case res.GetErrorCode() == codeProtectedPath:
 			p.ProtectedPaths = checkFailed
+		case len(res.GetProtectedChanges()) > 0:
+			p.ProtectedPaths, p.ProtectedChanges = checkReview, res.GetProtectedChanges()
 		}
 	}
 	p.SecretScan = x.secretScan

@@ -139,8 +139,36 @@ nothing reaches other agents before a person approves it.
 
 With `verify: true` the runner runs the project's checks after the agent
 (`Project.spec.verify.commands`, e.g. `test`). A failing check is fed back
-to the agent, up to `verify.maxFixRounds` rounds. Files in
-`verify.protectedPaths` must not change: an edit there fails the task.
+to the agent, up to `verify.maxFixRounds` rounds.
+
+### Protected files
+
+Files in `verify.protectedPaths` must not change: by default an edit there
+fails the task. The list is the project's `Project.spec.verify.protectedPaths`
+plus policy `verify.protectedPaths`, so an organization or unit can protect
+the files every check depends on (ADR 0040):
+
+```yaml
+kind: Policy
+metadata: {name: checks, scope: unit/dev}
+spec:
+  mandatory:
+    verify:
+      protectedPaths: [.golangci.yml, "**/arch_test.go", .github/workflows/**]
+      protectedReviewRoles: [SA]
+  defaults:
+    verify: {onProtectedChange: review}
+```
+
+With `onProtectedChange: review`, a change to a protected file does not
+fail the task. It is pushed, and the node waits until someone holding each
+role in `protectedReviewRoles` approves it from the Inbox or with
+`bloomery inbox approve <run> <node>` (`<key>[<index>]` for a foreach
+item). Neither the person who started the run nor the one the node ran for
+may approve. Reviewers read the diff in the run's `protected-changes`
+artifact. A rejection fails the run. Putting `onProtectedChange: fail` in
+`mandatory` stops every project below from switching to review, and
+`review` without a role behaves like `fail`.
 
 Every agent and script task's change is scanned for secrets before it is
 pushed (ADR 0032). A finding fails the task with `secret_detected`; the

@@ -1065,9 +1065,12 @@ type TaskResult struct {
 	ReusedCommit bool `protobuf:"varint,11,opt,name=reused_commit,json=reusedCommit,proto3" json:"reused_commit,omitempty"`
 	// Lessons the agent proposed (ADR 0026), from .bloomery/lessons.json;
 	// only when the node allows them.
-	Lessons       []*LessonProposal `protobuf:"bytes,12,rep,name=lessons,proto3" json:"lessons,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Lessons []*LessonProposal `protobuf:"bytes,12,rep,name=lessons,proto3" json:"lessons,omitempty"`
+	// Protected paths the agent changed under verify.onProtectedChange:
+	// review (ADR 0040); the node then waits for their approval.
+	ProtectedChanges []string `protobuf:"bytes,13,rep,name=protected_changes,json=protectedChanges,proto3" json:"protected_changes,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *TaskResult) Reset() {
@@ -1180,6 +1183,13 @@ func (x *TaskResult) GetReusedCommit() bool {
 func (x *TaskResult) GetLessons() []*LessonProposal {
 	if x != nil {
 		return x.Lessons
+	}
+	return nil
+}
+
+func (x *TaskResult) GetProtectedChanges() []string {
+	if x != nil {
+		return x.ProtectedChanges
 	}
 	return nil
 }
@@ -1959,7 +1969,7 @@ const file_bloomery_v1_runner_proto_rawDesc = "" +
 	"\x05Usage\x12!\n" +
 	"\finput_tokens\x18\x01 \x01(\x03R\vinputTokens\x12#\n" +
 	"\routput_tokens\x18\x02 \x01(\x03R\foutputTokens\x12\x19\n" +
-	"\bcost_usd\x18\x03 \x01(\x01R\acostUsd\"\x8e\x04\n" +
+	"\bcost_usd\x18\x03 \x01(\x01R\acostUsd\"\xbb\x04\n" +
 	"\n" +
 	"TaskResult\x12\x1c\n" +
 	"\tsucceeded\x18\x01 \x01(\bR\tsucceeded\x12\x1d\n" +
@@ -1978,7 +1988,8 @@ const file_bloomery_v1_runner_proto_rawDesc = "" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"finishedAt\x12#\n" +
 	"\rreused_commit\x18\v \x01(\bR\freusedCommit\x125\n" +
-	"\alessons\x18\f \x03(\v2\x1b.bloomery.v1.LessonProposalR\alessons\"Y\n" +
+	"\alessons\x18\f \x03(\v2\x1b.bloomery.v1.LessonProposalR\alessons\x12+\n" +
+	"\x11protected_changes\x18\r \x03(\tR\x10protectedChanges\"Y\n" +
 	"\x0eLessonProposal\x12\x14\n" +
 	"\x05title\x18\x01 \x01(\tR\x05title\x12\x12\n" +
 	"\x04body\x18\x02 \x01(\tR\x04body\x12\x1d\n" +

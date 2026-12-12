@@ -232,7 +232,7 @@ func (q *Queries) GetIdempotency(ctx context.Context, arg GetIdempotencyParams) 
 }
 
 const getNodeApproval = `-- name: GetNodeApproval :one
-SELECT id, node_id, run_id, user_id, decision, comment, created_at, form FROM approvals WHERE node_id = $1 AND user_id = $2
+SELECT id, node_id, run_id, user_id, decision, comment, created_at, form, role FROM approvals WHERE node_id = $1 AND user_id = $2
 `
 
 type GetNodeApprovalParams struct {
@@ -252,6 +252,7 @@ func (q *Queries) GetNodeApproval(ctx context.Context, arg GetNodeApprovalParams
 		&i.Comment,
 		&i.CreatedAt,
 		&i.Form,
+		&i.Role,
 	)
 	return i, err
 }
@@ -438,10 +439,10 @@ func (q *Queries) GetTaskForUpdate(ctx context.Context, id pgtype.UUID) (Task, e
 }
 
 const insertApproval = `-- name: InsertApproval :one
-INSERT INTO approvals (node_id, run_id, user_id, decision, comment, created_at, form)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO approvals (node_id, run_id, user_id, decision, comment, created_at, form, role)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (node_id, user_id) DO NOTHING
-RETURNING id, node_id, run_id, user_id, decision, comment, created_at, form
+RETURNING id, node_id, run_id, user_id, decision, comment, created_at, form, role
 `
 
 type InsertApprovalParams struct {
@@ -452,6 +453,7 @@ type InsertApprovalParams struct {
 	Comment   string
 	CreatedAt pgtype.Timestamptz
 	Form      []byte
+	Role      string
 }
 
 func (q *Queries) InsertApproval(ctx context.Context, arg InsertApprovalParams) (Approval, error) {
@@ -463,6 +465,7 @@ func (q *Queries) InsertApproval(ctx context.Context, arg InsertApprovalParams) 
 		arg.Comment,
 		arg.CreatedAt,
 		arg.Form,
+		arg.Role,
 	)
 	var i Approval
 	err := row.Scan(
@@ -474,6 +477,7 @@ func (q *Queries) InsertApproval(ctx context.Context, arg InsertApprovalParams) 
 		&i.Comment,
 		&i.CreatedAt,
 		&i.Form,
+		&i.Role,
 	)
 	return i, err
 }
@@ -798,7 +802,7 @@ func (q *Queries) InsertTask(ctx context.Context, arg InsertTaskParams) (Task, e
 }
 
 const listApprovals = `-- name: ListApprovals :many
-SELECT id, node_id, run_id, user_id, decision, comment, created_at, form FROM approvals WHERE run_id = $1 ORDER BY created_at, id
+SELECT id, node_id, run_id, user_id, decision, comment, created_at, form, role FROM approvals WHERE run_id = $1 ORDER BY created_at, id
 `
 
 func (q *Queries) ListApprovals(ctx context.Context, runID pgtype.UUID) ([]Approval, error) {
@@ -819,6 +823,7 @@ func (q *Queries) ListApprovals(ctx context.Context, runID pgtype.UUID) ([]Appro
 			&i.Comment,
 			&i.CreatedAt,
 			&i.Form,
+			&i.Role,
 		); err != nil {
 			return nil, err
 		}

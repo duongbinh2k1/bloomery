@@ -573,7 +573,7 @@ for field in effective.mandatory:
 
 ### 10.4 Trường chính sách v0.1
 
-`agent.allowedHarnesses`, `agent.allowedTools`, `agent.maxTurns`, `models.allowed`, `task.timeoutMinutes`, `verify.required`, `verify.maxFixRounds`, `verify.requiredChecks`, `budget.runUsdMax`, `budget.nodeUsdMax`, `approval.requiredForNodeTypes`, `approval.minApprovers`, `approval.separationOfDuties`, `sandbox.minIsolation`, `sandbox.egressAllow`, `evidence.required`, `artifacts.required`, `mcp.allowedServers`, `skills.allowed`, `skills.required`, `skills.maxRiskTier`, `skills.maxActive` (mặc định 20), `knowledge.allowedSources` (subset), `knowledge.maxClassification` (ordered, `public` là chặt nhất: tầng dưới chỉ được hạ xuống), `knowledge.requirePinned` (stickyTrue: cấm tìm kiếm on-demand).
+`agent.allowedHarnesses`, `agent.allowedTools`, `agent.maxTurns`, `models.allowed`, `task.timeoutMinutes`, `verify.required`, `verify.maxFixRounds`, `verify.requiredChecks`, `verify.protectedPaths` (superset), `verify.onProtectedChange` (ordered `review` < `fail`; không đặt nghĩa là `fail`), `verify.protectedReviewRoles` (superset; ADR 0040), `budget.runUsdMax`, `budget.nodeUsdMax`, `approval.requiredForNodeTypes`, `approval.minApprovers`, `approval.separationOfDuties`, `sandbox.minIsolation`, `sandbox.egressAllow`, `evidence.required`, `artifacts.required`, `mcp.allowedServers`, `skills.allowed`, `skills.required`, `skills.maxRiskTier`, `skills.maxActive` (mặc định 20), `knowledge.allowedSources` (subset), `knowledge.maxClassification` (ordered, `public` là chặt nhất: tầng dưới chỉ được hạ xuống), `knowledge.requirePinned` (stickyTrue: cấm tìm kiếm on-demand).
 
 ---
 
@@ -849,7 +849,7 @@ loop:
 ```
 
 - Checks chạy **trong sandbox nhưng do runner điều khiển**: agent không chọn lệnh, lệnh lấy từ JobSpec.
-- **Chống agent sửa test:** `verify.protectedPaths` (glob) được kiểm sau khi agent chạy. Nếu agent sửa file trong danh sách này thì fail với lý do `protected_path_modified`, trừ khi chính sách cho phép.
+- **Chống agent sửa test và luật kiểm:** `verify.protectedPaths` (glob) trong JobSpec là hợp của `Project.spec.verify.protectedPaths` và trường chính sách `verify.protectedPaths`, nên tổ chức hay unit có thể bảo vệ cấu hình lint và test kiến trúc ở mọi project. Runner liệt kê thay đổi trong workspace bằng git, bên ngoài sandbox. Với `verify.onProtectedChange: fail` (mặc định), chạm file được bảo vệ sau bất kỳ vòng agent nào thì task thất bại với `protected_path_modified`. **Đã làm (ADR 0040):** với `review` và có `verify.protectedReviewRoles`, các vòng vẫn tiếp tục; những file được bảo vệ có trong thay đổi cuối cùng được commit và push, được báo trong `TaskResult.protected_changes` và trong attestation (`protectedPathsCheck: review`, `protectedChanges`), còn diff của chúng được tải lên thành artifact `protected-changes`. Server đối chiếu danh sách với JobSpec đã lease và lưu kèm các vai trò lấy từ chính JobSpec đó. Node sau đó chờ ở `waiting_approval` cho tới khi mỗi vai trò có một người giữ vai trò ấy duyệt (mỗi lần duyệt ghi vai trò nó được tính cho, `approvals.role`); người khởi chạy run và người mà node chạy thay không được quyết định. Duyệt xong thì thêm `outputs.protectedReview: {files, approvedBy}`; từ chối thì node thất bại với `protected_change_rejected`. `review` mà không có vai trò nào thì coi như `fail`. Task script và integrate không bị kiểm. Một item của foreach được gọi là `key[index]` khi quyết định. Các lần duyệt này chưa được đăng lên chat.
 - **Secret không bao giờ lên nhánh (ADR 0032):** trước khi task agent hay script commit, runner quét các file task đã thay đổi bằng bộ luật mặc định của Betterleaks. Comment `gitleaks:allow`/`betterleaks:allow` trong file bị bỏ qua, và thư mục trạng thái của harness không được quét vì không bao giờ được commit. Có phát hiện thì task thất bại với `secret_detected` và không có gì được push. Thông báo lỗi chỉ ghi `path:line (rule)`, không bao giờ ghi secret. `Project.spec.verify.secretAllow` (glob) liệt kê các đường dẫn fixture được bỏ qua; danh sách này tới runner qua phần `scan` của JobSpec. Attestation của task ghi `secretScan: passed|failed`.
 - **Secret không lọt vào log hay báo cáo (ADR 0033):** runner cắt output theo dòng và thay mọi secret mà cùng bộ phát hiện tìm thấy bằng `[REDACTED]` trước khi log task rời runner; lô nào không kiểm được thì bị giữ lại. Output của các check trong verify report được xóa secret trước khi tải lên; các vòng sửa của agent vẫn thấy đầy đủ bên trong sandbox.
 - Chi tiết (ADR 0013): check chuẩn không có lệnh của project thì `skipped`, check bắt buộc mà thiếu lệnh thì task fail với `check_missing`; mọi check đều chạy ở mỗi vòng; report được upload thành artifact `verify-report` (không bao giờ commit), kể cả khi task fail; protectedPaths (glob có `**`) được kiểm sau mỗi vòng agent, dù có bật verify hay không, và fail ngay; mã lỗi `verify_failed`, `check_missing`, `protected_path_modified`.
@@ -915,7 +915,7 @@ type SCMProvider interface {
 
 | Predicate type | Ký bởi | Subject | Predicate (tóm tắt) |
 |---|---|---|---|
-| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), các artifact (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness và phiên bản, model, `attempts`, `verifyReport` (digest + tóm tắt), `usage`, `startedAt/finishedAt`, `protectedPathsCheck`, `secretScan`, `skills` (tên, digest), `knowledge` (tài liệu đã đọc: source, scope, tài liệu, version, digest), `mcp` (số lần gọi mỗi tool) |
+| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), các artifact (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness và phiên bản, model, `attempts`, `verifyReport` (digest + tóm tắt), `usage`, `startedAt/finishedAt`, `protectedPathsCheck`, `protectedChanges` (ADR 0040), `secretScan`, `skills` (tên, digest), `knowledge` (tài liệu đã đọc: source, scope, tài liệu, version, digest), `mcp` (số lần gọi mỗi tool) |
 | `https://bloomery.dev/attestation/node/v0.1` | Server | digest của các task attestation | `runId`, `nodeKey`, `visit`, `approvals[]` (user, quyết định, thời điểm), `effectivePolicyDigest`, `budget` |
 | `https://bloomery.dev/attestation/run/v0.1` | Server | digest của các node attestation, commit cuối, MR | `workflowRevision`, `snapshotDigest`, `ciResult`, `cost`, `outcome` |
 
@@ -1412,6 +1412,7 @@ Ghi trong `docs/adr/NNNN-<tên>.md` theo mẫu: Context, Decision, Consequences,
 | 0037 | Duyệt trong chat |
 | 0038 | Secret store |
 | 0039 | Issue tracker |
+| 0040 | Protected path từ chính sách, duyệt thay vì thất bại |
 
 ---
 

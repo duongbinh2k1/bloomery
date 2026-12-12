@@ -34,6 +34,9 @@ governed.
   MCP gateway, and listed in the signed evidence.
 - Lessons from runs: agents propose them, a person approves them in the
   Inbox or the CLI, and only then do other agents find them.
+- Protected check files set by policy for every project: a change to a
+  lint config or architecture test fails the task, or waits for a named
+  role to approve it.
 
 ### Planned
 
@@ -48,8 +51,7 @@ governed.
   is asked to sign off, rendered next to the decision.
 - **Postgres behind PgBouncer.** Documented requirements and settings
   for transaction-mode poolers.
-- **Consistent code from parallel agents.** Protected check files set by
-  policy, checks on the integrated branch, review routed by the files a
+- **Consistent code from parallel agents.** Checks on the integrated branch, review routed by the files a
   change touches, agents that resolve merge conflicts, and check rules
   shipped read-only in the Pack.
 - **Verify in a fresh sandbox.** Run the checks again in a clean sandbox

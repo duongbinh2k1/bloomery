@@ -77,14 +77,15 @@ func (s *Service) decide(ctx context.Context, actor, id, nodeKey string, visit i
 		if err := s.authorize(ctx, actor, authz.ActionRunDecide, row.Project, row.TriggeredBy); err != nil {
 			return err
 		}
-		node, ok := waitingNode(st, nodeKey)
-		if !ok {
-			return reject("run/"+id, resource.ReasonConflict, "node_key", "node %q is not waiting for approval", nodeKey)
+		node, werr := waitingNode(st, nodeKey)
+		if werr != nil {
+			return reject("run/"+id, resource.ReasonConflict, "node_key", "%v", werr)
 		}
 		if visit != 0 && node.Visit != visit {
 			return reject("run/"+id, resource.ReasonConflict, "visit", "visit %d of %s is over; visit %d is waiting now", visit, nodeKey, node.Visit)
 		}
-		if err := s.mayDecide(ctx, actor, row, snap, st, node); err != nil {
+		role, err := s.mayDecide(ctx, actor, row, snap, st, node, decision)
+		if err != nil {
 			return err
 		}
 		formJSON, err := checkForm(id, nodeKey, snap.Spec.Nodes[node.Key].Form, decision, form)
@@ -103,11 +104,14 @@ func (s *Service) decide(ctx context.Context, actor, id, nodeKey string, visit i
 		}
 		now := s.now()
 		if _, err := q.InsertApproval(ctx, db.InsertApprovalParams{NodeID: nodeID, RunID: runID, UserID: actor,
-			Decision: decision, Comment: comment, CreatedAt: pgtype.Timestamptz{Time: now, Valid: true}, Form: formJSON}); err != nil {
+			Decision: decision, Comment: comment, CreatedAt: pgtype.Timestamptz{Time: now, Valid: true}, Form: formJSON, Role: role}); err != nil {
 			return fmt.Errorf("insert approval: %w", err)
 		}
-		return record(ctx, q, row, actor, "run."+decision, EventApprovalRecorded, map[string]any{
-			"runId": id, "node": nodeKey, "visit": node.Visit, "decision": decision}, now)
+		data := map[string]any{"runId": id, "node": NodeRef(node), "visit": node.Visit, "decision": decision}
+		if role != "" {
+			data["role"] = role
+		}
+		return record(ctx, q, row, actor, "run."+decision, EventApprovalRecorded, data, now)
 	})
 	if err != nil {
 		return View{}, err
@@ -123,18 +127,17 @@ func mustUUID(s string) pgtype.UUID {
 	return u
 }
 
-// waitingNode returns the visit of key that waits for approval.
-func waitingNode(st engine.RunState, key string) (engine.Node, bool) {
-	for _, n := range st.Nodes {
-		if n.Key == key && n.Status == engine.NodeWaitingApproval {
-			return n, true
-		}
+// mayDecide checks the job role and separation of duties (DESIGN §11.2-11.3)
+// and returns the role an approval counts for: set only on the review of
+// protected changes (ADR 0040).
+func (s *Service) mayDecide(ctx context.Context, actor string, row db.Run, snap engine.Snapshot, st engine.RunState, node engine.Node, decision string) (string, error) {
+	if r, ok := reviewOf(st, node); ok {
+		return s.reviewRole(ctx, actor, row, snap, st, node, r, decision)
 	}
-	return engine.Node{}, false
+	return "", s.mayDecideHuman(ctx, actor, row, snap, st, node)
 }
 
-// mayDecide checks the job role and separation of duties (DESIGN §11.2-11.3).
-func (s *Service) mayDecide(ctx context.Context, actor string, row db.Run, snap engine.Snapshot, st engine.RunState, node engine.Node) error {
+func (s *Service) mayDecideHuman(ctx context.Context, actor string, row db.Run, snap engine.Snapshot, st engine.RunState, node engine.Node) error {
 	ref := "run/" + audit.UUIDString(row.ID)
 	spec := snap.Spec.Nodes[node.Key]
 	if spec.Approvers != nil && spec.Approvers.Role != "" {
@@ -208,7 +211,7 @@ func (s *Service) projectSpec(ctx context.Context, project string) (api.ProjectS
 
 // InboxItem is one decision waiting for the caller.
 type InboxItem struct {
-	// Kind is InboxApproval, InboxForm or InboxBudget.
+	// Kind is InboxApproval, InboxForm, InboxBudget or InboxProtected.
 	Kind string
 	// Form is the JSON Schema of a form item.
 	Form                     map[string]any
@@ -216,6 +219,9 @@ type InboxItem struct {
 	Node                     engine.Node
 	Role                     string
 	Required, Approvals      int
+	// Files and Roles of a protected_change item: the protected paths the
+	// agent changed and the roles still to approve (ADR 0040).
+	Files, Roles []string
 }
 
 // Inbox item kinds.
@@ -255,7 +261,12 @@ func (s *Service) ListInbox(ctx context.Context, actor, project string) ([]Inbox
 		if s.authorize(ctx, actor, authz.ActionRunDecide, r.Project, r.RunTriggeredBy) != nil {
 			continue
 		}
-		if s.mayDecide(ctx, actor, v.Row, v.Snap, v.State, node) != nil || decided(v.State, node.ID, actor) {
+		if _, err := s.mayDecide(ctx, actor, v.Row, v.Snap, v.State, node, engine.DecisionApprove); err != nil || decided(v.State, node.ID, actor) {
+			continue
+		}
+		if rv, ok := reviewOf(v.State, node); ok {
+			out = append(out, InboxItem{Kind: InboxProtected, RunID: runID, Project: r.Project, Workflow: r.Workflow, Node: node,
+				Files: rv.Files, Roles: missingRoles(v.State, node, rv), Required: len(rv.Roles), Approvals: approvals(v.State, node.ID)})
 			continue
 		}
 		spec := v.Snap.Spec.Nodes[node.Key]

@@ -138,9 +138,36 @@ khi có người duyệt.
 
 Với `verify: true`, sau khi agent chạy xong runner chạy các lệnh kiểm của
 project (`Project.spec.verify.commands`, ví dụ `test`). Lệnh nào trượt thì
-kết quả được đưa lại cho agent, tối đa `verify.maxFixRounds` vòng. File
-trong `verify.protectedPaths` không được thay đổi: sửa vào đó thì task
-thất bại.
+kết quả được đưa lại cho agent, tối đa `verify.maxFixRounds` vòng.
+
+### File được bảo vệ
+
+File trong `verify.protectedPaths` không được thay đổi: mặc định, sửa vào
+đó thì task thất bại. Danh sách này gồm `Project.spec.verify.protectedPaths`
+của project cộng với trường chính sách `verify.protectedPaths`, nên tổ chức
+hay unit có thể bảo vệ những file mà mọi lệnh kiểm dựa vào (ADR 0040):
+
+```yaml
+kind: Policy
+metadata: {name: checks, scope: unit/dev}
+spec:
+  mandatory:
+    verify:
+      protectedPaths: [.golangci.yml, "**/arch_test.go", .github/workflows/**]
+      protectedReviewRoles: [SA]
+  defaults:
+    verify: {onProtectedChange: review}
+```
+
+Với `onProtectedChange: review`, sửa file được bảo vệ không làm task thất
+bại. Thay đổi vẫn được push, và node chờ cho tới khi mỗi vai trò trong
+`protectedReviewRoles` có một người duyệt, từ Inbox hoặc bằng
+`bloomery inbox approve <run> <node>` (`<key>[<index>]` với một item của
+foreach). Người khởi chạy run và người mà node chạy thay đều không được
+duyệt. Người duyệt đọc diff trong artifact `protected-changes` của run.
+Từ chối thì run thất bại. Đặt `onProtectedChange: fail` trong `mandatory`
+thì không project nào bên dưới chuyển sang review được, và `review` mà
+không có vai trò nào thì giống `fail`.
 
 Thay đổi của mọi task agent và script đều được quét secret trước khi push
 (ADR 0032). Có phát hiện thì task thất bại với `secret_detected`; thông

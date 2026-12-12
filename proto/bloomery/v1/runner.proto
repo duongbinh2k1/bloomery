@@ -175,6 +175,9 @@ message TaskResult {
   // Lessons the agent proposed (ADR 0026), from .bloomery/lessons.json;
   // only when the node allows them.
   repeated LessonProposal lessons = 12;
+  // Protected paths the agent changed under verify.onProtectedChange:
+  // review (ADR 0040); the node then waits for their approval.
+  repeated string protected_changes = 13;
 }
 
 // LessonProposal is a lesson an agent proposes for people to review.

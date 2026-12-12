@@ -315,6 +315,34 @@ func TestReconcile(t *testing.T) {
 				require.Contains(t, tr.Error.Message, `knowledge source "hr" is not in knowledge.allowedSources`)
 				require.Empty(t, d.EnqueueTasks)
 			}},
+		{name: "protected paths from policy join the project's, with review roles",
+			snap: func(s *Snapshot) {
+				s.Verify = &api.ProjectVerify{ProtectedPaths: []string{"tests/**"}}
+				s.PolicyLayers = []policy.Layer{
+					{Name: "org", Body: api.PolicyBody{Mandatory: map[string]any{"verify": map[string]any{
+						"protectedPaths": []any{".golangci.yml"}, "protectedReviewRoles": []any{"SA"}}}}},
+					{Name: "project", Body: api.PolicyBody{Defaults: map[string]any{"verify": map[string]any{
+						"onProtectedChange": "review", "protectedReviewRoles": []any{"Security"}}}}},
+				}
+			},
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				onlyTransition(t, d, "n1", NodeRunning)
+				v := d.EnqueueTasks[0].JobSpec["verify"].(map[string]any)
+				require.Equal(t, []any{".golangci.yml", "tests/**"}, v["protectedPaths"])
+				require.Equal(t, "review", v["onProtectedChange"])
+				require.Equal(t, []any{"SA", "Security"}, v["reviewRoles"], "every role from every layer must approve")
+			}},
+		{name: "review without a role fails closed",
+			snap: func(s *Snapshot) {
+				withPolicy(map[string]any{"verify": map[string]any{"protectedPaths": []any{"ci/**"}, "onProtectedChange": "review"}})(s)
+			},
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				v := d.EnqueueTasks[0].JobSpec["verify"].(map[string]any)
+				require.Equal(t, "fail", v["onProtectedChange"], "nobody could approve")
+				require.Equal(t, []any{}, v["reviewRoles"])
+			}},
 		{name: "lessons the node allows go into the JobSpec",
 			snap: func(s *Snapshot) {
 				n := s.Spec.Nodes["design"]

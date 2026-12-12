@@ -196,6 +196,7 @@ func (h *RunnerHandler) CompleteTask(ctx context.Context, req *connect.Request[b
 		res.Artifacts = append(res.Artifacts, runnerapi.ArtifactRef{Name: a.GetName(), Path: a.GetPath(),
 			SHA256: a.GetSha256(), Size: a.GetSize(), MediaType: a.GetMediaType()})
 	}
+	res.ProtectedChanges = r.GetProtectedChanges()
 	for _, l := range r.GetLessons() {
 		res.Lessons = append(res.Lessons, knowledge.Proposal{Title: l.GetTitle(), Body: l.GetBody(), AppliesTo: l.GetAppliesTo()})
 	}

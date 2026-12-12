@@ -174,10 +174,10 @@ func (h *RunHandler) ListInbox(ctx context.Context, req *connect.Request[bloomer
 	resp := &bloomeryv1.ListInboxResponse{}
 	for _, it := range items {
 		resp.Items = append(resp.Items, &bloomeryv1.InboxItem{
-			RunId: it.RunID, Project: it.Project, Workflow: it.Workflow, NodeId: it.Node.ID, NodeKey: it.Node.Key,
+			RunId: it.RunID, Project: it.Project, Workflow: it.Workflow, NodeId: it.Node.ID, NodeKey: runs.NodeRef(it.Node),
 			Visit: int32(it.Node.Visit), Role: it.Role, Required: int32(it.Required), Approvals: int32(it.Approvals),
 			Feedback: it.Node.Feedback, WaitingSince: timestamppb.New(runs.WaitingSince(it.Node)),
-			Kind: it.Kind, CostUsd: it.Node.CostUSD,
+			Kind: it.Kind, CostUsd: it.Node.CostUSD, Files: it.Files, MissingRoles: it.Roles,
 		})
 		if it.Form != nil {
 			if f, err := structpb.NewStruct(it.Form); err == nil {

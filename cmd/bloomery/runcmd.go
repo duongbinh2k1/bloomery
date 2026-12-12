@@ -322,14 +322,26 @@ func newInboxListCmd() *cobra.Command {
 			if role == "" {
 				role = "-"
 			}
-			if it.GetKind() == "budget" {
+			switch it.GetKind() {
+			case "budget":
 				role, approvals = "project-owner", fmt.Sprintf("spent $%.2f", it.GetCostUsd())
+			case "protected_change": // ADR 0040: one approval per role
+				role = strings.Join(it.GetMissingRoles(), ",")
 			}
 			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\t%s\n", it.GetKind(), it.GetRunId(), it.GetProject(), it.GetWorkflow(),
 				it.GetNodeKey(), it.GetVisit(), role, approvals,
 				it.GetWaitingSince().AsTime().Local().Format(time.DateTime))
 		}
-		return tw.Flush()
+		if err := tw.Flush(); err != nil {
+			return err
+		}
+		for _, it := range resp.Msg.GetItems() {
+			if it.GetKind() == "protected_change" {
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "\n%s %s changed protected path(s): %s\n  the diff is artifact protected-changes on the run's Artifacts tab\n",
+					it.GetRunId(), it.GetNodeKey(), strings.Join(it.GetFiles(), ", "))
+			}
+		}
+		return nil
 	}
 	cmd.Flags().StringVar(&project, "project", "", "only this project")
 	return cmd

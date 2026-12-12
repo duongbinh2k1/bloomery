@@ -72,4 +72,12 @@ func TestTaskAttestation(t *testing.T) {
 	require.NoError(t, json.Unmarshal(st.Predicate, &p))
 	require.Equal(t, "failed", p.ProtectedPaths)
 	require.Empty(t, st.Subject)
+
+	res = &bloomeryv1.TaskResult{Succeeded: true, ProtectedChanges: []string{"tests/test_a.py"}}
+	st, err = x.statement(res)
+	require.NoError(t, err)
+	p = evidence.TaskPredicate{}
+	require.NoError(t, json.Unmarshal(st.Predicate, &p))
+	require.Equal(t, "review", p.ProtectedPaths)
+	require.Equal(t, []string{"tests/test_a.py"}, p.ProtectedChanges, "the attestation names the files waiting for review")
 }
