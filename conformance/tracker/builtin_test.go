@@ -19,6 +19,8 @@ func TestJira(t *testing.T) {
 			t.Cleanup(fake.Close)
 			fake.PutIssue(jiratest.Issue{Key: "BILL-7", Project: "BILL", Summary: "Fix totals", Description: "Totals are off.",
 				Reporter: "bob", Labels: []string{"bug"}})
+			fake.SetWorkflow(jiratest.Transition{ID: "11", Name: "Start work", From: "To Do", To: "In Progress"},
+				jiratest.Transition{ID: "21", Name: "Ask for review", From: "In Progress", To: "In Review", Screen: true})
 			t.Setenv("CONF_JIRA_TOKEN", "jira-test-token")
 			t.Setenv("CONF_JIRA_SECRET", "hook-secret")
 			p, err := tracker.Builtins.New(t.Context(), "jira", plugin.Config{"url": fake.URL, "email": tc.email,
@@ -54,6 +56,7 @@ func TestJira(t *testing.T) {
 					}
 					return out
 				},
+				Status: func(*testing.T) string { return fake.Status("BILL-7") },
 			})
 		})
 	}

@@ -1,6 +1,6 @@
 -- name: InsertTrackerIssue :exec
-INSERT INTO tracker_issues (run_id, provider, issue_key, next_attempt_at, created_at, updated_at)
-VALUES (sqlc.arg(run_id), sqlc.arg(provider), sqlc.arg(issue_key), sqlc.arg(now), sqlc.arg(now), sqlc.arg(now));
+INSERT INTO tracker_issues (run_id, provider, issue_key, transitions, next_attempt_at, created_at, updated_at)
+VALUES (sqlc.arg(run_id), sqlc.arg(provider), sqlc.arg(issue_key), sqlc.arg(transitions), sqlc.arg(now), sqlc.arg(now), sqlc.arg(now));
 
 -- name: ClaimTrackerIssue :one
 -- An open row whose issue does not show its run as it is: the status
@@ -16,7 +16,8 @@ FOR UPDATE OF t SKIP LOCKED;
 
 -- name: MarkTrackerIssue :exec
 UPDATE tracker_issues
-SET shown_status = sqlc.arg(shown_status), shown_mrs = sqlc.arg(shown_mrs), closed = sqlc.arg(closed),
+SET shown_status = sqlc.arg(shown_status), shown_mrs = sqlc.arg(shown_mrs), shown_stage = sqlc.arg(shown_stage),
+    closed = sqlc.arg(closed),
     attempts = 0, last_error = '', updated_at = sqlc.arg(now)
 WHERE run_id = sqlc.arg(run_id);
 

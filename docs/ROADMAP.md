@@ -21,7 +21,8 @@ governed.
 
 - GitHub as an SCM, with a GitHub App and CI results from GitHub Actions.
 - Runs started from issue labels and comments, from schedules, and from
-  Jira tickets that then follow the run.
+  Jira tickets that then follow the run, moving across the board as it
+  goes.
 - Runs record where they came from; policy can give runs from issues less,
   and issue text reaches agents marked as untrusted, never shell commands.
 - Runner pools: tasks stay on runners in a project's network zone or with

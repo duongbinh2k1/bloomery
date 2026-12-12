@@ -329,6 +329,30 @@ tên user đã liên kết. Ticket được cập nhật theo run; ticket thuộ
 Jira khác bị từ chối. Như issue GitHub, mô tả của ticket đi vào prompt
 của agent: hãy đọc trước khi gắn nhãn.
 
+Muốn ticket tự chuyển cột trên board theo run, hãy nêu một trạng thái cho
+từng giai đoạn (ADR 0064):
+
+```yaml
+kind: Project
+spec:
+  tracker:
+    provider: jira
+    project: BILL
+    transitions: {started: In Progress, review: In Review, succeeded: Done}
+```
+
+- `started` áp dụng khi run được tạo, `review` khi run mở merge request
+  đầu tiên, `succeeded` và `failed` khi run kết thúc (run bị huỷ tính là
+  failed). Bỏ một giai đoạn đi thì ticket giữ nguyên chỗ.
+- Trạng thái là tên trên board của bạn, không phải id của transition:
+  Bloomery chọn transition nào dẫn tới đó từ trạng thái hiện tại của
+  ticket. Tài khoản Jira của `tokenEnv` cần quyền *Transition issues*.
+- Ticket chuyển một lần mỗi giai đoạn và không bao giờ lùi, nên việc ai đó
+  kéo tay ticket được tôn trọng. Nếu workflow không có transition tới
+  trạng thái đó, hoặc transition đòi thêm field, ticket đứng yên và audit
+  log ghi `tracker.transition.skipped` kèm lý do; run vẫn chạy tiếp.
+- Run giữ nguyên các transition lúc nó bắt đầu.
+
 ## Knowledge source
 
 Knowledge source giúp một project tìm được tài liệu của công ty:

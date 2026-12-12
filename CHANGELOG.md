@@ -8,6 +8,11 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Jira transitions (ADR 0064): `Project.spec.tracker.transitions:
+  {started, review, succeeded, failed}` moves the ticket a run was started
+  from to the named status at each stage, forward only; new
+  `tracker.Provider` method `Transition` and error `ErrNoTransition`;
+  audit `tracker.transition` and `tracker.transition.skipped`.
 - Holdout checks (ADR 0058): `Pack.spec.holdout: {digest, run}` and
   `bloomery holdout push`; the runner runs them on an agent task's commit in
   a fresh sandbox after the agent's is gone, keeps only passed or failed,

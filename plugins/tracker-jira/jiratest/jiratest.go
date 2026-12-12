@@ -1,5 +1,6 @@
 // Package jiratest is an in-memory Jira REST API v2 for tests: issues,
-// comments, remote links, /myself, and signed webhooks to send.
+// comments, remote links, transitions, /myself, and signed webhooks to
+// send.
 package jiratest
 
 import (
@@ -27,12 +28,26 @@ type Server struct {
 	issues   map[string]*Issue
 	comments map[string][]Comment
 	links    map[string][]Link
+	workflow []Transition
 }
+
+// Transition is a move the workflow allows from status From to status To.
+type Transition struct {
+	ID, Name, From, To string
+	// Screen makes the transition ask for a field the caller does not
+	// send, so Jira refuses it with 400.
+	Screen bool
+}
+
+// DefaultStatus is the status of an issue stored without one.
+const DefaultStatus = "To Do"
 
 // Issue is a stored issue.
 type Issue struct {
 	Key, Project, Summary, Description, Reporter string
 	Labels                                       []string
+	// Status is the issue's status, DefaultStatus when empty.
+	Status string
 }
 
 // Comment is a posted comment.
@@ -59,7 +74,38 @@ func (s *Server) PutIssue(i Issue) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c := i
+	if c.Status == "" {
+		c.Status = DefaultStatus
+	}
 	s.issues[i.Key] = &c
+}
+
+// SetWorkflow sets the transitions every issue's workflow allows.
+func (s *Server) SetWorkflow(ts ...Transition) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.workflow = slices.Clone(ts)
+}
+
+// Status returns the status of key.
+func (s *Server) Status(key string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if is, ok := s.issues[key]; ok {
+		return is.Status
+	}
+	return ""
+}
+
+// from lists the transitions out of status, in workflow order.
+func (s *Server) from(status string) []Transition {
+	var out []Transition
+	for _, t := range s.workflow {
+		if t.From == status {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // Comments returns the comments posted on key.
@@ -110,7 +156,31 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case sub == "" && r.Method == http.MethodGet:
 		reply(w, map[string]any{"key": is.Key, "fields": map[string]any{"summary": is.Summary, "description": is.Description,
-			"labels": is.Labels, "project": map[string]any{"key": is.Project}, "reporter": s.user(is.Reporter)}})
+			"labels": is.Labels, "project": map[string]any{"key": is.Project}, "reporter": s.user(is.Reporter),
+			"status": map[string]any{"name": is.Status}}})
+	case sub == "transitions" && r.Method == http.MethodGet:
+		list := []map[string]any{}
+		for _, t := range s.from(is.Status) {
+			list = append(list, map[string]any{"id": t.ID, "name": t.Name, "to": map[string]any{"name": t.To}})
+		}
+		reply(w, map[string]any{"transitions": list})
+	case sub == "transitions" && r.Method == http.MethodPost:
+		var in struct {
+			Transition struct {
+				ID string `json:"id"`
+			} `json:"transition"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		i := slices.IndexFunc(s.from(is.Status), func(t Transition) bool { return t.ID == in.Transition.ID })
+		switch {
+		case i < 0:
+			fail(w, http.StatusBadRequest, "Transition id '"+in.Transition.ID+"' is not valid for this issue.")
+		case s.from(is.Status)[i].Screen:
+			fail(w, http.StatusBadRequest, "Resolution is required.")
+		default:
+			is.Status = s.from(is.Status)[i].To
+			w.WriteHeader(http.StatusNoContent)
+		}
 	case sub == "comment" && r.Method == http.MethodPost:
 		var in struct {
 			Body string `json:"body"`

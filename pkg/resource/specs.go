@@ -76,6 +76,23 @@ type ProjectTracker struct {
 	// Project is the tracker's project key (Jira: BILL). Events about
 	// issues of other projects are refused.
 	Project string `json:"project" jsonschema:"required,maxLength=64,pattern=^[A-Za-z][A-Za-z0-9_]*$"`
+	// Transitions move the tickets runs were started from through the
+	// tracker's workflow as the run goes (ADR 0064).
+	Transitions *TrackerTransitions `json:"transitions,omitempty"`
+}
+
+// TrackerTransitions names the status a ticket moves to at each stage of
+// the run it started (ADR 0064). A stage left empty moves nothing. A
+// ticket only moves forward: started, review, then succeeded or failed.
+type TrackerTransitions struct {
+	// Started: the run was created.
+	Started string `json:"started,omitempty" jsonschema:"maxLength=64"`
+	// Review: the run opened its first merge request.
+	Review string `json:"review,omitempty" jsonschema:"maxLength=64"`
+	// Succeeded: the run succeeded.
+	Succeeded string `json:"succeeded,omitempty" jsonschema:"maxLength=64"`
+	// Failed: the run failed or was cancelled.
+	Failed string `json:"failed,omitempty" jsonschema:"maxLength=64"`
 }
 
 // ProjectChat names where approval requests go.

@@ -2,6 +2,7 @@ package runs
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -61,7 +62,7 @@ func (s *Service) DeliverTracker(ctx context.Context, provider, project string, 
 	}
 	var res InboundResult
 	err = s.deliverOnce(ctx, provider, project, ev.DeliveryID, func() error {
-		src, iev := s.trackerIssue(provider, ev)
+		src, iev := s.trackerIssue(provider, spec.Tracker, ev)
 		ids, err := s.onIssue(ctx, src, project, ev.DeliveryID, iev)
 		res.Runs = ids
 		return err
@@ -70,8 +71,9 @@ func (s *Service) DeliverTracker(ctx context.Context, provider, project string, 
 }
 
 // trackerIssue adapts a tracker event: replies are comments on the
-// ticket, and the runs it starts are recorded for sync.
-func (s *Service) trackerIssue(provider string, ev tracker.Event) (issueSource, issueEvent) {
+// ticket, and the runs it starts are recorded for sync with the project's
+// transitions as they are now (ADR 0064).
+func (s *Service) trackerIssue(provider string, pt *api.ProjectTracker, ev tracker.Event) (issueSource, issueEvent) {
 	ref := tracker.IssueRef{Key: ev.Issue.Key}
 	src := issueSource{provider: provider, source: api.RunSourceTracker,
 		mention: func(id string) string { return "`" + id + "`" },
@@ -85,9 +87,13 @@ func (s *Service) trackerIssue(provider string, ev tracker.Event) (issueSource, 
 			}
 		},
 		tracked: func(ctx context.Context, q *db.Queries, runID pgtype.UUID) error {
+			transitions, err := transitionsJSON(pt)
+			if err != nil {
+				return err
+			}
 			now := ts(s.now())
 			if err := q.InsertTrackerIssue(ctx, db.InsertTrackerIssueParams{RunID: runID, Provider: provider,
-				IssueKey: ref.Key, Now: now}); err != nil {
+				IssueKey: ref.Key, Transitions: transitions, Now: now}); err != nil {
 				return fmt.Errorf("record tracker issue: %w", err)
 			}
 			return nil
@@ -162,13 +168,29 @@ func (t *TrackerSync) Step(ctx context.Context) (bool, error) {
 		if err != nil {
 			return fmt.Errorf("list merge requests: %w", err)
 		}
-		ended := engine.RunStatus(run.Status).Terminal()
-		if err := t.show(ctx, ti, run, mrs, ended); err != nil {
+		var tr api.TrackerTransitions
+		if err := json.Unmarshal(ti.Transitions, &tr); err != nil {
+			return fmt.Errorf("tracker transitions of run %s: %w", audit.UUIDString(ti.RunID), err)
+		}
+		status := engine.RunStatus(run.Status)
+		ended := status.Terminal()
+		stage, target := nextTransition(tr, ti.ShownStage, status, len(mrs))
+		moved, err := t.show(ctx, ti, run, mrs, ended, stage, target)
+		if err != nil {
 			return t.fail(ctx, q, ti, err, now)
 		}
 		if err := q.MarkTrackerIssue(ctx, db.MarkTrackerIssueParams{RunID: ti.RunID, ShownStatus: run.Status,
-			ShownMrs: int32(len(mrs)), Closed: ended, Now: ts(now)}); err != nil { //nolint:gosec // a run has few merge requests
+			ShownMrs: int32(len(mrs)), ShownStage: stage, Closed: ended, Now: ts(now)}); err != nil { //nolint:gosec // a run has few merge requests
 			return fmt.Errorf("mark tracker issue: %w", err)
+		}
+		if moved != nil {
+			if moved.skipped != nil {
+				t.log.Warn("ticket not moved", "run_id", audit.UUIDString(ti.RunID), "provider", ti.Provider, "issue", ti.IssueKey,
+					"status", moved.status, "err", moved.skipped)
+			}
+			if err := recordTransition(ctx, q, run, ti, moved, now); err != nil {
+				return err
+			}
 		}
 		if !ended {
 			return nil
@@ -179,11 +201,14 @@ func (t *TrackerSync) Step(ctx context.Context) (bool, error) {
 	return found, err
 }
 
-// show updates the ticket: the links, and the final comment once ended.
-func (t *TrackerSync) show(ctx context.Context, ti db.TrackerIssue, run db.Run, mrs []db.MergeRequest, ended bool) error {
+// show updates the ticket: the links, the transition to target (ADR
+// 0064) and the final comment once ended, in that order, so a ticket is
+// commented on only after it moved.
+func (t *TrackerSync) show(ctx context.Context, ti db.TrackerIssue, run db.Run, mrs []db.MergeRequest, ended bool,
+	stage, target string) (*transitionResult, error) {
 	p, err := t.svc.trackerProvider(ti.Provider)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, trackerTimeout)
 	defer cancel()
@@ -192,20 +217,21 @@ func (t *TrackerSync) show(ctx context.Context, ti db.TrackerIssue, run db.Run, 
 	if u := t.svc.runURL(id); u != "" {
 		if err := p.Link(ctx, ref, tracker.Link{ID: "bloomery:run:" + id, URL: u, Title: fmt.Sprintf("Bloomery: %s (%s)", run.Workflow, run.Status),
 			Summary: "Run " + id + ", started by " + run.TriggeredBy, Resolved: ended}); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	for _, mr := range mrs {
 		if err := p.Link(ctx, ref, tracker.Link{ID: "bloomery:mr:" + audit.UUIDString(mr.ID), URL: mr.Url,
 			Title:   fmt.Sprintf("Merge request %s: %s → %s", mr.ExternalID, mr.SourceBranch, mr.TargetBranch),
 			Summary: "Opened by Bloomery run " + id}); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	if !ended {
-		return nil
+	moved, err := transition(ctx, p, ref, stage, target)
+	if err != nil || !ended {
+		return moved, err
 	}
-	return p.Comment(ctx, ref, t.svc.finalComment(run, mrs))
+	return moved, p.Comment(ctx, ref, t.svc.finalComment(run, mrs))
 }
 
 // finalComment reports how a run ended, with its merge requests and where
@@ -227,16 +253,22 @@ func (s *Service) finalComment(run db.Run, mrs []db.MergeRequest) string {
 	return sb.String()
 }
 
+// trackerErrorText is an error as recorded: at most trackerErrorMaxBytes.
+func trackerErrorText(err error) string {
+	msg := err.Error()
+	if len(msg) > trackerErrorMaxBytes {
+		msg = msg[:trackerErrorMaxBytes]
+	}
+	return msg
+}
+
 // fail records a failed sync; a missing issue, or too many attempts,
 // closes the row.
 func (t *TrackerSync) fail(ctx context.Context, q *db.Queries, ti db.TrackerIssue, cause error, now time.Time) error {
 	attempts := int(ti.Attempts) + 1
 	closed := errors.Is(cause, tracker.ErrNotFound) || attempts >= trackerMaxAttempts
 	backoff := min(trackerBackoffBase<<min(attempts, 20), trackerBackoffCeil)
-	msg := cause.Error()
-	if len(msg) > trackerErrorMaxBytes {
-		msg = msg[:trackerErrorMaxBytes]
-	}
+	msg := trackerErrorText(cause)
 	t.log.Warn("ticket not updated", "run_id", audit.UUIDString(ti.RunID), "provider", ti.Provider, "issue", ti.IssueKey,
 		"attempt", attempts, "gave_up", closed, "err", cause)
 	if err := q.FailTrackerIssue(ctx, db.FailTrackerIssueParams{RunID: ti.RunID, LastError: msg, Closed: closed,

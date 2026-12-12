@@ -25,6 +25,11 @@ type Fixture struct {
 	// Comments and Links are what the issue shows.
 	Comments func(t *testing.T) []string
 	Links    func(t *testing.T) []tracker.Link
+	// Status is Issue's status. Issue starts in "To Do"; its workflow
+	// lets it move to "In Progress" and from there to "In Review", whose
+	// transition the tracker refuses (it asks for a field). No status
+	// named "Nowhere" can be reached.
+	Status func(t *testing.T) string
 }
 
 // Run checks p against the provider contract.
@@ -73,4 +78,14 @@ func Run(t *testing.T, p tracker.Provider, fx Fixture) {
 	require.Len(t, links, 1, "a link with the same id is updated, not added")
 	require.Equal(t, "fix: succeeded", links[0].Title)
 	require.True(t, links[0].Resolved)
+
+	issue := tracker.IssueRef{Key: fx.Issue}
+	require.Equal(t, "To Do", fx.Status(t))
+	require.NoError(t, p.Transition(ctx, issue, "in progress"), "statuses are compared case-insensitively")
+	require.Equal(t, "In Progress", fx.Status(t))
+	require.NoError(t, p.Transition(ctx, issue, "In Progress"), "an issue already in the status is left as it is")
+	require.ErrorIs(t, p.Transition(ctx, issue, "Nowhere"), tracker.ErrNoTransition)
+	require.ErrorIs(t, p.Transition(ctx, issue, "In Review"), tracker.ErrNoTransition, "a refused transition")
+	require.Equal(t, "In Progress", fx.Status(t))
+	require.ErrorIs(t, p.Transition(ctx, tracker.IssueRef{Key: fx.Missing}, "Done"), tracker.ErrNotFound)
 }

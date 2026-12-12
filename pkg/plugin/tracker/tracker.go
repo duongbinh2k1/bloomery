@@ -83,6 +83,11 @@ var (
 	ErrUnauthenticated = errors.New("tracker: request not authenticated")
 	// ErrNotFound is an issue that does not exist or cannot be seen.
 	ErrNotFound = errors.New("tracker: not found")
+	// ErrNoTransition is an issue that cannot move to a status: no
+	// transition from its current status reaches it, or the tracker
+	// refused the move (a required field, a missing permission). Trying
+	// again does not help.
+	ErrNoTransition = errors.New("tracker: no transition to that status")
 )
 
 // Provider integrates one issue tracker.
@@ -96,6 +101,11 @@ type Provider interface {
 	Comment(ctx context.Context, issue IssueRef, body string) error
 	// Link adds or updates a link on the issue, keyed by Link.ID.
 	Link(ctx context.Context, issue IssueRef, l Link) error
+	// Transition moves the issue to the status named status (compared
+	// case-insensitively) through a transition its workflow allows from
+	// where it is now (ADR 0064). An issue already in that status is left
+	// as it is. ErrNoTransition when it cannot move there.
+	Transition(ctx context.Context, issue IssueRef, status string) error
 }
 
 // Builtins is the registry of builtin providers.

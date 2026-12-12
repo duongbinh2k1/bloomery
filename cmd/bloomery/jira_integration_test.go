@@ -34,7 +34,10 @@ metadata: {name: billing, scope: unit/dev}
 spec:
   repo: {provider: local, url: file:///nonexistent}
   members: [admin]
-  tracker: {provider: jira, project: BILL}
+  tracker:
+    provider: jira
+    project: BILL
+    transitions: {started: In Progress, succeeded: Done}
 ---
 apiVersion: bloomery.dev/v1alpha1
 kind: Workflow
@@ -51,7 +54,8 @@ spec:
 `
 
 // ADR 0039: a linked Jira account starts a run by labeling a ticket; the
-// ticket links the run, and gets one comment when the run ends.
+// ticket links the run, and gets one comment when the run ends. ADR 0064:
+// it moves to In Progress while the run goes and to Done when it succeeds.
 func TestJiraTicketStartsAndFollowsRun(t *testing.T) {
 	const secret = "jira-hook-secret"
 	t.Setenv("IT_JIRA_TOKEN", "jira-test-token")
@@ -60,6 +64,8 @@ func TestJiraTicketStartsAndFollowsRun(t *testing.T) {
 	t.Cleanup(fake.Close)
 	fake.PutIssue(jiratest.Issue{Key: "BILL-7", Project: "BILL", Summary: "Totals are off", Description: "Off by one cent.", Reporter: "pm"})
 	fake.PutIssue(jiratest.Issue{Key: "OPS-1", Project: "OPS", Summary: "Elsewhere"})
+	fake.SetWorkflow(jiratest.Transition{ID: "11", Name: "Start", From: "To Do", To: "In Progress"},
+		jiratest.Transition{ID: "31", Name: "Finish", From: "In Progress", To: "Done"})
 	fixtures := filepath.Join(t.TempDir(), "billing.yaml")
 	require.NoError(t, os.WriteFile(fixtures, []byte(jiraFixtures), 0o600))
 	url, _ := startServerWith(t, func(sc *serveConfig) {
@@ -125,6 +131,8 @@ func TestJiraTicketStartsAndFollowsRun(t *testing.T) {
 		l := fake.Links("BILL-7")
 		return len(l) == 1 && strings.Contains(l[0].Title, "running") && !l[0].Resolved
 	}, 10*time.Second, 20*time.Millisecond, "the ticket links the running run")
+	require.Eventually(t, func() bool { return fake.Status("BILL-7") == "In Progress" }, 10*time.Second, 20*time.Millisecond,
+		"the ticket moves to the project's started status")
 	comments := len(fake.Comments("BILL-7"))
 
 	mustCLI(t, "run", "signal", id, "go")
@@ -134,6 +142,7 @@ func TestJiraTicketStartsAndFollowsRun(t *testing.T) {
 	}, 10*time.Second, 20*time.Millisecond, "the link is resolved and one final comment is posted")
 	final := lastComment()
 	require.Contains(t, final, "*succeeded*")
+	require.Equal(t, "Done", fake.Status("BILL-7"), "the ticket moved before the final comment")
 	require.Contains(t, final, "bloomery evidence verify")
 	time.Sleep(100 * time.Millisecond)
 	require.Len(t, fake.Comments("BILL-7"), comments+1, "the final comment is posted once")

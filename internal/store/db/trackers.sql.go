@@ -12,7 +12,7 @@ import (
 )
 
 const claimTrackerIssue = `-- name: ClaimTrackerIssue :one
-SELECT t.run_id, t.provider, t.issue_key, t.shown_status, t.shown_mrs, t.closed, t.attempts, t.next_attempt_at, t.last_error, t.created_at, t.updated_at FROM tracker_issues t
+SELECT t.run_id, t.provider, t.issue_key, t.shown_status, t.shown_mrs, t.closed, t.attempts, t.next_attempt_at, t.last_error, t.created_at, t.updated_at, t.transitions, t.shown_stage FROM tracker_issues t
 JOIN runs r ON r.id = t.run_id
 WHERE NOT t.closed AND t.next_attempt_at <= $1::timestamptz
   AND (t.shown_status <> r.status
@@ -39,6 +39,8 @@ func (q *Queries) ClaimTrackerIssue(ctx context.Context, now pgtype.Timestamptz)
 		&i.LastError,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Transitions,
+		&i.ShownStage,
 	)
 	return i, err
 }
@@ -70,7 +72,7 @@ func (q *Queries) FailTrackerIssue(ctx context.Context, arg FailTrackerIssuePara
 }
 
 const getTrackerIssue = `-- name: GetTrackerIssue :one
-SELECT run_id, provider, issue_key, shown_status, shown_mrs, closed, attempts, next_attempt_at, last_error, created_at, updated_at FROM tracker_issues WHERE run_id = $1
+SELECT run_id, provider, issue_key, shown_status, shown_mrs, closed, attempts, next_attempt_at, last_error, created_at, updated_at, transitions, shown_stage FROM tracker_issues WHERE run_id = $1
 `
 
 func (q *Queries) GetTrackerIssue(ctx context.Context, runID pgtype.UUID) (TrackerIssue, error) {
@@ -88,20 +90,23 @@ func (q *Queries) GetTrackerIssue(ctx context.Context, runID pgtype.UUID) (Track
 		&i.LastError,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Transitions,
+		&i.ShownStage,
 	)
 	return i, err
 }
 
 const insertTrackerIssue = `-- name: InsertTrackerIssue :exec
-INSERT INTO tracker_issues (run_id, provider, issue_key, next_attempt_at, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $4, $4)
+INSERT INTO tracker_issues (run_id, provider, issue_key, transitions, next_attempt_at, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $5, $5)
 `
 
 type InsertTrackerIssueParams struct {
-	RunID    pgtype.UUID
-	Provider string
-	IssueKey string
-	Now      pgtype.Timestamptz
+	RunID       pgtype.UUID
+	Provider    string
+	IssueKey    string
+	Transitions []byte
+	Now         pgtype.Timestamptz
 }
 
 func (q *Queries) InsertTrackerIssue(ctx context.Context, arg InsertTrackerIssueParams) error {
@@ -109,6 +114,7 @@ func (q *Queries) InsertTrackerIssue(ctx context.Context, arg InsertTrackerIssue
 		arg.RunID,
 		arg.Provider,
 		arg.IssueKey,
+		arg.Transitions,
 		arg.Now,
 	)
 	return err
@@ -116,14 +122,16 @@ func (q *Queries) InsertTrackerIssue(ctx context.Context, arg InsertTrackerIssue
 
 const markTrackerIssue = `-- name: MarkTrackerIssue :exec
 UPDATE tracker_issues
-SET shown_status = $1, shown_mrs = $2, closed = $3,
-    attempts = 0, last_error = '', updated_at = $4
-WHERE run_id = $5
+SET shown_status = $1, shown_mrs = $2, shown_stage = $3,
+    closed = $4,
+    attempts = 0, last_error = '', updated_at = $5
+WHERE run_id = $6
 `
 
 type MarkTrackerIssueParams struct {
 	ShownStatus string
 	ShownMrs    int32
+	ShownStage  string
 	Closed      bool
 	Now         pgtype.Timestamptz
 	RunID       pgtype.UUID
@@ -133,6 +141,7 @@ func (q *Queries) MarkTrackerIssue(ctx context.Context, arg MarkTrackerIssuePara
 	_, err := q.db.Exec(ctx, markTrackerIssue,
 		arg.ShownStatus,
 		arg.ShownMrs,
+		arg.ShownStage,
 		arg.Closed,
 		arg.Now,
 		arg.RunID,

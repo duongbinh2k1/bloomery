@@ -339,6 +339,31 @@ run as the linked user. The ticket is updated as the run goes; a ticket
 of another Jira project is refused. Like a GitHub issue, a ticket's
 description reaches the agent's prompt: read it before labeling.
 
+To move tickets on the board as the run goes, name a status for each
+stage (ADR 0064):
+
+```yaml
+kind: Project
+spec:
+  tracker:
+    provider: jira
+    project: BILL
+    transitions: {started: In Progress, review: In Review, succeeded: Done}
+```
+
+- `started` applies when the run is created, `review` when it opens its
+  first merge request, `succeeded` and `failed` when it ends (a cancelled
+  run counts as failed). Leave a stage out to keep the ticket where it is.
+- Statuses are names from your board, not transition ids: Bloomery takes
+  whichever transition leads there from the ticket's current status.
+  The Jira account of `tokenEnv` needs the *Transition issues*
+  permission.
+- A ticket moves once per stage and never back, so moving it by hand is
+  respected. If the workflow has no transition to the status, or the
+  transition asks for a field, the ticket stays and the audit log records
+  `tracker.transition.skipped` with the reason; the run goes on.
+- A run keeps the transitions it started with.
+
 ## Knowledge sources
 
 Knowledge sources make company documents searchable for a project:

@@ -469,6 +469,8 @@ type TrackerIssue struct {
 	LastError     string
 	CreatedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
+	Transitions   []byte
+	ShownStage    string
 }
 
 type UserGroup struct {
