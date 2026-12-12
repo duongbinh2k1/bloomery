@@ -55,7 +55,7 @@ export default defineConfig({
   ignoreDeadLinks: 'localhostLinks',
   lastUpdated: true,
   // Working documents stay on GitHub only (ADR 0034).
-  srcExclude: ['PROGRESS.md', 'BACKLOG.md', '**/IMPLEMENTATION_PLAN.md', 'adr/0000-template.md'],
+  srcExclude: ['PROGRESS.md', 'BACKLOG.md', 'ROADMAP.md', '**/IMPLEMENTATION_PLAN.md', 'adr/0000-template.md'],
   head: [['link', { rel: 'icon', type: 'image/svg+xml', href: `${process.env.SITE_BASE ?? '/bloomery/'}logo-mark.svg` }]],
   vite: {
     publicDir: `${docs}/assets`,

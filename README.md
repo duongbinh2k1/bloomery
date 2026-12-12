@@ -209,7 +209,7 @@ and inspect evidence, runners and resources. It has light and dark themes.
 | Design | [DESIGN.md](docs/en/DESIGN.md) | [DESIGN.md](docs/vi/DESIGN.md) |
 
 Also see: [architecture decisions](docs/adr/), [security review](docs/security-review.md),
-[performance](docs/perf.md), [changelog](CHANGELOG.md), [backlog](docs/BACKLOG.md).
+[performance](docs/perf.md), [changelog](CHANGELOG.md), [roadmap](docs/ROADMAP.md), [backlog](docs/BACKLOG.md).
 
 ## Status
 

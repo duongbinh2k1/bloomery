@@ -1,0 +1,72 @@
+# Roadmap
+
+Where Bloomery is going next. This is a plan, not a promise: priorities
+move with what early users need. The full list of deferred work, with
+the reasons behind each item, is in [BACKLOG.md](BACKLOG.md); finished
+work is in the [changelog](../CHANGELOG.md).
+
+## v0.1 (released)
+
+The governed workflow engine: layered policy, sandboxed agents on your own
+runners, signed evidence, human approvals, budgets, GitLab, a web UI and
+the plugin system.
+
+## v0.2 (in progress)
+
+Theme: run the agents your teams already use, on the platforms they
+already work in, with the company's knowledge, and keep every step
+governed.
+
+### Done so far
+
+- GitHub as an SCM, with a GitHub App and CI results from GitHub Actions.
+- Runs started from issue labels and comments, from schedules, and from
+  Jira tickets that then follow the run.
+- The declarative `cli` harness, to run any agent CLI with a headless
+  mode.
+- Workflows shipped in packs, and a starter pack (`fix-issue`).
+- Approvals from Slack.
+- Secret stores: HashiCorp Vault and mounted secret files.
+- A secret scan of everything an agent pushes.
+- Knowledge sources, first step: Markdown from Git repositories and
+  directories, searched with each project's permissions and policy.
+
+### Planned
+
+- **Agents read company knowledge.** Passages pinned on a node, search
+  through the runner's MCP gateway, both listed in the signed evidence;
+  lessons from runs that an owner approves (ADR 0026, steps B to D).
+- **Verify in a fresh sandbox.** Run the checks again in a clean sandbox
+  built from the task's commit, so the agent cannot influence them.
+- **More agents.** First-class Codex and OpenCode harnesses, and the `cli`
+  profiles checked against the real CLIs.
+- **Skill and MCP registry, the rest.** Skills from OCI and Git sources,
+  and stdio MCP servers run from pinned images.
+- **Starter packs that pay off on day one.** Fix a bug from an issue,
+  upgrade dependencies, fix a scanner finding, raise test coverage, each
+  run against real repositories with a real agent and its cost recorded.
+
+### Next candidates
+
+Picked by demand from pilots; any of these may move into v0.2:
+
+- Kubernetes sandbox (one Pod per task) and a Helm chart.
+- Roles from OIDC groups and SCIM deprovisioning.
+- Monthly budgets per unit and project, and a cost report for chargeback.
+- Retention, legal hold, and audit export to a SIEM.
+- Bitbucket and Azure DevOps; GitLab issue triggers; a check run on the
+  pull request that links the evidence.
+- Microsoft Teams approvals; AWS and GCP secret managers.
+
+## Later
+
+Air-gapped installation, compliance reports mapped to ISO 27001 and
+SOC 2, a plugin and pack catalog, plugin SDKs for TypeScript and Python,
+A2A, a Backstage plugin, and an editor entry point. See
+[BACKLOG.md](BACKLOG.md).
+
+## Influencing the roadmap
+
+Open a feature request describing the problem you are trying to solve, or
+start a thread in Discussions. Items with a concrete pilot behind them
+move first.
