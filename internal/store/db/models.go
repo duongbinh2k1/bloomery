@@ -194,6 +194,9 @@ type MergeRequest struct {
 	CreatedAt               pgtype.Timestamptz
 	VerificationCommentedAt pgtype.Timestamptz
 	MergedAt                pgtype.Timestamptz
+	CheckReportedAt         pgtype.Timestamptz
+	CheckAttempts           int32
+	CheckRetryAt            pgtype.Timestamptz
 }
 
 type MetricNodeGroup struct {

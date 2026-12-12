@@ -56,7 +56,7 @@ repository trong một giờ, không làm được gì khác.
 1. Tạo GitHub App (cài đặt organization → Developer settings → GitHub
    Apps) với các quyền repository: **Contents** đọc và ghi, **Pull
    requests** đọc và ghi, **Issues** đọc và ghi, **Actions** đọc,
-   **Checks** đọc. Để
+   **Checks** đọc và ghi. Để
    webhook của chính App ở
    trạng thái tắt.
 2. Tạo private key và cài App lên các repository Bloomery sẽ làm việc.
@@ -83,8 +83,9 @@ repository trong một giờ, không làm được gì khác.
    agent push thẳng vào `main`.
 
 Để thử nhanh, có thể dùng fine-grained personal access token với cùng các
-quyền thay cho App: `scm: {github: {}}` và `GITHUB_TOKEN`. Khi đó runner
-nhận chính token này, nên với môi trường dùng chung hãy dùng App.
+quyền, thêm **Commit statuses** đọc và ghi, thay cho App:
+`scm: {github: {}}` và `GITHUB_TOKEN`. Khi đó runner nhận chính token này,
+nên với môi trường dùng chung hãy dùng App.
 
 Kết quả GitHub Actions thành `ci.pipeline.succeeded` hoặc
 `ci.pipeline.failed`, với payload giống pipeline của GitLab, nên node
@@ -186,6 +187,33 @@ merge request đã merge được ghi nhận là được chấp nhận. Issue c
 - GitLab không đánh dấu user bot trong webhook. Câu trả lời của chính
   Bloomery không bao giờ bắt đầu bằng `/bloomery` nên không chạy gì;
   đừng liên kết service account với user Bloomery nào.
+
+### Status bằng chứng trên merge request
+
+Khi run đã kết thúc và đã có attestation, Bloomery comment kết quả xác
+minh lên mỗi merge request mà run đã mở, đồng thời đặt một status tên
+`bloomery/evidence` trên commit mà merge request được mở tại đó (ADR
+0060). Status chỉ đạt khi run thành công và bằng chứng xác minh được; nó
+liên kết tới tab Evidence của run khi server.yaml có `publicURL`.
+
+- Trên GitHub với App, đó là một check run kèm phần tóm tắt xác minh; App
+  đã cài từ trước cần chấp nhận quyền mới **Checks** ghi (GitHub sẽ hỏi
+  chủ của installation). Với token, đó là một commit status (GitHub chỉ
+  cho App ghi check run).
+- Trên GitLab, đó là một external job trong pipeline của nhánh, hoặc
+  trong một pipeline riêng khi commit chưa có pipeline nào; Bloomery
+  không tính pipeline đó là CI.
+- Trên GitHub, đặt `bloomery/evidence` là check bắt buộc trong ruleset của
+  nhánh để việc merge phải chờ status này. Lần push sau lên nhánh không
+  có status bằng chứng, nên ruleset giữ merge lại cho tới khi có run bao
+  quát nó.
+- Trên GitLab, "Pipelines must succeed" giữ merge request có status hỏng
+  không cho merge. GitLab không bắt buộc được một job theo tên, nên lần
+  push sau mà pipeline không có status này thì không bị giữ lại.
+- Nếu SCM từ chối status, Bloomery thử lại trong khoảng ba tiếng rưỡi rồi
+  bỏ cuộc với event `dev.bloomery.mr.check_abandoned`; comment không bị
+  ảnh hưởng. Merge request đã được comment trước khi nâng cấp server thì
+  không có status.
 
 ## Duyệt trong Slack
 

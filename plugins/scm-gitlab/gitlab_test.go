@@ -156,6 +156,45 @@ func TestVerifyInboundWebhook(t *testing.T) {
 	require.ErrorIs(t, err, scm.ErrNotSupported, "no secret configured: no webhooks")
 }
 
+// ADR 0060: the status is an external job on the commit, in the branch's
+// pipeline; the summary does not fit and is not sent.
+func TestSetCommitStatus(t *testing.T) {
+	p, fake := fakeProvider(t, "")
+	st := scm.CommitStatus{SHA: "f1", Ref: "run/x", Name: scm.EvidenceStatusName, State: scm.StatusFailure, Title: "Run failed",
+		Summary: "**long**", DetailsURL: "https://b.example.com/runs/r1?tab=evidence", ExternalID: "r1"}
+	require.NoError(t, p.SetCommitStatus(t.Context(), repo(fake), st))
+	st.State, st.Title, st.Ref, st.DetailsURL = scm.StatusSuccess, "Evidence verified", "", ""
+	require.NoError(t, p.SetCommitStatus(t.Context(), repo(fake), st))
+	require.Equal(t, []gitlabtest.CommitStatus{
+		{SHA: "f1", Ref: "run/x", Name: scm.EvidenceStatusName, State: "failed", Description: "Run failed",
+			TargetURL: "https://b.example.com/runs/r1?tab=evidence"},
+		{SHA: "f1", Name: scm.EvidenceStatusName, State: "success", Description: "Evidence verified"},
+	}, fake.Project("acme/sub/app").Statuses)
+	st.SHA = "nope"
+	require.ErrorIs(t, p.SetCommitStatus(t.Context(), repo(fake), st), scm.ErrNotFound)
+}
+
+// ADR 0060: the external pipeline GitLab creates for Bloomery's evidence
+// status alone is not CI; a CI pipeline that also holds it still is.
+func TestEvidencePipelineIsNotCI(t *testing.T) {
+	p, _ := fakeProvider(t, "")
+	hook := func(builds string) (scm.InboundEvent, error) {
+		body := `{"object_kind":"pipeline","object_attributes":{"id":9,"ref":"run/x","sha":"f1","status":"success"},"builds":` + builds + `}`
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/hooks/gitlab/x", strings.NewReader(body))
+		r.Header.Set("X-Gitlab-Token", "s3cret")
+		r.Header.Set("X-Gitlab-Event", "Pipeline Hook")
+		return p.VerifyInboundWebhook(r)
+	}
+	_, err := hook(`[{"name":"bloomery/evidence","stage":"external"}]`)
+	require.ErrorIs(t, err, scm.ErrIgnoredEvent)
+	ev, err := hook(`[{"name":"test","stage":"test"},{"name":"bloomery/evidence","stage":"external"}]`)
+	require.NoError(t, err)
+	require.Equal(t, scm.SignalPipelineSucceeded, ev.Signal)
+	ev, err = hook(`[]`)
+	require.NoError(t, err)
+	require.Equal(t, scm.SignalPipelineSucceeded, ev.Signal, "a hook without builds is CI's")
+}
+
 // TestRealGitLab runs read-only calls against a real instance when
 // GITLAB_URL, GITLAB_TOKEN and GITLAB_TEST_PROJECT (group/project) are set.
 func TestRealGitLab(t *testing.T) {

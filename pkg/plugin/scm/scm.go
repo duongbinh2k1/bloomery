@@ -4,8 +4,11 @@ package scm
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"net/url"
 	"time"
+	"unicode/utf8"
 
 	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 )
@@ -123,6 +126,75 @@ const (
 	SignalMRMerged          = "scm.mr.merged"
 )
 
+// Commit status states (ADR 0060). A status reports a finished result; there
+// is no pending state.
+const (
+	StatusSuccess = "success"
+	StatusFailure = "failure"
+)
+
+// EvidenceStatusName is the name of the status the server sets on a merge
+// request's commit once its run's evidence exists (ADR 0060). Providers
+// may rely on it to tell that status from CI's.
+const EvidenceStatusName = "bloomery/evidence"
+
+// Commit status limits (ADR 0060): GitLab accepts at most 255 characters
+// of a status's description and target URL, and GitHub at most 65535 of a
+// check run summary. A title stays one short line so that every SCM shows
+// it whole.
+const (
+	MaxStatusName       = 255
+	MaxStatusTitle      = 140
+	MaxStatusSummary    = 65535
+	MaxStatusDetailsURL = 255
+)
+
+// CommitStatus is a result shown on a commit (ADR 0060): a GitHub check run
+// or commit status, a GitLab external job.
+type CommitStatus struct {
+	SHA string `json:"sha"`
+	// Ref is the branch the commit was pushed to: GitLab attaches the
+	// status to that branch's pipeline.
+	Ref   string `json:"ref,omitempty"`
+	Name  string `json:"name"`
+	State string `json:"state"` // StatusSuccess or StatusFailure
+	// Title is one line; providers that show a single line show it.
+	Title string `json:"title"`
+	// Summary is Markdown, shown where the SCM has room for it (a GitHub
+	// check run's output).
+	Summary string `json:"summary,omitempty"`
+	// DetailsURL links to the result; empty for none.
+	DetailsURL string `json:"detailsUrl,omitempty"`
+	// ExternalID identifies what the status reports on (a run id), so a
+	// repeat updates the same GitHub check run.
+	ExternalID string `json:"externalId,omitempty"`
+}
+
+// Validate checks the fields every provider relies on.
+func (s CommitStatus) Validate() error {
+	switch {
+	case s.SHA == "":
+		return errors.New("scm: commit status needs a sha")
+	case s.Name == "" || utf8.RuneCountInString(s.Name) > MaxStatusName:
+		return fmt.Errorf("scm: commit status name must have 1 to %d characters", MaxStatusName)
+	case s.State != StatusSuccess && s.State != StatusFailure:
+		return fmt.Errorf("scm: commit status state %q must be %s or %s", s.State, StatusSuccess, StatusFailure)
+	case s.Title == "" || utf8.RuneCountInString(s.Title) > MaxStatusTitle:
+		return fmt.Errorf("scm: commit status title must have 1 to %d characters", MaxStatusTitle)
+	case utf8.RuneCountInString(s.Summary) > MaxStatusSummary:
+		return fmt.Errorf("scm: commit status summary is over %d characters", MaxStatusSummary)
+	case len(s.DetailsURL) > MaxStatusDetailsURL:
+		return fmt.Errorf("scm: commit status details URL is over %d characters", MaxStatusDetailsURL)
+	}
+	if s.DetailsURL != "" {
+		u, err := url.Parse(s.DetailsURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return fmt.Errorf("scm: commit status details URL %q must be an absolute http(s) URL", s.DetailsURL)
+		}
+	}
+	return nil
+}
+
 // Provider integrates one kind of SCM.
 type Provider interface {
 	Info() Info
@@ -136,6 +208,11 @@ type Provider interface {
 	// GetBranchHead returns the commit a branch points at, or
 	// ErrBranchNotFound.
 	GetBranchHead(ctx context.Context, repo RepoRef, branch string) (string, error)
+	// SetCommitStatus shows a result on a commit (ADR 0060). Setting the
+	// same Name on the same SHA again replaces what the SCM shows, so a
+	// repeat is safe. ErrNotSupported for providers without commit
+	// statuses.
+	SetCommitStatus(ctx context.Context, repo RepoRef, status CommitStatus) error
 	VerifyInboundWebhook(r *http.Request) (InboundEvent, error)
 }
 

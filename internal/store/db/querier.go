@@ -33,6 +33,10 @@ type Querier interface {
 	ClaimJoinToken(ctx context.Context, arg ClaimJoinTokenParams) (JoinToken, error)
 	// A live source that is due (or changed) and not leased by another server.
 	ClaimKnowledgeSync(ctx context.Context, now pgtype.Timestamptz) (ClaimKnowledgeSyncRow, error)
+	// A merge request whose run has a run attestation, whose evidence status
+	// is not reported yet and is not waiting to retry (ADR 0060); locked so
+	// replicas report each once.
+	ClaimMergeRequestForCheck(ctx context.Context, now pgtype.Timestamptz) (MergeRequest, error)
 	ClaimOutbox(ctx context.Context, max int32) ([]Outbox, error)
 	// Claims a slot; zero rows means another replica claimed it first.
 	ClaimScheduleSlot(ctx context.Context, arg ClaimScheduleSlotParams) (int64, error)
@@ -54,6 +58,7 @@ type Querier interface {
 	// The engine's single clock (ADR 0010): transaction start time.
 	DBNow(ctx context.Context) (pgtype.Timestamptz, error)
 	DecideKnowledgeLesson(ctx context.Context, arg DecideKnowledgeLessonParams) error
+	DeferMergeRequestCheck(ctx context.Context, arg DeferMergeRequestCheckParams) error
 	DeleteAllKnowledgeDocuments(ctx context.Context, sourceID pgtype.UUID) error
 	DeleteExpiredSessions(ctx context.Context, before pgtype.Timestamptz) error
 	// Frees the user's previous login and the login's previous user before a
@@ -256,6 +261,7 @@ type Querier interface {
 	// deactivation (ADR 0048).
 	LockSCIMShared(ctx context.Context) error
 	MarkChatMessage(ctx context.Context, arg MarkChatMessageParams) error
+	MarkMergeRequestCheckReported(ctx context.Context, arg MarkMergeRequestCheckReportedParams) error
 	MarkMergeRequestCommented(ctx context.Context, arg MarkMergeRequestCommentedParams) error
 	// Records that a project's merge request was merged; returns the rows changed.
 	MarkMergeRequestMerged(ctx context.Context, arg MarkMergeRequestMergedParams) ([]MarkMergeRequestMergedRow, error)

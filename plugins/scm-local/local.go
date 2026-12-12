@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -150,6 +151,12 @@ type Comment struct {
 }
 
 func (p *Provider) mrDir(ctx context.Context, repo scm.RepoRef) (string, error) {
+	return p.stateDir(ctx, repo, "merge-requests")
+}
+
+// stateDir is a directory for the provider's records inside the
+// repository's git directory, created when missing.
+func (p *Provider) stateDir(ctx context.Context, repo scm.RepoRef, name string) (string, error) {
 	dir, err := p.RepoPath(repo)
 	if err != nil {
 		return "", err
@@ -158,7 +165,7 @@ func (p *Provider) mrDir(ctx context.Context, repo scm.RepoRef) (string, error) 
 	if err != nil {
 		return "", fmt.Errorf("scm local: %w", err)
 	}
-	d := filepath.Join(gitDir, "bloomery", "merge-requests")
+	d := filepath.Join(gitDir, "bloomery", name)
 	if err := os.MkdirAll(d, 0o755); err != nil {
 		return "", fmt.Errorf("scm local: %w", err)
 	}
@@ -306,6 +313,86 @@ func (p *Provider) CommentMergeRequest(ctx context.Context, ref scm.MRRef, body 
 		mr.Comments = append(mr.Comments, Comment{Body: body, CreatedAt: time.Now().UTC()})
 		return write(dir, mr)
 	})
+}
+
+// CommitStatus is a commit status the provider recorded (ADR 0060).
+type CommitStatus struct {
+	scm.CommitStatus
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// fullSHA is a whole SHA-1 or SHA-256 object name; it doubles as a file
+// name.
+var fullSHA = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
+
+// SetCommitStatus implements scm.Provider: the status is recorded in the
+// repository's git directory, one file per commit, the latest per name.
+func (p *Provider) SetCommitStatus(ctx context.Context, repo scm.RepoRef, st scm.CommitStatus) error {
+	if err := st.Validate(); err != nil {
+		return err
+	}
+	if !fullSHA.MatchString(st.SHA) {
+		return fmt.Errorf("%w: commit %q", scm.ErrNotFound, st.SHA)
+	}
+	repoPath, err := p.RepoPath(repo)
+	if err != nil {
+		return err
+	}
+	if _, err := git(ctx, repoPath, "cat-file", "-e", st.SHA+"^{commit}"); err != nil {
+		return fmt.Errorf("%w: commit %s in %s", scm.ErrNotFound, st.SHA, repo.URL)
+	}
+	dir, err := p.stateDir(ctx, repo, "commit-statuses")
+	if err != nil {
+		return err
+	}
+	return withLock(dir, func() error {
+		all, err := readStatuses(dir, st.SHA)
+		if err != nil {
+			return err
+		}
+		all = slices.DeleteFunc(all, func(c CommitStatus) bool { return c.Name == st.Name })
+		all = append(all, CommitStatus{CommitStatus: st, UpdatedAt: time.Now().UTC()})
+		raw, err := json.MarshalIndent(all, "", "  ")
+		if err != nil {
+			return fmt.Errorf("scm local: %w", err)
+		}
+		tmp := filepath.Join(dir, "."+st.SHA+".tmp")
+		if err := os.WriteFile(tmp, raw, 0o644); err != nil {
+			return fmt.Errorf("scm local: %w", err)
+		}
+		if err := os.Rename(tmp, filepath.Join(dir, st.SHA+".json")); err != nil {
+			return fmt.Errorf("scm local: %w", err)
+		}
+		return nil
+	})
+}
+
+// CommitStatuses returns the statuses recorded on a commit, the latest per
+// name, oldest first.
+func (p *Provider) CommitStatuses(ctx context.Context, repo scm.RepoRef, sha string) ([]CommitStatus, error) {
+	if !fullSHA.MatchString(sha) {
+		return nil, fmt.Errorf("%w: commit %q", scm.ErrNotFound, sha)
+	}
+	dir, err := p.stateDir(ctx, repo, "commit-statuses")
+	if err != nil {
+		return nil, err
+	}
+	return readStatuses(dir, sha)
+}
+
+func readStatuses(dir, sha string) ([]CommitStatus, error) {
+	raw, err := os.ReadFile(filepath.Join(dir, sha+".json"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("scm local: %w", err)
+	}
+	var out []CommitStatus
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, fmt.Errorf("scm local: %s: %w", sha, err)
+	}
+	return out, nil
 }
 
 // CommentIssue implements scm.Provider: local repositories have no issues.

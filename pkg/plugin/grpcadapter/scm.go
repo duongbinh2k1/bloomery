@@ -7,10 +7,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	goplugin "github.com/hashicorp/go-plugin"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	pb "github.com/duongbinh2k1/bloomery/gen/go/bloomery/plugin/v1alpha1"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin"
@@ -112,6 +115,16 @@ func (s *scmServer) GetBranchHead(ctx context.Context, req *pb.GetBranchHeadRequ
 	return &pb.GetBranchHeadResponse{Sha: sha}, nil
 }
 
+func (s *scmServer) SetCommitStatus(ctx context.Context, req *pb.SetCommitStatusRequest) (*pb.Empty, error) {
+	p, err := s.gate.get()
+	if err != nil {
+		return nil, err
+	}
+	return &pb.Empty{}, toStatus(p.SetCommitStatus(ctx, repoFrom(req.GetRepo()), scm.CommitStatus{SHA: req.GetSha(), Ref: req.GetRef(),
+		Name: req.GetName(), State: req.GetState(), Title: req.GetTitle(), Summary: req.GetSummary(), DetailsURL: req.GetDetailsUrl(),
+		ExternalID: req.GetExternalId()}))
+}
+
 func (s *scmServer) VerifyInboundWebhook(ctx context.Context, req *pb.InboundWebhook) (*pb.InboundEvent, error) {
 	p, err := s.gate.get()
 	if err != nil {
@@ -191,6 +204,17 @@ func (c *scmClient) GetBranchHead(ctx context.Context, repo scm.RepoRef, branch 
 		return "", fromStatus(err)
 	}
 	return res.GetSha(), nil
+}
+
+// SetCommitStatus implements scm.Provider. A plugin built before ADR 0060
+// has no such method: its plain Unimplemented is ErrNotSupported.
+func (c *scmClient) SetCommitStatus(ctx context.Context, repo scm.RepoRef, st scm.CommitStatus) error {
+	_, err := c.c.SetCommitStatus(ctx, &pb.SetCommitStatusRequest{Repo: repoTo(repo), Sha: st.SHA, Ref: st.Ref, Name: st.Name,
+		State: st.State, Title: st.Title, Summary: st.Summary, DetailsUrl: st.DetailsURL, ExternalId: st.ExternalID})
+	if s, ok := status.FromError(err); ok && s.Code() == codes.Unimplemented && !strings.HasPrefix(s.Message(), reasonPrefix) {
+		return fmt.Errorf("plugin: %s: %w", s.Message(), scm.ErrNotSupported)
+	}
+	return fromStatus(err)
 }
 
 // VerifyInboundWebhook forwards the request; its body is read (at most

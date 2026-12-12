@@ -255,6 +255,13 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	mrDone := make(chan struct{})
 	go func() { runs.NewMRCommenter(st, runs.SCMResolver(scmFor), 0, log).Run(mrCtx); close(mrDone) }()
 	defer func() { stopMR(); <-mrDone }()
+	checkCtx, stopChecks := context.WithCancel(ctx)
+	checkDone := make(chan struct{})
+	go func() {
+		runs.NewMRChecker(st, runs.SCMResolver(scmFor), cfg.PublicURL, 0, log).Run(checkCtx)
+		close(checkDone)
+	}()
+	defer func() { stopChecks(); <-checkDone }()
 	if len(cfg.Chat) > 0 {
 		chatCtx, stopChat := context.WithCancel(ctx)
 		chatDone := make(chan struct{})

@@ -163,8 +163,8 @@ func TestAppModeTokens(t *testing.T) {
 	grants := fake.Grants()
 	require.Len(t, grants, 1, "the provider's API token is cached")
 	require.Equal(t, []string{testRepo}, grants[0].Repositories, "limited to the repository even though the App has more")
-	require.Equal(t, map[string]string{"contents": "read", "pull_requests": "write", "issues": "write", "actions": "read"},
-		grants[0].Permissions)
+	require.Equal(t, map[string]string{"contents": "read", "pull_requests": "write", "issues": "write", "actions": "read",
+		"checks": "write"}, grants[0].Permissions)
 
 	push, err := p.IssueToken(ctx, ref(fake), scm.TokenScope{PushPrefix: "bloomery/run-1"})
 	require.NoError(t, err)
@@ -469,4 +469,65 @@ func TestSecretsRotate(t *testing.T) {
 	k2, err := app.signingKey(t.Context())
 	require.NoError(t, err)
 	require.True(t, k2.Equal(rotated), "a rotated key is used")
+}
+
+func evidenceStatus(sha string) scm.CommitStatus {
+	return scm.CommitStatus{SHA: sha, Ref: "bloomery/run-1", Name: scm.EvidenceStatusName, State: scm.StatusFailure,
+		Title: "Run failed", Summary: "**3 attestations**", DetailsURL: "https://b.example.com/runs/r1?tab=evidence", ExternalID: "r1"}
+}
+
+// ADR 0060: an App writes a check run and updates it on a repeat; another
+// run's status on the same commit is a check run of its own.
+func TestAppModeWritesCheckRuns(t *testing.T) {
+	p, fake := appProvider(t)
+	ctx := t.Context()
+	st := evidenceStatus("f1")
+	require.NoError(t, p.SetCommitStatus(ctx, ref(fake), st))
+	runs := fake.Repo(testRepo).CheckRuns
+	require.Len(t, runs, 1)
+	require.Equal(t, githubtest.CheckRun{ID: runs[0].ID, AppID: testApp, Name: scm.EvidenceStatusName, HeadSHA: "f1", ExternalID: "r1",
+		Conclusion: "failure", DetailsURL: st.DetailsURL, Title: "Run failed", Summary: "**3 attestations**"}, runs[0])
+
+	st.State, st.Title = scm.StatusSuccess, "Evidence verified"
+	require.NoError(t, p.SetCommitStatus(ctx, ref(fake), st))
+	runs = fake.Repo(testRepo).CheckRuns
+	require.Len(t, runs, 1, "a repeat updates the check run")
+	require.Equal(t, "success", runs[0].Conclusion)
+	require.Equal(t, "Evidence verified", runs[0].Title)
+	require.Equal(t, 1, runs[0].Updates)
+
+	other := st
+	other.ExternalID, other.Summary, other.DetailsURL = "r2", "", ""
+	require.NoError(t, p.SetCommitStatus(ctx, ref(fake), other))
+	runs = fake.Repo(testRepo).CheckRuns
+	require.Len(t, runs, 2, "another run's status is a check run of its own")
+	require.Equal(t, "Evidence verified", runs[1].Summary, "the title stands in for a missing summary")
+	require.Empty(t, fake.Repo(testRepo).Statuses, "an App writes no commit statuses")
+
+	require.ErrorIs(t, p.SetCommitStatus(ctx, ref(fake), evidenceStatus("nope")), scm.ErrNotFound)
+}
+
+// ADR 0060: GitHub lets only Apps write check runs; with a token the
+// provider writes a commit status instead.
+func TestTokenModeWritesCommitStatuses(t *testing.T) {
+	p, fake := tokenProvider(t)
+	st := evidenceStatus("f1")
+	require.NoError(t, p.SetCommitStatus(t.Context(), ref(fake), st))
+	require.Equal(t, []githubtest.Status{{SHA: "f1", State: "failure", TargetURL: st.DetailsURL, Description: "Run failed",
+		Context: scm.EvidenceStatusName}}, fake.Repo(testRepo).Statuses)
+	require.Empty(t, fake.Repo(testRepo).CheckRuns)
+	require.ErrorIs(t, p.SetCommitStatus(t.Context(), ref(fake), evidenceStatus("nope")), scm.ErrNotFound)
+	require.Error(t, p.SetCommitStatus(t.Context(), ref(fake), scm.CommitStatus{SHA: "f1"}), "an invalid status is refused")
+	require.Len(t, fake.Repo(testRepo).Statuses, 1, "before it reaches GitHub")
+}
+
+// A permission error is not mistaken for an unknown commit: the server
+// retries it.
+func TestCheckRunPermissionErrorIsNotNotFound(t *testing.T) {
+	p, fake := tokenProvider(t)
+	p.appID = testApp // a token cannot write check runs
+	err := p.SetCommitStatus(t.Context(), ref(fake), evidenceStatus("f1"))
+	require.Error(t, err)
+	require.NotErrorIs(t, err, scm.ErrNotFound)
+	require.ErrorContains(t, err, "403")
 }

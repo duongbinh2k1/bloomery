@@ -58,7 +58,7 @@ else.
 1. Create a GitHub App (organization settings → Developer settings →
    GitHub Apps) with these repository permissions: **Contents** read and
    write, **Pull requests** read and write, **Issues** read and write,
-   **Actions** read, **Checks** read. Leave the
+   **Actions** read, **Checks** read and write. Leave the
    App's own webhook inactive.
 2. Generate a private key and install the App on the repositories
    Bloomery should work on.
@@ -86,9 +86,9 @@ else.
    keeps an agent from pushing to `main`.
 
 For a quick trial, a fine-grained personal access token with the same
-permissions works instead of an App: `scm: {github: {}}` and
-`GITHUB_TOKEN`. The runner then receives that token, so prefer the App for
-anything shared.
+permissions, plus **Commit statuses** read and write, works instead of an
+App: `scm: {github: {}}` and `GITHUB_TOKEN`. The runner then receives that
+token, so prefer the App for anything shared.
 
 GitHub Actions results become `ci.pipeline.succeeded` or
 `ci.pipeline.failed`, with the same payload as GitLab pipelines, so a
@@ -193,6 +193,34 @@ differences:
 - GitLab does not mark bot users in webhooks. Bloomery's own replies never
   start with `/bloomery`, so they start nothing; do not link the service
   account to a Bloomery user.
+
+### The evidence status on merge requests
+
+When a run has ended and its attestation exists, Bloomery comments the
+verification result on each merge request the run opened, and sets a
+status named `bloomery/evidence` on the commit the merge request was
+opened at (ADR 0060). It passes only when the run succeeded and its
+evidence verifies; it links to the run's Evidence tab when `publicURL` is
+set in server.yaml.
+
+- On GitHub with an App it is a check run with the verification summary;
+  an App installed before needs to accept the new **Checks** write
+  permission (GitHub asks the installation's owner). With a token it is a
+  commit status (GitHub lets only Apps write check runs).
+- On GitLab it is an external job in the branch's pipeline, or in a
+  pipeline of its own when the commit has none; Bloomery does not count
+  that pipeline as CI.
+- On GitHub, require `bloomery/evidence` in the branch ruleset to make
+  merging wait for it. A later push to the branch has no evidence
+  status, so the ruleset holds it back until a run covers it.
+- On GitLab, "Pipelines must succeed" keeps a merge request whose status
+  failed from merging. GitLab cannot require a job by name, so a later
+  push whose pipeline lacks the status is not held back.
+- If the SCM refuses the status, Bloomery retries for about three and a
+  half hours and then gives up with event
+  `dev.bloomery.mr.check_abandoned`; the comment is not affected. Merge
+  requests that were already commented on when the server was upgraded
+  get no status.
 
 ## Approvals in Slack
 

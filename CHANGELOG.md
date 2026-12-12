@@ -8,6 +8,13 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- The evidence status on merge requests (ADR 0060): once a run's
+  attestation exists, a `bloomery/evidence` status on each merge
+  request's commit (a GitHub check run with an App, a commit status with a
+  token, a GitLab external job) passes only when the run succeeded and its
+  evidence verifies, and links to the run's Evidence tab
+  (`<publicURL>/runs/<id>?tab=evidence`). New `scm.Provider` method
+  `SetCommitStatus`; GitHub App installations need `checks: write`.
 - Secret scan of the checkout before an agent starts (ADR 0054): policy
   `scan.onBaseSecret` (`off`, `warn` by default, `fail`), findings in the
   task log, `baseSecretScan` in the task attestation.

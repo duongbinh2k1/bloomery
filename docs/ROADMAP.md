@@ -76,6 +76,8 @@ governed.
   version, without a CLAUDE.md in the repository.
 - CI results from Jenkins, Buildkite and other CI outside the SCM, through
   a signed per-project webhook instead of a Bloomery token.
+- The evidence next to the merge button: a `bloomery/evidence` check run
+  or commit status on each merge request, linking to the run's evidence.
 
 ### Planned
 
@@ -94,8 +96,7 @@ Picked by demand from pilots; any of these may move into v0.2:
 - Kubernetes sandbox (one Pod per task) and a Helm chart.
 - Monthly budgets per unit and project, and a cost report for chargeback.
 - Retention, legal hold, and audit export to a SIEM.
-- Bitbucket and Azure DevOps; GitLab issue triggers; a check run on the
-  pull request that links the evidence.
+- Bitbucket and Azure DevOps; GitLab issue triggers.
 - Microsoft Teams approvals; AWS and GCP secret managers.
 
 ## Later
