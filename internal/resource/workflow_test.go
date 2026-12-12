@@ -151,6 +151,29 @@ func TestValidateWorkflowRejects(t *testing.T) {
 			want: "spec.nodes.design.context.knowledge[0].query: is required",
 		},
 		{
+			name: "lesson bounds",
+			mutate: func(s *api.WorkflowSpec) {
+				setNode(s, "design", func(n *api.Node) {
+					n.Lessons = &api.NodeLessons{Max: 11, AppliesTo: []string{"org", "team", "org"}}
+				})
+			},
+			want: "spec.nodes.design.lessons.appliesTo[1]: must be one of [project unit org]; spec.nodes.design.lessons.appliesTo[2]: \"org\" is listed twice; spec.nodes.design.lessons.max: between 1 and 10",
+		},
+		{
+			name: "lessons on a script node",
+			mutate: func(s *api.WorkflowSpec) {
+				for k, n := range s.Nodes {
+					if n.Type == api.NodeScript {
+						n.Lessons = &api.NodeLessons{}
+						s.Nodes[k] = n
+						return
+					}
+				}
+				panic("no script node")
+			},
+			want: "lessons: not allowed on a script node",
+		},
+		{
 			name: "knowledge search call cap",
 			mutate: func(s *api.WorkflowSpec) {
 				setNode(s, "design", func(n *api.Node) {

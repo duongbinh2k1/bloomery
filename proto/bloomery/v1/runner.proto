@@ -172,6 +172,17 @@ message TaskResult {
   // True when the work was skipped because the push branch already held
   // this task's commit (ADR 0012).
   bool reused_commit = 11;
+  // Lessons the agent proposed (ADR 0026), from .bloomery/lessons.json;
+  // only when the node allows them.
+  repeated LessonProposal lessons = 12;
+}
+
+// LessonProposal is a lesson an agent proposes for people to review.
+message LessonProposal {
+  string title = 1;
+  string body = 2;
+  // project, unit or org, relative to the run's project.
+  string applies_to = 3;
 }
 
 message CompleteTaskRequest {

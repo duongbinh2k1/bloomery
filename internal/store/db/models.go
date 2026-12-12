@@ -140,6 +140,24 @@ type KnowledgeDocument struct {
 	UpdatedAt pgtype.Timestamptz
 }
 
+type KnowledgeLesson struct {
+	ID         pgtype.UUID
+	Scope      string
+	Project    string
+	RunID      pgtype.UUID
+	TaskID     pgtype.UUID
+	NodeKey    string
+	ProposedBy string
+	Title      string
+	Body       string
+	Digest     string
+	State      string
+	DecidedBy  string
+	Comment    string
+	CreatedAt  pgtype.Timestamptz
+	DecidedAt  pgtype.Timestamptz
+}
+
 type KnowledgeSync struct {
 	SourceID     pgtype.UUID
 	Generation   int64

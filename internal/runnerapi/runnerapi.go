@@ -72,6 +72,9 @@ type Options struct {
 	// Knowledge resolves tasks' knowledge queries (ADR 0026); nil when the
 	// server has no knowledge connectors.
 	Knowledge KnowledgeSearcher
+	// Lessons records the lessons agents propose (ADR 0026); nil refuses
+	// them.
+	Lessons LessonRecorder
 	// ActionWorkers is how many `action` tasks one server runs at once;
 	// zero means DefaultActionWorkers.
 	ActionWorkers int

@@ -63,8 +63,10 @@ type jobSpec struct {
 	Agent *agentSection `json:"agent"`
 	// Knowledge holds the agent's knowledge queries (ADR 0026).
 	Knowledge *knowledgeSection `json:"knowledge"`
-	Verify    *verifySpec       `json:"verify"`
-	Sandbox   *sandboxSection   `json:"sandbox"`
+	// Lessons allows the agent to propose lessons (ADR 0026).
+	Lessons *lessonsSection `json:"lessons"`
+	Verify  *verifySpec     `json:"verify"`
+	Sandbox *sandboxSection `json:"sandbox"`
 	// Scan configures the secret scan before push (ADR 0032).
 	Scan *struct {
 		SecretAllow []string `json:"secretAllow"`
@@ -161,6 +163,7 @@ type outcome struct {
 	outputs   map[string]any
 	artifacts []*bloomeryv1.ArtifactRef
 	usage     harness.Usage
+	lessons   []*bloomeryv1.LessonProposal
 }
 
 // run executes the pipeline (DESIGN §12.4; no signing before M5). The
@@ -345,13 +348,16 @@ func (x *execution) work(ctx context.Context, sb sandbox.Sandbox) (outcome, erro
 			MCPServers: x.mcpServers(ctx), GatewayURL: gatewayURL, VirtualKey: key}); err != nil {
 			return out, fail("harness_failed", "prepare: %v", err)
 		}
-		res, err := x.agentLoop(ctx, sb, h, harness.RunRequest{Prompt: a.Prompt, SystemPrompt: systemPrompt + note,
+		res, err := x.agentLoop(ctx, sb, h, harness.RunRequest{Prompt: a.Prompt, SystemPrompt: systemPrompt + note + x.spec.Lessons.note(),
 			TaskID: x.spec.TaskID, NodeKey: x.spec.workKey(), Env: x.dataEnv, Stdout: stdout, Stderr: stderr})
 		out.usage = res.Usage
 		if err != nil {
 			return out, err
 		}
 		out.outputs = res.Outputs
+		if out.lessons, err = x.readLessons(ctx, sb); err != nil {
+			return out, err
+		}
 	case kindScript:
 		if x.spec.Script == nil || x.spec.Script.Run == "" {
 			return out, fail("invalid_jobspec", "script task without script.run")
@@ -480,6 +486,9 @@ func (x *execution) result(out outcome, err error) *bloomeryv1.TaskResult {
 		Succeeded: err == nil, CommitSha: out.commit, Branch: x.spec.Repo.PushRef, Artifacts: out.artifacts,
 		ReusedCommit: out.reused, StartedAt: timestamppb.New(x.started), FinishedAt: timestamppb.Now(),
 		Usage: &bloomeryv1.Usage{InputTokens: out.usage.InputTokens, OutputTokens: out.usage.OutputTokens, CostUsd: out.usage.CostUSD},
+	}
+	if err == nil {
+		res.Lessons = out.lessons
 	}
 	if err != nil {
 		var te *taskError

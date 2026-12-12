@@ -312,6 +312,35 @@ Removed or changed documents stay searchable until the next sync, so
 use short intervals for sensitive sources. Words match as written: the
 search does not stem, so try other forms of a word.
 
+### Lessons from runs
+
+Lessons agents propose (see the workflows guide) wait for a person. To
+serve approved lessons, create a source with the builtin `lessons`
+connector at each scope that collects them; it takes no config:
+
+```yaml
+apiVersion: bloomery.dev/v1alpha1
+kind: KnowledgeSource
+metadata: {name: lessons, scope: unit/payments}
+spec: {connector: lessons, classification: internal}
+```
+
+Whoever may apply resources at a lesson's scope decides it: project
+owners for the project, unit admins for a unit, org admins for the
+organization. A lesson shared beyond its project must be decided by
+someone other than the person the agent worked for.
+
+```bash
+bloomery lesson list --state pending
+bloomery lesson show <id>
+bloomery lesson approve <id> --comment "matches our runbook"
+bloomery lesson reject <id> --comment "outdated"   # also withdraws an approved lesson
+```
+
+The Inbox shows the same lessons. A decision syncs the lessons sources of
+the scope at once; without such a source an approved lesson is kept but
+not served.
+
 ## Verify a release
 
 Release archives and the container image are signed keylessly in GitHub

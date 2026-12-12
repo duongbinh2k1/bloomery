@@ -117,7 +117,24 @@ tool (`allowedTools`), hãy cho phép cả hai tool này; với Claude Code là
 Policy `knowledge.requirePinned: true` cấm `knowledgeSearch`, nên project
 nhạy cảm chỉ nhận các query ghim sẵn.
 
-## Tự kiểm
+### Lesson
+
+Một node agent có thể đề xuất lesson để người duyệt:
+
+```yaml
+    impl:
+      type: agent
+      lessons: {max: 3, appliesTo: [project, unit]}
+```
+
+Agent được báo rằng nó có thể ghi `.bloomery/lessons.json`, một mảng
+`{title, body, appliesTo}`: title một dòng, body Markdown tối đa 4000
+byte, và `project`, `unit` hoặc `org` trong số các đích node cho phép
+(mặc định `project`; `unit` là unit của project). File không bao giờ được
+commit, secret scan luôn quét nó, và file sai định dạng làm task fail.
+Lesson của task fail bị bỏ. Mỗi lesson chờ trong Inbox của những người
+được quyết định (xem guide vận hành); không gì đến được agent khác trước
+khi có người duyệt.
 
 Với `verify: true`, sau khi agent chạy xong runner chạy các lệnh kiểm của
 project (`Project.spec.verify.commands`, ví dụ `test`). Lệnh nào trượt thì

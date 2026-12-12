@@ -315,6 +315,18 @@ func TestReconcile(t *testing.T) {
 				require.Contains(t, tr.Error.Message, `knowledge source "hr" is not in knowledge.allowedSources`)
 				require.Empty(t, d.EnqueueTasks)
 			}},
+		{name: "lessons the node allows go into the JobSpec",
+			snap: func(s *Snapshot) {
+				n := s.Spec.Nodes["design"]
+				n.Lessons = &api.NodeLessons{AppliesTo: []string{"project", "unit"}}
+				withNode("design", n)(s)
+			},
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				onlyTransition(t, d, "n1", NodeRunning)
+				require.Equal(t, map[string]any{"max": int64(api.DefaultNodeLessons), "appliesTo": []any{"project", "unit"}},
+					d.EnqueueTasks[0].JobSpec["lessons"])
+			}},
 		{name: "on-demand knowledge search goes into the JobSpec",
 			snap:  withContext(&api.NodeContext{KnowledgeSearch: &api.KnowledgeSearch{Sources: []string{"adrs"}}}),
 			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},

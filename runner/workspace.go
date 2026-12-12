@@ -231,7 +231,7 @@ type commitInfo struct {
 // knowledge passages and the harness state directory, and pushes the
 // push branch. It returns the branch tip and whether a commit was made.
 func (w *workspace) commitAndPush(ctx context.Context, ci commitInfo) (string, bool, error) {
-	if _, err := w.g(ctx, "add", "--all", "--", ".", ":(exclude)"+outputsPath, ":(exclude)"+knowledgePath, ":(exclude)"+harness.StateDir); err != nil {
+	if _, err := w.g(ctx, "add", "--all", "--", ".", ":(exclude)"+outputsPath, ":(exclude)"+knowledgePath, ":(exclude)"+lessonsPath, ":(exclude)"+harness.StateDir); err != nil {
 		return "", false, err
 	}
 	changed := false

@@ -47,6 +47,7 @@ make generate-check    # fail nếu code sinh ra bị cũ (CI dùng)
 ./bin/bloomery skill approve api-standard --scope org --as alice   # owner khác người push duyệt bundle hiện tại; `skill list` xem trạng thái và mức rủi ro
 ./bin/bloomery skill show api-standard --scope org --file SKILL.md   # liệt kê file trong bundle hoặc in một file để đọc trước khi duyệt
 ./bin/bloomery mcp pin https://mcp.example.com/mcp --header-env Authorization=JIRA_AUTH   # in toolPins cho McpServer; runner chỉ cho gọi tool đã ghim qua MCP gateway
+./bin/bloomery lesson list --state pending --as alice   # lesson agent đề xuất (node có `lessons`, ADR 0026); `lesson approve|reject <id>` để duyệt hoặc rút; KnowledgeSource `{connector: lessons}` ở scope đó phục vụ lesson đã duyệt
 ./bin/bloomery mcp approve jira --scope org --as alice   # owner khác tác giả duyệt spec hiện tại của McpServer (ADR 0027); run từ chối McpServer chưa duyệt; `mcp list` xem trạng thái
 ./bin/bloomery schedule list --project core-gl --as alice   # lịch chạy trong Project.spec.schedules (ADR 0036): owner, slot kế tiếp, kết quả gần nhất
 ./bin/bloomery identity link github --login octocat --as alice   # mã dùng một lần; comment `/bloomery link <mã>` bằng login đó trên issue để liên kết (ADR 0029), rồi gắn nhãn hoặc `/bloomery run <wf>` để chạy workflow có `triggers.issue`

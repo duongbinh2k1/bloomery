@@ -83,6 +83,9 @@ func (b *builder) jobSpec(n Node, spec api.Node, attempt int) (job, *Error) {
 		} else if k != nil {
 			j.spec["knowledge"] = k
 		}
+		if l := lessonsSection(spec.Lessons); l != nil {
+			j.spec["lessons"] = l
+		}
 		j.budget = b.budgetFor(n, pv)
 		if j.budget.Capped {
 			j.spec["budget"] = map[string]any{"maxUsd": math.Round(max(j.budget.RemainingUSD, 0)*1e6) / 1e6}
@@ -250,6 +253,23 @@ func (b *builder) agentSection(spec api.Node, pv policyView, prompt string) (map
 		"allowedTools": toAny(tools), "skills": b.skillRefs(prof.Skills), "mcpServers": b.mcpRefs(prof.McpServers),
 		"prompt": prompt,
 	}, prof.Harness, nil
+}
+
+// lessonsSection tells the runner the agent may propose lessons, how many
+// and for which scopes (ADR 0026); nil when the node does not allow it.
+func lessonsSection(l *api.NodeLessons) map[string]any {
+	if l == nil {
+		return nil
+	}
+	n := l.Max
+	if n == 0 {
+		n = api.DefaultNodeLessons
+	}
+	targets := l.AppliesTo
+	if len(targets) == 0 {
+		targets = []string{api.LessonProject}
+	}
+	return map[string]any{"max": int64(n), "appliesTo": toAny(targets)}
 }
 
 // knowledgeSection renders the node's knowledge queries (ADR 0026). The

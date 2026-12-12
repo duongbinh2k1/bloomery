@@ -1,6 +1,6 @@
 # 0026. Knowledge sources: permission-aware retrieval for agents
 
-- Status: accepted (2026-12-12; steps A to C built, see "Steps")
+- Status: accepted (2026-12-12; steps A to D built, see "Steps")
 - Date: 2026-12-11
 - Milestone: v0.2
 
@@ -139,7 +139,21 @@ without a person approving it.
   than the agent profile listing a reserved MCP server: what a project
   may read is a property of the workflow step, and the policy check stays
   in the reconciler.
-- **D:** lessons.
+- **D (built):** `lessons: {max, appliesTo}` on agent nodes; the agent
+  writes `.bloomery/lessons.json`, which the runner checks, always
+  secret-scans and never commits, and sends with `CompleteTask`; the
+  server records them as pending in the completion transaction (only for
+  a succeeded task) with an absolute scope. Deciders are whoever may
+  apply resources at that scope, and for a lesson shared beyond its
+  project not the run's principal; rejecting an approved lesson withdraws
+  it. As built, approved lessons are served by `KnowledgeSource`s with
+  the builtin connector `lessons` at their scope rather than by an
+  implicit source: an organization opts in where it wants lessons, and
+  sharing, classification, policy and attestation need nothing new.
+  The node declares what it may propose, as with on-demand search, so the
+  limits are frozen in the JobSpec. Not built: opening a merge request
+  against a skill's repository, and signing lessons in the task
+  attestation (the server records their task and run).
 - Later: per-document ACLs, pgvector, more connectors (Confluence).
 
 ## Consequences

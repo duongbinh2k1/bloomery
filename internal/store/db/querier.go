@@ -42,6 +42,7 @@ type Querier interface {
 	CountNodeApprovals(ctx context.Context, nodeID pgtype.UUID) (int32, error)
 	// The engine's single clock (ADR 0010): transaction start time.
 	DBNow(ctx context.Context) (pgtype.Timestamptz, error)
+	DecideKnowledgeLesson(ctx context.Context, arg DecideKnowledgeLessonParams) error
 	DeleteAllKnowledgeDocuments(ctx context.Context, sourceID pgtype.UUID) error
 	DeleteExpiredSessions(ctx context.Context, before pgtype.Timestamptz) error
 	// Frees the user's previous login and the login's previous user before a
@@ -81,6 +82,7 @@ type Querier interface {
 	GetIdentityByLogin(ctx context.Context, arg GetIdentityByLoginParams) (ScmIdentity, error)
 	// A document's chunks in order, for reading it whole (ADR 0026).
 	GetKnowledgeDocumentChunks(ctx context.Context, arg GetKnowledgeDocumentChunksParams) ([]GetKnowledgeDocumentChunksRow, error)
+	GetKnowledgeLessonForUpdate(ctx context.Context, id pgtype.UUID) (KnowledgeLesson, error)
 	GetLiveAPIToken(ctx context.Context, arg GetLiveAPITokenParams) (ApiToken, error)
 	GetLiveOrganization(ctx context.Context) (Resource, error)
 	GetLiveProject(ctx context.Context, name string) (Resource, error)
@@ -116,6 +118,7 @@ type Querier interface {
 	// Runners and the task lease protocol (DESIGN §12; ADR 0012).
 	InsertJoinToken(ctx context.Context, arg InsertJoinTokenParams) (JoinToken, error)
 	InsertKnowledgeChunks(ctx context.Context, arg InsertKnowledgeChunksParams) error
+	InsertKnowledgeLesson(ctx context.Context, arg InsertKnowledgeLessonParams) (pgtype.UUID, error)
 	InsertLinkCode(ctx context.Context, arg InsertLinkCodeParams) error
 	InsertMcpServerApproval(ctx context.Context, arg InsertMcpServerApprovalParams) (int64, error)
 	InsertMergeRequest(ctx context.Context, arg InsertMergeRequestParams) (MergeRequest, error)
@@ -148,6 +151,8 @@ type Querier interface {
 	LeaseTask(ctx context.Context, arg LeaseTaskParams) (Task, error)
 	ListAPITokens(ctx context.Context, userID string) ([]ApiToken, error)
 	ListApprovals(ctx context.Context, runID pgtype.UUID) ([]Approval, error)
+	// What a lessons source at scope serves, oldest first.
+	ListApprovedLessons(ctx context.Context, arg ListApprovedLessonsParams) ([]ListApprovedLessonsRow, error)
 	ListArtifacts(ctx context.Context, runID pgtype.UUID) ([]ListArtifactsRow, error)
 	ListAudit(ctx context.Context, arg ListAuditParams) ([]AuditLog, error)
 	ListAuditCheckpoints(ctx context.Context, orgID pgtype.UUID) ([]AuditCheckpoint, error)
@@ -160,6 +165,8 @@ type Querier interface {
 	// Human nodes waiting for approval and nodes blocked(budget), in active runs.
 	ListInboxNodes(ctx context.Context, project string) ([]ListInboxNodesRow, error)
 	ListKnowledgeDocumentVersions(ctx context.Context, sourceID pgtype.UUID) ([]ListKnowledgeDocumentVersionsRow, error)
+	// Newest first; an empty state or scope matches any.
+	ListKnowledgeLessons(ctx context.Context, arg ListKnowledgeLessonsParams) ([]KnowledgeLesson, error)
 	ListKnowledgeSyncs(ctx context.Context, sourceIds []pgtype.UUID) ([]KnowledgeSync, error)
 	ListLiveByKind(ctx context.Context, kind string) ([]Resource, error)
 	ListLiveByKindScopes(ctx context.Context, arg ListLiveByKindScopesParams) ([]Resource, error)
@@ -219,6 +226,8 @@ type Querier interface {
 	// Queues a delivery again now; its attempt count is kept.
 	Redeliver(ctx context.Context, arg RedeliverParams) (WebhookDelivery, error)
 	RequestKnowledgeSync(ctx context.Context, arg RequestKnowledgeSyncParams) (int64, error)
+	// Makes the lessons sources at scope due now, after a decision.
+	RequestLessonSyncs(ctx context.Context, arg RequestLessonSyncsParams) error
 	RequestRunCancel(ctx context.Context, arg RequestRunCancelParams) (Run, error)
 	RequeueTask(ctx context.Context, id pgtype.UUID) (int64, error)
 	RevokeAPIToken(ctx context.Context, arg RevokeAPITokenParams) (ApiToken, error)

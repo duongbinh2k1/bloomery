@@ -303,6 +303,35 @@ sync kế tiếp, nên hãy dùng chu kỳ ngắn cho source nhạy cảm. Từ 
 khớp đúng như khi viết: tìm kiếm không stemming, nên hãy thử các dạng
 khác của từ.
 
+### Lesson từ các run
+
+Lesson do agent đề xuất (xem guide workflow) phải chờ người duyệt. Muốn
+phục vụ lesson đã duyệt, hãy tạo một source dùng connector builtin
+`lessons` ở mỗi scope cần thu thập lesson; connector này không cần config:
+
+```yaml
+apiVersion: bloomery.dev/v1alpha1
+kind: KnowledgeSource
+metadata: {name: lessons, scope: unit/payments}
+spec: {connector: lessons, classification: internal}
+```
+
+Người có quyền apply resource ở scope của lesson sẽ quyết định nó: owner
+của project với scope project, admin của unit với scope unit, admin của
+organization với scope org. Lesson chia sẻ ra ngoài project phải do người
+khác với người mà agent làm việc cho quyết định.
+
+```bash
+bloomery lesson list --state pending
+bloomery lesson show <id>
+bloomery lesson approve <id> --comment "khớp với runbook"
+bloomery lesson reject <id> --comment "đã lỗi thời"   # cũng dùng để rút lesson đã duyệt
+```
+
+Inbox hiển thị cùng các lesson đó. Mỗi quyết định sync ngay các source
+lessons của scope; nếu chưa có source như vậy thì lesson đã duyệt vẫn được
+giữ nhưng không được phục vụ.
+
 ## Kiểm một bản release
 
 File nén của bản release và container image được ký keyless trong GitHub

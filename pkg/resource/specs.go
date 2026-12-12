@@ -239,6 +239,9 @@ type Node struct {
 	OutputsSchema map[string]any `json:"outputsSchema,omitempty"`
 	// Context is what the runner gives the agent before it starts.
 	Context *NodeContext `json:"context,omitempty"`
+	// Lessons lets the agent propose lessons for people to review; an
+	// approved lesson becomes searchable knowledge (ADR 0026).
+	Lessons *NodeLessons `json:"lessons,omitempty"`
 
 	// script
 	Run      string `json:"run,omitempty"`
@@ -287,6 +290,32 @@ type NodeContext struct {
 	// knowledge.requirePinned forbids it.
 	KnowledgeSearch *KnowledgeSearch `json:"knowledgeSearch,omitempty"`
 }
+
+// NodeLessons bounds the lessons an agent node may propose.
+type NodeLessons struct {
+	// Max is the number of lessons one task may propose
+	// (DefaultNodeLessons when 0).
+	Max int `json:"max,omitempty" jsonschema:"minimum=1,maximum=10"`
+	// AppliesTo lists the scopes a lesson may target, relative to the
+	// run's project: project, unit (the project's unit, or the
+	// organization for a project directly under it) and org. Empty means
+	// project only.
+	AppliesTo []string `json:"appliesTo,omitempty" jsonschema:"uniqueItems=true"`
+}
+
+// Lesson targets and bounds (ADR 0026).
+const (
+	LessonProject      = "project"
+	LessonUnit         = "unit"
+	LessonOrg          = "org"
+	DefaultNodeLessons = 3
+	MaxNodeLessons     = 10
+	MaxLessonTitle     = 200
+	MaxLessonBody      = 4000
+)
+
+// LessonTargets are the valid NodeLessons.AppliesTo values.
+var LessonTargets = []string{LessonProject, LessonUnit, LessonOrg}
 
 // KnowledgeSearch bounds an agent's on-demand knowledge search.
 type KnowledgeSearch struct {

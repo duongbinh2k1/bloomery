@@ -17,6 +17,7 @@ Tests marked *(int)* need `-tags integration`; *(docker)* needs Docker.
 | Allowlist comes from the JobSpec, built from policy | `runner`: `TestResolveEgress`, `TestRepoHost`; `internal/engine`: reconcile tests on `sandbox.egressAllow` (policy ∩ template) |
 | The gateway is the only LLM exit; one capped key per task | `internal/runnerapi`: `TestGatewayKeyPerLease` *(int)* (issued per lease, revoked on completion); `plugins/gateway-litellm`: `TestIssueKeySendsBudgetAndModels` |
 | Knowledge passages are quoted reference text, never instructions; what an agent read is in its attestation | `runner`: `TestFetchKnowledgeWritesQuotedPassages`, `TestRenderKnowledgeKeepsDocumentFieldsOnOneLine`, `TestKnowledgeMCPServer`; `cmd/bloomery`: `TestAgentGetsPinnedKnowledge` *(int)*; `knowledge.requirePinned` forbids on-demand search (`internal/knowledge`: `TestOnDemandReads` *(int)*) |
+| Lessons an agent writes reach other agents only after a person approves them, and are always secret-scanned | `cmd/bloomery`: `TestAgentProposesLessons` *(int)* (pending until approved, separation of duties beyond the project, withdrawal); `runner`: `TestSecretAllowNeverCoversLessons`, `TestReadLessons`; `internal/runnerapi`: `TestCompleteWithLessons` *(int)* |
 | Prompts logged at the gateway | Note: LiteLLM's own logging, configured by the operator (`deploy/compose/litellm.yaml`); Bloomery does not log prompts at info level (rule below). |
 
 ### Sandbox escape

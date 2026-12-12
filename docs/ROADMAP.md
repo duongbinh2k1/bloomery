@@ -32,11 +32,11 @@ governed.
   searched with each project's permissions and policy, given to agent
   nodes as pinned passages or searched on demand through the runner's
   MCP gateway, and listed in the signed evidence.
+- Lessons from runs: agents propose them, a person approves them in the
+  Inbox or the CLI, and only then do other agents find them.
 
 ### Planned
 
-- **Lessons from runs.** Agents propose lessons; owners approve them
-  before they join shared knowledge (ADR 0026, step D).
 - **Verify in a fresh sandbox.** Run the checks again in a clean sandbox
   built from the task's commit, so the agent cannot influence them.
 - **More agents.** First-class Codex and OpenCode harnesses, and the `cli`

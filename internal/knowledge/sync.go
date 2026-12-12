@@ -127,15 +127,11 @@ func (s *Service) sync(ctx context.Context, c db.ClaimKnowledgeSyncRow, lease pg
 	if err != nil {
 		every = resource.DefaultKnowledgeSync
 	}
-	conn, err := s.connectors.get(spec.Connector)
-	if err != nil {
-		return s.fail(ctx, c, lease, ref, fmt.Errorf("%w: %w", pk.ErrInvalidSource, err), every)
-	}
 	cursor := c.Cursor
 	if c.Generation != c.ResourceGeneration {
 		cursor = "" // a changed spec reads everything again
 	}
-	ch, err := conn.Sync(ctx, plugin.Config(spec.Config), cursor)
+	ch, err := s.changes(ctx, c.Scope, spec, cursor)
 	if err == nil {
 		err = check(ch, cursor)
 	}
@@ -162,6 +158,20 @@ func (s *Service) sync(ctx context.Context, c db.ClaimKnowledgeSyncRow, lease pg
 		return record(ctx, q, "server", AuditActionSync, EventSynced, ref, map[string]any{"scope": c.Scope, "name": c.Name,
 			"added": n.added, "updated": n.updated, "deleted": n.deleted}, now)
 	})
+}
+
+// changes reads a source: the builtin lessons connector serves the
+// server's approved lessons of the source's scope; any other connector is
+// a configured plugin.
+func (s *Service) changes(ctx context.Context, scope string, spec api.KnowledgeSourceSpec, cursor string) (pk.Changes, error) {
+	if spec.Connector == LessonsConnector {
+		return s.lessonChanges(ctx, scope)
+	}
+	conn, err := s.connectors.get(spec.Connector)
+	if err != nil {
+		return pk.Changes{}, fmt.Errorf("%w: %w", pk.ErrInvalidSource, err)
+	}
+	return conn.Sync(ctx, plugin.Config(spec.Config), cursor)
 }
 
 // check rejects a result that breaks the connector contract.

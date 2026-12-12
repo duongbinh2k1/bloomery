@@ -118,7 +118,24 @@ Claude Code: `mcp__bloomery-knowledge__search` and
 forbids `knowledgeSearch`, so sensitive projects get only pinned
 queries.
 
-## Verification
+### Lessons
+
+An agent node can propose lessons for people to review:
+
+```yaml
+    impl:
+      type: agent
+      lessons: {max: 3, appliesTo: [project, unit]}
+```
+
+The agent is told it may write `.bloomery/lessons.json`, an array of
+`{title, body, appliesTo}`: a one-line title, a Markdown body of at most
+4000 bytes, and `project`, `unit` or `org` among those the node lists
+(`project` when omitted; `unit` is the project's unit). The file is never
+committed, the secret scan always covers it, and a malformed file fails
+the task. Lessons of a task that failed are dropped. Each lesson waits in
+the Inbox of the people who may decide it (see the operations guide);
+nothing reaches other agents before a person approves it.
 
 With `verify: true` the runner runs the project's checks after the agent
 (`Project.spec.verify.commands`, e.g. `test`). A failing check is fed back

@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file bloomery/v1/knowledge.proto.
  */
 export const file_bloomery_v1_knowledge: GenFile = /*@__PURE__*/
-  fileDesc("ChtibG9vbWVyeS92MS9rbm93bGVkZ2UucHJvdG8SC2Jsb29tZXJ5LnYxIlgKFlNlYXJjaEtub3dsZWRnZVJlcXVlc3QSDwoHcHJvamVjdBgBIAEoCRINCgVxdWVyeRgCIAEoCRIPCgdzb3VyY2VzGAMgAygJEg0KBWxpbWl0GAQgASgFIrgBChBLbm93bGVkZ2VQYXNzYWdlEg4KBnNvdXJjZRgBIAEoCRIUCgxzb3VyY2Vfc2NvcGUYAiABKAkSEwoLZG9jdW1lbnRfaWQYAyABKAkSDQoFdGl0bGUYBCABKAkSCwoDdXJpGAUgASgJEg8KB3ZlcnNpb24YBiABKAkSDgoGZGlnZXN0GAcgASgJEg8KB2hlYWRpbmcYCCABKAkSDAoEdGV4dBgJIAEoCRINCgVzY29yZRgKIAEoASJKChdTZWFyY2hLbm93bGVkZ2VSZXNwb25zZRIvCghwYXNzYWdlcxgBIAMoCzIdLmJsb29tZXJ5LnYxLktub3dsZWRnZVBhc3NhZ2UiLgobTGlzdEtub3dsZWRnZVNvdXJjZXNSZXF1ZXN0Eg8KB3Byb2plY3QYASABKAkioQIKFUtub3dsZWRnZVNvdXJjZVN0YXR1cxIMCgRuYW1lGAEgASgJEg0KBXNjb3BlGAIgASgJEhEKCWNvbm5lY3RvchgDIAEoCRIWCg5jbGFzc2lmaWNhdGlvbhgEIAEoCRIOCgZzaGFyZWQYBSABKAgSDgoGZGVuaWVkGAYgASgJEhEKCWRvY3VtZW50cxgHIAEoBRIyCg5sYXN0X3N5bmNlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMbmV4dF9zeW5jX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpsYXN0X2Vycm9yGAogASgJEhMKC2Rlc2NyaXB0aW9uGAsgASgJIlMKHExpc3RLbm93bGVkZ2VTb3VyY2VzUmVzcG9uc2USMwoHc291cmNlcxgBIAMoCzIiLmJsb29tZXJ5LnYxLktub3dsZWRnZVNvdXJjZVN0YXR1cyI5ChpTeW5jS25vd2xlZGdlU291cmNlUmVxdWVzdBINCgVzY29wZRgBIAEoCRIMCgRuYW1lGAIgASgJIh0KG1N5bmNLbm93bGVkZ2VTb3VyY2VSZXNwb25zZTLWAgoQS25vd2xlZGdlU2VydmljZRJhCg9TZWFyY2hLbm93bGVkZ2USIy5ibG9vbWVyeS52MS5TZWFyY2hLbm93bGVkZ2VSZXF1ZXN0GiQuYmxvb21lcnkudjEuU2VhcmNoS25vd2xlZGdlUmVzcG9uc2UiA5ACARJwChRMaXN0S25vd2xlZGdlU291cmNlcxIoLmJsb29tZXJ5LnYxLkxpc3RLbm93bGVkZ2VTb3VyY2VzUmVxdWVzdBopLmJsb29tZXJ5LnYxLkxpc3RLbm93bGVkZ2VTb3VyY2VzUmVzcG9uc2UiA5ACARJtChNTeW5jS25vd2xlZGdlU291cmNlEicuYmxvb21lcnkudjEuU3luY0tub3dsZWRnZVNvdXJjZVJlcXVlc3QaKC5ibG9vbWVyeS52MS5TeW5jS25vd2xlZGdlU291cmNlUmVzcG9uc2UiA5ACAkKuAQoPY29tLmJsb29tZXJ5LnYxQg5Lbm93bGVkZ2VQcm90b1ABWj5naXRodWIuY29tL2R1b25nYmluaDJrMS9ibG9vbWVyeS9nZW4vZ28vYmxvb21lcnkvdjE7Ymxvb21lcnl2MaICA0JYWKoCC0Jsb29tZXJ5LlYxygILQmxvb21lcnlcVjHiAhdCbG9vbWVyeVxWMVxHUEJNZXRhZGF0YeoCDEJsb29tZXJ5OjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("ChtibG9vbWVyeS92MS9rbm93bGVkZ2UucHJvdG8SC2Jsb29tZXJ5LnYxIlgKFlNlYXJjaEtub3dsZWRnZVJlcXVlc3QSDwoHcHJvamVjdBgBIAEoCRINCgVxdWVyeRgCIAEoCRIPCgdzb3VyY2VzGAMgAygJEg0KBWxpbWl0GAQgASgFIrgBChBLbm93bGVkZ2VQYXNzYWdlEg4KBnNvdXJjZRgBIAEoCRIUCgxzb3VyY2Vfc2NvcGUYAiABKAkSEwoLZG9jdW1lbnRfaWQYAyABKAkSDQoFdGl0bGUYBCABKAkSCwoDdXJpGAUgASgJEg8KB3ZlcnNpb24YBiABKAkSDgoGZGlnZXN0GAcgASgJEg8KB2hlYWRpbmcYCCABKAkSDAoEdGV4dBgJIAEoCRINCgVzY29yZRgKIAEoASJKChdTZWFyY2hLbm93bGVkZ2VSZXNwb25zZRIvCghwYXNzYWdlcxgBIAMoCzIdLmJsb29tZXJ5LnYxLktub3dsZWRnZVBhc3NhZ2UiLgobTGlzdEtub3dsZWRnZVNvdXJjZXNSZXF1ZXN0Eg8KB3Byb2plY3QYASABKAkioQIKFUtub3dsZWRnZVNvdXJjZVN0YXR1cxIMCgRuYW1lGAEgASgJEg0KBXNjb3BlGAIgASgJEhEKCWNvbm5lY3RvchgDIAEoCRIWCg5jbGFzc2lmaWNhdGlvbhgEIAEoCRIOCgZzaGFyZWQYBSABKAgSDgoGZGVuaWVkGAYgASgJEhEKCWRvY3VtZW50cxgHIAEoBRIyCg5sYXN0X3N5bmNlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMbmV4dF9zeW5jX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpsYXN0X2Vycm9yGAogASgJEhMKC2Rlc2NyaXB0aW9uGAsgASgJIlMKHExpc3RLbm93bGVkZ2VTb3VyY2VzUmVzcG9uc2USMwoHc291cmNlcxgBIAMoCzIiLmJsb29tZXJ5LnYxLktub3dsZWRnZVNvdXJjZVN0YXR1cyI5ChpTeW5jS25vd2xlZGdlU291cmNlUmVxdWVzdBINCgVzY29wZRgBIAEoCRIMCgRuYW1lGAIgASgJIh0KG1N5bmNLbm93bGVkZ2VTb3VyY2VSZXNwb25zZSLRAgoGTGVzc29uEgoKAmlkGAEgASgJEg0KBXNjb3BlGAIgASgJEg8KB3Byb2plY3QYAyABKAkSDgoGcnVuX2lkGAQgASgJEg8KB3Rhc2tfaWQYBSABKAkSEAoIbm9kZV9rZXkYBiABKAkSEwoLcHJvcG9zZWRfYnkYByABKAkSDQoFdGl0bGUYCCABKAkSDAoEYm9keRgJIAEoCRIOCgZkaWdlc3QYCiABKAkSDQoFc3RhdGUYCyABKAkSEgoKZGVjaWRlZF9ieRgMIAEoCRIPCgdjb21tZW50GA0gASgJEi4KCmNyZWF0ZWRfYXQYDiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmRlY2lkZWRfYXQYDyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCmNhbl9kZWNpZGUYECABKAgiMgoSTGlzdExlc3NvbnNSZXF1ZXN0Eg0KBXN0YXRlGAEgASgJEg0KBXNjb3BlGAIgASgJIjsKE0xpc3RMZXNzb25zUmVzcG9uc2USJAoHbGVzc29ucxgBIAMoCzITLmJsb29tZXJ5LnYxLkxlc3NvbiIzChRBcHByb3ZlTGVzc29uUmVxdWVzdBIKCgJpZBgBIAEoCRIPCgdjb21tZW50GAIgASgJIjwKFUFwcHJvdmVMZXNzb25SZXNwb25zZRIjCgZsZXNzb24YASABKAsyEy5ibG9vbWVyeS52MS5MZXNzb24iMgoTUmVqZWN0TGVzc29uUmVxdWVzdBIKCgJpZBgBIAEoCRIPCgdjb21tZW50GAIgASgJIjsKFFJlamVjdExlc3NvblJlc3BvbnNlEiMKBmxlc3NvbhgBIAEoCzITLmJsb29tZXJ5LnYxLkxlc3NvbjLkBAoQS25vd2xlZGdlU2VydmljZRJhCg9TZWFyY2hLbm93bGVkZ2USIy5ibG9vbWVyeS52MS5TZWFyY2hLbm93bGVkZ2VSZXF1ZXN0GiQuYmxvb21lcnkudjEuU2VhcmNoS25vd2xlZGdlUmVzcG9uc2UiA5ACARJwChRMaXN0S25vd2xlZGdlU291cmNlcxIoLmJsb29tZXJ5LnYxLkxpc3RLbm93bGVkZ2VTb3VyY2VzUmVxdWVzdBopLmJsb29tZXJ5LnYxLkxpc3RLbm93bGVkZ2VTb3VyY2VzUmVzcG9uc2UiA5ACARJtChNTeW5jS25vd2xlZGdlU291cmNlEicuYmxvb21lcnkudjEuU3luY0tub3dsZWRnZVNvdXJjZVJlcXVlc3QaKC5ibG9vbWVyeS52MS5TeW5jS25vd2xlZGdlU291cmNlUmVzcG9uc2UiA5ACAhJVCgtMaXN0TGVzc29ucxIfLmJsb29tZXJ5LnYxLkxpc3RMZXNzb25zUmVxdWVzdBogLmJsb29tZXJ5LnYxLkxpc3RMZXNzb25zUmVzcG9uc2UiA5ACARJbCg1BcHByb3ZlTGVzc29uEiEuYmxvb21lcnkudjEuQXBwcm92ZUxlc3NvblJlcXVlc3QaIi5ibG9vbWVyeS52MS5BcHByb3ZlTGVzc29uUmVzcG9uc2UiA5ACAhJYCgxSZWplY3RMZXNzb24SIC5ibG9vbWVyeS52MS5SZWplY3RMZXNzb25SZXF1ZXN0GiEuYmxvb21lcnkudjEuUmVqZWN0TGVzc29uUmVzcG9uc2UiA5ACAkKuAQoPY29tLmJsb29tZXJ5LnYxQg5Lbm93bGVkZ2VQcm90b1ABWj5naXRodWIuY29tL2R1b25nYmluaDJrMS9ibG9vbWVyeS9nZW4vZ28vYmxvb21lcnkvdjE7Ymxvb21lcnl2MaICA0JYWKoCC0Jsb29tZXJ5LlYxygILQmxvb21lcnlcVjHiAhdCbG9vbWVyeVxWMVxHUEJNZXRhZGF0YeoCDEJsb29tZXJ5OjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message bloomery.v1.SearchKnowledgeRequest
@@ -280,6 +280,231 @@ export const SyncKnowledgeSourceResponseSchema: GenMessage<SyncKnowledgeSourceRe
   messageDesc(file_bloomery_v1_knowledge, 7);
 
 /**
+ * Lesson is a lesson an agent proposed and its decision.
+ *
+ * @generated from message bloomery.v1.Lesson
+ */
+export type Lesson = Message<"bloomery.v1.Lesson"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * Where it applies once approved: project/<name>, unit/<path> or org.
+   *
+   * @generated from field: string scope = 2;
+   */
+  scope: string;
+
+  /**
+   * @generated from field: string project = 3;
+   */
+  project: string;
+
+  /**
+   * @generated from field: string run_id = 4;
+   */
+  runId: string;
+
+  /**
+   * @generated from field: string task_id = 5;
+   */
+  taskId: string;
+
+  /**
+   * @generated from field: string node_key = 6;
+   */
+  nodeKey: string;
+
+  /**
+   * The run's principal: the person the agent worked for.
+   *
+   * @generated from field: string proposed_by = 7;
+   */
+  proposedBy: string;
+
+  /**
+   * @generated from field: string title = 8;
+   */
+  title: string;
+
+  /**
+   * @generated from field: string body = 9;
+   */
+  body: string;
+
+  /**
+   * sha256 of the title and body: what a reviewer approves.
+   *
+   * @generated from field: string digest = 10;
+   */
+  digest: string;
+
+  /**
+   * pending, approved or rejected.
+   *
+   * @generated from field: string state = 11;
+   */
+  state: string;
+
+  /**
+   * @generated from field: string decided_by = 12;
+   */
+  decidedBy: string;
+
+  /**
+   * @generated from field: string comment = 13;
+   */
+  comment: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 14;
+   */
+  createdAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp decided_at = 15;
+   */
+  decidedAt?: Timestamp | undefined;
+
+  /**
+   * Whether the caller may approve or reject it.
+   *
+   * @generated from field: bool can_decide = 16;
+   */
+  canDecide: boolean;
+};
+
+/**
+ * Describes the message bloomery.v1.Lesson.
+ * Use `create(LessonSchema)` to create a new message.
+ */
+export const LessonSchema: GenMessage<Lesson> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_knowledge, 8);
+
+/**
+ * @generated from message bloomery.v1.ListLessonsRequest
+ */
+export type ListLessonsRequest = Message<"bloomery.v1.ListLessonsRequest"> & {
+  /**
+   * Empty: any state.
+   *
+   * @generated from field: string state = 1;
+   */
+  state: string;
+
+  /**
+   * Empty: any scope.
+   *
+   * @generated from field: string scope = 2;
+   */
+  scope: string;
+};
+
+/**
+ * Describes the message bloomery.v1.ListLessonsRequest.
+ * Use `create(ListLessonsRequestSchema)` to create a new message.
+ */
+export const ListLessonsRequestSchema: GenMessage<ListLessonsRequest> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_knowledge, 9);
+
+/**
+ * @generated from message bloomery.v1.ListLessonsResponse
+ */
+export type ListLessonsResponse = Message<"bloomery.v1.ListLessonsResponse"> & {
+  /**
+   * @generated from field: repeated bloomery.v1.Lesson lessons = 1;
+   */
+  lessons: Lesson[];
+};
+
+/**
+ * Describes the message bloomery.v1.ListLessonsResponse.
+ * Use `create(ListLessonsResponseSchema)` to create a new message.
+ */
+export const ListLessonsResponseSchema: GenMessage<ListLessonsResponse> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_knowledge, 10);
+
+/**
+ * @generated from message bloomery.v1.ApproveLessonRequest
+ */
+export type ApproveLessonRequest = Message<"bloomery.v1.ApproveLessonRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string comment = 2;
+   */
+  comment: string;
+};
+
+/**
+ * Describes the message bloomery.v1.ApproveLessonRequest.
+ * Use `create(ApproveLessonRequestSchema)` to create a new message.
+ */
+export const ApproveLessonRequestSchema: GenMessage<ApproveLessonRequest> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_knowledge, 11);
+
+/**
+ * @generated from message bloomery.v1.ApproveLessonResponse
+ */
+export type ApproveLessonResponse = Message<"bloomery.v1.ApproveLessonResponse"> & {
+  /**
+   * @generated from field: bloomery.v1.Lesson lesson = 1;
+   */
+  lesson?: Lesson | undefined;
+};
+
+/**
+ * Describes the message bloomery.v1.ApproveLessonResponse.
+ * Use `create(ApproveLessonResponseSchema)` to create a new message.
+ */
+export const ApproveLessonResponseSchema: GenMessage<ApproveLessonResponse> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_knowledge, 12);
+
+/**
+ * @generated from message bloomery.v1.RejectLessonRequest
+ */
+export type RejectLessonRequest = Message<"bloomery.v1.RejectLessonRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string comment = 2;
+   */
+  comment: string;
+};
+
+/**
+ * Describes the message bloomery.v1.RejectLessonRequest.
+ * Use `create(RejectLessonRequestSchema)` to create a new message.
+ */
+export const RejectLessonRequestSchema: GenMessage<RejectLessonRequest> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_knowledge, 13);
+
+/**
+ * @generated from message bloomery.v1.RejectLessonResponse
+ */
+export type RejectLessonResponse = Message<"bloomery.v1.RejectLessonResponse"> & {
+  /**
+   * @generated from field: bloomery.v1.Lesson lesson = 1;
+   */
+  lesson?: Lesson | undefined;
+};
+
+/**
+ * Describes the message bloomery.v1.RejectLessonResponse.
+ * Use `create(RejectLessonResponseSchema)` to create a new message.
+ */
+export const RejectLessonResponseSchema: GenMessage<RejectLessonResponse> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_knowledge, 14);
+
+/**
  * KnowledgeService searches the documents of KnowledgeSource resources
  * with the caller's permissions (ADR 0026). A project reads the sources of
  * its scopes and those shared with it, narrowed by policy
@@ -320,6 +545,40 @@ export const KnowledgeService: GenService<{
     methodKind: "unary";
     input: typeof SyncKnowledgeSourceRequestSchema;
     output: typeof SyncKnowledgeSourceResponseSchema;
+  },
+  /**
+   * ListLessons lists the lessons agents proposed (ADR 0026) that the caller
+   * may decide or whose project it may run in, newest first.
+   *
+   * @generated from rpc bloomery.v1.KnowledgeService.ListLessons
+   */
+  listLessons: {
+    methodKind: "unary";
+    input: typeof ListLessonsRequestSchema;
+    output: typeof ListLessonsResponseSchema;
+  },
+  /**
+   * ApproveLesson makes a lesson searchable through the lessons sources of
+   * its scope. The caller must be allowed to apply resources there and,
+   * for a lesson shared beyond its project, must not be the person the
+   * agent worked for. Repeating it is harmless.
+   *
+   * @generated from rpc bloomery.v1.KnowledgeService.ApproveLesson
+   */
+  approveLesson: {
+    methodKind: "unary";
+    input: typeof ApproveLessonRequestSchema;
+    output: typeof ApproveLessonResponseSchema;
+  },
+  /**
+   * RejectLesson rejects a pending lesson or withdraws an approved one.
+   *
+   * @generated from rpc bloomery.v1.KnowledgeService.RejectLesson
+   */
+  rejectLesson: {
+    methodKind: "unary";
+    input: typeof RejectLessonRequestSchema;
+    output: typeof RejectLessonResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_bloomery_v1_knowledge, 0);

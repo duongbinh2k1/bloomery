@@ -8,6 +8,11 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Lessons from runs (ADR 0026 step D): an agent node with `lessons`
+  may propose lessons in `.bloomery/lessons.json`; they wait for a person
+  (`bloomery lesson list|show|approve|reject`, or the Inbox) and, once
+  approved, are served by `KnowledgeSource`s with the builtin `lessons`
+  connector at their scope.
 - Agents search company knowledge on demand (ADR 0026 step C):
   `context.knowledgeSearch` on an agent node gives it the runner's builtin
   `bloomery-knowledge` MCP server (`search`, `get`), checked by the server

@@ -19,6 +19,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/attest"
 	"github.com/duongbinh2k1/bloomery/internal/audit"
 	"github.com/duongbinh2k1/bloomery/internal/engine"
+	"github.com/duongbinh2k1/bloomery/internal/knowledge"
 	"github.com/duongbinh2k1/bloomery/internal/resource"
 	"github.com/duongbinh2k1/bloomery/internal/skills"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
@@ -142,6 +143,9 @@ type Result struct {
 	// Attestation is the runner's signed task attestation (DSSE JSON).
 	// Required from runners; server-run actions have none.
 	Attestation []byte
+	// Lessons the agent proposes (ADR 0026); recorded only when the task
+	// succeeded, and only if its node allows them.
+	Lessons []knowledge.Proposal
 }
 
 // verifyArtifacts checks each named artifact is in the store with the
@@ -225,6 +229,12 @@ func (s *Service) complete(ctx context.Context, r *Runner, taskID, leaseID, key 
 	}
 	arts, err := s.verifyArtifacts(ctx, first, res.Artifacts)
 	if err != nil {
+		return "", err
+	}
+	if !res.Succeeded {
+		res.Lessons = nil
+	}
+	if err := s.checkLessons(first, res.Lessons); err != nil {
 		return "", err
 	}
 	var att *taskAttestation
@@ -362,6 +372,9 @@ func (s *Service) record(ctx context.Context, q *db.Queries, r *Runner, t db.Tas
 	}
 	run, err := runFor(ctx, q, row)
 	if err != nil {
+		return "", err
+	}
+	if err := s.proposeLessons(ctx, q, row, run, res.Lessons, now); err != nil {
 		return "", err
 	}
 	actor, event := serverActor, EventTaskCompleted

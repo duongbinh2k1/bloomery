@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"slices"
 
+	knowledgesvc "github.com/duongbinh2k1/bloomery/internal/knowledge"
 	"github.com/duongbinh2k1/bloomery/internal/outbox"
 	"github.com/duongbinh2k1/bloomery/internal/resource"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin"
@@ -51,6 +52,9 @@ func NewKnowledgeConnectors(ctx context.Context, host plugin.Host, cfgs map[stri
 	for name, c := range cfgs {
 		if !api.ValidName(name) {
 			return nil, fmt.Errorf("knowledge connector name %q must be a DNS label", name)
+		}
+		if name == knowledgesvc.LessonsConnector {
+			return nil, fmt.Errorf("knowledge connector name %q is the builtin connector of approved lessons", name)
 		}
 		k, err := knowledge.Builtins.New(ctx, c.Plugin, c.Config, host)
 		if err != nil {

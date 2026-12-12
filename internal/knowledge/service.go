@@ -67,7 +67,8 @@ func New(st *store.Store, resources *resource.Service, az authz.Authorizer, conn
 	return &Service{store: st, resources: resources, authz: az, connectors: connectors, log: log, now: now}
 }
 
-// Connectors are the server's configured connectors by name.
+// Connectors are the server's configured connectors by name. The name
+// "lessons" is the builtin LessonsConnector and cannot be configured.
 type Connectors map[string]pk.Connector
 
 // Admit checks a KnowledgeSource's connector and config at apply time; it
@@ -80,6 +81,12 @@ func (cs Connectors) Admit(_ context.Context, obj api.Object) error {
 	if err != nil {
 		return err
 	}
+	if spec.Connector == LessonsConnector {
+		if len(spec.Config) > 0 {
+			return errors.New("the builtin lessons connector takes no config")
+		}
+		return nil
+	}
 	c, err := cs.get(spec.Connector)
 	if err != nil {
 		return err
@@ -90,7 +97,7 @@ func (cs Connectors) Admit(_ context.Context, obj api.Object) error {
 func (cs Connectors) get(name string) (pk.Connector, error) {
 	c, ok := cs[name]
 	if !ok {
-		names := make([]string, 0, len(cs))
+		names := []string{LessonsConnector}
 		for n := range cs {
 			names = append(names, n)
 		}

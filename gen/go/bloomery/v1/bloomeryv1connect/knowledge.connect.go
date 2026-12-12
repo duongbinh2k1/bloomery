@@ -42,6 +42,15 @@ const (
 	// KnowledgeServiceSyncKnowledgeSourceProcedure is the fully-qualified name of the
 	// KnowledgeService's SyncKnowledgeSource RPC.
 	KnowledgeServiceSyncKnowledgeSourceProcedure = "/bloomery.v1.KnowledgeService/SyncKnowledgeSource"
+	// KnowledgeServiceListLessonsProcedure is the fully-qualified name of the KnowledgeService's
+	// ListLessons RPC.
+	KnowledgeServiceListLessonsProcedure = "/bloomery.v1.KnowledgeService/ListLessons"
+	// KnowledgeServiceApproveLessonProcedure is the fully-qualified name of the KnowledgeService's
+	// ApproveLesson RPC.
+	KnowledgeServiceApproveLessonProcedure = "/bloomery.v1.KnowledgeService/ApproveLesson"
+	// KnowledgeServiceRejectLessonProcedure is the fully-qualified name of the KnowledgeService's
+	// RejectLesson RPC.
+	KnowledgeServiceRejectLessonProcedure = "/bloomery.v1.KnowledgeService/RejectLesson"
 )
 
 // KnowledgeServiceClient is a client for the bloomery.v1.KnowledgeService service.
@@ -54,6 +63,16 @@ type KnowledgeServiceClient interface {
 	// SyncKnowledgeSource makes a source due now; the caller must be allowed to
 	// apply resources at its scope. Repeating it is harmless.
 	SyncKnowledgeSource(context.Context, *connect.Request[v1.SyncKnowledgeSourceRequest]) (*connect.Response[v1.SyncKnowledgeSourceResponse], error)
+	// ListLessons lists the lessons agents proposed (ADR 0026) that the caller
+	// may decide or whose project it may run in, newest first.
+	ListLessons(context.Context, *connect.Request[v1.ListLessonsRequest]) (*connect.Response[v1.ListLessonsResponse], error)
+	// ApproveLesson makes a lesson searchable through the lessons sources of
+	// its scope. The caller must be allowed to apply resources there and,
+	// for a lesson shared beyond its project, must not be the person the
+	// agent worked for. Repeating it is harmless.
+	ApproveLesson(context.Context, *connect.Request[v1.ApproveLessonRequest]) (*connect.Response[v1.ApproveLessonResponse], error)
+	// RejectLesson rejects a pending lesson or withdraws an approved one.
+	RejectLesson(context.Context, *connect.Request[v1.RejectLessonRequest]) (*connect.Response[v1.RejectLessonResponse], error)
 }
 
 // NewKnowledgeServiceClient constructs a client for the bloomery.v1.KnowledgeService service. By
@@ -88,6 +107,27 @@ func NewKnowledgeServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithIdempotency(connect.IdempotencyIdempotent),
 			connect.WithClientOptions(opts...),
 		),
+		listLessons: connect.NewClient[v1.ListLessonsRequest, v1.ListLessonsResponse](
+			httpClient,
+			baseURL+KnowledgeServiceListLessonsProcedure,
+			connect.WithSchema(knowledgeServiceMethods.ByName("ListLessons")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		approveLesson: connect.NewClient[v1.ApproveLessonRequest, v1.ApproveLessonResponse](
+			httpClient,
+			baseURL+KnowledgeServiceApproveLessonProcedure,
+			connect.WithSchema(knowledgeServiceMethods.ByName("ApproveLesson")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
+		rejectLesson: connect.NewClient[v1.RejectLessonRequest, v1.RejectLessonResponse](
+			httpClient,
+			baseURL+KnowledgeServiceRejectLessonProcedure,
+			connect.WithSchema(knowledgeServiceMethods.ByName("RejectLesson")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -96,6 +136,9 @@ type knowledgeServiceClient struct {
 	searchKnowledge      *connect.Client[v1.SearchKnowledgeRequest, v1.SearchKnowledgeResponse]
 	listKnowledgeSources *connect.Client[v1.ListKnowledgeSourcesRequest, v1.ListKnowledgeSourcesResponse]
 	syncKnowledgeSource  *connect.Client[v1.SyncKnowledgeSourceRequest, v1.SyncKnowledgeSourceResponse]
+	listLessons          *connect.Client[v1.ListLessonsRequest, v1.ListLessonsResponse]
+	approveLesson        *connect.Client[v1.ApproveLessonRequest, v1.ApproveLessonResponse]
+	rejectLesson         *connect.Client[v1.RejectLessonRequest, v1.RejectLessonResponse]
 }
 
 // SearchKnowledge calls bloomery.v1.KnowledgeService.SearchKnowledge.
@@ -113,6 +156,21 @@ func (c *knowledgeServiceClient) SyncKnowledgeSource(ctx context.Context, req *c
 	return c.syncKnowledgeSource.CallUnary(ctx, req)
 }
 
+// ListLessons calls bloomery.v1.KnowledgeService.ListLessons.
+func (c *knowledgeServiceClient) ListLessons(ctx context.Context, req *connect.Request[v1.ListLessonsRequest]) (*connect.Response[v1.ListLessonsResponse], error) {
+	return c.listLessons.CallUnary(ctx, req)
+}
+
+// ApproveLesson calls bloomery.v1.KnowledgeService.ApproveLesson.
+func (c *knowledgeServiceClient) ApproveLesson(ctx context.Context, req *connect.Request[v1.ApproveLessonRequest]) (*connect.Response[v1.ApproveLessonResponse], error) {
+	return c.approveLesson.CallUnary(ctx, req)
+}
+
+// RejectLesson calls bloomery.v1.KnowledgeService.RejectLesson.
+func (c *knowledgeServiceClient) RejectLesson(ctx context.Context, req *connect.Request[v1.RejectLessonRequest]) (*connect.Response[v1.RejectLessonResponse], error) {
+	return c.rejectLesson.CallUnary(ctx, req)
+}
+
 // KnowledgeServiceHandler is an implementation of the bloomery.v1.KnowledgeService service.
 type KnowledgeServiceHandler interface {
 	// SearchKnowledge returns the passages that best match a query.
@@ -123,6 +181,16 @@ type KnowledgeServiceHandler interface {
 	// SyncKnowledgeSource makes a source due now; the caller must be allowed to
 	// apply resources at its scope. Repeating it is harmless.
 	SyncKnowledgeSource(context.Context, *connect.Request[v1.SyncKnowledgeSourceRequest]) (*connect.Response[v1.SyncKnowledgeSourceResponse], error)
+	// ListLessons lists the lessons agents proposed (ADR 0026) that the caller
+	// may decide or whose project it may run in, newest first.
+	ListLessons(context.Context, *connect.Request[v1.ListLessonsRequest]) (*connect.Response[v1.ListLessonsResponse], error)
+	// ApproveLesson makes a lesson searchable through the lessons sources of
+	// its scope. The caller must be allowed to apply resources there and,
+	// for a lesson shared beyond its project, must not be the person the
+	// agent worked for. Repeating it is harmless.
+	ApproveLesson(context.Context, *connect.Request[v1.ApproveLessonRequest]) (*connect.Response[v1.ApproveLessonResponse], error)
+	// RejectLesson rejects a pending lesson or withdraws an approved one.
+	RejectLesson(context.Context, *connect.Request[v1.RejectLessonRequest]) (*connect.Response[v1.RejectLessonResponse], error)
 }
 
 // NewKnowledgeServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -153,6 +221,27 @@ func NewKnowledgeServiceHandler(svc KnowledgeServiceHandler, opts ...connect.Han
 		connect.WithIdempotency(connect.IdempotencyIdempotent),
 		connect.WithHandlerOptions(opts...),
 	)
+	knowledgeServiceListLessonsHandler := connect.NewUnaryHandler(
+		KnowledgeServiceListLessonsProcedure,
+		svc.ListLessons,
+		connect.WithSchema(knowledgeServiceMethods.ByName("ListLessons")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	knowledgeServiceApproveLessonHandler := connect.NewUnaryHandler(
+		KnowledgeServiceApproveLessonProcedure,
+		svc.ApproveLesson,
+		connect.WithSchema(knowledgeServiceMethods.ByName("ApproveLesson")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
+	knowledgeServiceRejectLessonHandler := connect.NewUnaryHandler(
+		KnowledgeServiceRejectLessonProcedure,
+		svc.RejectLesson,
+		connect.WithSchema(knowledgeServiceMethods.ByName("RejectLesson")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/bloomery.v1.KnowledgeService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case KnowledgeServiceSearchKnowledgeProcedure:
@@ -161,6 +250,12 @@ func NewKnowledgeServiceHandler(svc KnowledgeServiceHandler, opts ...connect.Han
 			knowledgeServiceListKnowledgeSourcesHandler.ServeHTTP(w, r)
 		case KnowledgeServiceSyncKnowledgeSourceProcedure:
 			knowledgeServiceSyncKnowledgeSourceHandler.ServeHTTP(w, r)
+		case KnowledgeServiceListLessonsProcedure:
+			knowledgeServiceListLessonsHandler.ServeHTTP(w, r)
+		case KnowledgeServiceApproveLessonProcedure:
+			knowledgeServiceApproveLessonHandler.ServeHTTP(w, r)
+		case KnowledgeServiceRejectLessonProcedure:
+			knowledgeServiceRejectLessonHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -180,4 +275,16 @@ func (UnimplementedKnowledgeServiceHandler) ListKnowledgeSources(context.Context
 
 func (UnimplementedKnowledgeServiceHandler) SyncKnowledgeSource(context.Context, *connect.Request[v1.SyncKnowledgeSourceRequest]) (*connect.Response[v1.SyncKnowledgeSourceResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.KnowledgeService.SyncKnowledgeSource is not implemented"))
+}
+
+func (UnimplementedKnowledgeServiceHandler) ListLessons(context.Context, *connect.Request[v1.ListLessonsRequest]) (*connect.Response[v1.ListLessonsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.KnowledgeService.ListLessons is not implemented"))
+}
+
+func (UnimplementedKnowledgeServiceHandler) ApproveLesson(context.Context, *connect.Request[v1.ApproveLessonRequest]) (*connect.Response[v1.ApproveLessonResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.KnowledgeService.ApproveLesson is not implemented"))
+}
+
+func (UnimplementedKnowledgeServiceHandler) RejectLesson(context.Context, *connect.Request[v1.RejectLessonRequest]) (*connect.Response[v1.RejectLessonResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.KnowledgeService.RejectLesson is not implemented"))
 }

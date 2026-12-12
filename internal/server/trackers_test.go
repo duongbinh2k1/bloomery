@@ -25,3 +25,8 @@ func TestNewTrackerResolver(t *testing.T) {
 	_, err = r("linear")
 	require.ErrorContains(t, err, "not configured")
 }
+
+func TestKnowledgeConnectorNameLessonsIsReserved(t *testing.T) {
+	_, err := NewKnowledgeConnectors(t.Context(), plugin.Host{}, map[string]PluginConfig{"lessons": {Plugin: "files"}})
+	require.ErrorContains(t, err, "builtin connector of approved lessons")
+}

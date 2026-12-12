@@ -15,6 +15,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
 	"github.com/duongbinh2k1/bloomery/internal/audit"
 	"github.com/duongbinh2k1/bloomery/internal/authn"
+	"github.com/duongbinh2k1/bloomery/internal/knowledge"
 	"github.com/duongbinh2k1/bloomery/internal/outbox/deliveries"
 	"github.com/duongbinh2k1/bloomery/internal/runnerapi"
 )
@@ -194,6 +195,9 @@ func (h *RunnerHandler) CompleteTask(ctx context.Context, req *connect.Request[b
 	for _, a := range r.GetArtifacts() {
 		res.Artifacts = append(res.Artifacts, runnerapi.ArtifactRef{Name: a.GetName(), Path: a.GetPath(),
 			SHA256: a.GetSha256(), Size: a.GetSize(), MediaType: a.GetMediaType()})
+	}
+	for _, l := range r.GetLessons() {
+		res.Lessons = append(res.Lessons, knowledge.Proposal{Title: l.GetTitle(), Body: l.GetBody(), AppliesTo: l.GetAppliesTo()})
 	}
 	status, err := h.svc.Complete(ctx, runnerFrom(ctx), m.GetTaskId(), m.GetLeaseId(), m.GetIdempotencyKey(), m.GetJobspecDigest(), res)
 	if err != nil {

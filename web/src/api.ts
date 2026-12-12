@@ -6,6 +6,7 @@ import { AuthService } from "@gen/auth_pb";
 import { EvidenceService } from "@gen/evidence_pb";
 import { MetricsService } from "@gen/metrics_pb";
 import { ResourceService } from "@gen/resource_pb";
+import { KnowledgeService } from "@gen/knowledge_pb";
 import { InboxService, RunService } from "@gen/run_pb";
 
 // The browser authenticates with the session cookie; JSON requests satisfy
@@ -28,6 +29,7 @@ export const api = {
   admin: client(AdminService),
   resources: client(ResourceService),
   metrics: client(MetricsService),
+  knowledge: client(KnowledgeService),
 };
 
 /** Headers for a state-changing call: one key per user action. */

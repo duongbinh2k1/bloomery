@@ -24,6 +24,22 @@ service KnowledgeService {
   rpc SyncKnowledgeSource(SyncKnowledgeSourceRequest) returns (SyncKnowledgeSourceResponse) {
     option idempotency_level = IDEMPOTENT;
   }
+  // ListLessons lists the lessons agents proposed (ADR 0026) that the caller
+  // may decide or whose project it may run in, newest first.
+  rpc ListLessons(ListLessonsRequest) returns (ListLessonsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // ApproveLesson makes a lesson searchable through the lessons sources of
+  // its scope. The caller must be allowed to apply resources there and,
+  // for a lesson shared beyond its project, must not be the person the
+  // agent worked for. Repeating it is harmless.
+  rpc ApproveLesson(ApproveLessonRequest) returns (ApproveLessonResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // RejectLesson rejects a pending lesson or withdraws an approved one.
+  rpc RejectLesson(RejectLessonRequest) returns (RejectLessonResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
 }
 
 message SearchKnowledgeRequest {
@@ -87,3 +103,57 @@ message SyncKnowledgeSourceRequest {
 }
 
 message SyncKnowledgeSourceResponse {}
+
+// Lesson is a lesson an agent proposed and its decision.
+message Lesson {
+  string id = 1;
+  // Where it applies once approved: project/<name>, unit/<path> or org.
+  string scope = 2;
+  string project = 3;
+  string run_id = 4;
+  string task_id = 5;
+  string node_key = 6;
+  // The run's principal: the person the agent worked for.
+  string proposed_by = 7;
+  string title = 8;
+  string body = 9;
+  // sha256 of the title and body: what a reviewer approves.
+  string digest = 10;
+  // pending, approved or rejected.
+  string state = 11;
+  string decided_by = 12;
+  string comment = 13;
+  google.protobuf.Timestamp created_at = 14;
+  google.protobuf.Timestamp decided_at = 15;
+  // Whether the caller may approve or reject it.
+  bool can_decide = 16;
+}
+
+message ListLessonsRequest {
+  // Empty: any state.
+  string state = 1;
+  // Empty: any scope.
+  string scope = 2;
+}
+
+message ListLessonsResponse {
+  repeated Lesson lessons = 1;
+}
+
+message ApproveLessonRequest {
+  string id = 1;
+  string comment = 2;
+}
+
+message ApproveLessonResponse {
+  Lesson lesson = 1;
+}
+
+message RejectLessonRequest {
+  string id = 1;
+  string comment = 2;
+}
+
+message RejectLessonResponse {
+  Lesson lesson = 1;
+}

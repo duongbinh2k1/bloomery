@@ -559,6 +559,466 @@ func (*SyncKnowledgeSourceResponse) Descriptor() ([]byte, []int) {
 	return file_bloomery_v1_knowledge_proto_rawDescGZIP(), []int{7}
 }
 
+// Lesson is a lesson an agent proposed and its decision.
+type Lesson struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Where it applies once approved: project/<name>, unit/<path> or org.
+	Scope   string `protobuf:"bytes,2,opt,name=scope,proto3" json:"scope,omitempty"`
+	Project string `protobuf:"bytes,3,opt,name=project,proto3" json:"project,omitempty"`
+	RunId   string `protobuf:"bytes,4,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	TaskId  string `protobuf:"bytes,5,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	NodeKey string `protobuf:"bytes,6,opt,name=node_key,json=nodeKey,proto3" json:"node_key,omitempty"`
+	// The run's principal: the person the agent worked for.
+	ProposedBy string `protobuf:"bytes,7,opt,name=proposed_by,json=proposedBy,proto3" json:"proposed_by,omitempty"`
+	Title      string `protobuf:"bytes,8,opt,name=title,proto3" json:"title,omitempty"`
+	Body       string `protobuf:"bytes,9,opt,name=body,proto3" json:"body,omitempty"`
+	// sha256 of the title and body: what a reviewer approves.
+	Digest string `protobuf:"bytes,10,opt,name=digest,proto3" json:"digest,omitempty"`
+	// pending, approved or rejected.
+	State     string                 `protobuf:"bytes,11,opt,name=state,proto3" json:"state,omitempty"`
+	DecidedBy string                 `protobuf:"bytes,12,opt,name=decided_by,json=decidedBy,proto3" json:"decided_by,omitempty"`
+	Comment   string                 `protobuf:"bytes,13,opt,name=comment,proto3" json:"comment,omitempty"`
+	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	DecidedAt *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=decided_at,json=decidedAt,proto3" json:"decided_at,omitempty"`
+	// Whether the caller may approve or reject it.
+	CanDecide     bool `protobuf:"varint,16,opt,name=can_decide,json=canDecide,proto3" json:"can_decide,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Lesson) Reset() {
+	*x = Lesson{}
+	mi := &file_bloomery_v1_knowledge_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Lesson) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Lesson) ProtoMessage() {}
+
+func (x *Lesson) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_knowledge_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Lesson.ProtoReflect.Descriptor instead.
+func (*Lesson) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_knowledge_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *Lesson) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Lesson) GetScope() string {
+	if x != nil {
+		return x.Scope
+	}
+	return ""
+}
+
+func (x *Lesson) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *Lesson) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+func (x *Lesson) GetTaskId() string {
+	if x != nil {
+		return x.TaskId
+	}
+	return ""
+}
+
+func (x *Lesson) GetNodeKey() string {
+	if x != nil {
+		return x.NodeKey
+	}
+	return ""
+}
+
+func (x *Lesson) GetProposedBy() string {
+	if x != nil {
+		return x.ProposedBy
+	}
+	return ""
+}
+
+func (x *Lesson) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *Lesson) GetBody() string {
+	if x != nil {
+		return x.Body
+	}
+	return ""
+}
+
+func (x *Lesson) GetDigest() string {
+	if x != nil {
+		return x.Digest
+	}
+	return ""
+}
+
+func (x *Lesson) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *Lesson) GetDecidedBy() string {
+	if x != nil {
+		return x.DecidedBy
+	}
+	return ""
+}
+
+func (x *Lesson) GetComment() string {
+	if x != nil {
+		return x.Comment
+	}
+	return ""
+}
+
+func (x *Lesson) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *Lesson) GetDecidedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.DecidedAt
+	}
+	return nil
+}
+
+func (x *Lesson) GetCanDecide() bool {
+	if x != nil {
+		return x.CanDecide
+	}
+	return false
+}
+
+type ListLessonsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Empty: any state.
+	State string `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`
+	// Empty: any scope.
+	Scope         string `protobuf:"bytes,2,opt,name=scope,proto3" json:"scope,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListLessonsRequest) Reset() {
+	*x = ListLessonsRequest{}
+	mi := &file_bloomery_v1_knowledge_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListLessonsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListLessonsRequest) ProtoMessage() {}
+
+func (x *ListLessonsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_knowledge_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListLessonsRequest.ProtoReflect.Descriptor instead.
+func (*ListLessonsRequest) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_knowledge_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ListLessonsRequest) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *ListLessonsRequest) GetScope() string {
+	if x != nil {
+		return x.Scope
+	}
+	return ""
+}
+
+type ListLessonsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Lessons       []*Lesson              `protobuf:"bytes,1,rep,name=lessons,proto3" json:"lessons,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListLessonsResponse) Reset() {
+	*x = ListLessonsResponse{}
+	mi := &file_bloomery_v1_knowledge_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListLessonsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListLessonsResponse) ProtoMessage() {}
+
+func (x *ListLessonsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_knowledge_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListLessonsResponse.ProtoReflect.Descriptor instead.
+func (*ListLessonsResponse) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_knowledge_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ListLessonsResponse) GetLessons() []*Lesson {
+	if x != nil {
+		return x.Lessons
+	}
+	return nil
+}
+
+type ApproveLessonRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Comment       string                 `protobuf:"bytes,2,opt,name=comment,proto3" json:"comment,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ApproveLessonRequest) Reset() {
+	*x = ApproveLessonRequest{}
+	mi := &file_bloomery_v1_knowledge_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApproveLessonRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApproveLessonRequest) ProtoMessage() {}
+
+func (x *ApproveLessonRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_knowledge_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApproveLessonRequest.ProtoReflect.Descriptor instead.
+func (*ApproveLessonRequest) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_knowledge_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ApproveLessonRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *ApproveLessonRequest) GetComment() string {
+	if x != nil {
+		return x.Comment
+	}
+	return ""
+}
+
+type ApproveLessonResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Lesson        *Lesson                `protobuf:"bytes,1,opt,name=lesson,proto3" json:"lesson,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ApproveLessonResponse) Reset() {
+	*x = ApproveLessonResponse{}
+	mi := &file_bloomery_v1_knowledge_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApproveLessonResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApproveLessonResponse) ProtoMessage() {}
+
+func (x *ApproveLessonResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_knowledge_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApproveLessonResponse.ProtoReflect.Descriptor instead.
+func (*ApproveLessonResponse) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_knowledge_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ApproveLessonResponse) GetLesson() *Lesson {
+	if x != nil {
+		return x.Lesson
+	}
+	return nil
+}
+
+type RejectLessonRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Comment       string                 `protobuf:"bytes,2,opt,name=comment,proto3" json:"comment,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RejectLessonRequest) Reset() {
+	*x = RejectLessonRequest{}
+	mi := &file_bloomery_v1_knowledge_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RejectLessonRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RejectLessonRequest) ProtoMessage() {}
+
+func (x *RejectLessonRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_knowledge_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RejectLessonRequest.ProtoReflect.Descriptor instead.
+func (*RejectLessonRequest) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_knowledge_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *RejectLessonRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *RejectLessonRequest) GetComment() string {
+	if x != nil {
+		return x.Comment
+	}
+	return ""
+}
+
+type RejectLessonResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Lesson        *Lesson                `protobuf:"bytes,1,opt,name=lesson,proto3" json:"lesson,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RejectLessonResponse) Reset() {
+	*x = RejectLessonResponse{}
+	mi := &file_bloomery_v1_knowledge_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RejectLessonResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RejectLessonResponse) ProtoMessage() {}
+
+func (x *RejectLessonResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_knowledge_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RejectLessonResponse.ProtoReflect.Descriptor instead.
+func (*RejectLessonResponse) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_knowledge_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *RejectLessonResponse) GetLesson() *Lesson {
+	if x != nil {
+		return x.Lesson
+	}
+	return nil
+}
+
 var File_bloomery_v1_knowledge_proto protoreflect.FileDescriptor
 
 const file_bloomery_v1_knowledge_proto_rawDesc = "" +
@@ -606,11 +1066,52 @@ const file_bloomery_v1_knowledge_proto_rawDesc = "" +
 	"\x1aSyncKnowledgeSourceRequest\x12\x14\n" +
 	"\x05scope\x18\x01 \x01(\tR\x05scope\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"\x1d\n" +
-	"\x1bSyncKnowledgeSourceResponse2\xd6\x02\n" +
+	"\x1bSyncKnowledgeSourceResponse\"\xda\x03\n" +
+	"\x06Lesson\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
+	"\x05scope\x18\x02 \x01(\tR\x05scope\x12\x18\n" +
+	"\aproject\x18\x03 \x01(\tR\aproject\x12\x15\n" +
+	"\x06run_id\x18\x04 \x01(\tR\x05runId\x12\x17\n" +
+	"\atask_id\x18\x05 \x01(\tR\x06taskId\x12\x19\n" +
+	"\bnode_key\x18\x06 \x01(\tR\anodeKey\x12\x1f\n" +
+	"\vproposed_by\x18\a \x01(\tR\n" +
+	"proposedBy\x12\x14\n" +
+	"\x05title\x18\b \x01(\tR\x05title\x12\x12\n" +
+	"\x04body\x18\t \x01(\tR\x04body\x12\x16\n" +
+	"\x06digest\x18\n" +
+	" \x01(\tR\x06digest\x12\x14\n" +
+	"\x05state\x18\v \x01(\tR\x05state\x12\x1d\n" +
+	"\n" +
+	"decided_by\x18\f \x01(\tR\tdecidedBy\x12\x18\n" +
+	"\acomment\x18\r \x01(\tR\acomment\x129\n" +
+	"\n" +
+	"created_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
+	"\n" +
+	"decided_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\tdecidedAt\x12\x1d\n" +
+	"\n" +
+	"can_decide\x18\x10 \x01(\bR\tcanDecide\"@\n" +
+	"\x12ListLessonsRequest\x12\x14\n" +
+	"\x05state\x18\x01 \x01(\tR\x05state\x12\x14\n" +
+	"\x05scope\x18\x02 \x01(\tR\x05scope\"D\n" +
+	"\x13ListLessonsResponse\x12-\n" +
+	"\alessons\x18\x01 \x03(\v2\x13.bloomery.v1.LessonR\alessons\"@\n" +
+	"\x14ApproveLessonRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
+	"\acomment\x18\x02 \x01(\tR\acomment\"D\n" +
+	"\x15ApproveLessonResponse\x12+\n" +
+	"\x06lesson\x18\x01 \x01(\v2\x13.bloomery.v1.LessonR\x06lesson\"?\n" +
+	"\x13RejectLessonRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
+	"\acomment\x18\x02 \x01(\tR\acomment\"C\n" +
+	"\x14RejectLessonResponse\x12+\n" +
+	"\x06lesson\x18\x01 \x01(\v2\x13.bloomery.v1.LessonR\x06lesson2\xe4\x04\n" +
 	"\x10KnowledgeService\x12a\n" +
 	"\x0fSearchKnowledge\x12#.bloomery.v1.SearchKnowledgeRequest\x1a$.bloomery.v1.SearchKnowledgeResponse\"\x03\x90\x02\x01\x12p\n" +
 	"\x14ListKnowledgeSources\x12(.bloomery.v1.ListKnowledgeSourcesRequest\x1a).bloomery.v1.ListKnowledgeSourcesResponse\"\x03\x90\x02\x01\x12m\n" +
-	"\x13SyncKnowledgeSource\x12'.bloomery.v1.SyncKnowledgeSourceRequest\x1a(.bloomery.v1.SyncKnowledgeSourceResponse\"\x03\x90\x02\x02B\xae\x01\n" +
+	"\x13SyncKnowledgeSource\x12'.bloomery.v1.SyncKnowledgeSourceRequest\x1a(.bloomery.v1.SyncKnowledgeSourceResponse\"\x03\x90\x02\x02\x12U\n" +
+	"\vListLessons\x12\x1f.bloomery.v1.ListLessonsRequest\x1a .bloomery.v1.ListLessonsResponse\"\x03\x90\x02\x01\x12[\n" +
+	"\rApproveLesson\x12!.bloomery.v1.ApproveLessonRequest\x1a\".bloomery.v1.ApproveLessonResponse\"\x03\x90\x02\x02\x12X\n" +
+	"\fRejectLesson\x12 .bloomery.v1.RejectLessonRequest\x1a!.bloomery.v1.RejectLessonResponse\"\x03\x90\x02\x02B\xae\x01\n" +
 	"\x0fcom.bloomery.v1B\x0eKnowledgeProtoP\x01Z>github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1;bloomeryv1\xa2\x02\x03BXX\xaa\x02\vBloomery.V1\xca\x02\vBloomery\\V1\xe2\x02\x17Bloomery\\V1\\GPBMetadata\xea\x02\fBloomery::V1b\x06proto3"
 
 var (
@@ -625,7 +1126,7 @@ func file_bloomery_v1_knowledge_proto_rawDescGZIP() []byte {
 	return file_bloomery_v1_knowledge_proto_rawDescData
 }
 
-var file_bloomery_v1_knowledge_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_bloomery_v1_knowledge_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_bloomery_v1_knowledge_proto_goTypes = []any{
 	(*SearchKnowledgeRequest)(nil),       // 0: bloomery.v1.SearchKnowledgeRequest
 	(*KnowledgePassage)(nil),             // 1: bloomery.v1.KnowledgePassage
@@ -635,24 +1136,42 @@ var file_bloomery_v1_knowledge_proto_goTypes = []any{
 	(*ListKnowledgeSourcesResponse)(nil), // 5: bloomery.v1.ListKnowledgeSourcesResponse
 	(*SyncKnowledgeSourceRequest)(nil),   // 6: bloomery.v1.SyncKnowledgeSourceRequest
 	(*SyncKnowledgeSourceResponse)(nil),  // 7: bloomery.v1.SyncKnowledgeSourceResponse
-	(*timestamppb.Timestamp)(nil),        // 8: google.protobuf.Timestamp
+	(*Lesson)(nil),                       // 8: bloomery.v1.Lesson
+	(*ListLessonsRequest)(nil),           // 9: bloomery.v1.ListLessonsRequest
+	(*ListLessonsResponse)(nil),          // 10: bloomery.v1.ListLessonsResponse
+	(*ApproveLessonRequest)(nil),         // 11: bloomery.v1.ApproveLessonRequest
+	(*ApproveLessonResponse)(nil),        // 12: bloomery.v1.ApproveLessonResponse
+	(*RejectLessonRequest)(nil),          // 13: bloomery.v1.RejectLessonRequest
+	(*RejectLessonResponse)(nil),         // 14: bloomery.v1.RejectLessonResponse
+	(*timestamppb.Timestamp)(nil),        // 15: google.protobuf.Timestamp
 }
 var file_bloomery_v1_knowledge_proto_depIdxs = []int32{
-	1, // 0: bloomery.v1.SearchKnowledgeResponse.passages:type_name -> bloomery.v1.KnowledgePassage
-	8, // 1: bloomery.v1.KnowledgeSourceStatus.last_synced_at:type_name -> google.protobuf.Timestamp
-	8, // 2: bloomery.v1.KnowledgeSourceStatus.next_sync_at:type_name -> google.protobuf.Timestamp
-	4, // 3: bloomery.v1.ListKnowledgeSourcesResponse.sources:type_name -> bloomery.v1.KnowledgeSourceStatus
-	0, // 4: bloomery.v1.KnowledgeService.SearchKnowledge:input_type -> bloomery.v1.SearchKnowledgeRequest
-	3, // 5: bloomery.v1.KnowledgeService.ListKnowledgeSources:input_type -> bloomery.v1.ListKnowledgeSourcesRequest
-	6, // 6: bloomery.v1.KnowledgeService.SyncKnowledgeSource:input_type -> bloomery.v1.SyncKnowledgeSourceRequest
-	2, // 7: bloomery.v1.KnowledgeService.SearchKnowledge:output_type -> bloomery.v1.SearchKnowledgeResponse
-	5, // 8: bloomery.v1.KnowledgeService.ListKnowledgeSources:output_type -> bloomery.v1.ListKnowledgeSourcesResponse
-	7, // 9: bloomery.v1.KnowledgeService.SyncKnowledgeSource:output_type -> bloomery.v1.SyncKnowledgeSourceResponse
-	7, // [7:10] is the sub-list for method output_type
-	4, // [4:7] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	1,  // 0: bloomery.v1.SearchKnowledgeResponse.passages:type_name -> bloomery.v1.KnowledgePassage
+	15, // 1: bloomery.v1.KnowledgeSourceStatus.last_synced_at:type_name -> google.protobuf.Timestamp
+	15, // 2: bloomery.v1.KnowledgeSourceStatus.next_sync_at:type_name -> google.protobuf.Timestamp
+	4,  // 3: bloomery.v1.ListKnowledgeSourcesResponse.sources:type_name -> bloomery.v1.KnowledgeSourceStatus
+	15, // 4: bloomery.v1.Lesson.created_at:type_name -> google.protobuf.Timestamp
+	15, // 5: bloomery.v1.Lesson.decided_at:type_name -> google.protobuf.Timestamp
+	8,  // 6: bloomery.v1.ListLessonsResponse.lessons:type_name -> bloomery.v1.Lesson
+	8,  // 7: bloomery.v1.ApproveLessonResponse.lesson:type_name -> bloomery.v1.Lesson
+	8,  // 8: bloomery.v1.RejectLessonResponse.lesson:type_name -> bloomery.v1.Lesson
+	0,  // 9: bloomery.v1.KnowledgeService.SearchKnowledge:input_type -> bloomery.v1.SearchKnowledgeRequest
+	3,  // 10: bloomery.v1.KnowledgeService.ListKnowledgeSources:input_type -> bloomery.v1.ListKnowledgeSourcesRequest
+	6,  // 11: bloomery.v1.KnowledgeService.SyncKnowledgeSource:input_type -> bloomery.v1.SyncKnowledgeSourceRequest
+	9,  // 12: bloomery.v1.KnowledgeService.ListLessons:input_type -> bloomery.v1.ListLessonsRequest
+	11, // 13: bloomery.v1.KnowledgeService.ApproveLesson:input_type -> bloomery.v1.ApproveLessonRequest
+	13, // 14: bloomery.v1.KnowledgeService.RejectLesson:input_type -> bloomery.v1.RejectLessonRequest
+	2,  // 15: bloomery.v1.KnowledgeService.SearchKnowledge:output_type -> bloomery.v1.SearchKnowledgeResponse
+	5,  // 16: bloomery.v1.KnowledgeService.ListKnowledgeSources:output_type -> bloomery.v1.ListKnowledgeSourcesResponse
+	7,  // 17: bloomery.v1.KnowledgeService.SyncKnowledgeSource:output_type -> bloomery.v1.SyncKnowledgeSourceResponse
+	10, // 18: bloomery.v1.KnowledgeService.ListLessons:output_type -> bloomery.v1.ListLessonsResponse
+	12, // 19: bloomery.v1.KnowledgeService.ApproveLesson:output_type -> bloomery.v1.ApproveLessonResponse
+	14, // 20: bloomery.v1.KnowledgeService.RejectLesson:output_type -> bloomery.v1.RejectLessonResponse
+	15, // [15:21] is the sub-list for method output_type
+	9,  // [9:15] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_bloomery_v1_knowledge_proto_init() }
@@ -666,7 +1185,7 @@ func file_bloomery_v1_knowledge_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bloomery_v1_knowledge_proto_rawDesc), len(file_bloomery_v1_knowledge_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

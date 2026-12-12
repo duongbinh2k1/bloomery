@@ -252,7 +252,7 @@ func (v *wfValidator) checkTerminalReachable() {
 
 // nodeFields lists which type-specific fields each node type accepts.
 var nodeFields = map[string][]string{
-	api.NodeAgent:   {"agent", "prompt", "produces", "verify", "outputsSchema", "sandbox", "dataPlan", "context"},
+	api.NodeAgent:   {"agent", "prompt", "produces", "verify", "outputsSchema", "sandbox", "dataPlan", "context", "lessons"},
 	api.NodeScript:  {"run", "sandbox", "dataPlan", "produces", "outputsSchema"},
 	api.NodeGate:    {"when", "then", "else", "maxVisits"},
 	api.NodeHuman:   {"approvers", "separationOfDuties", "onReject", "form"},
@@ -268,6 +268,7 @@ func setFields(n api.Node) []string {
 	}{
 		{"agent", n.Agent != ""}, {"prompt", n.Prompt != ""}, {"produces", len(n.Produces) > 0},
 		{"verify", n.Verify}, {"outputsSchema", n.OutputsSchema != nil}, {"context", n.Context != nil},
+		{"lessons", n.Lessons != nil},
 		{"run", n.Run != ""}, {"sandbox", n.Sandbox != ""}, {"dataPlan", n.DataPlan != ""},
 		{"when", n.When != ""}, {"then", n.Then != ""}, {"else", n.Else != ""}, {"maxVisits", n.MaxVisits != 0},
 		{"approvers", n.Approvers != nil}, {"separationOfDuties", n.SeparationOfDuties},
@@ -305,6 +306,7 @@ func (v *wfValidator) checkNode(path string, n api.Node, env *expr.Env) {
 		v.require(path+".prompt", n.Prompt)
 		v.template(path+".prompt", n.Prompt, env)
 		v.checkContext(path+".context", n.Context, env)
+		v.checkLessons(path+".lessons", n.Lessons)
 	case api.NodeScript:
 		v.require(path+".run", n.Run)
 		v.template(path+".run", n.Run, env)
@@ -348,6 +350,25 @@ func (v *wfValidator) checkNode(path string, n api.Node, env *expr.Env) {
 	case api.NodeAction:
 		v.require(path+".action", n.Action)
 		v.templatesIn(path+".with", n.With, env)
+	}
+}
+
+// checkLessons bounds what an agent node may propose (ADR 0026).
+func (v *wfValidator) checkLessons(path string, l *api.NodeLessons) {
+	if l == nil {
+		return
+	}
+	if l.Max < 0 || l.Max > api.MaxNodeLessons {
+		v.addf(path+".max", "between 1 and %d", api.MaxNodeLessons)
+	}
+	for i, t := range l.AppliesTo {
+		p := fmt.Sprintf("%s.appliesTo[%d]", path, i)
+		switch {
+		case !slices.Contains(api.LessonTargets, t):
+			v.addf(p, "must be one of %v", api.LessonTargets)
+		case slices.Contains(l.AppliesTo[:i], t):
+			v.addf(p, "%q is listed twice", t)
+		}
 	}
 }
 

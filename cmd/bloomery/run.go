@@ -197,7 +197,7 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	}
 	knowSvc := knowledge.New(st, svc, az, connectors, log, nil)
 	runners := runnerapi.New(st, az, arts, runnerapi.SCMResolver(scmFor),
-		runnerapi.Options{Lease: cfg.RunnerLease, Gateway: gw, Host: host, Knowledge: knowSvc}, log)
+		runnerapi.Options{Lease: cfg.RunnerLease, Gateway: gw, Host: host, Knowledge: knowSvc, Lessons: knowSvc}, log)
 	var auth *authn.Auth
 	var authWeb http.Handler
 	if cfg.authEnabled() {
@@ -245,12 +245,11 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 		go func() { runs.NewChatNotifier(runSvc, cfg.ChatPoll, log).Run(chatCtx); close(chatDone) }()
 		defer func() { stopChat(); <-chatDone }()
 	}
-	if len(connectors) > 0 {
-		kCtx, stopKnowledge := context.WithCancel(ctx)
-		kDone := make(chan struct{})
-		go func() { knowSvc.Run(kCtx, cfg.KnowledgePoll); close(kDone) }()
-		defer func() { stopKnowledge(); <-kDone }()
-	}
+	// Always: lessons sources (ADR 0026) need no configured connector.
+	kCtx, stopKnowledge := context.WithCancel(ctx)
+	kDone := make(chan struct{})
+	go func() { knowSvc.Run(kCtx, cfg.KnowledgePoll); close(kDone) }()
+	defer func() { stopKnowledge(); <-kDone }()
 	if len(cfg.Trackers) > 0 {
 		trCtx, stopTrackers := context.WithCancel(ctx)
 		trDone := make(chan struct{})

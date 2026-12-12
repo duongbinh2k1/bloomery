@@ -249,3 +249,105 @@ spec:
 	require.True(t, strings.HasPrefix(refs[0]["digest"].(string), "sha256:"))
 	require.Contains(t, r.must("alice", "evidence", "verify-run", v.ID), "valid")
 }
+
+// TestAgentProposesLessons (ADR 0026 step D): an agent's lessons wait for
+// a person; once approved, the lessons sources of their scope serve them
+// to searches, and withdrawing one removes it.
+func TestAgentProposesLessons(t *testing.T) {
+	srvURL, users := startServerWith(t, func(sc *serveConfig) { sc.KnowledgePoll = 20 * time.Millisecond })
+	r := runner{t: t, server: srvURL, users: users}
+	bare := e2eRepo(t, `nodes:
+  impl:
+    commands:
+      - |
+        mkdir -p .bloomery
+        cat > .bloomery/lessons.json <<'JSON'
+        [{"title": "Seed after migrating", "body": "The seed job needs the latest schema."},
+         {"title": "Ledger is append-only", "body": "Never UPDATE ledger rows; append a reversal.", "appliesTo": "unit"}]
+        JSON
+        echo learned > notes.md
+`)
+	resources := e2eResources(t, bare)
+	raw, err := os.ReadFile(resources)
+	require.NoError(t, err)
+	doc := strings.Replace(string(raw), "metadata: {name: dev, scope: org}\nspec: {}", "metadata: {name: dev, scope: org}\nspec: {admins: [bob]}", 1)
+	doc = strings.Replace(doc, "members: [alice]", "members: [alice, bob], owners: [carol]", 1)
+	doc += `---
+apiVersion: bloomery.dev/v1alpha1
+kind: KnowledgeSource
+metadata: {name: lessons, scope: unit/dev}
+spec: {connector: lessons}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: KnowledgeSource
+metadata: {name: code-lessons, scope: project/code}
+spec: {connector: lessons}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Workflow
+metadata: {name: learn, scope: project/code}
+spec:
+  start: impl
+  nodes:
+    impl: {type: agent, agent: coder, sandbox: box, prompt: "fix the seed job", lessons: {max: 2, appliesTo: [project, unit]}}
+`
+	require.NoError(t, os.WriteFile(resources, []byte(doc), 0o600))
+	r.must("admin", "apply", "-f", resources)
+	startRunner(t, srvURL, t.TempDir(), strings.Fields(r.must("admin", "runner-token", "create"))[0])
+
+	var v struct {
+		ID string `json:"id"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(r.must("bob", "run", "start", "--project", "code", "--workflow", "learn", "-o", "json")), &v))
+	got := r.waitFor(v.ID, "done", func(rv runView) bool { return rv.Status == "succeeded" || rv.Status == "failed" })
+	require.Equal(t, "succeeded", got.Status, "%+v", got)
+	branch := "bloomery/run-" + strings.ReplaceAll(v.ID, "-", "")[:12]
+	require.NotContains(t, gitE(t, bare, "ls-tree", "-r", "--name-only", branch), ".bloomery/lessons.json", "never committed")
+
+	type lesson struct {
+		ID, Scope, Title, State, ProposedBy string
+		CanDecide                           bool
+	}
+	list := func(as string, args ...string) map[string]lesson {
+		var resp struct{ Lessons []lesson }
+		require.NoError(t, json.Unmarshal([]byte(r.must(as, append([]string{"lesson", "list", "-o", "json"}, args...)...)), &resp))
+		out := map[string]lesson{}
+		for _, l := range resp.Lessons {
+			out[l.Title] = l
+		}
+		return out
+	}
+	seed, ledger := "Seed after migrating", "Ledger is append-only"
+	all := list("alice", "--state", "pending")
+	require.Len(t, all, 2, "project members see their project's lessons")
+	require.Equal(t, "project/code", all[seed].Scope)
+	require.Equal(t, "unit/dev", all[ledger].Scope)
+	require.Equal(t, "bob", all[seed].ProposedBy)
+	require.False(t, all[seed].CanDecide, "members may not decide")
+
+	byBob := list("bob")
+	require.True(t, byBob[seed].CanDecide, "a unit admin may decide a project lesson of their own run")
+	require.False(t, byBob[ledger].CanDecide, "but not one shared with the unit")
+	_, err = r.as("bob", "lesson", "approve", all[ledger].ID)
+	require.ErrorContains(t, err, "another owner of unit/dev must decide")
+	require.False(t, list("carol")[ledger].CanDecide, "a project owner may not decide for the unit")
+
+	require.Contains(t, r.must("carol", "lesson", "approve", all[seed].ID, "--comment", "true"), "approved by carol")
+	require.Contains(t, r.must("admin", "lesson", "approve", all[ledger].ID), "approved by admin")
+	require.Contains(t, r.must("admin", "lesson", "approve", all[ledger].ID), "approved by admin", "approving again changes nothing")
+	search := func(q string) string {
+		out, err := r.as("alice", "knowledge", "search", "--project", "code", "-o", "json", q)
+		require.NoError(t, err)
+		return out
+	}
+	require.Eventually(t, func() bool {
+		return strings.Contains(search("append reversal"), "lesson-"+all[ledger].ID) && strings.Contains(search("seed schema"), "code-lessons")
+	}, 15*time.Second, 50*time.Millisecond, "approved lessons are served by the lessons sources of their scope")
+	require.Contains(t, r.must("alice", "lesson", "show", all[ledger].ID), "Decided:  approved by admin")
+
+	require.Contains(t, r.must("admin", "lesson", "reject", all[ledger].ID, "--comment", "outdated"), "rejected by admin")
+	require.Eventually(t, func() bool { return !strings.Contains(search("append reversal"), "lesson-") },
+		15*time.Second, 50*time.Millisecond, "a withdrawn lesson is no longer served")
+	_, err = r.as("admin", "lesson", "approve", all[ledger].ID)
+	require.ErrorContains(t, err, "was rejected")
+}
