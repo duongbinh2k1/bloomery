@@ -126,6 +126,46 @@ spec:
 - The rules need a container sandbox such as `docker`. The `process`
   sandbox cannot keep a mount read-only, so it refuses the task.
 
+## Holdout checks
+
+An agent that sees every test can pass them by fitting the code to them
+rather than by being right. A QA team can keep some checks out of the
+agent's sight (ADR 0058). Push a directory of hidden tests and a script
+that runs them:
+
+```bash
+bloomery holdout push ./qa/holdout --as admin
+```
+
+Pin the printed digest in a pack the QA team owns, with the command:
+
+```yaml
+kind: Pack
+metadata: {name: qa, scope: org}
+spec:
+  version: 1.0.0
+  holdout:
+    digest: "sha256:9c1e…"
+    run: sh $BLOOMERY_HOLDOUT/run.sh
+```
+
+After every agent task of a project that uses the pack, and after its own
+checks pass, the runner checks out the task's commit in a new sandbox and
+runs the command there, with the files mounted read-only at
+`/bloomery/holdout/qa` (`$BLOOMERY_HOLDOUT`). The agent's sandbox is gone
+by then, and no agent's sandbox ever mounts them.
+
+- Only whether the command passed is kept: the task log says `passed` or
+  `failed`, and the attestation records the same. The output is
+  discarded, so neither this agent nor a later one learns the tests.
+- A failure fails the task with `holdout_failed` and nothing is pushed.
+  The agent gets no fix round. Run the holdout on the commit yourself to
+  see why.
+- The script runs in the commit's work tree, so it can copy its tests
+  next to the code (`cp -r $BLOOMERY_HOLDOUT/tests ./hidden_test`) before
+  running them.
+- Like check rules, holdouts need a container sandbox.
+
 ## The starter pack
 
 `examples/starters/starter-pack.yaml` ships two processes:

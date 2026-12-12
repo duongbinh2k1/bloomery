@@ -45,6 +45,9 @@ type RunInputs struct {
 	// CheckRules are the rule bundle digests of the project's packs, by
 	// pack name (ADR 0050).
 	CheckRules map[string]string
+	// Holdouts are the holdout checks of the project's packs, by pack name
+	// (ADR 0058).
+	Holdouts map[string]api.Holdout
 }
 
 // NeedsRepo reports whether the workflow touches the repository: agent,
@@ -326,7 +329,7 @@ func (s *Service) RunInputs(ctx context.Context, q *db.Queries, project, workflo
 	if err := l.referenced(ctx, project, ref, in.Workflow, &in); err != nil {
 		return in, err
 	}
-	if in.ArtifactTypes, in.CheckRules, err = l.fromPacks(ctx, project, in.Project); err != nil {
+	if err := l.fromPacks(ctx, project, in.Project, &in); err != nil {
 		return in, err
 	}
 	projScope, err := api.ParseScope(proj.Scope)
@@ -339,33 +342,37 @@ func (s *Service) RunInputs(ctx context.Context, q *db.Queries, project, workflo
 	return in, nil
 }
 
-// fromPacks collects the artifact types of the project's packs, the first
-// pack listed winning a name clash, and their check rule digests.
-func (l *loader) fromPacks(ctx context.Context, project string, spec api.ProjectSpec) (map[string]api.ArtifactType, map[string]string, error) {
-	types, rules := map[string]api.ArtifactType{}, map[string]string{}
+// fromPacks collects into in the artifact types of the project's packs,
+// the first pack listed winning a name clash, their check rule digests and
+// their holdout checks.
+func (l *loader) fromPacks(ctx context.Context, project string, spec api.ProjectSpec, in *RunInputs) error {
+	in.ArtifactTypes, in.CheckRules, in.Holdouts = map[string]api.ArtifactType{}, map[string]string{}, map[string]api.Holdout{}
 	scope := api.Scope{Type: api.ScopeProject, Project: project}
 	for _, use := range spec.Packs {
 		pack, err := l.findVisible(ctx, scope, api.KindPack, use.Name)
 		if err != nil {
-			return nil, nil, fmt.Errorf("load pack %s: %w", use.Name, err)
+			return fmt.Errorf("load pack %s: %w", use.Name, err)
 		}
 		if pack == nil {
 			continue // reported by Project admission
 		}
 		pspec, err := api.DecodeSpec[api.PackSpec](*pack)
 		if err != nil {
-			return nil, nil, fmt.Errorf("decode pack %s: %w", use.Name, err)
+			return fmt.Errorf("decode pack %s: %w", use.Name, err)
 		}
 		for _, at := range pspec.ArtifactTypes {
-			if _, ok := types[at.Name]; !ok {
-				types[at.Name] = at
+			if _, ok := in.ArtifactTypes[at.Name]; !ok {
+				in.ArtifactTypes[at.Name] = at
 			}
 		}
 		if pspec.CheckRules != nil {
-			rules[use.Name] = pspec.CheckRules.Digest
+			in.CheckRules[use.Name] = pspec.CheckRules.Digest
+		}
+		if pspec.Holdout != nil {
+			in.Holdouts[use.Name] = *pspec.Holdout
 		}
 	}
-	return types, rules, nil
+	return nil
 }
 
 // mcpServerApproved refuses an McpServer whose current spec has not been

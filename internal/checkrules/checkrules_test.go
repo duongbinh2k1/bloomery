@@ -71,4 +71,15 @@ func TestAdmitPack(t *testing.T) {
 	require.ErrorContains(t, st.Admit(t.Context(), packObj(t, api.PackSpec{Version: "1.0.0", CheckRules: &api.CheckRules{Digest: "latest"}})),
 		"not sha256:<hex>")
 	require.NoError(t, st.Admit(t.Context(), api.Object{Kind: api.KindProject}), "other kinds pass")
+
+	// ADR 0058: a holdout is held the same way and needs a command.
+	h := func(digest, run string) api.PackSpec {
+		return api.PackSpec{Version: "1.0.0", Holdout: &api.Holdout{Digest: digest, Run: run}}
+	}
+	require.NoError(t, st.Admit(t.Context(), packObj(t, h(b.Digest, "sh $BLOOMERY_HOLDOUT/run.sh"))))
+	require.ErrorContains(t, st.Admit(t.Context(), packObj(t, h(rules(t, "y\n").Digest, "true"))), "bloomery holdout push")
+	require.ErrorContains(t, st.Admit(t.Context(), packObj(t, h(b.Digest, "  "))), "holdout.run is empty")
+	require.ErrorContains(t, st.Admit(t.Context(), packObj(t,
+		api.PackSpec{Version: "1.0.0", CheckRules: &api.CheckRules{Digest: "latest"}, Holdout: &api.Holdout{Digest: b.Digest, Run: "true"}})),
+		"checkRules.digest", "both are checked")
 }

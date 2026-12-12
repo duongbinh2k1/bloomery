@@ -168,6 +168,24 @@ type PackSpec struct {
 	// configuration, architecture rules), mounted read-only into the
 	// sandbox at CheckRulesMount/<pack> (ADR 0050).
 	CheckRules *CheckRules `json:"checkRules,omitempty"`
+	// Holdout is a check the agent never sees: a bundle mounted only in a
+	// sandbox created after the agent's sandbox is gone, run on the
+	// task's commit, reported as passed or failed only (ADR 0058).
+	Holdout *Holdout `json:"holdout,omitempty"`
+}
+
+// HoldoutMount is where a task's holdout bundles are mounted, one
+// directory per pack, only in the sandbox that runs them; the
+// BLOOMERY_HOLDOUT variable holds the pack's directory while its command
+// runs (ADR 0058).
+const HoldoutMount = "/bloomery/holdout"
+
+// Holdout pins a bundle of hidden checks and the command that runs them
+// (ADR 0058).
+type Holdout struct {
+	Digest string `json:"digest" jsonschema:"required,pattern=^sha256:[0-9a-f]{64}$,description=from bloomery holdout push"`
+	// Run is a shell command, run in the work tree of the task's commit.
+	Run string `json:"run" jsonschema:"required,minLength=1,maxLength=4096,description=e.g. sh $BLOOMERY_HOLDOUT/run.sh"`
 }
 
 // CheckRulesMount is where a run's check rules are mounted in the sandbox,

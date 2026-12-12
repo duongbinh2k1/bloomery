@@ -8,6 +8,10 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Holdout checks (ADR 0058): `Pack.spec.holdout: {digest, run}` and
+  `bloomery holdout push`; the runner runs them on an agent task's commit in
+  a fresh sandbox after the agent's is gone, keeps only passed or failed,
+  and fails the task with `holdout_failed`.
 - Secret scan of the checkout before an agent starts (ADR 0054): policy
   `scan.onBaseSecret` (`off`, `warn` by default, `fail`), findings in the
   task log, `baseSecretScan` in the task attestation.

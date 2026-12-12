@@ -20,6 +20,7 @@ lại.
 | Agent bỏ qua những gì đã có | Một skill bắt buộc dặn mọi agent dùng lại trước khi viết | `skills.required` |
 | Lỗi một run từng mắc quay lại | Lesson đã duyệt đến được mọi agent | `knowledge.required` |
 | Agent nới lỏng một check | File check được bảo vệ hoặc được pack mang theo ở chế độ read-only | `verify.protectedPaths`, `Pack.spec.checkRules` |
+| Agent uốn code theo test nó thấy | Holdout check mà agent không bao giờ thấy chạy trên commit của nó | `Pack.spec.holdout` |
 | Check chỉ pass trong sandbox của agent | Check chạy lại trên commit trong sandbox mới | `verify.freshSandbox` |
 | Story pass riêng lẻ nhưng hỏng khi ghép | Check chạy trên commit đã merge | `verify.afterIntegrate` |
 | Bản chép còn sót sau merge | Một bước gộp, và check duplication mà mọi task phải pass | Hình dạng workflow, `verify.requiredChecks` |

@@ -36,3 +36,26 @@ func TestCheckRulesPush(t *testing.T) {
 	_, err := runCLI(t, "apply", "-f", pack(unknown))
 	require.ErrorContains(t, err, "bloomery check-rules push", "rules the server never received")
 }
+
+// TestHoldoutPush (ADR 0058): a pushed holdout can be pinned in a Pack
+// with its command; one the server never received is rejected.
+func TestHoldoutPush(t *testing.T) {
+	url, _ := startServerWithUsers(t)
+	t.Setenv("BLOOMERY_SERVER", url)
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "run.sh"), []byte("go test ./hidden/...\n"), 0o644))
+	out := mustCLI(t, "holdout", "push", dir)
+	digest := regexp.MustCompile(`sha256:[0-9a-f]{64}`).FindString(out)
+	require.NotEmpty(t, digest, out)
+
+	pack := func(d string) string {
+		p := filepath.Join(t.TempDir(), "pack.yaml")
+		require.NoError(t, os.WriteFile(p, []byte("apiVersion: bloomery.dev/v1alpha1\nkind: Pack\nmetadata: {name: qa, scope: org}\n"+
+			"spec: {version: 1.0.0, holdout: {digest: \""+d+"\", run: \"sh $BLOOMERY_HOLDOUT/run.sh\"}}\n"), 0o644))
+		return p
+	}
+	mustCLI(t, "apply", "-f", "../../examples/getting-started.yaml")
+	require.Contains(t, mustCLI(t, "apply", "-f", pack(digest)), "Pack org/qa")
+	_, err := runCLI(t, "apply", "-f", pack("sha256:"+strings.Repeat("0", 64)))
+	require.ErrorContains(t, err, "bloomery holdout push")
+}

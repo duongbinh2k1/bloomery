@@ -72,6 +72,8 @@ governed.
   architecture health review.
 - Secrets already committed to the repository are found before an agent
   reads them: a warning by default, or the task stops when policy says so.
+- Holdout checks a QA team owns, run on each agent's commit in a sandbox
+  the agent never used; agents never see the tests or their output.
 - The repository's AGENTS.md reaches Claude Code agents on every CLI
   version, without a CLAUDE.md in the repository.
 - CI results from Jenkins, Buildkite and other CI outside the SCM, through

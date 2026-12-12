@@ -142,6 +142,7 @@ func TestReconcileForeach(t *testing.T) {
 			withNode("fan", fan)(s)
 			s.Verify = &api.ProjectVerify{ProtectedPaths: []string{"ci/**"}}
 			s.CheckRules = map[string]string{"go-service": "sha256:aa"}
+			s.Holdouts = map[string]api.Holdout{"qa": {Digest: "sha256:cc", Run: "true"}}
 			s.PolicyLayers = append(s.PolicyLayers, policy.Layer{Name: "unit", Body: api.PolicyBody{
 				Mandatory: map[string]any{"budget": map[string]any{"runUsdMax": 5.0}}}})
 		},
@@ -157,6 +158,7 @@ func TestReconcileForeach(t *testing.T) {
 				require.Equal(t, false, v["enabled"], "verify stays off unless asked")
 				require.Equal(t, []any{"ci/**"}, v["protectedPaths"])
 				require.Equal(t, []any{map[string]any{"pack": "go-service", "digest": "sha256:aa"}}, v["rules"], "the merge is checked with the packs' rules")
+				require.NotContains(t, v, "holdouts", "holdouts check an agent's commit, not a merge")
 				require.Equal(t, ProtectedChangeFail, v["onProtectedChange"], "a merge has no review step")
 				require.Equal(t, map[string]any{"maxUsd": 5.0}, task.JobSpec["budget"])
 				require.Equal(t, "py", task.JobSpec["sandbox"].(map[string]any)["template"])

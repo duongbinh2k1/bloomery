@@ -366,6 +366,16 @@ func (b *builder) verifySection(spec api.Node, pv policyView) map[string]any {
 	mode, roles := protectedChange(pv)
 	section := b.checksSection(pv)
 	section["enabled"] = spec.Verify || pv.bool("verify.required")
+	// Hidden checks run on the agent's commit in a sandbox created after
+	// the agent's is gone (ADR 0058); integrate tasks do not run them.
+	if len(b.snap.Holdouts) > 0 {
+		holdouts := []any{}
+		for _, pack := range slices.Sorted(maps.Keys(b.snap.Holdouts)) {
+			h := b.snap.Holdouts[pack]
+			holdouts = append(holdouts, map[string]any{"pack": pack, "digest": h.Digest, "run": h.Run})
+		}
+		section["holdouts"] = holdouts
+	}
 	section["maxFixRounds"] = pv.int("verify.maxFixRounds", 0)
 	// Checked after every agent round, whether or not verify is enabled.
 	section["protectedPaths"] = toAny(unionSorted(protected, fromPolicy))

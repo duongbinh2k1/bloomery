@@ -172,6 +172,11 @@ type execution struct {
 	dataEnv map[string]string
 	// rulesDir holds the packs' check rules on the host (ADR 0050).
 	rulesDir string
+	// holdoutDir holds the packs' holdout bundles on the host, set only
+	// once the agent's sandbox is gone; holdouts are their results
+	// (ADR 0058).
+	holdoutDir string
+	holdouts   []evidence.HoldoutResult
 }
 
 // outcome is what the pipeline produced.
@@ -362,6 +367,9 @@ func (x *execution) sandbox(ctx context.Context, wsDir string, forAgent bool) (s
 	if m, ok := x.checkRulesMount(); ok {
 		spec.Mounts = append(spec.Mounts, m)
 		spec.Env[EnvCheckRules] = m.Target
+	}
+	if m, ok := x.holdoutMount(); ok && !forAgent {
+		spec.Mounts = append(spec.Mounts, m)
 	}
 	if err := x.r.checkMounts(spec.Mounts); err != nil {
 		return nil, err

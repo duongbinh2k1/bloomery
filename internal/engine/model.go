@@ -175,6 +175,9 @@ type Snapshot struct {
 	// CheckRules are the packs' check rule bundle digests by pack name,
 	// frozen when the run starts (ADR 0050).
 	CheckRules map[string]string `json:"checkRules,omitempty"`
+	// Holdouts are the packs' holdout checks by pack name, frozen when the
+	// run starts (ADR 0058).
+	Holdouts map[string]api.Holdout `json:"holdouts,omitempty"`
 	// Verify is the project's verification configuration (DESIGN §17).
 	Verify *api.ProjectVerify `json:"verify,omitempty"`
 	// Source is how the run was started, one of api.RunSources (ADR 0041);

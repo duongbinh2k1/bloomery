@@ -19,6 +19,7 @@ them all together.
 | Agents ignore what exists | A required skill tells every agent to reuse before writing | `skills.required` |
 | A mistake one run made comes back | Approved lessons reach every agent | `knowledge.required` |
 | An agent loosens a check | Check files are protected or shipped read-only in a pack | `verify.protectedPaths`, `Pack.spec.checkRules` |
+| An agent fits the code to the tests it sees | Holdout checks the agent never sees run on its commit | `Pack.spec.holdout` |
 | A check passes only in the agent's sandbox | Checks run again on the commit in a fresh sandbox | `verify.freshSandbox` |
 | Stories pass alone and break together | Checks run on the merged commit | `verify.afterIntegrate` |
 | Copies survive the merge | A consolidation step, and a duplication check every task must pass | Workflow shape, `verify.requiredChecks` |

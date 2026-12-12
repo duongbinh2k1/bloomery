@@ -218,6 +218,7 @@ func TestReconcile(t *testing.T) {
 					Schema: &api.ArtifactSchema{RequiredHeadings: []string{"Context"}}}}
 				s.Verify = &api.ProjectVerify{Commands: map[string]string{"test": "make test"}, ProtectedPaths: []string{"tests/**"}}
 				s.CheckRules = map[string]string{"web": "sha256:bb", "go-service": "sha256:aa"}
+				s.Holdouts = map[string]api.Holdout{"qa": {Digest: "sha256:cc", Run: "sh $BLOOMERY_HOLDOUT/run.sh"}}
 			},
 			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
 			check: func(t *testing.T, d Decision) {
@@ -236,6 +237,8 @@ func TestReconcile(t *testing.T) {
 				require.Equal(t, []any{map[string]any{"pack": "go-service", "digest": "sha256:aa"}, map[string]any{"pack": "web", "digest": "sha256:bb"}},
 					task.JobSpec["verify"].(map[string]any)["rules"], "the packs' check rules, sorted by pack")
 				require.Equal(t, true, task.JobSpec["verify"].(map[string]any)["freshSandbox"])
+				require.Equal(t, []any{map[string]any{"pack": "qa", "digest": "sha256:cc", "run": "sh $BLOOMERY_HOLDOUT/run.sh"}},
+					task.JobSpec["verify"].(map[string]any)["holdouts"], "the packs' holdouts")
 				require.Equal(t, []any{"tests/**"}, task.JobSpec["verify"].(map[string]any)["protectedPaths"])
 				require.Equal(t, map[string]any{"required": true}, task.JobSpec["evidence"])
 				require.EqualValues(t, 10, task.JobSpec["timeouts"].(map[string]any)["taskMinutes"])

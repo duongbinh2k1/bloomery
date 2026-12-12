@@ -111,7 +111,8 @@ func (s *Service) FetchSkillBundle(ctx context.Context, r Runner, taskID, leaseI
 }
 
 // FetchCheckRules returns the check rules bundle with digest if the leased
-// task's JobSpec names it in verify.rules (ADR 0050).
+// task's JobSpec names it in verify.rules (ADR 0050) or verify.holdouts
+// (ADR 0058).
 func (s *Service) FetchCheckRules(ctx context.Context, r Runner, taskID, leaseID, digest string) ([]byte, error) {
 	if s.artifacts == nil {
 		return nil, errors.New("no artifact store is configured")
@@ -125,6 +126,9 @@ func (s *Service) FetchCheckRules(ctx context.Context, r Runner, taskID, leaseID
 			Rules []struct {
 				Digest string `json:"digest"`
 			} `json:"rules"`
+			Holdouts []struct {
+				Digest string `json:"digest"`
+			} `json:"holdouts"`
 		} `json:"verify"`
 	}
 	if err := json.Unmarshal(t.Jobspec, &spec); err != nil {
@@ -134,6 +138,9 @@ func (s *Service) FetchCheckRules(ctx context.Context, r Runner, taskID, leaseID
 	if spec.Verify != nil {
 		for _, r := range spec.Verify.Rules {
 			named = named || (r.Digest != "" && r.Digest == digest)
+		}
+		for _, h := range spec.Verify.Holdouts {
+			named = named || (h.Digest != "" && h.Digest == digest)
 		}
 	}
 	if !named {

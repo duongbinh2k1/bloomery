@@ -42,6 +42,8 @@ func TestTaskAttestation(t *testing.T) {
 	x.report = &verifyReport{Result: "passed", FixRounds: 1, FreshSandbox: true}
 	know := []evidence.KnowledgeRef{{Source: "adrs", Scope: "org", Document: "adr/1.md", Version: "b1", Digest: "sha256:aa"}}
 	x.knowledge = know
+	holdouts := []evidence.HoldoutResult{{Pack: "qa", Digest: "sha256:cc", Passed: true, DurationMs: 7}}
+	x.holdouts = holdouts
 	at := time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)
 	res := &bloomeryv1.TaskResult{Succeeded: true, CommitSha: "c0ffee", StartedAt: timestamppb.New(at), FinishedAt: timestamppb.New(at),
 		Usage:     &bloomeryv1.Usage{InputTokens: 5, CostUsd: 0.5},
@@ -66,7 +68,7 @@ func TestTaskAttestation(t *testing.T) {
 	require.Equal(t, evidence.TaskPredicate{RunID: "run-1", NodeKey: "implement", TaskID: "t1", JobSpecDigest: "abcd",
 		RunnerID: "r1", Isolation: "process", Harness: "mock", HarnessVer: p.HarnessVer, Model: "m1",
 		ModelProviders: []string{"anthropic", "bedrock"}, McpServers: []evidence.McpServerRef{{Name: "jira", Digest: "sha256:j1"}},
-		Knowledge: know, Attempts: 2,
+		Knowledge: know, Holdouts: holdouts, Attempts: 2,
 		Succeeded: true, Verify: &evidence.VerifySummary{Digest: "0102", Passed: true, FixRounds: 1, FreshSandbox: true},
 		Usage: evidence.Usage{InputTokens: 5, CostUSD: 0.5}, StartedAt: at, FinishedAt: at, ProtectedPaths: "passed"}, p)
 

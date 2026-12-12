@@ -126,6 +126,44 @@ spec:
 - Check rules cần sandbox dạng container như `docker`. Sandbox `process`
   không giữ được mount read-only nên từ chối task.
 
+## Holdout check
+
+Agent thấy mọi test thì có thể làm chúng pass bằng cách uốn code theo test
+thay vì làm đúng. Đội QA có thể giữ một số check ngoài tầm nhìn của agent
+(ADR 0058). Push một thư mục gồm các test ẩn và một script chạy chúng:
+
+```bash
+bloomery holdout push ./qa/holdout --as admin
+```
+
+Ghim digest được in ra vào một pack do đội QA sở hữu, kèm lệnh chạy:
+
+```yaml
+kind: Pack
+metadata: {name: qa, scope: org}
+spec:
+  version: 1.0.0
+  holdout:
+    digest: "sha256:9c1e…"
+    run: sh $BLOOMERY_HOLDOUT/run.sh
+```
+
+Sau mỗi task agent của project dùng pack, và sau khi các check của chính
+project pass, runner checkout commit của task vào một sandbox mới và chạy
+lệnh ở đó, với các file được mount read-only tại `/bloomery/holdout/qa`
+(`$BLOOMERY_HOLDOUT`). Lúc đó sandbox của agent đã bị huỷ, và không sandbox
+nào của agent từng mount chúng.
+
+- Chỉ giữ lại việc lệnh pass hay fail: log task ghi `passed` hoặc `failed`,
+  attestation ghi đúng như vậy. Output bị bỏ đi, nên cả agent này lẫn agent
+  sau đều không biết được nội dung test.
+- Thất bại thì task fail với `holdout_failed` và không có gì được push.
+  Agent không có vòng sửa. Muốn biết lý do, hãy tự chạy holdout trên commit
+  đó.
+- Script chạy trong work tree của commit, nên có thể chép test của nó vào
+  cạnh code (`cp -r $BLOOMERY_HOLDOUT/tests ./hidden_test`) trước khi chạy.
+- Giống check rules, holdout cần sandbox dạng container.
+
 ## Starter pack
 
 `examples/starters/starter-pack.yaml` có hai quy trình:

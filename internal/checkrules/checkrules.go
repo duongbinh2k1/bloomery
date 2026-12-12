@@ -1,11 +1,14 @@
 // Package checkrules keeps the check rule bundles packs ship (ADR 0050):
 // the lint configuration, architecture rules and thresholds a project's
-// checks read, pushed once and pinned by digest in a Pack.
+// checks read, pushed once and pinned by digest in a Pack. Holdout
+// bundles (ADR 0058) are kept the same way.
 package checkrules
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/duongbinh2k1/bloomery/internal/bundlestore"
 	"github.com/duongbinh2k1/bloomery/pkg/bundle"
@@ -50,8 +53,9 @@ func (s *Store) Get(ctx context.Context, digest string) ([]byte, error) {
 	return data, nil
 }
 
-// Admit is a resource admission hook: a Pack's checkRules must name a
-// stored bundle, so a run never freezes rules no runner can fetch.
+// Admit is a resource admission hook: a Pack's checkRules and holdout
+// must name stored bundles, so a run never freezes a bundle no runner can
+// fetch (ADR 0050, ADR 0058).
 func (s *Store) Admit(ctx context.Context, obj api.Object) error {
 	if obj.Kind != api.KindPack {
 		return nil
@@ -60,14 +64,28 @@ func (s *Store) Admit(ctx context.Context, obj api.Object) error {
 	if err != nil {
 		return err
 	}
-	if spec.CheckRules == nil {
-		return nil
+	if spec.CheckRules != nil {
+		if err := s.stored(ctx, "checkRules", "check-rules", spec.CheckRules.Digest); err != nil {
+			return err
+		}
 	}
-	if !bundle.ValidDigest(spec.CheckRules.Digest) {
-		return fmt.Errorf("pack: spec.checkRules.digest %q is not sha256:<hex>; push the rules with `bloomery check-rules push`", spec.CheckRules.Digest)
+	if spec.Holdout != nil {
+		if strings.TrimSpace(spec.Holdout.Run) == "" {
+			return errors.New("pack: spec.holdout.run is empty")
+		}
+		return s.stored(ctx, "holdout", "holdout", spec.Holdout.Digest)
 	}
-	if _, err := s.Get(ctx, spec.CheckRules.Digest); err != nil {
-		return fmt.Errorf("pack: spec.checkRules: %w; push the rules with `bloomery check-rules push`", err)
+	return nil
+}
+
+// stored checks that the bundle a Pack field pins is held; command is the
+// bloomery subcommand that pushes it.
+func (s *Store) stored(ctx context.Context, field, command, digest string) error {
+	if !bundle.ValidDigest(digest) {
+		return fmt.Errorf("pack: spec.%s.digest %q is not sha256:<hex>; push the bundle with `bloomery %s push`", field, digest, command)
+	}
+	if _, err := s.Get(ctx, digest); err != nil {
+		return fmt.Errorf("pack: spec.%s: %w; push the bundle with `bloomery %s push`", field, err, command)
 	}
 	return nil
 }

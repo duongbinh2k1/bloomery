@@ -123,6 +123,9 @@ type TaskPredicate struct {
 	// BaseSecretScan is the scan of the checkout before the agent
 	// started (ADR 0054); nil when it did not run.
 	BaseSecretScan *BaseSecretScan `json:"baseSecretScan,omitempty"`
+	// Holdouts are the packs' holdout checks run on the task's commit
+	// (ADR 0058).
+	Holdouts []HoldoutResult `json:"holdouts,omitempty"`
 	// Changes are the files the task's commits changed, listed by the
 	// runner with git outside the sandbox (ADR 0046).
 	Changes *Changes `json:"changes,omitempty"`
@@ -182,6 +185,15 @@ type MCPCalls struct {
 	Tool   string `json:"tool"`
 	Calls  int    `json:"calls"`
 	Errors int    `json:"errors"`
+}
+
+// HoldoutResult is one pack's holdout checks (ADR 0058): whether they
+// passed on the task's commit, never their output.
+type HoldoutResult struct {
+	Pack       string `json:"pack"`
+	Digest     string `json:"digest"`
+	Passed     bool   `json:"passed"`
+	DurationMs int64  `json:"durationMs"`
 }
 
 // VerifySummary summarizes the verify report artifact.

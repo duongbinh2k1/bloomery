@@ -65,6 +65,9 @@ type verifySpec struct {
 	// FreshSandbox runs the checks once more on the task's commit in a
 	// sandbox the agent never used; that run is the report (ADR 0051).
 	FreshSandbox bool `json:"freshSandbox"`
+	// Holdouts are checks the agent never sees, run on the task's commit
+	// in a fresh sandbox (ADR 0058).
+	Holdouts []holdoutRef `json:"holdouts"`
 }
 
 // review reports whether protected changes wait for approval instead of

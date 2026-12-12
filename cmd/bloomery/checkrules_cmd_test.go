@@ -27,3 +27,19 @@ func TestCheckRulesPushDryRun(t *testing.T) {
 	require.Contains(t, out.String(), want.Digest+" (1 files)")
 	require.Contains(t, out.String(), "checkRules:\n      digest: "+want.Digest)
 }
+
+func TestHoldoutPushDryRun(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "run.sh"), []byte("go test ./hidden/...\n"), 0o755))
+	files, err := bundle.FromDir(dir)
+	require.NoError(t, err)
+	want, err := bundle.New(files)
+	require.NoError(t, err)
+
+	cmd := newHoldoutCmd()
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetArgs([]string{"push", "--dry-run", dir})
+	require.NoError(t, cmd.Execute())
+	require.Contains(t, out.String(), "holdout:\n      digest: "+want.Digest+"\n      run: ")
+}
