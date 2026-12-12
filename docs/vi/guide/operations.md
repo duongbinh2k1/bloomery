@@ -236,6 +236,72 @@ tên user đã liên kết. Ticket được cập nhật theo run; ticket thuộ
 Jira khác bị từ chối. Như issue GitHub, mô tả của ticket đi vào prompt
 của agent: hãy đọc trước khi gắn nhãn.
 
+## Knowledge source
+
+Knowledge source giúp một project tìm được tài liệu của công ty:
+handbook, ADR, runbook (ADR 0026). Bản này đánh index và tìm kiếm;
+agent sẽ đọc chúng ở bản sau.
+
+1. Cấu hình connector trong server.yaml. Connector giữ credential và các
+   giới hạn mà source phải nằm trong, nên người apply resource không thể
+   trỏ server tới chỗ khác:
+
+   ```yaml
+   knowledge:
+     connectors:
+       docs:                                   # Markdown trong repo Git
+         plugin: git
+         config:
+           allowedURLs: ["https://git.example.com/docs/"]   # tiền tố, kết thúc bằng /
+           tokenEnv: KNOWLEDGE_GIT_TOKEN       # tùy chọn; gửi dưới dạng HTTP header
+       shared:                                 # file trên volume được mount
+         plugin: files
+         config:
+           roots: {handbook: /srv/knowledge/handbook}
+   ```
+
+   Connector `git` cần binary `git` (image server đã có) và giữ một bản
+   clone bare cho mỗi repo trong thư mục cache của user (đổi bằng
+   `cacheDir`).
+2. Apply một source ở scope cần thấy nó:
+
+   ```yaml
+   kind: KnowledgeSource
+   metadata: {name: adrs, scope: unit/payments}
+   spec:
+     connector: docs
+     config:
+       url: https://git.example.com/docs/payments.git
+       ref: main
+       paths: ["adr/**/*.md"]
+       webURL: https://git.example.com/docs/payments/-/blob/main   # link trong kết quả
+     sync: {every: 1h}            # tối thiểu 5m
+     classification: internal     # public | internal | confidential | restricted
+     sharedWith: [unit/risk]      # tùy chọn
+   ```
+
+3. Kiểm tra source đã sync, và tìm thử dưới góc nhìn của một project:
+
+   ```bash
+   bloomery knowledge list --project core-gl
+   ```
+
+   ```bash
+   bloomery knowledge search --project core-gl "idempotency keys"
+   ```
+
+   `bloomery knowledge sync adrs --scope unit/payments` đọc lại ngay.
+
+Một project đọc được source ở các scope của chính nó và source được chia
+sẻ với nó. Policy thu hẹp phạm vi đó: `knowledge.allowedSources` liệt kê
+tên source project được đọc, còn `knowledge.maxClassification` giới hạn
+classification (đặt `confidential` ở một unit thì các project bên dưới
+không đọc được source `restricted`). Muốn tìm thì phải có quyền khởi động
+run trong project. Tài liệu bị xóa hoặc sửa vẫn tìm thấy được cho tới lần
+sync kế tiếp, nên hãy dùng chu kỳ ngắn cho source nhạy cảm. Từ khóa được
+khớp đúng như khi viết: tìm kiếm không stemming, nên hãy thử các dạng
+khác của từ.
+
 ## Kiểm một bản release
 
 File nén của bản release và container image được ký keyless trong GitHub

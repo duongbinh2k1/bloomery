@@ -377,6 +377,52 @@ type McpServerSpec struct {
 	Owners []string `json:"owners,omitempty"`
 }
 
+// Data classifications of knowledge, from the least to the most sensitive
+// (ADR 0026).
+const (
+	ClassificationPublic       = "public"
+	ClassificationInternal     = "internal"
+	ClassificationConfidential = "confidential"
+	ClassificationRestricted   = "restricted"
+)
+
+// Classifications lists the data classifications from the least to the
+// most sensitive.
+var Classifications = []string{ClassificationPublic, ClassificationInternal, ClassificationConfidential, ClassificationRestricted}
+
+// KnowledgeSourceSpec is a set of documents agents may read (ADR 0026).
+type KnowledgeSourceSpec struct {
+	// Connector names a connector configured on the server
+	// (server.yaml knowledge.connectors), which sets what sources may read.
+	Connector string `json:"connector" jsonschema:"required,pattern=^[a-z0-9][a-z0-9-]*$,maxLength=63"`
+	// Config picks what to read, within the connector's limits.
+	Config map[string]any `json:"config,omitempty"`
+	Sync   *KnowledgeSync `json:"sync,omitempty"`
+	// Classification is the most sensitive data the documents hold
+	// (internal when unset); policy knowledge.maxClassification limits
+	// which projects may read them.
+	Classification string `json:"classification,omitempty" jsonschema:"enum=public,enum=internal,enum=confidential,enum=restricted"`
+	Description    string `json:"description,omitempty" jsonschema:"maxLength=1024"`
+	// SharedWith lets other units or projects (and their subtrees) read
+	// the source.
+	SharedWith []string `json:"sharedWith,omitempty" jsonschema:"uniqueItems=true"`
+}
+
+// KnowledgeSync says how often a source is read again.
+type KnowledgeSync struct {
+	// Every is a Go duration of at least 5m (1h when unset). It bounds how
+	// long a removed document stays searchable.
+	Every string `json:"every,omitempty" jsonschema:"description=Go duration such as 1h"`
+}
+
+// ClassificationOf returns the source's classification, internal when unset.
+func (s KnowledgeSourceSpec) ClassificationOf() string {
+	if s.Classification == "" {
+		return ClassificationInternal
+	}
+	return s.Classification
+}
+
 // WebhookSpec subscribes a URL to events (DESIGN §21).
 type WebhookSpec struct {
 	URL       string   `json:"url" jsonschema:"required,format=uri"`

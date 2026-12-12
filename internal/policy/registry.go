@@ -125,6 +125,10 @@ func (r *Registry) isPrefix(path string) bool {
 	return false
 }
 
+// Classification levels for knowledge.maxClassification, loosest to
+// strictest: a ceiling of "public" is stricter than one of "restricted".
+var classificationLevels = []string{"restricted", "confidential", "internal", "public"}
+
 // Isolation levels for sandbox.minIsolation, lowest to highest (DESIGN §13.2).
 var isolationLevels = []string{"process", "container", "microvm"}
 
@@ -153,6 +157,10 @@ func DefaultFields() []Field {
 		{Path: "skills.required", Op: Superset, Type: TypeStringList},
 		{Path: "skills.maxRiskTier", Op: Ceiling, Type: TypeInt},
 		{Path: "skills.maxActive", Op: Ceiling, Type: TypeInt},
+		{Path: "knowledge.allowedSources", Op: Subset, Type: TypeStringList},
+		// The strictest classification wins: levels run from the most to
+		// the least sensitive data a project may read (ADR 0026).
+		{Path: "knowledge.maxClassification", Op: Ordered, Type: TypeEnum, Levels: classificationLevels},
 	}
 }
 

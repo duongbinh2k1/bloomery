@@ -14,6 +14,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/attest"
 	"github.com/duongbinh2k1/bloomery/internal/audit"
 	"github.com/duongbinh2k1/bloomery/internal/identity"
+	"github.com/duongbinh2k1/bloomery/internal/knowledge"
 	"github.com/duongbinh2k1/bloomery/internal/metrics"
 	"github.com/duongbinh2k1/bloomery/internal/outbox"
 	"github.com/duongbinh2k1/bloomery/internal/outbox/deliveries"
@@ -61,6 +62,10 @@ type serveConfig struct {
 	ChatPoll time.Duration
 	// TrackerPoll overrides how often tickets are synced (tests).
 	TrackerPoll time.Duration
+	// Knowledge configures knowledge connectors (ADR 0026).
+	Knowledge server.KnowledgeConfig
+	// KnowledgePoll overrides how often due sources are looked for (tests).
+	KnowledgePoll time.Duration
 	// Signer signs attestations; zero means the file signer at
 	// ./.bloomery/server-key.pem.
 	Signer server.PluginConfig
@@ -131,7 +136,12 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 		return err
 	}
 	skillStore := skills.NewStore(arts)
-	svc := resource.NewService(st, resource.Options{Authorizer: az, Hooks: []resource.AdmissionHook{skillStore}})
+	connectors, err := server.NewKnowledgeConnectors(ctx, host, cfg.Knowledge.Connectors)
+	if err != nil {
+		return err
+	}
+	svc := resource.NewService(st, resource.Options{Authorizer: az,
+		Hooks: []resource.AdmissionHook{skillStore, knowledge.Connectors(connectors)}})
 	rbac.Source = svc
 	if cfg.Signer.Plugin == "" {
 		cfg.Signer = server.DefaultSigner(server.DefaultServerKey)
@@ -205,6 +215,7 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 		return err
 	}
 	ids := identity.New(st, az)
+	knowSvc := knowledge.New(st, svc, az, connectors, log, nil)
 	runSvc := runs.New(st, svc, az, nil, runs.WithSCM(runs.SCMResolver(scmFor)), runs.WithArtifacts(arts),
 		runs.WithIssueTriggers(ids, cfg.PublicURL, log), runs.WithChat(runs.ChatResolver(chatFor)),
 		runs.WithTrackers(runs.TrackerResolver(trackerFor)))
@@ -219,7 +230,7 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	srv, err := server.Listen(ctx, cfg.Listen, server.Deps{DB: st, Version: version, Log: log, Resources: svc, Skills: skillStore,
 		Auth: auth, AuthWeb: authWeb, Authorizer: az, Metrics: metrics.New(st, az), UI: webui.Handler(),
 		Runs: runSvc, Runners: runners,
-		Deliveries: deliveries.New(st, az), SCM: runs.SCMResolver(scmFor), Chat: chatDeps, Trackers: trackerDeps, Identity: ids})
+		Deliveries: deliveries.New(st, az), SCM: runs.SCMResolver(scmFor), Chat: chatDeps, Trackers: trackerDeps, Identity: ids, Knowledge: knowSvc})
 	if err != nil {
 		return err
 	}
@@ -232,6 +243,12 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 		chatDone := make(chan struct{})
 		go func() { runs.NewChatNotifier(runSvc, cfg.ChatPoll, log).Run(chatCtx); close(chatDone) }()
 		defer func() { stopChat(); <-chatDone }()
+	}
+	if len(connectors) > 0 {
+		kCtx, stopKnowledge := context.WithCancel(ctx)
+		kDone := make(chan struct{})
+		go func() { knowSvc.Run(kCtx, cfg.KnowledgePoll); close(kDone) }()
+		defer func() { stopKnowledge(); <-kDone }()
 	}
 	if len(cfg.Trackers) > 0 {
 		trCtx, stopTrackers := context.WithCancel(ctx)

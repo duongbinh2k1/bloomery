@@ -22,6 +22,8 @@ type Querier interface {
 	ClaimDeliveries(ctx context.Context, arg ClaimDeliveriesParams) ([]ClaimDeliveriesRow, error)
 	// Uses a join token once; returns no row if it is unknown, used or expired.
 	ClaimJoinToken(ctx context.Context, arg ClaimJoinTokenParams) (JoinToken, error)
+	// A live source that is due (or changed) and not leased by another server.
+	ClaimKnowledgeSync(ctx context.Context, now pgtype.Timestamptz) (ClaimKnowledgeSyncRow, error)
 	ClaimOutbox(ctx context.Context, max int32) ([]Outbox, error)
 	// Claims a slot; zero rows means another replica claimed it first.
 	ClaimScheduleSlot(ctx context.Context, arg ClaimScheduleSlotParams) (int64, error)
@@ -40,11 +42,16 @@ type Querier interface {
 	CountNodeApprovals(ctx context.Context, nodeID pgtype.UUID) (int32, error)
 	// The engine's single clock (ADR 0010): transaction start time.
 	DBNow(ctx context.Context) (pgtype.Timestamptz, error)
+	DeleteAllKnowledgeDocuments(ctx context.Context, sourceID pgtype.UUID) error
 	DeleteExpiredSessions(ctx context.Context, before pgtype.Timestamptz) error
 	// Frees the user's previous login and the login's previous user before a
 	// new link.
 	DeleteIdentitiesFor(ctx context.Context, arg DeleteIdentitiesForParams) ([]ScmIdentity, error)
 	DeleteIdentity(ctx context.Context, arg DeleteIdentityParams) (ScmIdentity, error)
+	DeleteKnowledgeChunks(ctx context.Context, arg DeleteKnowledgeChunksParams) error
+	DeleteKnowledgeDocuments(ctx context.Context, arg DeleteKnowledgeDocumentsParams) (int64, error)
+	DeleteKnowledgeDocumentsExcept(ctx context.Context, arg DeleteKnowledgeDocumentsExceptParams) (int64, error)
+	DeleteKnowledgeSync(ctx context.Context, sourceID pgtype.UUID) error
 	// A user has at most one outstanding code per provider; expired codes of
 	// anyone are dropped along the way.
 	DeleteLinkCodesOf(ctx context.Context, arg DeleteLinkCodesOfParams) error
@@ -52,12 +59,19 @@ type Querier interface {
 	// Waiting human nodes of running runs in projects with spec.chat that have
 	// no message yet.
 	EnqueueChatMessages(ctx context.Context, now pgtype.Timestamptz) (int64, error)
+	// Gives every live KnowledgeSource a sync row, due now.
+	EnsureKnowledgeSyncs(ctx context.Context, now pgtype.Timestamptz) error
 	FailChatMessage(ctx context.Context, arg FailChatMessageParams) error
+	// The generation is taken so the backoff holds; the cleared cursor makes
+	// the retry read everything.
+	FailKnowledgeSync(ctx context.Context, arg FailKnowledgeSyncParams) error
 	FailTrackerIssue(ctx context.Context, arg FailTrackerIssueParams) error
 	// Live resources of a kind with a name, in any of the given scopes.
 	FindLiveByKindName(ctx context.Context, arg FindLiveByKindNameParams) ([]Resource, error)
 	// Live resources of a kind with a name, in every scope (ADR 0025 sharedWith).
 	FindLiveByKindNameAnyScope(ctx context.Context, arg FindLiveByKindNameAnyScopeParams) ([]Resource, error)
+	// Only while the caller still holds the lease it took.
+	FinishKnowledgeSync(ctx context.Context, arg FinishKnowledgeSyncParams) (int64, error)
 	// Completes a task that is still active; returns no row if it already finished.
 	FinishTask(ctx context.Context, arg FinishTaskParams) (Task, error)
 	ForgetInboundDelivery(ctx context.Context, arg ForgetInboundDeliveryParams) error
@@ -99,6 +113,7 @@ type Querier interface {
 	InsertIdentity(ctx context.Context, arg InsertIdentityParams) (ScmIdentity, error)
 	// Runners and the task lease protocol (DESIGN §12; ADR 0012).
 	InsertJoinToken(ctx context.Context, arg InsertJoinTokenParams) (JoinToken, error)
+	InsertKnowledgeChunks(ctx context.Context, arg InsertKnowledgeChunksParams) error
 	InsertLinkCode(ctx context.Context, arg InsertLinkCodeParams) error
 	InsertMcpServerApproval(ctx context.Context, arg InsertMcpServerApprovalParams) (int64, error)
 	InsertMergeRequest(ctx context.Context, arg InsertMergeRequestParams) (MergeRequest, error)
@@ -127,6 +142,7 @@ type Querier interface {
 	LastStartedScheduleRun(ctx context.Context, arg LastStartedScheduleRunParams) (LastStartedScheduleRunRow, error)
 	// Who wrote the current generation of a live resource.
 	LatestRevisionAuthor(ctx context.Context, arg LatestRevisionAuthorParams) (string, error)
+	LeaseKnowledgeSync(ctx context.Context, arg LeaseKnowledgeSyncParams) error
 	LeaseTask(ctx context.Context, arg LeaseTaskParams) (Task, error)
 	ListAPITokens(ctx context.Context, userID string) ([]ApiToken, error)
 	ListApprovals(ctx context.Context, runID pgtype.UUID) ([]Approval, error)
@@ -134,12 +150,16 @@ type Querier interface {
 	ListAudit(ctx context.Context, arg ListAuditParams) ([]AuditLog, error)
 	ListAuditCheckpoints(ctx context.Context, orgID pgtype.UUID) ([]AuditCheckpoint, error)
 	ListAuditOrgs(ctx context.Context) ([]pgtype.UUID, error)
+	ListDeletedKnowledgeSources(ctx context.Context) ([]pgtype.UUID, error)
 	ListDeliveries(ctx context.Context, arg ListDeliveriesParams) ([]ListDeliveriesRow, error)
 	ListExpiredLeaseIDs(ctx context.Context, arg ListExpiredLeaseIDsParams) ([]ListExpiredLeaseIDsRow, error)
 	// Every link when user_id is empty.
 	ListIdentities(ctx context.Context, userID string) ([]ScmIdentity, error)
 	// Human nodes waiting for approval and nodes blocked(budget), in active runs.
 	ListInboxNodes(ctx context.Context, project string) ([]ListInboxNodesRow, error)
+	ListKnowledgeDocumentVersions(ctx context.Context, sourceID pgtype.UUID) ([]ListKnowledgeDocumentVersionsRow, error)
+	ListKnowledgeSyncs(ctx context.Context, sourceIds []pgtype.UUID) ([]KnowledgeSync, error)
+	ListLiveByKind(ctx context.Context, kind string) ([]Resource, error)
 	ListLiveByKindScopes(ctx context.Context, arg ListLiveByKindScopesParams) ([]Resource, error)
 	ListMergeRequests(ctx context.Context, runID pgtype.UUID) ([]MergeRequest, error)
 	ListNodes(ctx context.Context, runID pgtype.UUID) ([]NodeInstance, error)
@@ -196,11 +216,15 @@ type Querier interface {
 	RecordInboundDelivery(ctx context.Context, arg RecordInboundDeliveryParams) (int64, error)
 	// Queues a delivery again now; its attempt count is kept.
 	Redeliver(ctx context.Context, arg RedeliverParams) (WebhookDelivery, error)
+	RequestKnowledgeSync(ctx context.Context, arg RequestKnowledgeSyncParams) (int64, error)
 	RequestRunCancel(ctx context.Context, arg RequestRunCancelParams) (Run, error)
 	RequeueTask(ctx context.Context, id pgtype.UUID) (int64, error)
 	RevokeAPIToken(ctx context.Context, arg RevokeAPITokenParams) (ApiToken, error)
 	RevokeRunner(ctx context.Context, arg RevokeRunnerParams) (int64, error)
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) (Session, error)
+	// Full-text search restricted to the given sources: filtering happens in
+	// the query, so hidden documents never take part in ranking (ADR 0026).
+	SearchKnowledge(ctx context.Context, arg SearchKnowledgeParams) ([]SearchKnowledgeRow, error)
 	// Raises a node's ceiling; a node blocked(budget) becomes ready again.
 	SetNodeBudget(ctx context.Context, arg SetNodeBudgetParams) error
 	SetRunBudget(ctx context.Context, arg SetRunBudgetParams) error
@@ -223,6 +247,7 @@ type Querier interface {
 	UpdateResource(ctx context.Context, arg UpdateResourceParams) (Resource, error)
 	// Optimistic: matches only the expected version.
 	UpdateRunState(ctx context.Context, arg UpdateRunStateParams) (Run, error)
+	UpsertKnowledgeDocument(ctx context.Context, arg UpsertKnowledgeDocumentParams) error
 	UpsertServerKey(ctx context.Context, arg UpsertServerKeyParams) error
 	// Keeps the earliest due time when a wakeup already exists.
 	UpsertWakeup(ctx context.Context, arg UpsertWakeupParams) error

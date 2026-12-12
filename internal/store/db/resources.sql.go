@@ -301,6 +301,42 @@ func (q *Queries) InsertRevision(ctx context.Context, arg InsertRevisionParams) 
 	return err
 }
 
+const listLiveByKind = `-- name: ListLiveByKind :many
+SELECT id, kind, scope, name, generation, spec, status, labels, created_at, updated_at, deleted_at FROM resources WHERE kind = $1 AND deleted_at IS NULL ORDER BY scope, name
+`
+
+func (q *Queries) ListLiveByKind(ctx context.Context, kind string) ([]Resource, error) {
+	rows, err := q.db.Query(ctx, listLiveByKind, kind)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Resource{}
+	for rows.Next() {
+		var i Resource
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Scope,
+			&i.Name,
+			&i.Generation,
+			&i.Spec,
+			&i.Status,
+			&i.Labels,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLiveByKindScopes = `-- name: ListLiveByKindScopes :many
 SELECT id, kind, scope, name, generation, spec, status, labels, created_at, updated_at, deleted_at FROM resources
 WHERE kind = $1 AND scope = ANY($2::text[]) AND deleted_at IS NULL

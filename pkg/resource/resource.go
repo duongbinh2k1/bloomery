@@ -27,6 +27,7 @@ const (
 	KindMcpServer       = "McpServer"
 	KindWebhook         = "Webhook"
 	KindPluginInstall   = "PluginInstall"
+	KindKnowledgeSource = "KnowledgeSource"
 )
 
 // namePattern is a DNS label: lowercase alphanumerics and '-', at most 63 chars.

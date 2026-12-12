@@ -1,0 +1,89 @@
+syntax = "proto3";
+
+package bloomery.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// KnowledgeService searches the documents of KnowledgeSource resources
+// with the caller's permissions (ADR 0026). A project reads the sources of
+// its scopes and those shared with it, narrowed by policy
+// knowledge.allowedSources and knowledge.maxClassification; the caller
+// must be allowed to start runs in the project.
+service KnowledgeService {
+  // SearchKnowledge returns the passages that best match a query.
+  rpc SearchKnowledge(SearchKnowledgeRequest) returns (SearchKnowledgeResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // ListKnowledgeSources lists the sources a project sees, whether it may read
+  // them, and their sync state.
+  rpc ListKnowledgeSources(ListKnowledgeSourcesRequest) returns (ListKnowledgeSourcesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // SyncKnowledgeSource makes a source due now; the caller must be allowed to
+  // apply resources at its scope. Repeating it is harmless.
+  rpc SyncKnowledgeSource(SyncKnowledgeSourceRequest) returns (SyncKnowledgeSourceResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+}
+
+message SearchKnowledgeRequest {
+  string project = 1;
+  // Words and phrases, as in a web search ("quoted phrase", -exclude, or).
+  string query = 2;
+  // Source names to search; empty searches every source the project may read.
+  repeated string sources = 3;
+  // Number of passages, 1 to 50 (8 when 0).
+  int32 limit = 4;
+}
+
+message KnowledgePassage {
+  string source = 1;
+  string source_scope = 2;
+  string document_id = 3;
+  string title = 4;
+  // Where a person can read the document; may be empty.
+  string uri = 5;
+  // The connector's version of the document (blob, page version).
+  string version = 6;
+  // sha256 of the document's text when it was indexed.
+  string digest = 7;
+  // The headings above the passage, starting with the document title.
+  string heading = 8;
+  string text = 9;
+  double score = 10;
+}
+
+message SearchKnowledgeResponse {
+  repeated KnowledgePassage passages = 1;
+}
+
+message ListKnowledgeSourcesRequest {
+  string project = 1;
+}
+
+message KnowledgeSourceStatus {
+  string name = 1;
+  string scope = 2;
+  string connector = 3;
+  string classification = 4;
+  // Seen through spec.sharedWith of another scope.
+  bool shared = 5;
+  // Why the project may not read it; empty when it may.
+  string denied = 6;
+  int32 documents = 7;
+  google.protobuf.Timestamp last_synced_at = 8;
+  google.protobuf.Timestamp next_sync_at = 9;
+  string last_error = 10;
+  string description = 11;
+}
+
+message ListKnowledgeSourcesResponse {
+  repeated KnowledgeSourceStatus sources = 1;
+}
+
+message SyncKnowledgeSourceRequest {
+  string scope = 1;
+  string name = 2;
+}
+
+message SyncKnowledgeSourceResponse {}

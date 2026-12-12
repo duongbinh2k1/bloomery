@@ -21,6 +21,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/devenv/pgtest"
 	"github.com/duongbinh2k1/bloomery/internal/server"
 	"github.com/duongbinh2k1/bloomery/internal/store"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
 // startServer runs a migrated server in-process and returns its URL.
@@ -182,7 +183,7 @@ func TestSchemaExportIsLocal(t *testing.T) {
 
 	dir := t.TempDir()
 	out = mustCLI(t, "schema", "export", "--out", dir)
-	require.Equal(t, 14, strings.Count(out, ".json"))
+	require.Equal(t, len(api.Kinds()), strings.Count(out, ".json"), "one schema per kind")
 }
 
 func TestApplyRejectsBadFilesLocally(t *testing.T) {

@@ -121,6 +121,38 @@ type JoinToken struct {
 	RunnerID  pgtype.UUID
 }
 
+type KnowledgeChunk struct {
+	SourceID pgtype.UUID
+	DocID    string
+	Seq      int32
+	Heading  string
+	Body     string
+	Tsv      interface{}
+}
+
+type KnowledgeDocument struct {
+	SourceID  pgtype.UUID
+	DocID     string
+	Version   string
+	Digest    string
+	Uri       string
+	Title     string
+	UpdatedAt pgtype.Timestamptz
+}
+
+type KnowledgeSync struct {
+	SourceID     pgtype.UUID
+	Generation   int64
+	Cursor       string
+	NextSyncAt   pgtype.Timestamptz
+	LeaseUntil   pgtype.Timestamptz
+	LastSyncedAt pgtype.Timestamptz
+	Attempts     int32
+	LastError    string
+	Documents    int32
+	UpdatedAt    pgtype.Timestamptz
+}
+
 type McpServerApproval struct {
 	Scope      string
 	Name       string

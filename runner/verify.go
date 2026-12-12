@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.yaml.in/yaml/v3"
 
+	"github.com/duongbinh2k1/bloomery/pkg/glob"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
 )
@@ -357,7 +358,7 @@ func (x *execution) checkProtected(ctx context.Context, globs []string) error {
 	var hit []string
 	for _, p := range changed {
 		for _, g := range globs {
-			if matchGlob(g, p) {
+			if glob.Match(g, p) {
 				hit = append(hit, p)
 				break
 			}
@@ -367,34 +368,6 @@ func (x *execution) checkProtected(ctx context.Context, globs []string) error {
 		return fail("protected_path_modified", "the agent modified protected path(s): %s", strings.Join(hit, ", "))
 	}
 	return nil
-}
-
-// matchGlob matches a slash-separated path against a glob where `**`
-// matches any number of segments and other segments use path.Match.
-func matchGlob(pattern, name string) bool {
-	return matchSegments(strings.Split(strings.Trim(pattern, "/"), "/"), strings.Split(name, "/"))
-}
-
-func matchSegments(pat, name []string) bool {
-	for len(pat) > 0 {
-		if pat[0] == "**" {
-			rest := pat[1:]
-			for i := 0; i <= len(name); i++ {
-				if matchSegments(rest, name[i:]) {
-					return true
-				}
-			}
-			return false
-		}
-		if len(name) == 0 {
-			return false
-		}
-		if ok, err := path.Match(pat[0], name[0]); err != nil || !ok {
-			return false
-		}
-		pat, name = pat[1:], name[1:]
-	}
-	return len(name) == 0
 }
 
 // tailBuffer keeps the last max bytes written to it.

@@ -32,6 +32,7 @@ var kinds = map[string]kindInfo{
 	KindPolicy:          {scopes: []ScopeType{ScopeOrg, ScopeUnit, ScopeProject}, spec: func() any { return PolicySpec{} }, applyOrder: 4},
 	KindSkill:           {scopes: []ScopeType{ScopeOrg, ScopeUnit, ScopeProject}, spec: func() any { return SkillSpec{} }, applyOrder: 5},
 	KindMcpServer:       {scopes: []ScopeType{ScopeOrg, ScopeUnit, ScopeProject}, spec: func() any { return McpServerSpec{} }, applyOrder: 5},
+	KindKnowledgeSource: {scopes: []ScopeType{ScopeOrg, ScopeUnit, ScopeProject}, spec: func() any { return KnowledgeSourceSpec{} }, applyOrder: 5},
 	KindAgentProfile:    {scopes: []ScopeType{ScopeOrg, ScopeUnit, ScopeProject}, spec: func() any { return AgentProfileSpec{} }, applyOrder: 6},
 	KindSandboxTemplate: {scopes: []ScopeType{ScopeOrg, ScopeUnit, ScopeProject}, spec: func() any { return SandboxTemplateSpec{} }, applyOrder: 6},
 	KindDataPlan:        {scopes: []ScopeType{ScopeProject}, spec: func() any { return DataPlanSpec{} }, applyOrder: 6},
@@ -149,6 +150,8 @@ func buildSchema(kind string) ([]byte, error) {
 		s = r.Reflect(&envelope[SkillSpec]{Spec: spec})
 	case McpServerSpec:
 		s = r.Reflect(&envelope[McpServerSpec]{Spec: spec})
+	case KnowledgeSourceSpec:
+		s = r.Reflect(&envelope[KnowledgeSourceSpec]{Spec: spec})
 	case WebhookSpec:
 		s = r.Reflect(&envelope[WebhookSpec]{Spec: spec})
 	case PluginInstallSpec:

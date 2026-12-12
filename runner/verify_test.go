@@ -12,28 +12,6 @@ import (
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
 )
 
-func TestMatchGlob(t *testing.T) {
-	cases := []struct {
-		pattern, name string
-		want          bool
-	}{
-		{"tests/**", "tests/test_a.py", true},
-		{"tests/**", "tests/unit/deep/x.py", true},
-		{"tests/**", "src/tests/x.py", false},
-		{"**/*_test.go", "pkg/a/b_test.go", true},
-		{"**/*_test.go", "b_test.go", true},
-		{"**/*_test.go", "pkg/a/b.go", false},
-		{"Makefile", "Makefile", true},
-		{"Makefile", "sub/Makefile", false},
-		{"ci/*.yml", "ci/a.yml", true},
-		{"ci/*.yml", "ci/x/a.yml", false},
-		{"/tests/**", "tests/a", true},
-	}
-	for _, c := range cases {
-		require.Equal(t, c.want, matchGlob(c.pattern, c.name), "%s ~ %s", c.pattern, c.name)
-	}
-}
-
 func TestMarkdownHeadings(t *testing.T) {
 	h := markdownHeadings([]byte("# Title\n## Context ##\n```\n# not a heading\n```\n#nospace\n####### seven\n### Decision\n"))
 	require.Equal(t, map[string]bool{"title": true, "context": true, "decision": true}, h)

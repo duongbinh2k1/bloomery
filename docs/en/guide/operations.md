@@ -244,6 +244,72 @@ run as the linked user. The ticket is updated as the run goes; a ticket
 of another Jira project is refused. Like a GitHub issue, a ticket's
 description reaches the agent's prompt: read it before labeling.
 
+## Knowledge sources
+
+Knowledge sources make company documents searchable for a project:
+handbooks, ADRs, runbooks (ADR 0026). This release indexes and searches
+them; agents read them in a later release.
+
+1. Configure connectors in server.yaml. A connector holds the credentials
+   and the limits that sources must stay within, so people who apply
+   resources cannot point the server elsewhere:
+
+   ```yaml
+   knowledge:
+     connectors:
+       docs:                                   # Markdown in Git repositories
+         plugin: git
+         config:
+           allowedURLs: ["https://git.example.com/docs/"]   # prefixes, ending with /
+           tokenEnv: KNOWLEDGE_GIT_TOKEN       # optional; sent as an HTTP header
+       shared:                                 # files on a mounted volume
+         plugin: files
+         config:
+           roots: {handbook: /srv/knowledge/handbook}
+   ```
+
+   The `git` connector needs the `git` binary (the server image has it)
+   and keeps a bare clone per repository in the user cache directory
+   (`cacheDir` to change it).
+2. Apply a source at the scope that should see it:
+
+   ```yaml
+   kind: KnowledgeSource
+   metadata: {name: adrs, scope: unit/payments}
+   spec:
+     connector: docs
+     config:
+       url: https://git.example.com/docs/payments.git
+       ref: main
+       paths: ["adr/**/*.md"]
+       webURL: https://git.example.com/docs/payments/-/blob/main   # links in results
+     sync: {every: 1h}            # at least 5m
+     classification: internal     # public | internal | confidential | restricted
+     sharedWith: [unit/risk]      # optional
+   ```
+
+3. Check that it synced, and search as a project would:
+
+   ```bash
+   bloomery knowledge list --project core-gl
+   ```
+
+   ```bash
+   bloomery knowledge search --project core-gl "idempotency keys"
+   ```
+
+   `bloomery knowledge sync adrs --scope unit/payments` reads it again
+   now.
+
+A project reads the sources of its own scopes and those shared with it.
+Policy narrows that: `knowledge.allowedSources` lists the names a project
+may read, and `knowledge.maxClassification` caps the classification
+(set `confidential` on a unit, and its projects cannot read `restricted`
+sources). Searching needs the right to start runs in the project.
+Removed or changed documents stay searchable until the next sync, so
+use short intervals for sensitive sources. Words match as written: the
+search does not stem, so try other forms of a word.
+
 ## Verify a release
 
 Release archives and the container image are signed keylessly in GitHub

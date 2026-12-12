@@ -1,0 +1,9 @@
+# Classification only tightens: the unit lowers the org's ceiling to internal,
+# a project may not raise it back; allowed sources intersect.
+layers:
+  - name: org
+    mandatory: {knowledge: {maxClassification: confidential, allowedSources: [handbook, adrs, runbooks]}}
+  - name: unit/payments
+    mandatory: {knowledge: {maxClassification: internal}}
+  - name: project/core-gl
+    mandatory: {knowledge: {maxClassification: restricted, allowedSources: [adrs, wiki]}}

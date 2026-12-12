@@ -1,0 +1,57 @@
+{
+  "values": {
+    "knowledge.allowedSources": [
+      "adrs"
+    ],
+    "knowledge.maxClassification": "internal"
+  },
+  "mandatory": {
+    "knowledge.allowedSources": [
+      "adrs"
+    ],
+    "knowledge.maxClassification": "internal"
+  },
+  "explain": {
+    "knowledge.allowedSources": {
+      "value": [
+        "adrs"
+      ],
+      "valueLayer": "project/core-gl",
+      "mandatory": [
+        "adrs"
+      ],
+      "mandatoryLayer": "project/core-gl"
+    },
+    "knowledge.maxClassification": {
+      "value": "internal",
+      "valueLayer": "unit/payments",
+      "mandatory": "internal",
+      "mandatoryLayer": "unit/payments"
+    }
+  },
+  "violations": [
+    {
+      "field": "knowledge.allowedSources",
+      "layer": "project/core-gl",
+      "value": [
+        "adrs",
+        "wiki"
+      ],
+      "limit": [
+        "adrs",
+        "handbook",
+        "runbooks"
+      ],
+      "limitLayer": "org",
+      "op": "subset"
+    },
+    {
+      "field": "knowledge.maxClassification",
+      "layer": "project/core-gl",
+      "value": "restricted",
+      "limit": "internal",
+      "limitLayer": "unit/payments",
+      "op": "ordered"
+    }
+  ]
+}

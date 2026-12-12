@@ -1,6 +1,6 @@
 # 0026. Knowledge sources: permission-aware retrieval for agents
 
-- Status: proposed
+- Status: accepted (2026-12-12; step A built, see "Steps")
 - Date: 2026-12-11
 - Milestone: v0.2
 
@@ -34,34 +34,47 @@ follows the Unit tree as for skills):
 
 ```yaml
 kind: KnowledgeSource
-metadata: {name: payments-wiki, scope: unit/fintech/payments}
+metadata: {name: payments-docs, scope: unit/fintech/payments}
 spec:
-  connector: confluence            # plugin name; builtin: git, files
-  config: {space: PAY, baseUrl: https://wiki.internal}
-  credentialsRef: confluence-reader  # secret provider reference
+  connector: docs                  # a connector configured on the server
+  config: {url: https://git.internal/pay/handbook.git, ref: main, paths: ["**/*.md"]}
   sync: {every: 1h}
-  acl: source                      # source = mirror per-document ACLs; scope = everyone who can see the scope
   classification: internal         # public | internal | confidential | restricted
+  sharedWith: [unit/fintech/risk]  # as for skills
 ```
+
+Connectors are configured by the operator in server.yaml
+(`knowledge.connectors: {docs: {plugin: git, config: {allowedURLs, tokenEnv}}}`),
+not in the resource. The server-side config holds what needs trust: the
+credentials (named secrets, ADR 0038) and the limits a source must stay
+within (URL prefixes for `git`, named root directories for `files`). A
+resource only picks what to read inside those limits, so a project member
+who may apply a KnowledgeSource cannot point the server at an arbitrary
+host or file, or borrow credentials meant for another system. The
+connector validates a source's config at admission.
 
 **Plugin interface `pkg/plugin/knowledge`** (DESIGN §23):
 
-- `Connector.Sync(ctx, cursor) → documents {id, version, uri, title, text, acl principals, deleted}`
-  pulls changes incrementally. Builtin connectors: `git` (Markdown in a
-  repository, for docs-as-code and ADRs) and `files`.
-- `Index` stores chunks and searches. Builtin `postgres` index: chunks in
-  Postgres with full-text search, plus vector search with pgvector when
-  the extension is present (hybrid ranking); without it, full-text only.
-  Embeddings are computed through the model gateway, so `models.allowed`
-  and budgets apply. External indexes (OpenSearch, Azure AI Search…) are
-  plugins.
+- `Connector.Validate(source config)` and
+  `Connector.Sync(ctx, source config, cursor) → {documents {id, version, uri, title, text}, deleted ids, cursor, complete}`.
+  A complete result lists every document, so the server drops the rest;
+  otherwise it is a change set since the cursor. Builtin connectors: `git`
+  (Markdown in a repository, for docs-as-code and ADRs) and `files`.
+- The index is built in: chunks in Postgres with full-text search
+  (`simple` configuration, so any language works but words are not
+  stemmed). Vector search with pgvector (embeddings through the model
+  gateway, so `models.allowed` and budgets apply) and external indexes
+  (OpenSearch, Azure AI Search…) come later behind an `Index` interface,
+  defined once a second implementation exists.
 
 **Authorization at query time.** A query carries the principal (the user
 who triggered the run, or the service account for scheduled runs) and the
-project. Results are filtered by: scope visibility of the source,
-`knowledge.allowedSources` policy, the chunk's mirrored ACL against the
-principal's identities and groups (from OIDC), and
-`knowledge.maxClassification` against what the run's model may receive.
+project; the principal must be allowed to start runs there. Results are
+filtered by: scope visibility of the source (and `sharedWith`),
+`knowledge.allowedSources` policy, `knowledge.maxClassification` against
+what the project may receive and, later, the chunk's mirrored ACL against
+the principal's identities and groups (needs groups from OIDC; until then
+every source behaves as `acl: scope`, readable by whoever sees its scope).
 Filtering happens in the index query, not after ranking, so hidden
 documents never influence results. ACL changes take effect at the next
 sync; the sync interval is the documented revocation bound and
@@ -69,14 +82,19 @@ sync; the sync interval is the documented revocation bound and
 
 **Two ways for an agent to get knowledge.**
 
-1. **Pinned context** (deterministic): a node declares
+1. **Pinned context**: a node declares
    `context.knowledge: [{query: "${{ inputs.feature }}", sources: [...], k: 8}]`.
-   The server resolves it when it creates the task; passages are written
-   as a task input artifact and their ids and versions are frozen in the
-   JobSpec.
+   The JobSpec freezes the rendered queries; the runner resolves them
+   through `KnowledgeService.SearchKnowledge` with its lease credential before the
+   agent starts and writes the passages into the workspace. (The first
+   draft resolved them on the server when it created the task, but the
+   JobSpec is built by the reconciler, which does no I/O, and a search
+   inside the engine's transaction would hold the run's lock during a
+   call to the index.) A retried task may see newer passages; each
+   attempt records what it read.
 2. **On-demand search**: the runner's MCP gateway (ADR 0025) exposes a
    builtin `bloomery-knowledge` server with `search` and `get` tools. The
-   runner forwards calls to `KnowledgeService.Search` with its lease
+   runner forwards calls to `KnowledgeService.SearchKnowledge` with its lease
    credential; the server applies the same authorization.
 
 Either way, every passage returned (source, document id, version digest)
@@ -95,6 +113,22 @@ without a person approving it.
 `knowledge.maxClassification` (ceiling), `knowledge.requirePinned`
 (stickyTrue: forbid on-demand search in sensitive projects).
 
+## Steps
+
+- **A (built):** the `KnowledgeSource` kind, `pkg/plugin/knowledge` with
+  `git` and `files`, server-side connector config, the Postgres
+  full-text index, a sync loop in every server (sources claimed with
+  `SKIP LOCKED` and a lease; a new spec generation forces a full sync),
+  `KnowledgeService` (`SearchKnowledge`, `ListKnowledgeSources`, `SyncKnowledgeSource`) with
+  `bloomery knowledge search|list|sync`, and the policy fields
+  `knowledge.allowedSources` and `knowledge.maxClassification`.
+- **B:** `context.knowledge` on nodes, resolved by the runner; passages in
+  the attestation.
+- **C:** the `bloomery-knowledge` MCP server in the runner's gateway and
+  `knowledge.requirePinned`.
+- **D:** lessons.
+- Later: per-document ACLs, pgvector, more connectors (Confluence).
+
 ## Consequences
 
 - Enterprises get retrieval without new mandatory infrastructure, and
@@ -102,8 +136,7 @@ without a person approving it.
 - Classification ties knowledge to model choice: confidential documents
   can be limited to self-hosted models.
 - The server stores document text (chunks). Backups and retention now
-  cover it, and connector credentials go through a secret provider, which
-  is itself new work (BACKLOG).
+  cover it; connector credentials are named secrets (ADR 0038).
 - ACL mirroring is only as good as each connector; connectors that cannot
   read ACLs must use `acl: scope`.
 - Embedded dev Postgres lacks pgvector, so dev gets full-text search

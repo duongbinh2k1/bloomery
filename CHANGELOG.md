@@ -8,6 +8,15 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Knowledge sources, step A (ADR 0026): a `KnowledgeSource` resource
+  reads Markdown from Git repositories or mounted directories through
+  connectors the operator configures (`knowledge.connectors` in
+  server.yaml, builtin `git` and `files`), keeps it in Postgres with
+  full-text search, and syncs it on an interval. `bloomery knowledge
+  search|list|sync` search as a project, with scope visibility,
+  `sharedWith` and the new policy fields `knowledge.allowedSources` and
+  `knowledge.maxClassification`. Agents do not read sources yet. Setup:
+  [Knowledge sources](docs/en/guide/operations.md#knowledge-sources).
 - Jira (ADR 0039): label a ticket or comment `/bloomery run <workflow>`
   to start a workflow as the linked Jira account's Bloomery user; the
   ticket then links the run and its merge requests, and gets one comment

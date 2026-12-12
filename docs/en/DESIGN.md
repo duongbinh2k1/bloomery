@@ -234,7 +234,7 @@ spec:
 - Workflows shipped in a pack (ADR 0031) are checked at pack admission against the pack's roles and the policy chain above the pack. A workflow name in a project resolves to the project's own `Workflow` first, then to the first pack in `spec.packs` order that ships it; a project overrides a pack workflow by defining its own. Agent profiles, sandbox templates and data plans a pack workflow names resolve from the project's scope at run start, and a run is refused if a role the workflow uses is neither a project job role nor mapped. The snapshot records `workflowSource: pack/<name>@<version>`; the workflow revision and generation are the pack's. `ListWorkflows` returns what a project can run and where each comes from. The starter pack in `examples/starters/` ships `fix-issue` and `upgrade-deps`.
 - Pack upgrades use a 3-way merge: old upstream, new upstream, and the project's customizations. Conflicts are reported for a human to resolve. (Full implementation in v0.2. v0.1 only needs version pinning.)
 
-### 6.4 Skills, MCP servers and knowledge (v0.2, proposed: ADR 0025, 0026)
+### 6.4 Skills, MCP servers and knowledge (v0.2: ADR 0025, 0026)
 
 Agents draw on four kinds of company knowledge, each with its own resource:
 
@@ -253,6 +253,7 @@ Agents draw on four kinds of company knowledge, each with its own resource:
 - **As built (ADR 0025, owners and shadowing):** a Skill's owners may be users, `unit:<path>` (that unit's admins) or `project:<name>` (that project's owners). A Skill may not shadow a name that a policy layer above its scope requires in mandatory `skills.required`, and a Policy may not require a name already defined below it.
 - **As built (ADR 0025 step C):** an `McpServer` may carry `toolPins` (`bloomery mcp pin`); a run freezes each server the profiles use and the JobSpec carries its URL or command and pins. The runner fronts http servers with an MCP gateway: one random per-task URL per server, credentials from runner.yaml added outside the sandbox, the gateway's address added to the sandbox egress allowlist, unreviewed tools refused, a changed tool list replaced by an error and the task failed with `mcp_pin_mismatch`; the task attestation counts calls per server and tool. stdio servers run in the sandbox without credentials.
 - **As built (ADR 0027):** a run may use an McpServer only once the digest of its spec (owners and description left out) is approved by an owner other than the author of its current revision (`bloomery mcp approve`, or the Inbox); a new URL, command or set of pins needs a new review.
+- **As built (ADR 0026 step A):** a `KnowledgeSource` (org, unit or project; `sharedWith` as for skills) names a connector configured in server.yaml (`knowledge.connectors`), whose server-side config holds the credentials and the limits sources stay within (URL prefixes for `git`, named root directories for `files`); the connector checks the source's `config` at admission. Every server syncs due sources (`sync.every`, 1h, at least 5m; claimed with `SKIP LOCKED` and leased while read; a new spec generation reads everything again; a deleted source's documents are dropped) into Postgres: documents with their connector version and text digest, split at Markdown headings and blank lines into chunks of at most 1500 bytes, searched with full-text search (`simple` configuration, no stemming). A sync that changed documents is audited as `knowledge.sync` with event `dev.bloomery.knowledge.synced`. `KnowledgeService.SearchKnowledge` (`bloomery knowledge search --project P`) requires `run.start` on the project and searches only the sources the project sees whose name passes `knowledge.allowedSources` and whose classification (`internal` by default) is within `knowledge.maxClassification`; filtering is part of the query. `ListKnowledgeSources` (`knowledge list`) shows each visible source, why it is not readable, and its sync state; `SyncKnowledgeSource` (`knowledge sync`, `resource.apply` on its scope) makes it due now. Agents get passages in steps B and C.
 
 ---
 
@@ -569,7 +570,7 @@ for field in effective.mandatory:
 
 ### 10.4 Policy fields in v0.1
 
-`agent.allowedHarnesses`, `agent.allowedTools`, `agent.maxTurns`, `models.allowed`, `task.timeoutMinutes`, `verify.required`, `verify.maxFixRounds`, `verify.requiredChecks`, `budget.runUsdMax`, `budget.nodeUsdMax`, `approval.requiredForNodeTypes`, `approval.minApprovers`, `approval.separationOfDuties`, `sandbox.minIsolation`, `sandbox.egressAllow`, `evidence.required`, `artifacts.required`, `mcp.allowedServers`, `skills.allowed`, `skills.required`, `skills.maxRiskTier`, `skills.maxActive` (default 20).
+`agent.allowedHarnesses`, `agent.allowedTools`, `agent.maxTurns`, `models.allowed`, `task.timeoutMinutes`, `verify.required`, `verify.maxFixRounds`, `verify.requiredChecks`, `budget.runUsdMax`, `budget.nodeUsdMax`, `approval.requiredForNodeTypes`, `approval.minApprovers`, `approval.separationOfDuties`, `sandbox.minIsolation`, `sandbox.egressAllow`, `evidence.required`, `artifacts.required`, `mcp.allowedServers`, `skills.allowed`, `skills.required`, `skills.maxRiskTier`, `skills.maxActive` (default 20), `knowledge.allowedSources` (subset), `knowledge.maxClassification` (ordered, `public` the strictest: a lower layer may only lower it).
 
 ---
 
@@ -1025,6 +1026,7 @@ As built (M8, ADR 0022): `MetricsService.ProcessMetrics` computes these over top
 | `chat.Provider` | v1alpha1 | `slack` (builtin only: no gRPC adapter yet) |
 | `secrets.Store` | v1alpha1 | `vault`, `file` (builtin only; ADR 0038) |
 | `tracker.Provider` | v1alpha1 | `jira` (builtin only; ADR 0039) |
+| `knowledge.Connector` | v1alpha1 | `git`, `files` (builtin only; ADR 0026) |
 | `gateway.Gateway` | v1alpha1 | `passthrough`, `litellm` |
 | `signer.Signer` | v1alpha1 | `file` |
 | `artifact.Store` | v1alpha1 | `fs`, `s3` |
@@ -1078,6 +1080,12 @@ type Provider interface {
     Update(ctx context.Context, ref MessageRef, a Approval) error
     ReadInbound(ctx context.Context, r *http.Request) (Interaction, error)     // approve, reject, link, help; ErrUnauthenticated, ErrHandled, ErrIgnored
     WriteReply(ctx context.Context, w http.ResponseWriter, in Interaction, reply Reply)
+}
+// pkg/plugin/knowledge: where a KnowledgeSource's documents come from (ADR 0026)
+type Connector interface {
+    Info() Info
+    Validate(source plugin.Config) error                                         // ErrInvalidSource; no I/O
+    Sync(ctx context.Context, source plugin.Config, cursor string) (Changes, error) // Changes{Documents, Deleted, Complete, Cursor}
 }
 // pkg/plugin/tracker: issue trackers that start runs and follow them (ADR 0039)
 type Provider interface {
@@ -1237,6 +1245,10 @@ signer: {plugin: file, config: {path: /var/lib/bloomery/server.key}}   # default
 audit: {checkpointInterval: 1h}          # default 1h (DESIGN §20)
 eventSinks:                              # default: none (DESIGN §21)
   - {name: ops, plugin: webhook, config: {url: "https://hooks.example.com/bloomery", secretEnv: BLOOMERY_WEBHOOK_SECRET}, types: ["dev.bloomery.budget.*", "dev.bloomery.run.*"]}
+knowledge:                               # default: no connectors (ADR 0026); KnowledgeSource spec.connector names one
+  connectors:
+    docs: {plugin: git, config: {allowedURLs: ["https://git.example.com/docs/"], tokenEnv: KNOWLEDGE_GIT_TOKEN}}
+    shared: {plugin: files, config: {roots: {handbook: /srv/knowledge/handbook}}}
 trackers:                                # default: none (ADR 0039); Project spec.tracker.provider names one
   jira: {url: "https://acme.atlassian.net", email: bot@acme.com, tokenEnv: JIRA_TOKEN, webhookSecretEnv: JIRA_WEBHOOK_SECRET}
 events: {retryBase: 30s, retryMax: 1h, retryFor: 24h}   # defaults

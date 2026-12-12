@@ -78,3 +78,6 @@ SELECT count(*) FROM resources WHERE deleted_at IS NULL AND kind <> $1;
 SELECT * FROM resources
 WHERE kind = $1 AND name = $2 AND deleted_at IS NULL
 ORDER BY scope;
+
+-- name: ListLiveByKind :many
+SELECT * FROM resources WHERE kind = $1 AND deleted_at IS NULL ORDER BY scope, name;

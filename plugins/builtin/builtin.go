@@ -13,6 +13,8 @@ import (
 	_ "github.com/duongbinh2k1/bloomery/plugins/harness-claudecode"  // harness: claude-code
 	_ "github.com/duongbinh2k1/bloomery/plugins/harness-cli"         // harness: cli
 	_ "github.com/duongbinh2k1/bloomery/plugins/harness-mock"        // harness: mock
+	_ "github.com/duongbinh2k1/bloomery/plugins/knowledge-files"     // knowledge: files
+	_ "github.com/duongbinh2k1/bloomery/plugins/knowledge-git"       // knowledge: git
 	_ "github.com/duongbinh2k1/bloomery/plugins/sandbox-docker"      // sandbox: docker
 	_ "github.com/duongbinh2k1/bloomery/plugins/sandbox-process"     // sandbox: process
 	_ "github.com/duongbinh2k1/bloomery/plugins/scm-github"          // scm: github

@@ -72,6 +72,7 @@ func clientsFor(url, token string) clients {
 		inbox:     bloomeryv1connect.NewInboxServiceClient(http.DefaultClient, url, opts...),
 		evidence:  bloomeryv1connect.NewEvidenceServiceClient(http.DefaultClient, url, opts...),
 		identity:  bloomeryv1connect.NewIdentityServiceClient(http.DefaultClient, url, opts...),
+		knowledge: bloomeryv1connect.NewKnowledgeServiceClient(http.DefaultClient, url, opts...),
 	}
 }
 
@@ -106,6 +107,7 @@ type clients struct {
 	inbox     bloomeryv1connect.InboxServiceClient
 	evidence  bloomeryv1connect.EvidenceServiceClient
 	identity  bloomeryv1connect.IdentityServiceClient
+	knowledge bloomeryv1connect.KnowledgeServiceClient
 }
 
 // rpcError adds the ErrorDetail messages of a Connect error to its text,

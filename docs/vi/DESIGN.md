@@ -234,7 +234,7 @@ spec:
 - Workflow nằm trong pack (ADR 0031) được kiểm lúc admission của pack theo role của pack và chuỗi policy phía trên pack. Trong một project, tên workflow được phân giải về `Workflow` của chính project trước, rồi về pack đầu tiên theo thứ tự `spec.packs` có workflow đó; project ghi đè workflow của pack bằng cách định nghĩa workflow cùng tên. Agent profile, sandbox template và data plan mà workflow của pack nhắc tới được tìm từ scope của project lúc bắt đầu run, và run bị từ chối nếu một role workflow dùng không phải job role của project mà cũng không có trong `roleMapping`. Snapshot ghi `workflowSource: pack/<name>@<version>`; revision và generation của workflow là của pack. `ListWorkflows` trả về các workflow project chạy được và nguồn của từng cái. Starter pack trong `examples/starters/` có `fix-issue` và `upgrade-deps`.
 - Nâng cấp pack dùng 3-way merge: bản gốc cũ, bản mới, phần tùy chỉnh của project. Xung đột thì báo lỗi để người xử lý. (Hiện thực đầy đủ ở v0.2. v0.1 chỉ cần ghim phiên bản.)
 
-### 6.4 Skill, MCP server và tri thức (v0.2, đề xuất: ADR 0025, 0026)
+### 6.4 Skill, MCP server và tri thức (v0.2: ADR 0025, 0026)
 
 Agent dùng bốn loại tri thức doanh nghiệp, mỗi loại một resource:
 
@@ -253,6 +253,7 @@ Agent dùng bốn loại tri thức doanh nghiệp, mỗi loại một resource:
 - **Đã hiện thực (ADR 0025, owner và che tên):** owner của Skill có thể là user, `unit:<đường dẫn>` (các admin của unit đó) hoặc `project:<tên>` (các owner của project đó). Skill không được che một tên mà tầng policy phía trên scope của nó bắt buộc trong `skills.required` (mandatory), và Policy không được bắt buộc một tên đã có Skill định nghĩa ở tầng dưới.
 - **Đã hiện thực (ADR 0025 bước C):** `McpServer` có thể mang `toolPins` (`bloomery mcp pin`); run đóng băng các server mà profile dùng và JobSpec mang URL hoặc lệnh cùng pin của chúng. Runner đặt một MCP gateway trước các server http: mỗi task một URL ngẫu nhiên cho từng server, credential lấy từ runner.yaml và gắn bên ngoài sandbox, địa chỉ gateway được thêm vào allowlist egress của sandbox, tool chưa duyệt bị từ chối, danh sách tool bị đổi được thay bằng lỗi và task fail với `mcp_pin_mismatch`; attestation của task đếm số lần gọi theo server và tool. Server stdio chạy trong sandbox, không có credential.
 - **Đã hiện thực (ADR 0027):** run chỉ dùng được McpServer khi digest của spec (bỏ owners và description) đã được một owner khác tác giả revision hiện tại duyệt (`bloomery mcp approve`, hoặc Inbox); đổi URL, command hay tập pin thì phải duyệt lại.
+- **Đã hiện thực (ADR 0026 bước A):** một `KnowledgeSource` (org, unit hoặc project; `sharedWith` như skill) nêu tên một connector được cấu hình trong server.yaml (`knowledge.connectors`); cấu hình phía server của connector giữ credential và các giới hạn mà source phải nằm trong (tiền tố URL với `git`, các thư mục gốc có tên với `files`); connector kiểm `config` của source lúc admission. Mọi server đồng bộ các source đến hạn (`sync.every`, mặc định 1h, tối thiểu 5m; giữ bằng `SKIP LOCKED` và lease trong lúc đọc; generation mới của spec thì đọc lại toàn bộ; source bị xóa thì tài liệu của nó bị bỏ) vào Postgres: tài liệu kèm version của connector và digest nội dung, cắt theo heading Markdown và dòng trống thành các đoạn tối đa 1500 byte, tìm bằng full-text search (cấu hình `simple`, không stemming). Lần sync có thay đổi tài liệu được ghi audit `knowledge.sync` cùng event `dev.bloomery.knowledge.synced`. `KnowledgeService.SearchKnowledge` (`bloomery knowledge search --project P`) đòi quyền `run.start` trên project và chỉ tìm trong các source project nhìn thấy, có tên qua được `knowledge.allowedSources` và có classification (mặc định `internal`) không vượt `knowledge.maxClassification`; việc lọc nằm trong câu truy vấn. `ListKnowledgeSources` (`knowledge list`) hiện từng source nhìn thấy, lý do không đọc được, và trạng thái sync; `SyncKnowledgeSource` (`knowledge sync`, cần `resource.apply` trên scope của nó) cho source đến hạn ngay. Agent nhận các đoạn tài liệu ở bước B và C.
 
 ---
 
@@ -569,7 +570,7 @@ for field in effective.mandatory:
 
 ### 10.4 Trường chính sách v0.1
 
-`agent.allowedHarnesses`, `agent.allowedTools`, `agent.maxTurns`, `models.allowed`, `task.timeoutMinutes`, `verify.required`, `verify.maxFixRounds`, `verify.requiredChecks`, `budget.runUsdMax`, `budget.nodeUsdMax`, `approval.requiredForNodeTypes`, `approval.minApprovers`, `approval.separationOfDuties`, `sandbox.minIsolation`, `sandbox.egressAllow`, `evidence.required`, `artifacts.required`, `mcp.allowedServers`, `skills.allowed`, `skills.required`, `skills.maxRiskTier`, `skills.maxActive` (mặc định 20).
+`agent.allowedHarnesses`, `agent.allowedTools`, `agent.maxTurns`, `models.allowed`, `task.timeoutMinutes`, `verify.required`, `verify.maxFixRounds`, `verify.requiredChecks`, `budget.runUsdMax`, `budget.nodeUsdMax`, `approval.requiredForNodeTypes`, `approval.minApprovers`, `approval.separationOfDuties`, `sandbox.minIsolation`, `sandbox.egressAllow`, `evidence.required`, `artifacts.required`, `mcp.allowedServers`, `skills.allowed`, `skills.required`, `skills.maxRiskTier`, `skills.maxActive` (mặc định 20), `knowledge.allowedSources` (subset), `knowledge.maxClassification` (ordered, `public` là chặt nhất: tầng dưới chỉ được hạ xuống).
 
 ---
 
@@ -1025,6 +1026,7 @@ Cách hiện thực (M8, ADR 0022): `MetricsService.ProcessMetrics` tính các c
 | `chat.Provider` | v1alpha1 | `slack` (chỉ builtin: chưa có gRPC adapter) |
 | `secrets.Store` | v1alpha1 | `vault`, `file` (chỉ builtin; ADR 0038) |
 | `tracker.Provider` | v1alpha1 | `jira` (chỉ builtin; ADR 0039) |
+| `knowledge.Connector` | v1alpha1 | `git`, `files` (chỉ builtin; ADR 0026) |
 | `gateway.Gateway` | v1alpha1 | `passthrough`, `litellm` |
 | `signer.Signer` | v1alpha1 | `file` |
 | `artifact.Store` | v1alpha1 | `fs`, `s3` |
@@ -1078,6 +1080,12 @@ type Provider interface {
     Update(ctx context.Context, ref MessageRef, a Approval) error
     ReadInbound(ctx context.Context, r *http.Request) (Interaction, error)     // approve, reject, link, help; ErrUnauthenticated, ErrHandled, ErrIgnored
     WriteReply(ctx context.Context, w http.ResponseWriter, in Interaction, reply Reply)
+}
+// pkg/plugin/knowledge: nơi lấy tài liệu của một KnowledgeSource (ADR 0026)
+type Connector interface {
+    Info() Info
+    Validate(source plugin.Config) error                                         // ErrInvalidSource; không I/O
+    Sync(ctx context.Context, source plugin.Config, cursor string) (Changes, error) // Changes{Documents, Deleted, Complete, Cursor}
 }
 // pkg/plugin/tracker: issue tracker khởi động run và theo dõi run (ADR 0039)
 type Provider interface {
@@ -1237,6 +1245,10 @@ signer: {plugin: file, config: {path: /var/lib/bloomery/server.key}}   # mặc �
 audit: {checkpointInterval: 1h}          # mặc định 1h (DESIGN §20)
 eventSinks:                              # mặc định: không có (DESIGN §21)
   - {name: ops, plugin: webhook, config: {url: "https://hooks.example.com/bloomery", secretEnv: BLOOMERY_WEBHOOK_SECRET}, types: ["dev.bloomery.budget.*", "dev.bloomery.run.*"]}
+knowledge:                               # mặc định: không có connector (ADR 0026); spec.connector của KnowledgeSource nêu tên một mục
+  connectors:
+    docs: {plugin: git, config: {allowedURLs: ["https://git.example.com/docs/"], tokenEnv: KNOWLEDGE_GIT_TOKEN}}
+    shared: {plugin: files, config: {roots: {handbook: /srv/knowledge/handbook}}}
 trackers:                                # mặc định: không có (ADR 0039); spec.tracker.provider của Project nêu tên một mục
   jira: {url: "https://acme.atlassian.net", email: bot@acme.com, tokenEnv: JIRA_TOKEN, webhookSecretEnv: JIRA_WEBHOOK_SECRET}
 events: {retryBase: 30s, retryMax: 1h, retryFor: 24h}   # mặc định

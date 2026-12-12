@@ -45,6 +45,9 @@ type Config struct {
 	// to their plugin configs, e.g. {jira: {url, email, tokenEnv}} (ADR
 	// 0039). Unset means no tracker.
 	Trackers map[string]map[string]any `yaml:"trackers"`
+	// Knowledge configures where KnowledgeSource documents come from
+	// (ADR 0026).
+	Knowledge KnowledgeConfig `yaml:"knowledge"`
 	// ArtifactStore holds task artifacts. Unset means the fs plugin under
 	// ./.bloomery/artifacts.
 	ArtifactStore PluginConfig `yaml:"artifactStore"`
@@ -108,6 +111,13 @@ type EventsConfig struct {
 	RetryBase    time.Duration `yaml:"retryBase"`
 	RetryMax     time.Duration `yaml:"retryMax"`
 	RetryFor     time.Duration `yaml:"retryFor"`
+}
+
+// KnowledgeConfig holds the knowledge connectors a KnowledgeSource may
+// name (spec.connector), each a builtin connector plugin with the
+// credentials and limits its sources must stay within.
+type KnowledgeConfig struct {
+	Connectors map[string]PluginConfig `yaml:"connectors"`
 }
 
 // PluginConfig selects a builtin plugin and its configuration (DESIGN §27.1).

@@ -16,6 +16,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/authn"
 	"github.com/duongbinh2k1/bloomery/internal/authz"
 	"github.com/duongbinh2k1/bloomery/internal/identity"
+	"github.com/duongbinh2k1/bloomery/internal/knowledge"
 	"github.com/duongbinh2k1/bloomery/internal/metrics"
 	"github.com/duongbinh2k1/bloomery/internal/outbox/deliveries"
 	"github.com/duongbinh2k1/bloomery/internal/resource"
@@ -66,6 +67,8 @@ type Deps struct {
 	// Trackers resolves issue tracker providers whose webhooks arrive
 	// under /hooks/ too (ADR 0039); nil serves SCM webhooks only.
 	Trackers runs.TrackerResolver
+	// Knowledge serves KnowledgeService (ADR 0026); nil leaves it unmounted.
+	Knowledge *knowledge.Service
 	// Identity serves IdentityService; nil leaves it unmounted.
 	Identity *identity.Service
 }
@@ -100,6 +103,9 @@ func Listen(ctx context.Context, listen string, deps Deps) (*Server, error) {
 
 	if deps.Identity != nil {
 		mux.Handle(bloomeryv1connect.NewIdentityServiceHandler(api.NewIdentityHandler(deps.Identity, deps.Log)))
+	}
+	if deps.Knowledge != nil {
+		mux.Handle(bloomeryv1connect.NewKnowledgeServiceHandler(api.NewKnowledgeHandler(deps.Knowledge, deps.Log)))
 	}
 	if deps.Metrics != nil {
 		mux.Handle(bloomeryv1connect.NewMetricsServiceHandler(api.NewMetricsHandler(deps.Metrics, deps.Log)))

@@ -14,6 +14,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/chat"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/events"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/gateway"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/knowledge"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/signer"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/tracker"
@@ -41,6 +42,23 @@ func NewChatResolver(ctx context.Context, host plugin.Host, cfgs map[string]map[
 	return resolver(cfgs, "chat", func(name string, c plugin.Config) (chat.Provider, error) {
 		return chat.Builtins.New(ctx, name, c, host)
 	})
+}
+
+// NewKnowledgeConnectors builds every configured knowledge connector
+// (ADR 0026). Connectors are builtin only.
+func NewKnowledgeConnectors(ctx context.Context, host plugin.Host, cfgs map[string]PluginConfig) (map[string]knowledge.Connector, error) {
+	out := make(map[string]knowledge.Connector, len(cfgs))
+	for name, c := range cfgs {
+		if !api.ValidName(name) {
+			return nil, fmt.Errorf("knowledge connector name %q must be a DNS label", name)
+		}
+		k, err := knowledge.Builtins.New(ctx, c.Plugin, c.Config, host)
+		if err != nil {
+			return nil, fmt.Errorf("knowledge connector %s: %w", name, err)
+		}
+		out[name] = k
+	}
+	return out, nil
 }
 
 // TrackerResolver returns the issue tracker provider configured under a name.

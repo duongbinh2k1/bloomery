@@ -16,6 +16,7 @@ import (
 	"github.com/betterleaks/betterleaks/detect"
 	"github.com/betterleaks/betterleaks/sources"
 
+	"github.com/duongbinh2k1/bloomery/pkg/glob"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
 )
 
@@ -168,7 +169,7 @@ func (x *execution) scanSecrets(ctx context.Context, dir string, allow []string)
 	var files []scanFile
 	for _, p := range changed {
 		if p == harness.StateDir || strings.HasPrefix(p, harness.StateDir+"/") ||
-			slices.ContainsFunc(allow, func(g string) bool { return matchGlob(g, p) }) {
+			slices.ContainsFunc(allow, func(g string) bool { return glob.Match(g, p) }) {
 			continue
 		}
 		content, ok, err := readScannable(filepath.Join(dir, filepath.FromSlash(p)))
