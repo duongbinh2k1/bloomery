@@ -155,8 +155,10 @@ type GatewayKey struct {
 	Value           string                 `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
 	BaseUrl         string                 `protobuf:"bytes,3,opt,name=base_url,json=baseUrl,proto3" json:"base_url,omitempty"`
 	ExpiresAtUnixMs int64                  `protobuf:"varint,4,opt,name=expires_at_unix_ms,json=expiresAtUnixMs,proto3" json:"expires_at_unix_ms,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Providers the gateway routes the key's model to, sorted (ADR 0049).
+	Providers     []string `protobuf:"bytes,5,rep,name=providers,proto3" json:"providers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GatewayKey) Reset() {
@@ -215,6 +217,13 @@ func (x *GatewayKey) GetExpiresAtUnixMs() int64 {
 		return x.ExpiresAtUnixMs
 	}
 	return 0
+}
+
+func (x *GatewayKey) GetProviders() []string {
+	if x != nil {
+		return x.Providers
+	}
+	return nil
 }
 
 type KeyRef struct {
@@ -334,13 +343,14 @@ const file_bloomery_plugin_v1alpha1_gateway_proto_rawDesc = "" +
 	"\x06run_id\x18\x02 \x01(\tR\x05runId\x12$\n" +
 	"\x0emax_budget_usd\x18\x03 \x01(\x01R\fmaxBudgetUsd\x12\x16\n" +
 	"\x06models\x18\x04 \x03(\tR\x06models\x12\x15\n" +
-	"\x06ttl_ms\x18\x05 \x01(\x03R\x05ttlMs\"z\n" +
+	"\x06ttl_ms\x18\x05 \x01(\x03R\x05ttlMs\"\x98\x01\n" +
 	"\n" +
 	"GatewayKey\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value\x12\x19\n" +
 	"\bbase_url\x18\x03 \x01(\tR\abaseUrl\x12+\n" +
-	"\x12expires_at_unix_ms\x18\x04 \x01(\x03R\x0fexpiresAtUnixMs\"\x18\n" +
+	"\x12expires_at_unix_ms\x18\x04 \x01(\x03R\x0fexpiresAtUnixMs\x12\x1c\n" +
+	"\tproviders\x18\x05 \x03(\tR\tproviders\"\x18\n" +
 	"\x06KeyRef\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"s\n" +
 	"\fGatewayUsage\x12\x1b\n" +

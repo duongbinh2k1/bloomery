@@ -51,6 +51,7 @@ make generate-check    # fail nếu code sinh ra bị cũ (CI dùng)
 ./bin/bloomery lesson list --state pending --as alice   # lesson agent đề xuất (node có `lessons`, ADR 0026); `lesson approve|reject <id>` để duyệt hoặc rút; KnowledgeSource `{connector: lessons}` ở scope đó phục vụ lesson đã duyệt
 ./bin/bloomery mcp approve jira --scope org --as alice   # owner khác tác giả duyệt spec hiện tại của McpServer (ADR 0027); run từ chối McpServer chưa duyệt; `mcp list` xem trạng thái
 ./bin/bloomery schedule list --project core-gl --as alice   # lịch chạy trong Project.spec.schedules (ADR 0036): owner, slot kế tiếp, kết quả gần nhất
+./bin/bloomery report inventory --since 2026-01-01 -o csv --as admin   # kiểm kê AI từ attestation đã ký (ADR 0049): harness, model kèm provider, Skill và MCP theo digest kèm người duyệt
 ./bin/bloomery identity link github --login octocat --as alice   # mã dùng một lần; comment `/bloomery link <mã>` bằng login đó trên issue để liên kết (ADR 0029), rồi gắn nhãn hoặc `/bloomery run <wf>` để chạy workflow có `triggers.issue`
 ./bin/bloomery identity link slack --login U0123ABCD --as bob   # liên kết Slack member id (gửi `/bloomery link <mã>` trong Slack) để duyệt bằng nút trong kênh của `Project.spec.chat` (ADR 0037)
 cd deploy/compose && cp .env.example .env && docker compose up -d --build   # profile compose: Postgres, server, runner, LiteLLM, MinIO

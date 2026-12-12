@@ -15,15 +15,19 @@ import (
 // gateway would. Nil for gateways that issue no keys.
 type Spender func(key gateway.Key, usd float64)
 
-// Run checks g against the gateway contract.
-func Run(t *testing.T, g gateway.Gateway, spend Spender) {
+// ConformanceModel is the model Run issues a key for.
+const ConformanceModel = "claude-sonnet-4-5"
+
+// Run checks g against the gateway contract. providers are those g routes
+// ConformanceModel to (ADR 0049); nil for a gateway that cannot tell.
+func Run(t *testing.T, g gateway.Gateway, spend Spender, providers []string) {
 	t.Helper()
 	ctx := t.Context()
 	info := g.Info()
 	require.NotEmpty(t, info.Name)
 
 	k, err := g.IssueKey(ctx, gateway.KeyRequest{TaskID: "t1", RunID: "r1", MaxBudgetUSD: 1.5,
-		Models: []string{"claude-sonnet-4-5"}, TTL: time.Hour})
+		Models: []string{ConformanceModel}, TTL: time.Hour})
 	require.NoError(t, err)
 	if k.ID == "" {
 		require.Empty(t, k.Value, "a key without an id has no secret either")
@@ -31,6 +35,7 @@ func Run(t *testing.T, g gateway.Gateway, spend Spender) {
 		require.NoError(t, g.RevokeKey(ctx, "anything"))
 		return
 	}
+	require.Equal(t, providers, k.Providers, "the providers of the key's model, sorted")
 	require.NotEmpty(t, k.Value)
 	require.NotEqual(t, k.ID, k.Value, "the id is safe to store, so it must not be the secret")
 	require.NotEmpty(t, k.BaseURL)
@@ -49,6 +54,7 @@ func Run(t *testing.T, g gateway.Gateway, spend Spender) {
 	k2, err := g.IssueKey(ctx, gateway.KeyRequest{TaskID: "t1", RunID: "r1", TTL: time.Hour})
 	require.NoError(t, err)
 	require.NotEqual(t, k.ID, k2.ID, "every lease gets its own key")
+	require.Empty(t, k2.Providers, "a key for any model names no provider")
 
 	require.NoError(t, g.RevokeKey(ctx, k.ID))
 	require.NoError(t, g.RevokeKey(ctx, k.ID), "revoking twice succeeds")

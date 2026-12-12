@@ -661,7 +661,39 @@ và không có egress.
      jira: {headersFromEnv: {Authorization: JIRA_AUTH}}
    ```
 
-Attestation của task ghi số lần gọi theo từng server và tool.
+Attestation của task ghi các server agent được dùng (theo digest của spec)
+và số lần gọi theo từng server và tool.
+
+## Kiểm kê AI
+
+Các sổ đăng ký về AI mà tổ chức sử dụng (theo EU AI Act, register of
+information của DORA) hỏi: dùng model nào, của nhà cung cấp nào, gồm những
+thành phần gì. `bloomery report inventory` liệt kê những thứ đó từ
+attestation đã ký của các task trong một khoảng thời gian (ADR 0049):
+
+```bash
+bloomery report inventory --since 2026-01-01 --until 2026-07-01 -o csv > ai-register.csv
+bloomery report inventory --project shop --since 2026-11-01
+```
+
+```
+PROJECT  KIND     NAME          VERSION/PROVIDERS   TASKS  RUNS  LAST USED             APPROVED
+shop     harness  claude-code   2.1.0               42     12    2026-11-30T16:02:11Z
+shop     mcp      jira          sha256:3f0c…        18     6     2026-11-29T10:40:02Z  alice@org 2026-10-02
+shop     model    claude        anthropic,bedrock   42     12    2026-11-30T16:02:11Z
+shop     skill    api-standard  sha256:9a1b…        42     12    2026-11-30T16:02:11Z  alice@org 2026-09-14
+```
+
+- Model đi kèm các provider mà gateway đã định tuyến tới: LiteLLM báo các
+  provider của model group; passthrough không báo gì.
+- Skill và MCP server được liệt kê theo digest, kèm mọi lần duyệt digest
+  đó. Digest mới là một dòng mới, nên việc dùng phiên bản cũ trong khoảng
+  thời gian vẫn còn thấy.
+- Không có `--project` thì báo cáo bao trùm mọi project và cần org-admin;
+  một project thì cần quyền đọc project đó. Bản CSV có một dòng cho mỗi mục
+  và mỗi lần duyệt; `-o json` cho toàn bộ phản hồi.
+- Task chạy trước khi có báo cáo này hiện model không có provider và không
+  có MCP server.
 
 ## Theo dõi
 

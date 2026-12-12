@@ -12,6 +12,12 @@ service MetricsService {
   rpc ProcessMetrics(ProcessMetricsRequest) returns (ProcessMetricsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
+  // AIInventory lists the harnesses, models, Skills and MCP servers named
+  // by the task attestations created in [since, until), per project (ADR
+  // 0049). Authorization is that of ProcessMetrics.
+  rpc AIInventory(AIInventoryRequest) returns (AIInventoryResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
 }
 
 message ProcessMetricsRequest {
@@ -46,4 +52,38 @@ message ProcessMetricsResponse {
   MetricValue cost_per_accepted_usd = 9;
   // Share of succeeded non-human nodes that needed no feedback or raised budget.
   MetricValue auto_rate = 10;
+}
+
+message AIInventoryRequest {
+  string project = 1;
+  // Tasks attested in [since, until); unset means unbounded.
+  google.protobuf.Timestamp since = 2;
+  google.protobuf.Timestamp until = 3;
+}
+
+message AIInventoryResponse {
+  repeated InventoryItem items = 1;
+}
+
+// InventoryItem is one harness, model, Skill or MCP server a project used.
+message InventoryItem {
+  string project = 1;
+  // harness, model, skill or mcp.
+  string kind = 2;
+  string name = 3;
+  // Harness version, or the Skill bundle or McpServer spec digest.
+  string version = 4;
+  // Providers serving a model, as the model gateway reported them.
+  repeated string providers = 5;
+  int64 tasks = 6;
+  int64 runs = 7;
+  google.protobuf.Timestamp first_used = 8;
+  google.protobuf.Timestamp last_used = 9;
+  repeated InventoryApproval approvals = 10;
+}
+
+message InventoryApproval {
+  string scope = 1;
+  string approved_by = 2;
+  google.protobuf.Timestamp approved_at = 3;
 }

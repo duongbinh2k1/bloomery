@@ -11,6 +11,10 @@ import (
 )
 
 type Querier interface {
+	// The AI named by the task attestations created in [since, until) (ADR
+	// 0049): one row per project and item. The DSSE payload is decoded here so
+	// a long period is aggregated in the database.
+	AIInventory(ctx context.Context, arg AIInventoryParams) ([]AIInventoryRow, error)
 	// The live, active users among ids, to resync after a group change.
 	ActiveSCIMUsers(ctx context.Context, ids []pgtype.UUID) ([]ScimUser, error)
 	// The groups user is in now, from every source (ADR 0043).
@@ -157,6 +161,8 @@ type Querier interface {
 	InsertTaskLog(ctx context.Context, arg InsertTaskLogParams) error
 	InsertTrackerIssue(ctx context.Context, arg InsertTrackerIssueParams) error
 	InsertUserGroups(ctx context.Context, arg InsertUserGroupsParams) error
+	// Approvals of the Skill bundles and McpServer specs an inventory names.
+	InventoryApprovals(ctx context.Context, arg InventoryApprovalsParams) ([]InventoryApprovalsRow, error)
 	LastAudit(ctx context.Context, orgID pgtype.UUID) (LastAuditRow, error)
 	LastAuditCheckpoint(ctx context.Context, orgID pgtype.UUID) (AuditCheckpoint, error)
 	LastAuditHash(ctx context.Context, orgID pgtype.UUID) ([]byte, error)

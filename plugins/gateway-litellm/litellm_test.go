@@ -55,6 +55,28 @@ func TestIssueKeySendsBudgetAndModels(t *testing.T) {
 	require.Equal(t, 1, uncapped, "no budget means no max_budget")
 }
 
+// A key for one model names the providers LiteLLM routes it to (ADR 0049).
+func TestIssueKeyReportsProviders(t *testing.T) {
+	f := litellmtest.New("m")
+	t.Cleanup(f.Close)
+	f.Providers = map[string][]string{"claude": {"bedrock", "anthropic", "bedrock"}}
+	t.Setenv("LLM_KEY", "m")
+	g, err := New(t.Context(), Config{URL: f.URL, MasterKeyEnv: "LLM_KEY"}, plugin.Host{})
+	require.NoError(t, err)
+	k, err := g.IssueKey(t.Context(), gateway.KeyRequest{TaskID: "t", Models: []string{"claude"}})
+	require.NoError(t, err)
+	require.Equal(t, []string{"anthropic", "bedrock"}, k.Providers, "sorted, without duplicates")
+
+	k, err = g.IssueKey(t.Context(), gateway.KeyRequest{TaskID: "t", Models: []string{"unknown"}})
+	require.NoError(t, err)
+	require.Empty(t, k.Providers, "a model group LiteLLM does not know has no provider")
+
+	f.FailNext = 1
+	_, err = g.IssueKey(t.Context(), gateway.KeyRequest{TaskID: "t", Models: []string{"claude"}})
+	require.ErrorContains(t, err, "model group info", "a failed lookup fails the key: the evidence is not silently incomplete")
+	require.Len(t, f.Keys(), 2, "no key is issued when the lookup fails")
+}
+
 func TestErrorsAreReported(t *testing.T) {
 	f := litellmtest.New("m")
 	t.Cleanup(f.Close)

@@ -3,6 +3,7 @@
 package runnerapi
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 
 	"github.com/duongbinh2k1/bloomery/internal/audit"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 	gatewaylitellm "github.com/duongbinh2k1/bloomery/plugins/gateway-litellm"
 	"github.com/duongbinh2k1/bloomery/plugins/gateway-litellm/litellmtest"
 )
@@ -26,6 +28,15 @@ func TestGatewayKeyPerLease(t *testing.T) {
 	require.NoError(t, err)
 	f := setup(t, Options{PollInterval: 20 * time.Millisecond, Lease: time.Minute, Gateway: gw})
 	ctx := t.Context()
+	fake.Providers = map[string][]string{"claude": {"anthropic"}}
+	var m map[string]any
+	require.NoError(t, json.Unmarshal([]byte(`{"kind":"AgentProfile","metadata":{"name":"coder","scope":"unit/dev"},`+
+		`"spec":{"harness":"mock","maxTurns":7,"model":"claude"}}`), &m))
+	m["apiVersion"] = api.APIVersion
+	obj, err := api.Parse(m)
+	require.NoError(t, err)
+	_, err = f.res.Apply(ctx, "bootstrap", obj, false)
+	require.NoError(t, err)
 	r1 := f.register(t, "r1")
 	v, err := f.runs.StartRun(ctx, "cody", "", "code", "build", nil)
 	require.NoError(t, err)
@@ -36,6 +47,7 @@ func TestGatewayKeyPerLease(t *testing.T) {
 	require.NotNil(t, l)
 	require.NotEmpty(t, l.GatewayKey.Value)
 	require.Equal(t, fake.URL, l.GatewayKey.BaseURL)
+	require.Equal(t, []string{"anthropic"}, l.GatewayKey.Providers, "the lease carries the model's providers (ADR 0049)")
 	keys := fake.Keys()
 	require.Len(t, keys, 1)
 	require.Equal(t, audit.UUIDString(l.Task.ID), keys[0].Metadata["bloomery_task_id"])

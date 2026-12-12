@@ -61,12 +61,9 @@ func (s *Service) Process(ctx context.Context, actor string, f Filter) (Process,
 	if err := s.authorize(ctx, actor, f.Project); err != nil {
 		return Process{}, err
 	}
-	since, until := f.Since, f.Until
-	if until.IsZero() {
-		until = time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)
-	}
-	if !since.Before(until) {
-		return Process{}, fmt.Errorf("since must be before until: %w", ErrInvalid)
+	since, until, err := period(f)
+	if err != nil {
+		return Process{}, err
 	}
 	r, err := s.store.Queries().ProcessMetrics(ctx, db.ProcessMetricsParams{Project: f.Project, Workflow: f.Workflow, Pack: f.Pack,
 		Since: pgtype.Timestamptz{Time: since, Valid: true}, Until: pgtype.Timestamptz{Time: until, Valid: true}})

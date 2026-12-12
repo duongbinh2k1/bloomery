@@ -55,11 +55,12 @@ governed.
   deactivating someone ends their sessions, tokens and roles at once.
 - The spec or design an approver signs off, rendered in the Inbox item next
   to the decision.
+- An AI inventory report: harnesses, models with their providers, Skills
+  and MCP servers in use per project and period, with who approved them,
+  from the signed evidence.
 
 ### Planned
 
-- **An AI inventory report.** Harnesses, models, Skills and MCP servers in
-  use, with who approved them, from the signed evidence.
 - **Postgres behind PgBouncer.** Documented requirements and settings
   for transaction-mode poolers.
 - **Consistent code from parallel agents.** Check rules shipped

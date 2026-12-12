@@ -89,7 +89,8 @@ func (h *RunnerHandler) LeaseTask(ctx context.Context, req *connect.Request[bloo
 		resp.Lease = &bloomeryv1.Lease{
 			TaskId: audit.UUIDString(l.Task.ID), LeaseId: l.LeaseID, Jobspec: l.JobSpec, JobspecDigest: l.JobSpecHash,
 			LeaseExpiresAt: timestamppb.New(l.ExpiresAt), RunnerId: audit.UUIDString(runnerFrom(ctx).ID),
-			Credentials: &bloomeryv1.Credentials{ScmToken: l.SCMToken.Value},
+			Credentials:    &bloomeryv1.Credentials{ScmToken: l.SCMToken.Value},
+			ModelProviders: l.GatewayKey.Providers,
 		}
 		if !l.SCMToken.ExpiresAt.IsZero() {
 			resp.Lease.Credentials.ScmTokenExpiresAt = timestamppb.New(l.SCMToken.ExpiresAt)

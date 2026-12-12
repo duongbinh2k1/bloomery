@@ -1,5 +1,6 @@
 // Package litellmtest is an in-memory stand-in for the LiteLLM admin API
-// (/key/generate, /key/info, /key/delete), for tests without a proxy.
+// (/key/generate, /key/info, /key/delete, /model_group/info), for tests
+// without a proxy.
 package litellmtest
 
 import (
@@ -32,6 +33,9 @@ type Fake struct {
 	keys   map[string]*Key // by token
 	// FailNext makes the next n admin calls answer HTTP 500.
 	FailNext int
+	// Providers are the providers of each model group, for
+	// /model_group/info.
+	Providers map[string][]string
 }
 
 // New starts a fake that accepts master as the admin key.
@@ -41,6 +45,7 @@ func New(master string) *Fake {
 	mux.HandleFunc("POST /key/generate", f.generate)
 	mux.HandleFunc("GET /key/info", f.info)
 	mux.HandleFunc("POST /key/delete", f.delete)
+	mux.HandleFunc("GET /model_group/info", f.modelGroup)
 	f.Server = httptest.NewServer(f.auth(mux))
 	return f
 }
@@ -115,6 +120,18 @@ func (f *Fake) generate(w http.ResponseWriter, r *http.Request) {
 		resp["expires"] = time.Now().Add(d).UTC().Format(time.RFC3339Nano)
 	}
 	writeJSON(w, resp)
+}
+
+func (f *Fake) modelGroup(w http.ResponseWriter, r *http.Request) {
+	group := r.URL.Query().Get("model_group")
+	f.mu.Lock()
+	ps, ok := f.Providers[group]
+	f.mu.Unlock()
+	data := []map[string]any{}
+	if ok {
+		data = append(data, map[string]any{"model_group": group, "providers": ps})
+	}
+	writeJSON(w, map[string]any{"data": data})
 }
 
 func (f *Fake) info(w http.ResponseWriter, r *http.Request) {

@@ -68,6 +68,10 @@ func (x *execution) statement(res *bloomeryv1.TaskResult) (evidence.Statement, e
 	p.ConflictsResolved = x.resolved
 	if a := x.spec.Agent; a != nil && (x.spec.Kind == kindAgent || x.agentRan) {
 		p.Harness, p.Model = a.Harness, a.Model
+		p.ModelProviders = x.lease.GetModelProviders()
+		for _, m := range a.McpServers {
+			p.McpServers = append(p.McpServers, evidence.McpServerRef{Name: m.Name, Digest: m.Digest})
+		}
 		for _, sk := range x.skills {
 			p.Skills = append(p.Skills, evidence.SkillRef{Name: sk.Name, Digest: sk.Digest})
 		}

@@ -31,12 +31,14 @@ func TestTaskAttestation(t *testing.T) {
 	_, key, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
 	spec := jobSpec{TaskID: "t1", RunID: "run-1", NodeKey: "implement", Attempt: 2, Kind: kindAgent}
-	spec.Agent = &agentSection{Harness: "mock", Model: "m1"}
+	spec.Agent = &agentSection{Harness: "mock", Model: "m1",
+		McpServers: []mcpRef{{Name: "jira", Transport: "http", URL: "https://jira.example/mcp", Digest: "sha256:j1"}}}
 	spec.Verify = &verifySpec{ProtectedPaths: []string{"tests/**"}}
 	x, _, _ := newExec(t, spec)
 	sg := testSigner{key: key}
 	x.r.signer = sg
-	x.lease = &bloomeryv1.Lease{TaskId: "t1", RunnerId: "r1", JobspecDigest: []byte{0xab, 0xcd}}
+	x.lease = &bloomeryv1.Lease{TaskId: "t1", RunnerId: "r1", JobspecDigest: []byte{0xab, 0xcd},
+		ModelProviders: []string{"anthropic", "bedrock"}}
 	x.report = &verifyReport{Result: "passed", FixRounds: 1}
 	know := []evidence.KnowledgeRef{{Source: "adrs", Scope: "org", Document: "adr/1.md", Version: "b1", Digest: "sha256:aa"}}
 	x.knowledge = know
@@ -62,7 +64,9 @@ func TestTaskAttestation(t *testing.T) {
 	var p evidence.TaskPredicate
 	require.NoError(t, json.Unmarshal(st.Predicate, &p))
 	require.Equal(t, evidence.TaskPredicate{RunID: "run-1", NodeKey: "implement", TaskID: "t1", JobSpecDigest: "abcd",
-		RunnerID: "r1", Isolation: "process", Harness: "mock", HarnessVer: p.HarnessVer, Model: "m1", Knowledge: know, Attempts: 2,
+		RunnerID: "r1", Isolation: "process", Harness: "mock", HarnessVer: p.HarnessVer, Model: "m1",
+		ModelProviders: []string{"anthropic", "bedrock"}, McpServers: []evidence.McpServerRef{{Name: "jira", Digest: "sha256:j1"}},
+		Knowledge: know, Attempts: 2,
 		Succeeded: true, Verify: &evidence.VerifySummary{Digest: "0102", Passed: true, FixRounds: 1},
 		Usage: evidence.Usage{InputTokens: 5, CostUSD: 0.5}, StartedAt: at, FinishedAt: at, ProtectedPaths: "passed"}, p)
 

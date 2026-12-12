@@ -346,9 +346,12 @@ type Lease struct {
 	LeaseExpiresAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=lease_expires_at,json=leaseExpiresAt,proto3" json:"lease_expires_at,omitempty"`
 	Credentials    *Credentials           `protobuf:"bytes,6,opt,name=credentials,proto3" json:"credentials,omitempty"`
 	// The leasing runner's id, named in its task attestation.
-	RunnerId      string `protobuf:"bytes,7,opt,name=runner_id,json=runnerId,proto3" json:"runner_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	RunnerId string `protobuf:"bytes,7,opt,name=runner_id,json=runnerId,proto3" json:"runner_id,omitempty"`
+	// The providers the model gateway routes the task's model to, sorted;
+	// the runner signs them into its task attestation (ADR 0049).
+	ModelProviders []string `protobuf:"bytes,8,rep,name=model_providers,json=modelProviders,proto3" json:"model_providers,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Lease) Reset() {
@@ -428,6 +431,13 @@ func (x *Lease) GetRunnerId() string {
 		return x.RunnerId
 	}
 	return ""
+}
+
+func (x *Lease) GetModelProviders() []string {
+	if x != nil {
+		return x.ModelProviders
+	}
+	return nil
 }
 
 type Credentials struct {
@@ -1926,7 +1936,7 @@ const file_bloomery_v1_runner_proto_rawDesc = "" +
 	"\x10LeaseTaskRequest\x12!\n" +
 	"\fwait_seconds\x18\x01 \x01(\x05R\vwaitSeconds\"=\n" +
 	"\x11LeaseTaskResponse\x12(\n" +
-	"\x05lease\x18\x01 \x01(\v2\x12.bloomery.v1.LeaseR\x05lease\"\x9b\x02\n" +
+	"\x05lease\x18\x01 \x01(\v2\x12.bloomery.v1.LeaseR\x05lease\"\xc4\x02\n" +
 	"\x05Lease\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x19\n" +
 	"\blease_id\x18\x02 \x01(\tR\aleaseId\x12\x18\n" +
@@ -1934,7 +1944,8 @@ const file_bloomery_v1_runner_proto_rawDesc = "" +
 	"\x0ejobspec_digest\x18\x04 \x01(\fR\rjobspecDigest\x12D\n" +
 	"\x10lease_expires_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x0eleaseExpiresAt\x12:\n" +
 	"\vcredentials\x18\x06 \x01(\v2\x18.bloomery.v1.CredentialsR\vcredentials\x12\x1b\n" +
-	"\trunner_id\x18\a \x01(\tR\brunnerId\"\x8a\x02\n" +
+	"\trunner_id\x18\a \x01(\tR\brunnerId\x12'\n" +
+	"\x0fmodel_providers\x18\b \x03(\tR\x0emodelProviders\"\x8a\x02\n" +
 	"\vCredentials\x12\x1b\n" +
 	"\tscm_token\x18\x01 \x01(\tR\bscmToken\x12K\n" +
 	"\x14scm_token_expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x11scmTokenExpiresAt\x12\x1f\n" +

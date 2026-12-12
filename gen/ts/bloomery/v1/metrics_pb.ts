@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file bloomery/v1/metrics.proto.
  */
 export const file_bloomery_v1_metrics: GenFile = /*@__PURE__*/
-  fileDesc("ChlibG9vbWVyeS92MS9tZXRyaWNzLnByb3RvEgtibG9vbWVyeS52MSKeAQoVUHJvY2Vzc01ldHJpY3NSZXF1ZXN0Eg8KB3Byb2plY3QYASABKAkSEAoId29ya2Zsb3cYAiABKAkSDAoEcGFjaxgDIAEoCRIpCgVzaW5jZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKQoFdW50aWwYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIi0KC01ldHJpY1ZhbHVlEg0KBXZhbHVlGAEgASgBEg8KB3NhbXBsZXMYAiABKAMiogMKFlByb2Nlc3NNZXRyaWNzUmVzcG9uc2USDAoEcnVucxgBIAEoAxIWCg5zdWNjZWVkZWRfcnVucxgCIAEoAxIVCg1hY2NlcHRlZF9ydW5zGAMgASgDEhYKDnRvdGFsX2Nvc3RfdXNkGAQgASgBEjEKD2ZpcnN0X3Bhc3NfcmF0ZRgFIAEoCzIYLmJsb29tZXJ5LnYxLk1ldHJpY1ZhbHVlEiwKCnJld29ya19hdmcYBiABKAsyGC5ibG9vbWVyeS52MS5NZXRyaWNWYWx1ZRI3ChVhcHByb3ZhbF93YWl0X3NlY29uZHMYByABKAsyGC5ibG9vbWVyeS52MS5NZXRyaWNWYWx1ZRIzChFsZWFkX3RpbWVfc2Vjb25kcxgIIAEoCzIYLmJsb29tZXJ5LnYxLk1ldHJpY1ZhbHVlEjcKFWNvc3RfcGVyX2FjY2VwdGVkX3VzZBgJIAEoCzIYLmJsb29tZXJ5LnYxLk1ldHJpY1ZhbHVlEisKCWF1dG9fcmF0ZRgKIAEoCzIYLmJsb29tZXJ5LnYxLk1ldHJpY1ZhbHVlMnAKDk1ldHJpY3NTZXJ2aWNlEl4KDlByb2Nlc3NNZXRyaWNzEiIuYmxvb21lcnkudjEuUHJvY2Vzc01ldHJpY3NSZXF1ZXN0GiMuYmxvb21lcnkudjEuUHJvY2Vzc01ldHJpY3NSZXNwb25zZSIDkAIBQqwBCg9jb20uYmxvb21lcnkudjFCDE1ldHJpY3NQcm90b1ABWj5naXRodWIuY29tL2R1b25nYmluaDJrMS9ibG9vbWVyeS9nZW4vZ28vYmxvb21lcnkvdjE7Ymxvb21lcnl2MaICA0JYWKoCC0Jsb29tZXJ5LlYxygILQmxvb21lcnlcVjHiAhdCbG9vbWVyeVxWMVxHUEJNZXRhZGF0YeoCDEJsb29tZXJ5OjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("ChlibG9vbWVyeS92MS9tZXRyaWNzLnByb3RvEgtibG9vbWVyeS52MSKeAQoVUHJvY2Vzc01ldHJpY3NSZXF1ZXN0Eg8KB3Byb2plY3QYASABKAkSEAoId29ya2Zsb3cYAiABKAkSDAoEcGFjaxgDIAEoCRIpCgVzaW5jZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKQoFdW50aWwYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIi0KC01ldHJpY1ZhbHVlEg0KBXZhbHVlGAEgASgBEg8KB3NhbXBsZXMYAiABKAMiogMKFlByb2Nlc3NNZXRyaWNzUmVzcG9uc2USDAoEcnVucxgBIAEoAxIWCg5zdWNjZWVkZWRfcnVucxgCIAEoAxIVCg1hY2NlcHRlZF9ydW5zGAMgASgDEhYKDnRvdGFsX2Nvc3RfdXNkGAQgASgBEjEKD2ZpcnN0X3Bhc3NfcmF0ZRgFIAEoCzIYLmJsb29tZXJ5LnYxLk1ldHJpY1ZhbHVlEiwKCnJld29ya19hdmcYBiABKAsyGC5ibG9vbWVyeS52MS5NZXRyaWNWYWx1ZRI3ChVhcHByb3ZhbF93YWl0X3NlY29uZHMYByABKAsyGC5ibG9vbWVyeS52MS5NZXRyaWNWYWx1ZRIzChFsZWFkX3RpbWVfc2Vjb25kcxgIIAEoCzIYLmJsb29tZXJ5LnYxLk1ldHJpY1ZhbHVlEjcKFWNvc3RfcGVyX2FjY2VwdGVkX3VzZBgJIAEoCzIYLmJsb29tZXJ5LnYxLk1ldHJpY1ZhbHVlEisKCWF1dG9fcmF0ZRgKIAEoCzIYLmJsb29tZXJ5LnYxLk1ldHJpY1ZhbHVlInsKEkFJSW52ZW50b3J5UmVxdWVzdBIPCgdwcm9qZWN0GAEgASgJEikKBXNpbmNlGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIpCgV1bnRpbBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiQAoTQUlJbnZlbnRvcnlSZXNwb25zZRIpCgVpdGVtcxgBIAMoCzIaLmJsb29tZXJ5LnYxLkludmVudG9yeUl0ZW0ijwIKDUludmVudG9yeUl0ZW0SDwoHcHJvamVjdBgBIAEoCRIMCgRraW5kGAIgASgJEgwKBG5hbWUYAyABKAkSDwoHdmVyc2lvbhgEIAEoCRIRCglwcm92aWRlcnMYBSADKAkSDQoFdGFza3MYBiABKAMSDAoEcnVucxgHIAEoAxIuCgpmaXJzdF91c2VkGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBItCglsYXN0X3VzZWQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjEKCWFwcHJvdmFscxgKIAMoCzIeLmJsb29tZXJ5LnYxLkludmVudG9yeUFwcHJvdmFsImgKEUludmVudG9yeUFwcHJvdmFsEg0KBXNjb3BlGAEgASgJEhMKC2FwcHJvdmVkX2J5GAIgASgJEi8KC2FwcHJvdmVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcDLHAQoOTWV0cmljc1NlcnZpY2USXgoOUHJvY2Vzc01ldHJpY3MSIi5ibG9vbWVyeS52MS5Qcm9jZXNzTWV0cmljc1JlcXVlc3QaIy5ibG9vbWVyeS52MS5Qcm9jZXNzTWV0cmljc1Jlc3BvbnNlIgOQAgESVQoLQUlJbnZlbnRvcnkSHy5ibG9vbWVyeS52MS5BSUludmVudG9yeVJlcXVlc3QaIC5ibG9vbWVyeS52MS5BSUludmVudG9yeVJlc3BvbnNlIgOQAgFCrAEKD2NvbS5ibG9vbWVyeS52MUIMTWV0cmljc1Byb3RvUAFaPmdpdGh1Yi5jb20vZHVvbmdiaW5oMmsxL2Jsb29tZXJ5L2dlbi9nby9ibG9vbWVyeS92MTtibG9vbWVyeXYxogIDQlhYqgILQmxvb21lcnkuVjHKAgtCbG9vbWVyeVxWMeICF0Jsb29tZXJ5XFYxXEdQQk1ldGFkYXRh6gIMQmxvb21lcnk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message bloomery.v1.ProcessMetricsRequest
@@ -152,6 +152,149 @@ export const ProcessMetricsResponseSchema: GenMessage<ProcessMetricsResponse> = 
   messageDesc(file_bloomery_v1_metrics, 2);
 
 /**
+ * @generated from message bloomery.v1.AIInventoryRequest
+ */
+export type AIInventoryRequest = Message<"bloomery.v1.AIInventoryRequest"> & {
+  /**
+   * @generated from field: string project = 1;
+   */
+  project: string;
+
+  /**
+   * Tasks attested in [since, until); unset means unbounded.
+   *
+   * @generated from field: google.protobuf.Timestamp since = 2;
+   */
+  since?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp until = 3;
+   */
+  until?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message bloomery.v1.AIInventoryRequest.
+ * Use `create(AIInventoryRequestSchema)` to create a new message.
+ */
+export const AIInventoryRequestSchema: GenMessage<AIInventoryRequest> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_metrics, 3);
+
+/**
+ * @generated from message bloomery.v1.AIInventoryResponse
+ */
+export type AIInventoryResponse = Message<"bloomery.v1.AIInventoryResponse"> & {
+  /**
+   * @generated from field: repeated bloomery.v1.InventoryItem items = 1;
+   */
+  items: InventoryItem[];
+};
+
+/**
+ * Describes the message bloomery.v1.AIInventoryResponse.
+ * Use `create(AIInventoryResponseSchema)` to create a new message.
+ */
+export const AIInventoryResponseSchema: GenMessage<AIInventoryResponse> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_metrics, 4);
+
+/**
+ * InventoryItem is one harness, model, Skill or MCP server a project used.
+ *
+ * @generated from message bloomery.v1.InventoryItem
+ */
+export type InventoryItem = Message<"bloomery.v1.InventoryItem"> & {
+  /**
+   * @generated from field: string project = 1;
+   */
+  project: string;
+
+  /**
+   * harness, model, skill or mcp.
+   *
+   * @generated from field: string kind = 2;
+   */
+  kind: string;
+
+  /**
+   * @generated from field: string name = 3;
+   */
+  name: string;
+
+  /**
+   * Harness version, or the Skill bundle or McpServer spec digest.
+   *
+   * @generated from field: string version = 4;
+   */
+  version: string;
+
+  /**
+   * Providers serving a model, as the model gateway reported them.
+   *
+   * @generated from field: repeated string providers = 5;
+   */
+  providers: string[];
+
+  /**
+   * @generated from field: int64 tasks = 6;
+   */
+  tasks: bigint;
+
+  /**
+   * @generated from field: int64 runs = 7;
+   */
+  runs: bigint;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp first_used = 8;
+   */
+  firstUsed?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp last_used = 9;
+   */
+  lastUsed?: Timestamp | undefined;
+
+  /**
+   * @generated from field: repeated bloomery.v1.InventoryApproval approvals = 10;
+   */
+  approvals: InventoryApproval[];
+};
+
+/**
+ * Describes the message bloomery.v1.InventoryItem.
+ * Use `create(InventoryItemSchema)` to create a new message.
+ */
+export const InventoryItemSchema: GenMessage<InventoryItem> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_metrics, 5);
+
+/**
+ * @generated from message bloomery.v1.InventoryApproval
+ */
+export type InventoryApproval = Message<"bloomery.v1.InventoryApproval"> & {
+  /**
+   * @generated from field: string scope = 1;
+   */
+  scope: string;
+
+  /**
+   * @generated from field: string approved_by = 2;
+   */
+  approvedBy: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp approved_at = 3;
+   */
+  approvedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message bloomery.v1.InventoryApproval.
+ * Use `create(InventoryApprovalSchema)` to create a new message.
+ */
+export const InventoryApprovalSchema: GenMessage<InventoryApproval> = /*@__PURE__*/
+  messageDesc(file_bloomery_v1_metrics, 6);
+
+/**
  * MetricsService reports process metrics (DESIGN §22.2).
  *
  * @generated from service bloomery.v1.MetricsService
@@ -168,6 +311,18 @@ export const MetricsService: GenService<{
     methodKind: "unary";
     input: typeof ProcessMetricsRequestSchema;
     output: typeof ProcessMetricsResponseSchema;
+  },
+  /**
+   * AIInventory lists the harnesses, models, Skills and MCP servers named
+   * by the task attestations created in [since, until), per project (ADR
+   * 0049). Authorization is that of ProcessMetrics.
+   *
+   * @generated from rpc bloomery.v1.MetricsService.AIInventory
+   */
+  aIInventory: {
+    methodKind: "unary";
+    input: typeof AIInventoryRequestSchema;
+    output: typeof AIInventoryResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_bloomery_v1_metrics, 0);

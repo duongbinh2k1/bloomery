@@ -31,6 +31,8 @@ message GatewayKey {
   string value = 2;
   string base_url = 3;
   int64 expires_at_unix_ms = 4;
+  // Providers the gateway routes the key's model to, sorted (ADR 0049).
+  repeated string providers = 5;
 }
 
 message KeyRef {

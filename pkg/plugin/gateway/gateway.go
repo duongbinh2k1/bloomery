@@ -40,6 +40,10 @@ type Key struct {
 	// BaseURL is the model endpoint the sandbox calls with Value.
 	BaseURL   string
 	ExpiresAt time.Time
+	// Providers are the providers the gateway routes the key's model to
+	// (KeyRequest.Models with one model), sorted; empty when it does not
+	// know or the key is for several models (ADR 0049).
+	Providers []string
 }
 
 // Usage is what a key has spent.

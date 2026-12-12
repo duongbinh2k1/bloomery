@@ -676,7 +676,39 @@ the sandbox, with no credentials and no egress.
      jira: {headersFromEnv: {Authorization: JIRA_AUTH}}
    ```
 
-The task attestation lists calls per server and tool.
+The task attestation lists the servers the agent was given, by spec
+digest, and its calls per server and tool.
+
+## AI inventory
+
+Registers of the AI an organization uses (the EU AI Act's, DORA's register
+of information) ask which models, from which providers, and which
+components. `bloomery report inventory` lists them from the signed task
+attestations of a period (ADR 0049):
+
+```bash
+bloomery report inventory --since 2026-01-01 --until 2026-07-01 -o csv > ai-register.csv
+bloomery report inventory --project shop --since 2026-11-01
+```
+
+```
+PROJECT  KIND     NAME          VERSION/PROVIDERS   TASKS  RUNS  LAST USED             APPROVED
+shop     harness  claude-code   2.1.0               42     12    2026-11-30T16:02:11Z
+shop     mcp      jira          sha256:3f0c…        18     6     2026-11-29T10:40:02Z  alice@org 2026-10-02
+shop     model    claude        anthropic,bedrock   42     12    2026-11-30T16:02:11Z
+shop     skill    api-standard  sha256:9a1b…        42     12    2026-11-30T16:02:11Z  alice@org 2026-09-14
+```
+
+- Models list the providers the gateway routed them to: LiteLLM reports
+  the providers of the model group; passthrough reports none.
+- Skills and MCP servers are listed by digest, with every approval of
+  that digest. A new digest is a new row: the old version's use stays
+  visible for the period.
+- Without `--project` the report covers every project and needs org-admin;
+  a project needs read access to it. The CSV has one row per item and
+  approval; `-o json` gives the full response.
+- Tasks run before this report existed show models without providers and
+  no MCP servers.
 
 ## Watching it
 

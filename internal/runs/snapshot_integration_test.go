@@ -285,9 +285,11 @@ func TestStartRunFreezesMcpServers(t *testing.T) {
 	_, err := f.svc.StartRun(ctx, "cody", "", "code", "build", nil)
 	require.ErrorContains(t, err, "pending approval of spec")
 	require.ErrorContains(t, err, "bloomery mcp approve jira --scope org")
+	digests := map[string]string{}
 	for _, s := range [][2]string{{"org", "jira"}, {"unit/dev", "fs"}} {
-		_, err := f.res.ApproveMcpServer(ctx, "root", s[0], s[1])
+		r, err := f.res.ApproveMcpServer(ctx, "root", s[0], s[1])
 		require.NoError(t, err)
+		digests[s[1]] = r.Digest
 	}
 	v, err := f.svc.StartRun(ctx, "cody", "", "code", "build", nil)
 	require.NoError(t, err)
@@ -297,10 +299,13 @@ func TestStartRunFreezesMcpServers(t *testing.T) {
 	require.NoError(t, err)
 	var spec map[string]any
 	require.NoError(t, json.Unmarshal(tasks[0].Jobspec, &spec))
+	// Each server carries the digest its approval was given to (ADR 0049).
 	require.Equal(t, []any{
-		map[string]any{"name": "jira", "transport": "http", "url": "https://jira.example/mcp", "toolPins": map[string]any{"search": pin}},
-		map[string]any{"name": "fs", "transport": "stdio", "command": []any{"mcp-fs", "."}},
+		map[string]any{"name": "jira", "transport": "http", "url": "https://jira.example/mcp", "toolPins": map[string]any{"search": pin},
+			"digest": digests["jira"]},
+		map[string]any{"name": "fs", "transport": "stdio", "command": []any{"mcp-fs", "."}, "digest": digests["fs"]},
 	}, spec["agent"].(map[string]any)["mcpServers"])
+	require.NotEmpty(t, digests["jira"])
 
 	apply(t, f, `{"kind":"AgentProfile","metadata":{"name":"coder","scope":"unit/dev"},"spec":{"harness":"mock","mcpServers":["ghost"]}}`)
 	_, err = f.svc.StartRun(ctx, "cody", "", "code", "build", nil)

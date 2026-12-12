@@ -660,7 +660,8 @@ CompleteTask(taskId, leaseId, digest, result, attestation, idempotencyKey)
   "agent": {"harness": "claude-code", "model": "…", "maxTurns": 40,
             "allowedTools": ["Read", "Edit", "Bash(mvn *)"],
             "skills": [{"name": "api-standard", "digest": "sha256:…"}],
-            "mcpServers": [ … ], "prompt": "…"},
+            "mcpServers": [{"name": "jira", "transport": "http", "url": "…", "toolPins": {…}, "digest": "sha256:…"}],
+            "prompt": "…"},
   "gateway": {"baseUrl": "https://gateway.internal", "virtualKey": "<theo task, có trần>"},
   "budget": {"remainingUsd": 3.2},
   "verify": {"enabled": true, "maxFixRounds": 3, "checks": ["build", "test", "contract"],
@@ -817,7 +818,7 @@ Agent được hướng dẫn (qua prompt hệ thống do Bloomery thêm) ghi `.
 // pkg/plugin/gateway
 type Gateway interface {
     Info() Info                                                 // name, authoritativeUsage
-    IssueKey(ctx context.Context, req KeyRequest) (Key, error)  // theo task: maxBudgetUsd, allowedModels, ttl
+    IssueKey(ctx context.Context, req KeyRequest) (Key, error)  // theo task: maxBudgetUsd, allowedModels, ttl; Key.Providers
     Usage(ctx context.Context, keyID string) (Usage, error)
     RevokeKey(ctx context.Context, keyID string) error
 }
@@ -826,6 +827,7 @@ type Gateway interface {
 - `passthrough` (v0.1): không có gateway thật. Runner dùng khóa nhà cung cấp cấu hình sẵn: `providerKey: {env, baseURL}` trong runner.yaml chỉ tên biến môi trường chứa khóa và, nếu cần, endpoint (khi đó tên egress `gateway` trỏ tới host của nó). Khóa do gateway phía server cấp luôn được ưu tiên. Chi phí lấy từ harness. Chỉ dùng cho dev.
 - `litellm` (v0.1): dùng admin API của LiteLLM để tạo virtual key có trần ngân sách và danh sách model. Usage lấy từ gateway là **nguồn chi phí chính thức**.
 - Cách hiện thực (M6): server cấp key khi runner lease một task agent, không bao giờ nằm trong JobSpec: key đi trong `Credentials` của lease (`gatewayUrl`, `gatewayKey`), ngoài digest được ký. Trần là `budget.maxUsd` của JobSpec, danh sách model là model của agent. Task chỉ lưu id của key (`tasks.gateway_key_id`, token đã băm của LiteLLM); lease mới thu hồi key của lease trước. Lúc `CompleteTask`, nếu `Info().AuthoritativeUsage` là true, số tiền key đã tiêu thay cho chi phí harness báo (cả hai được giữ trong kết quả task) và key bị thu hồi sau đó. Runner đưa URL và key cho harness, và phân giải tên egress `gateway` thành host của URL nếu `egressNames` không khai báo. Master key của LiteLLM lấy từ biến môi trường (`masterKeyEnv`, mặc định `LITELLM_MASTER_KEY`).
+- Cách hiện thực (ADR 0049): key cấp cho một model nêu các nhà cung cấp (provider) mà gateway định tuyến model đó tới (`Key.Providers`, đã sắp xếp; LiteLLM đọc từ `GET /model_group/info`, passthrough không nêu gì). Lease mang danh sách này (`Lease.model_providers`) và runner ký nó vào attestation của task dưới tên `modelProviders`. Tra cứu thất bại thì việc cấp key thất bại, lease được thử lại, thay vì ký attestation thiếu thông tin.
 
 ### 16.2 Ngân sách
 
@@ -923,7 +925,7 @@ type SCMProvider interface {
 
 | Predicate type | Ký bởi | Subject | Predicate (tóm tắt) |
 |---|---|---|---|
-| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), các artifact (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness và phiên bản, model, `attempts`, `verifyReport` (digest + tóm tắt), `usage`, `startedAt/finishedAt`, `protectedPathsCheck`, `protectedChanges` (ADR 0040), `secretScan`, `changes` (file, số dòng, truncated; ADR 0046: server từ chối kết quả khác với attestation), `conflictsResolved` (nhánh, file; ADR 0047), `skills` (tên, digest), `knowledge` (tài liệu đã đọc: source, scope, tài liệu, version, digest), `mcp` (số lần gọi mỗi tool) |
+| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), các artifact (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness và phiên bản, model, `attempts`, `verifyReport` (digest + tóm tắt), `usage`, `startedAt/finishedAt`, `protectedPathsCheck`, `protectedChanges` (ADR 0040), `secretScan`, `changes` (file, số dòng, truncated; ADR 0046: server từ chối kết quả khác với attestation), `conflictsResolved` (nhánh, file; ADR 0047), `modelProviders` (ADR 0049), `skills` (tên, digest), `mcpServers` (tên, digest của spec; ADR 0049), `knowledge` (tài liệu đã đọc: source, scope, tài liệu, version, digest), `mcp` (số lần gọi mỗi tool) |
 | `https://bloomery.dev/attestation/node/v0.1` | Server | digest của các task attestation | `runId`, `nodeKey`, `visit`, `approvals[]` (user, quyết định, thời điểm), `effectivePolicyDigest`, `budget` |
 | `https://bloomery.dev/attestation/run/v0.1` | Server | digest của các node attestation, commit cuối, MR | `workflowRevision`, `snapshotDigest`, `source` (ADR 0041), `ciResult`, `cost`, `outcome` |
 
@@ -1024,6 +1026,8 @@ type Signer interface {
 Chỉ số lọc được theo project, workflow, pack và khoảng thời gian.
 
 Cách hiện thực (M8, ADR 0022): `MetricsService.ProcessMetrics` tính các chỉ số trên run cấp cao nhất từ hai view `metric_runs` và `metric_node_groups`. Mỗi node đếm một lần theo key (và theo item của foreach) qua mọi lần visit; `autoRate` đếm node không phải human đã thành công mà không có feedback của reviewer hay ngân sách được nâng. Một merge request được xem là chấp nhận khi SCM báo đã merge (`scm.InboundEvent.MergedMR`; "Merge Request Hook" của GitLab), lúc đó server ghi `merge_requests.merged_at` và phát `dev.bloomery.mr.merged`. Run đóng băng tên các pack của project để lọc theo pack. Chỉ số không có mẫu thì để trống. Lọc theo project cần quyền đọc project; xem toàn tổ chức cần org-admin.
+
+**Kiểm kê AI (ADR 0049).** `MetricsService.AIInventory(project, since, until)` liệt kê, theo từng project, những gì attestation của các task tạo trong khoảng thời gian nêu ra: harness kèm phiên bản, model kèm các provider mà gateway đã định tuyến tới, Skill và MCP server theo digest kèm các lần duyệt (scope, ai, khi nào). Mỗi dòng đếm số task, số run và ghi lần dùng đầu, lần dùng cuối. Báo cáo đọc các statement đã ký (giải mã payload DSSE ngay trong SQL), nên nó phản ánh những gì runner đã chứng thực, không phải cấu hình hiện tại. `bloomery report inventory --since --until [--project] -o table|csv|json` in báo cáo; bản CSV có một dòng cho mỗi mục và mỗi lần duyệt, dùng cho các sổ đăng ký như register of information của DORA. Quyền giống chỉ số quy trình.
 
 ---
 

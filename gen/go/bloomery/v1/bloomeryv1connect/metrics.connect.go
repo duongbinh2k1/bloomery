@@ -36,6 +36,9 @@ const (
 	// MetricsServiceProcessMetricsProcedure is the fully-qualified name of the MetricsService's
 	// ProcessMetrics RPC.
 	MetricsServiceProcessMetricsProcedure = "/bloomery.v1.MetricsService/ProcessMetrics"
+	// MetricsServiceAIInventoryProcedure is the fully-qualified name of the MetricsService's
+	// AIInventory RPC.
+	MetricsServiceAIInventoryProcedure = "/bloomery.v1.MetricsService/AIInventory"
 )
 
 // MetricsServiceClient is a client for the bloomery.v1.MetricsService service.
@@ -44,6 +47,10 @@ type MetricsServiceClient interface {
 	// filter. A project filter needs read access to it; metrics across
 	// projects need org-admin.
 	ProcessMetrics(context.Context, *connect.Request[v1.ProcessMetricsRequest]) (*connect.Response[v1.ProcessMetricsResponse], error)
+	// AIInventory lists the harnesses, models, Skills and MCP servers named
+	// by the task attestations created in [since, until), per project (ADR
+	// 0049). Authorization is that of ProcessMetrics.
+	AIInventory(context.Context, *connect.Request[v1.AIInventoryRequest]) (*connect.Response[v1.AIInventoryResponse], error)
 }
 
 // NewMetricsServiceClient constructs a client for the bloomery.v1.MetricsService service. By
@@ -64,17 +71,30 @@ func NewMetricsServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		aIInventory: connect.NewClient[v1.AIInventoryRequest, v1.AIInventoryResponse](
+			httpClient,
+			baseURL+MetricsServiceAIInventoryProcedure,
+			connect.WithSchema(metricsServiceMethods.ByName("AIInventory")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // metricsServiceClient implements MetricsServiceClient.
 type metricsServiceClient struct {
 	processMetrics *connect.Client[v1.ProcessMetricsRequest, v1.ProcessMetricsResponse]
+	aIInventory    *connect.Client[v1.AIInventoryRequest, v1.AIInventoryResponse]
 }
 
 // ProcessMetrics calls bloomery.v1.MetricsService.ProcessMetrics.
 func (c *metricsServiceClient) ProcessMetrics(ctx context.Context, req *connect.Request[v1.ProcessMetricsRequest]) (*connect.Response[v1.ProcessMetricsResponse], error) {
 	return c.processMetrics.CallUnary(ctx, req)
+}
+
+// AIInventory calls bloomery.v1.MetricsService.AIInventory.
+func (c *metricsServiceClient) AIInventory(ctx context.Context, req *connect.Request[v1.AIInventoryRequest]) (*connect.Response[v1.AIInventoryResponse], error) {
+	return c.aIInventory.CallUnary(ctx, req)
 }
 
 // MetricsServiceHandler is an implementation of the bloomery.v1.MetricsService service.
@@ -83,6 +103,10 @@ type MetricsServiceHandler interface {
 	// filter. A project filter needs read access to it; metrics across
 	// projects need org-admin.
 	ProcessMetrics(context.Context, *connect.Request[v1.ProcessMetricsRequest]) (*connect.Response[v1.ProcessMetricsResponse], error)
+	// AIInventory lists the harnesses, models, Skills and MCP servers named
+	// by the task attestations created in [since, until), per project (ADR
+	// 0049). Authorization is that of ProcessMetrics.
+	AIInventory(context.Context, *connect.Request[v1.AIInventoryRequest]) (*connect.Response[v1.AIInventoryResponse], error)
 }
 
 // NewMetricsServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -99,10 +123,19 @@ func NewMetricsServiceHandler(svc MetricsServiceHandler, opts ...connect.Handler
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	metricsServiceAIInventoryHandler := connect.NewUnaryHandler(
+		MetricsServiceAIInventoryProcedure,
+		svc.AIInventory,
+		connect.WithSchema(metricsServiceMethods.ByName("AIInventory")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/bloomery.v1.MetricsService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case MetricsServiceProcessMetricsProcedure:
 			metricsServiceProcessMetricsHandler.ServeHTTP(w, r)
+		case MetricsServiceAIInventoryProcedure:
+			metricsServiceAIInventoryHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -114,4 +147,8 @@ type UnimplementedMetricsServiceHandler struct{}
 
 func (UnimplementedMetricsServiceHandler) ProcessMetrics(context.Context, *connect.Request[v1.ProcessMetricsRequest]) (*connect.Response[v1.ProcessMetricsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.MetricsService.ProcessMetrics is not implemented"))
+}
+
+func (UnimplementedMetricsServiceHandler) AIInventory(context.Context, *connect.Request[v1.AIInventoryRequest]) (*connect.Response[v1.AIInventoryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.MetricsService.AIInventory is not implemented"))
 }

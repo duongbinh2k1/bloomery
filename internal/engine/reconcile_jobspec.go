@@ -164,6 +164,11 @@ func (b *builder) mcpRefs(names []string) []any {
 	for _, n := range names {
 		ref := map[string]any{"name": n}
 		if s, ok := b.snap.McpServers[n]; ok {
+			// Digest fails only to encode the spec, which a spec decoded
+			// from the snapshot cannot; the runner then records no digest.
+			if d, err := s.Digest(); err == nil {
+				ref["digest"] = d
+			}
 			ref["transport"] = s.Transport
 			if s.URL != "" {
 				ref["url"] = s.URL

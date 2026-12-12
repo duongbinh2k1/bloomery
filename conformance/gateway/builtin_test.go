@@ -21,6 +21,8 @@ func TestBuiltinGateways(t *testing.T) {
 		"passthrough": {},
 		"litellm":     {"url": fake.URL, "masterKeyEnv": "CONFORMANCE_LITELLM_KEY"},
 	}
+	fake.Providers = map[string][]string{ConformanceModel: {"bedrock", "anthropic"}}
+	providers := map[string][]string{"litellm": {"anthropic", "bedrock"}}
 	spenders := map[string]Spender{
 		"litellm": func(k gateway.Key, usd float64) { require.True(t, fake.AddSpend(k.Value, usd)) },
 	}
@@ -30,11 +32,11 @@ func TestBuiltinGateways(t *testing.T) {
 			require.True(t, ok, "add a conformance config for builtin gateway %q", name)
 			g, err := gateway.Builtins.New(t.Context(), name, cfg, plugin.Host{})
 			require.NoError(t, err)
-			Run(t, g, spenders[name])
+			Run(t, g, spenders[name], providers[name])
 			t.Run("over grpc", func(t *testing.T) {
 				Run(t, grpcadapter.Connect(t, func(ctx context.Context, c plugin.Config, host plugin.Host) (gateway.Gateway, error) {
 					return gateway.Builtins.New(ctx, name, c, host)
-				}, cfg), spenders[name])
+				}, cfg), spenders[name], providers[name])
 			})
 		})
 	}

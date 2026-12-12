@@ -660,7 +660,8 @@ CompleteTask(taskId, leaseId, digest, result, attestation, idempotencyKey)
   "agent": {"harness": "claude-code", "model": "…", "maxTurns": 40,
             "allowedTools": ["Read", "Edit", "Bash(mvn *)"],
             "skills": [{"name": "api-standard", "digest": "sha256:…"}],
-            "mcpServers": [ … ], "prompt": "…"},
+            "mcpServers": [{"name": "jira", "transport": "http", "url": "…", "toolPins": {…}, "digest": "sha256:…"}],
+            "prompt": "…"},
   "gateway": {"baseUrl": "https://gateway.internal", "virtualKey": "<per task, capped>"},
   "budget": {"remainingUsd": 3.2},
   "verify": {"enabled": true, "maxFixRounds": 3, "checks": ["build", "test", "contract"],
@@ -817,7 +818,7 @@ The agent is instructed (via a system prompt added by Bloomery) to write `.bloom
 // pkg/plugin/gateway
 type Gateway interface {
     Info() Info                                                 // name, authoritativeUsage
-    IssueKey(ctx context.Context, req KeyRequest) (Key, error)  // per task: maxBudgetUsd, allowedModels, ttl
+    IssueKey(ctx context.Context, req KeyRequest) (Key, error)  // per task: maxBudgetUsd, allowedModels, ttl; Key.Providers
     Usage(ctx context.Context, keyID string) (Usage, error)
     RevokeKey(ctx context.Context, keyID string) error
 }
@@ -826,6 +827,7 @@ type Gateway interface {
 - `passthrough` (v0.1): no real gateway. The runner uses a preconfigured provider key: `providerKey: {env, baseURL}` in runner.yaml names the environment variable holding it and, optionally, the endpoint (the egress name `gateway` then resolves to its host). The key a server-side gateway issues always wins. Cost comes from the harness. Dev only.
 - `litellm` (v0.1): uses LiteLLM's admin API to create virtual keys with a budget ceiling and model list. Usage from the gateway is the **authoritative cost source**.
 - As built (M6): the server issues the key when a runner leases an agent task, never in the JobSpec: it travels in the lease's `Credentials` (`gatewayUrl`, `gatewayKey`), outside the signed digest. The cap is the JobSpec's `budget.maxUsd` and the model list the agent's model. The task stores only the key's id (`tasks.gateway_key_id`, LiteLLM's hashed token); a new lease revokes the previous lease's key. At `CompleteTask`, when `Info().AuthoritativeUsage` is true, the key's spend replaces the harness's cost (both are kept in the task result) and the key is revoked afterwards. The runner gives the URL and key to the harness and resolves the egress name `gateway` to the URL's host when `egressNames` does not name it. The LiteLLM master key comes from an environment variable (`masterKeyEnv`, default `LITELLM_MASTER_KEY`).
+- As built (ADR 0049): a key for one model names the providers the gateway routes it to (`Key.Providers`, sorted; LiteLLM reads them from `GET /model_group/info`, passthrough reports none). The lease carries them (`Lease.model_providers`) and the runner signs them into the task attestation as `modelProviders`. A failed lookup fails the key issue, so the lease is retried rather than attested without them.
 
 ### 16.2 Budget
 
@@ -923,7 +925,7 @@ type SCMProvider interface {
 
 | Predicate type | Signed by | Subject | Predicate (summary) |
 |---|---|---|---|
-| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), artifacts (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness and version, model, `attempts`, `verifyReport` (digest + summary), `usage`, `startedAt/finishedAt`, `protectedPathsCheck`, `protectedChanges` (ADR 0040), `secretScan`, `changes` (files, counts, truncated; ADR 0046: the server rejects a result that differs), `conflictsResolved` (branch, files; ADR 0047), `skills` (name, digest), `knowledge` (documents read: source, scope, document, version, digest), `mcp` (calls per tool) |
+| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), artifacts (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness and version, model, `attempts`, `verifyReport` (digest + summary), `usage`, `startedAt/finishedAt`, `protectedPathsCheck`, `protectedChanges` (ADR 0040), `secretScan`, `changes` (files, counts, truncated; ADR 0046: the server rejects a result that differs), `conflictsResolved` (branch, files; ADR 0047), `modelProviders` (ADR 0049), `skills` (name, digest), `mcpServers` (name, spec digest; ADR 0049), `knowledge` (documents read: source, scope, document, version, digest), `mcp` (calls per tool) |
 | `https://bloomery.dev/attestation/node/v0.1` | Server | digests of task attestations | `runId`, `nodeKey`, `visit`, `approvals[]` (user, decision, time), `effectivePolicyDigest`, `budget` |
 | `https://bloomery.dev/attestation/run/v0.1` | Server | digests of node attestations, final commit, MR | `workflowRevision`, `snapshotDigest`, `source` (ADR 0041), `ciResult`, `cost`, `outcome` |
 
@@ -1024,6 +1026,8 @@ type Signer interface {
 Metrics can be filtered by project, workflow, pack and time range.
 
 As built (M8, ADR 0022): `MetricsService.ProcessMetrics` computes these over top-level runs from the `metric_runs` and `metric_node_groups` views. A node is counted once per key (and foreach item) across its visits; `autoRate` counts succeeded non-human nodes without reviewer feedback or a raised budget. A merge request is accepted when the SCM reports it merged (`scm.InboundEvent.MergedMR`; GitLab "Merge Request Hook"), which stamps `merge_requests.merged_at` and emits `dev.bloomery.mr.merged`. Runs freeze their project's pack names for the pack filter. Metrics without samples are unset. A project filter needs read access; metrics across projects need org-admin.
+
+**AI inventory (ADR 0049).** `MetricsService.AIInventory(project, since, until)` lists, per project, what the task attestations created in the period name: harnesses with their version, models with the providers the gateway routed them to, and Skills and MCP servers by digest with their approvals (scope, who, when). Each row counts tasks and runs and gives the first and last use. It reads the signed statements, decoding the DSSE payload in SQL, so it lists what runners attested, not what the configuration says today. `bloomery report inventory --since --until [--project] -o table|csv|json` prints it; the CSV has one row per item and approval, for registers such as DORA's register of information. Authorization is that of the process metrics.
 
 ---
 

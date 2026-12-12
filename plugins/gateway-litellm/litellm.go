@@ -16,6 +16,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -117,6 +118,13 @@ func (g *Gateway) IssueKey(ctx context.Context, req gateway.KeyRequest) (gateway
 	if req.TTL > 0 {
 		body.Duration = fmt.Sprintf("%ds", int(req.TTL.Seconds()))
 	}
+	var providers []string
+	if len(req.Models) == 1 {
+		var err error
+		if providers, err = g.providers(ctx, req.Models[0]); err != nil {
+			return gateway.Key{}, err
+		}
+	}
 	var out generateResponse
 	if err := g.call(ctx, http.MethodPost, "/key/generate", body, &out); err != nil {
 		return gateway.Key{}, fmt.Errorf("litellm: generate key: %w", err)
@@ -124,7 +132,7 @@ func (g *Gateway) IssueKey(ctx context.Context, req gateway.KeyRequest) (gateway
 	if out.Key == "" || out.Token == "" {
 		return gateway.Key{}, errors.New("litellm: generate key: response has no key or token")
 	}
-	k := gateway.Key{ID: out.Token, Value: out.Key, BaseURL: g.public}
+	k := gateway.Key{ID: out.Token, Value: out.Key, BaseURL: g.public, Providers: providers}
 	if out.Expires != "" {
 		if t, err := time.Parse(time.RFC3339Nano, out.Expires); err == nil {
 			k.ExpiresAt = t
@@ -134,6 +142,30 @@ func (g *Gateway) IssueKey(ctx context.Context, req gateway.KeyRequest) (gateway
 		k.ExpiresAt = time.Now().Add(req.TTL)
 	}
 	return k, nil
+}
+
+type modelGroupResponse struct {
+	Data []struct {
+		ModelGroup string   `json:"model_group"`
+		Providers  []string `json:"providers"`
+	} `json:"data"`
+}
+
+// providers are the providers LiteLLM routes a model group to, sorted; a
+// model group it does not know has none.
+func (g *Gateway) providers(ctx context.Context, model string) ([]string, error) {
+	var out modelGroupResponse
+	if err := g.call(ctx, http.MethodGet, "/model_group/info?model_group="+url.QueryEscape(model), nil, &out); err != nil {
+		return nil, fmt.Errorf("litellm: model group info: %w", err)
+	}
+	var ps []string
+	for _, d := range out.Data {
+		if d.ModelGroup == model {
+			ps = append(ps, d.Providers...)
+		}
+	}
+	slices.Sort(ps)
+	return slices.Compact(ps), nil
 }
 
 type infoResponse struct {

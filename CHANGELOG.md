@@ -8,6 +8,15 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- AI inventory report (ADR 0049): `bloomery report inventory --since
+  --until [--project] -o table|csv|json` (`MetricsService.AIInventory`)
+  lists the harnesses, models, Skills and MCP servers the signed task
+  attestations of a period name, per project, with task and run counts
+  and the approvals of each Skill and MCP digest. Task attestations now
+  record the model's providers as the gateway routes them
+  (`modelProviders`; LiteLLM's `/model_group/info`, carried in the lease)
+  and the MCP servers the agent was given by spec digest (`mcpServers`).
+  `gateway.Key` gains `Providers`.
 - Artifacts in the Inbox: an approval, form or protected-change item lists
   the run's newest artifact at each node and path (`InboxItem.artifacts`),
   and the UI renders Markdown ones in the item, so a BA or PO reads the

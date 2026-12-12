@@ -54,7 +54,8 @@ func (s *gatewayServer) IssueKey(ctx context.Context, req *pb.IssueKeyRequest) (
 	if err != nil {
 		return nil, toStatus(err)
 	}
-	return &pb.GatewayKey{Id: k.ID, Value: k.Value, BaseUrl: k.BaseURL, ExpiresAtUnixMs: unixMs(k.ExpiresAt)}, nil
+	return &pb.GatewayKey{Id: k.ID, Value: k.Value, BaseUrl: k.BaseURL, ExpiresAtUnixMs: unixMs(k.ExpiresAt),
+		Providers: k.Providers}, nil
 }
 
 func (s *gatewayServer) Usage(ctx context.Context, req *pb.KeyRef) (*pb.GatewayUsage, error) {
@@ -105,7 +106,8 @@ func (c *gatewayClient) IssueKey(ctx context.Context, req gateway.KeyRequest) (g
 	if err != nil {
 		return gateway.Key{}, fromStatus(err)
 	}
-	return gateway.Key{ID: k.GetId(), Value: k.GetValue(), BaseURL: k.GetBaseUrl(), ExpiresAt: fromUnixMs(k.GetExpiresAtUnixMs())}, nil
+	return gateway.Key{ID: k.GetId(), Value: k.GetValue(), BaseURL: k.GetBaseUrl(), ExpiresAt: fromUnixMs(k.GetExpiresAtUnixMs()),
+		Providers: k.GetProviders()}, nil
 }
 
 func (c *gatewayClient) Usage(ctx context.Context, keyID string) (gateway.Usage, error) {

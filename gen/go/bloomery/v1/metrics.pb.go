@@ -274,6 +274,291 @@ func (x *ProcessMetricsResponse) GetAutoRate() *MetricValue {
 	return nil
 }
 
+type AIInventoryRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Project string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	// Tasks attested in [since, until); unset means unbounded.
+	Since         *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=since,proto3" json:"since,omitempty"`
+	Until         *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=until,proto3" json:"until,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AIInventoryRequest) Reset() {
+	*x = AIInventoryRequest{}
+	mi := &file_bloomery_v1_metrics_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AIInventoryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AIInventoryRequest) ProtoMessage() {}
+
+func (x *AIInventoryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_metrics_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AIInventoryRequest.ProtoReflect.Descriptor instead.
+func (*AIInventoryRequest) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_metrics_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *AIInventoryRequest) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *AIInventoryRequest) GetSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Since
+	}
+	return nil
+}
+
+func (x *AIInventoryRequest) GetUntil() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Until
+	}
+	return nil
+}
+
+type AIInventoryResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Items         []*InventoryItem       `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AIInventoryResponse) Reset() {
+	*x = AIInventoryResponse{}
+	mi := &file_bloomery_v1_metrics_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AIInventoryResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AIInventoryResponse) ProtoMessage() {}
+
+func (x *AIInventoryResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_metrics_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AIInventoryResponse.ProtoReflect.Descriptor instead.
+func (*AIInventoryResponse) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_metrics_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *AIInventoryResponse) GetItems() []*InventoryItem {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+// InventoryItem is one harness, model, Skill or MCP server a project used.
+type InventoryItem struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Project string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	// harness, model, skill or mcp.
+	Kind string `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	// Harness version, or the Skill bundle or McpServer spec digest.
+	Version string `protobuf:"bytes,4,opt,name=version,proto3" json:"version,omitempty"`
+	// Providers serving a model, as the model gateway reported them.
+	Providers     []string               `protobuf:"bytes,5,rep,name=providers,proto3" json:"providers,omitempty"`
+	Tasks         int64                  `protobuf:"varint,6,opt,name=tasks,proto3" json:"tasks,omitempty"`
+	Runs          int64                  `protobuf:"varint,7,opt,name=runs,proto3" json:"runs,omitempty"`
+	FirstUsed     *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=first_used,json=firstUsed,proto3" json:"first_used,omitempty"`
+	LastUsed      *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=last_used,json=lastUsed,proto3" json:"last_used,omitempty"`
+	Approvals     []*InventoryApproval   `protobuf:"bytes,10,rep,name=approvals,proto3" json:"approvals,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InventoryItem) Reset() {
+	*x = InventoryItem{}
+	mi := &file_bloomery_v1_metrics_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InventoryItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InventoryItem) ProtoMessage() {}
+
+func (x *InventoryItem) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_metrics_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InventoryItem.ProtoReflect.Descriptor instead.
+func (*InventoryItem) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_metrics_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *InventoryItem) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *InventoryItem) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *InventoryItem) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *InventoryItem) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *InventoryItem) GetProviders() []string {
+	if x != nil {
+		return x.Providers
+	}
+	return nil
+}
+
+func (x *InventoryItem) GetTasks() int64 {
+	if x != nil {
+		return x.Tasks
+	}
+	return 0
+}
+
+func (x *InventoryItem) GetRuns() int64 {
+	if x != nil {
+		return x.Runs
+	}
+	return 0
+}
+
+func (x *InventoryItem) GetFirstUsed() *timestamppb.Timestamp {
+	if x != nil {
+		return x.FirstUsed
+	}
+	return nil
+}
+
+func (x *InventoryItem) GetLastUsed() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastUsed
+	}
+	return nil
+}
+
+func (x *InventoryItem) GetApprovals() []*InventoryApproval {
+	if x != nil {
+		return x.Approvals
+	}
+	return nil
+}
+
+type InventoryApproval struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Scope         string                 `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	ApprovedBy    string                 `protobuf:"bytes,2,opt,name=approved_by,json=approvedBy,proto3" json:"approved_by,omitempty"`
+	ApprovedAt    *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=approved_at,json=approvedAt,proto3" json:"approved_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InventoryApproval) Reset() {
+	*x = InventoryApproval{}
+	mi := &file_bloomery_v1_metrics_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InventoryApproval) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InventoryApproval) ProtoMessage() {}
+
+func (x *InventoryApproval) ProtoReflect() protoreflect.Message {
+	mi := &file_bloomery_v1_metrics_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InventoryApproval.ProtoReflect.Descriptor instead.
+func (*InventoryApproval) Descriptor() ([]byte, []int) {
+	return file_bloomery_v1_metrics_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *InventoryApproval) GetScope() string {
+	if x != nil {
+		return x.Scope
+	}
+	return ""
+}
+
+func (x *InventoryApproval) GetApprovedBy() string {
+	if x != nil {
+		return x.ApprovedBy
+	}
+	return ""
+}
+
+func (x *InventoryApproval) GetApprovedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ApprovedAt
+	}
+	return nil
+}
+
 var File_bloomery_v1_metrics_proto protoreflect.FileDescriptor
 
 const file_bloomery_v1_metrics_proto_rawDesc = "" +
@@ -300,9 +585,35 @@ const file_bloomery_v1_metrics_proto_rawDesc = "" +
 	"\x11lead_time_seconds\x18\b \x01(\v2\x18.bloomery.v1.MetricValueR\x0fleadTimeSeconds\x12K\n" +
 	"\x15cost_per_accepted_usd\x18\t \x01(\v2\x18.bloomery.v1.MetricValueR\x12costPerAcceptedUsd\x125\n" +
 	"\tauto_rate\x18\n" +
-	" \x01(\v2\x18.bloomery.v1.MetricValueR\bautoRate2p\n" +
+	" \x01(\v2\x18.bloomery.v1.MetricValueR\bautoRate\"\x92\x01\n" +
+	"\x12AIInventoryRequest\x12\x18\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\x120\n" +
+	"\x05since\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x120\n" +
+	"\x05until\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\"G\n" +
+	"\x13AIInventoryResponse\x120\n" +
+	"\x05items\x18\x01 \x03(\v2\x1a.bloomery.v1.InventoryItemR\x05items\"\xe5\x02\n" +
+	"\rInventoryItem\x12\x18\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\x12\x12\n" +
+	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x12\x18\n" +
+	"\aversion\x18\x04 \x01(\tR\aversion\x12\x1c\n" +
+	"\tproviders\x18\x05 \x03(\tR\tproviders\x12\x14\n" +
+	"\x05tasks\x18\x06 \x01(\x03R\x05tasks\x12\x12\n" +
+	"\x04runs\x18\a \x01(\x03R\x04runs\x129\n" +
+	"\n" +
+	"first_used\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tfirstUsed\x127\n" +
+	"\tlast_used\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\blastUsed\x12<\n" +
+	"\tapprovals\x18\n" +
+	" \x03(\v2\x1e.bloomery.v1.InventoryApprovalR\tapprovals\"\x87\x01\n" +
+	"\x11InventoryApproval\x12\x14\n" +
+	"\x05scope\x18\x01 \x01(\tR\x05scope\x12\x1f\n" +
+	"\vapproved_by\x18\x02 \x01(\tR\n" +
+	"approvedBy\x12;\n" +
+	"\vapproved_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"approvedAt2\xc7\x01\n" +
 	"\x0eMetricsService\x12^\n" +
-	"\x0eProcessMetrics\x12\".bloomery.v1.ProcessMetricsRequest\x1a#.bloomery.v1.ProcessMetricsResponse\"\x03\x90\x02\x01B\xac\x01\n" +
+	"\x0eProcessMetrics\x12\".bloomery.v1.ProcessMetricsRequest\x1a#.bloomery.v1.ProcessMetricsResponse\"\x03\x90\x02\x01\x12U\n" +
+	"\vAIInventory\x12\x1f.bloomery.v1.AIInventoryRequest\x1a .bloomery.v1.AIInventoryResponse\"\x03\x90\x02\x01B\xac\x01\n" +
 	"\x0fcom.bloomery.v1B\fMetricsProtoP\x01Z>github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1;bloomeryv1\xa2\x02\x03BXX\xaa\x02\vBloomery.V1\xca\x02\vBloomery\\V1\xe2\x02\x17Bloomery\\V1\\GPBMetadata\xea\x02\fBloomery::V1b\x06proto3"
 
 var (
@@ -317,29 +628,42 @@ func file_bloomery_v1_metrics_proto_rawDescGZIP() []byte {
 	return file_bloomery_v1_metrics_proto_rawDescData
 }
 
-var file_bloomery_v1_metrics_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_bloomery_v1_metrics_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_bloomery_v1_metrics_proto_goTypes = []any{
 	(*ProcessMetricsRequest)(nil),  // 0: bloomery.v1.ProcessMetricsRequest
 	(*MetricValue)(nil),            // 1: bloomery.v1.MetricValue
 	(*ProcessMetricsResponse)(nil), // 2: bloomery.v1.ProcessMetricsResponse
-	(*timestamppb.Timestamp)(nil),  // 3: google.protobuf.Timestamp
+	(*AIInventoryRequest)(nil),     // 3: bloomery.v1.AIInventoryRequest
+	(*AIInventoryResponse)(nil),    // 4: bloomery.v1.AIInventoryResponse
+	(*InventoryItem)(nil),          // 5: bloomery.v1.InventoryItem
+	(*InventoryApproval)(nil),      // 6: bloomery.v1.InventoryApproval
+	(*timestamppb.Timestamp)(nil),  // 7: google.protobuf.Timestamp
 }
 var file_bloomery_v1_metrics_proto_depIdxs = []int32{
-	3, // 0: bloomery.v1.ProcessMetricsRequest.since:type_name -> google.protobuf.Timestamp
-	3, // 1: bloomery.v1.ProcessMetricsRequest.until:type_name -> google.protobuf.Timestamp
-	1, // 2: bloomery.v1.ProcessMetricsResponse.first_pass_rate:type_name -> bloomery.v1.MetricValue
-	1, // 3: bloomery.v1.ProcessMetricsResponse.rework_avg:type_name -> bloomery.v1.MetricValue
-	1, // 4: bloomery.v1.ProcessMetricsResponse.approval_wait_seconds:type_name -> bloomery.v1.MetricValue
-	1, // 5: bloomery.v1.ProcessMetricsResponse.lead_time_seconds:type_name -> bloomery.v1.MetricValue
-	1, // 6: bloomery.v1.ProcessMetricsResponse.cost_per_accepted_usd:type_name -> bloomery.v1.MetricValue
-	1, // 7: bloomery.v1.ProcessMetricsResponse.auto_rate:type_name -> bloomery.v1.MetricValue
-	0, // 8: bloomery.v1.MetricsService.ProcessMetrics:input_type -> bloomery.v1.ProcessMetricsRequest
-	2, // 9: bloomery.v1.MetricsService.ProcessMetrics:output_type -> bloomery.v1.ProcessMetricsResponse
-	9, // [9:10] is the sub-list for method output_type
-	8, // [8:9] is the sub-list for method input_type
-	8, // [8:8] is the sub-list for extension type_name
-	8, // [8:8] is the sub-list for extension extendee
-	0, // [0:8] is the sub-list for field type_name
+	7,  // 0: bloomery.v1.ProcessMetricsRequest.since:type_name -> google.protobuf.Timestamp
+	7,  // 1: bloomery.v1.ProcessMetricsRequest.until:type_name -> google.protobuf.Timestamp
+	1,  // 2: bloomery.v1.ProcessMetricsResponse.first_pass_rate:type_name -> bloomery.v1.MetricValue
+	1,  // 3: bloomery.v1.ProcessMetricsResponse.rework_avg:type_name -> bloomery.v1.MetricValue
+	1,  // 4: bloomery.v1.ProcessMetricsResponse.approval_wait_seconds:type_name -> bloomery.v1.MetricValue
+	1,  // 5: bloomery.v1.ProcessMetricsResponse.lead_time_seconds:type_name -> bloomery.v1.MetricValue
+	1,  // 6: bloomery.v1.ProcessMetricsResponse.cost_per_accepted_usd:type_name -> bloomery.v1.MetricValue
+	1,  // 7: bloomery.v1.ProcessMetricsResponse.auto_rate:type_name -> bloomery.v1.MetricValue
+	7,  // 8: bloomery.v1.AIInventoryRequest.since:type_name -> google.protobuf.Timestamp
+	7,  // 9: bloomery.v1.AIInventoryRequest.until:type_name -> google.protobuf.Timestamp
+	5,  // 10: bloomery.v1.AIInventoryResponse.items:type_name -> bloomery.v1.InventoryItem
+	7,  // 11: bloomery.v1.InventoryItem.first_used:type_name -> google.protobuf.Timestamp
+	7,  // 12: bloomery.v1.InventoryItem.last_used:type_name -> google.protobuf.Timestamp
+	6,  // 13: bloomery.v1.InventoryItem.approvals:type_name -> bloomery.v1.InventoryApproval
+	7,  // 14: bloomery.v1.InventoryApproval.approved_at:type_name -> google.protobuf.Timestamp
+	0,  // 15: bloomery.v1.MetricsService.ProcessMetrics:input_type -> bloomery.v1.ProcessMetricsRequest
+	3,  // 16: bloomery.v1.MetricsService.AIInventory:input_type -> bloomery.v1.AIInventoryRequest
+	2,  // 17: bloomery.v1.MetricsService.ProcessMetrics:output_type -> bloomery.v1.ProcessMetricsResponse
+	4,  // 18: bloomery.v1.MetricsService.AIInventory:output_type -> bloomery.v1.AIInventoryResponse
+	17, // [17:19] is the sub-list for method output_type
+	15, // [15:17] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_bloomery_v1_metrics_proto_init() }
@@ -353,7 +677,7 @@ func file_bloomery_v1_metrics_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bloomery_v1_metrics_proto_rawDesc), len(file_bloomery_v1_metrics_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

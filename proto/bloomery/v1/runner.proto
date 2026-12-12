@@ -86,6 +86,9 @@ message Lease {
   Credentials credentials = 6;
   // The leasing runner's id, named in its task attestation.
   string runner_id = 7;
+  // The providers the model gateway routes the task's model to, sorted;
+  // the runner signs them into its task attestation (ADR 0049).
+  repeated string model_providers = 8;
 }
 
 message Credentials {

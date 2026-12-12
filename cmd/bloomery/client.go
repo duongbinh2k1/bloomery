@@ -73,6 +73,7 @@ func clientsFor(url, token string) clients {
 		evidence:  bloomeryv1connect.NewEvidenceServiceClient(http.DefaultClient, url, opts...),
 		identity:  bloomeryv1connect.NewIdentityServiceClient(http.DefaultClient, url, opts...),
 		knowledge: bloomeryv1connect.NewKnowledgeServiceClient(http.DefaultClient, url, opts...),
+		metrics:   bloomeryv1connect.NewMetricsServiceClient(http.DefaultClient, url, opts...),
 		auth:      bloomeryv1connect.NewAuthServiceClient(http.DefaultClient, url, opts...),
 	}
 }
@@ -109,6 +110,7 @@ type clients struct {
 	evidence  bloomeryv1connect.EvidenceServiceClient
 	identity  bloomeryv1connect.IdentityServiceClient
 	knowledge bloomeryv1connect.KnowledgeServiceClient
+	metrics   bloomeryv1connect.MetricsServiceClient
 	auth      bloomeryv1connect.AuthServiceClient
 }
 

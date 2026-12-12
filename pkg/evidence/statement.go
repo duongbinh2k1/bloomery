@@ -90,11 +90,17 @@ type TaskPredicate struct {
 	Harness       string `json:"harness,omitempty"`
 	HarnessVer    string `json:"harnessVersion,omitempty"`
 	Model         string `json:"model,omitempty"`
+	// ModelProviders are the providers the model gateway routes Model to,
+	// as it reported them when the task was leased (ADR 0049).
+	ModelProviders []string `json:"modelProviders,omitempty"`
 	// Skills are the skill bundles installed for the agent (ADR 0025).
 	Skills []SkillRef `json:"skills,omitempty"`
 	// Knowledge lists the documents whose passages the runner gave the
 	// agent (ADR 0026).
 	Knowledge []KnowledgeRef `json:"knowledge,omitempty"`
+	// McpServers are the MCP servers the agent was given, by spec digest
+	// (ADR 0049).
+	McpServers []McpServerRef `json:"mcpServers,omitempty"`
 	// MCP counts the agent's tool calls through the runner's MCP gateway.
 	MCP        []MCPCalls     `json:"mcp,omitempty"`
 	Attempts   int            `json:"attempts"`
@@ -146,6 +152,13 @@ type Changes struct {
 
 // SkillRef names an installed skill bundle by digest ("sha256:<hex>").
 type SkillRef struct {
+	Name   string `json:"name"`
+	Digest string `json:"digest"`
+}
+
+// McpServerRef names an MCP server by the digest of its spec
+// ("sha256:<hex>", resource.McpServerSpec.Digest).
+type McpServerRef struct {
 	Name   string `json:"name"`
 	Digest string `json:"digest"`
 }

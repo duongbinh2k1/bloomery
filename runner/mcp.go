@@ -16,6 +16,8 @@ type mcpRef struct {
 	URL       string            `json:"url"`
 	Command   []string          `json:"command"`
 	ToolPins  map[string]string `json:"toolPins"`
+	// Digest is the McpServer spec digest the run snapshot froze (ADR 0049).
+	Digest string `json:"digest"`
 }
 
 // routeMCP registers the task's http MCP servers with the gateway, with
