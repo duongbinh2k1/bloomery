@@ -370,6 +370,46 @@ func TestReconcile(t *testing.T) {
 				require.Contains(t, tr.Error.Message, "tracker")
 				require.Empty(t, d.EnqueueTasks)
 			}},
+		{name: "unplaced tasks run in the default pool",
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				task := d.EnqueueTasks[0]
+				require.Equal(t, api.DefaultRunnerPool, task.Pool)
+				require.Empty(t, task.ReqLabels)
+				require.Equal(t, map[string]any{"pool": "default", "labels": []any{}}, task.JobSpec["runner"])
+			}},
+		{name: "the node's pool overrides the project's; labels add up with the policy's",
+			snap: func(s *Snapshot) {
+				s.RunsOn = &api.RunsOn{Pool: "eu", Labels: []string{"linux"}}
+				n := s.Spec.Nodes["build"]
+				n.RunsOn = &api.RunsOn{Pool: "eu-gpu", Labels: []string{"gpu", "linux"}}
+				s.Spec.Nodes["build"] = n
+				withPolicy(map[string]any{"runner": map[string]any{"requiredLabels": []any{"fips"}, "allowedPools": []any{"eu", "eu-gpu"}}})(s)
+			},
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n5", "build", 1, api.NodeScript, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				task := d.EnqueueTasks[0]
+				require.Equal(t, "eu-gpu", task.Pool)
+				require.Equal(t, []string{"fips", "gpu", "linux"}, task.ReqLabels)
+				require.Equal(t, map[string]any{"pool": "eu-gpu", "labels": []any{"fips", "gpu", "linux"}}, task.JobSpec["runner"])
+			}},
+		{name: "a pool outside runner.allowedPools fails the node",
+			snap: func(s *Snapshot) {
+				withPolicy(map[string]any{"runner": map[string]any{"allowedPools": []any{"eu"}}})(s)
+			},
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				tr := onlyTransition(t, d, "n1", NodeFailed)
+				require.Equal(t, ErrCodeRunnerPoolNotAllowed, tr.Error.Code)
+				require.Contains(t, tr.Error.Message, `"default"`)
+				require.Empty(t, d.EnqueueTasks)
+			}},
+		{name: "action tasks carry no placement",
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n6", "notify", 1, api.NodeAction, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				require.NotContains(t, d.EnqueueTasks[0].JobSpec, "runner")
+				require.Empty(t, d.EnqueueTasks[0].Pool, "Apply queues it in the default pool, where the server takes it")
+			}},
 		{name: "lessons the node allows go into the JobSpec",
 			snap: func(s *Snapshot) {
 				n := s.Spec.Nodes["design"]

@@ -174,6 +174,8 @@ type Snapshot struct {
 	// UntrustedInputs names the inputs rendered from text written outside
 	// the organization (runs from issues and tickets), sorted.
 	UntrustedInputs []string `json:"untrustedInputs,omitempty"`
+	// RunsOn is the project's placement of its runner tasks (ADR 0042).
+	RunsOn *api.RunsOn `json:"runsOn,omitempty"`
 }
 
 // RepoSnapshot is the repository a run works on.
@@ -250,6 +252,9 @@ type Task struct {
 	Commit     string
 	Branch     string
 	FinishedAt time.Time
+	// Pool and ReqLabels say where the task runs (ADR 0042).
+	Pool      string
+	ReqLabels []string
 }
 
 // Approval is one person's decision on a human node.
@@ -329,6 +334,10 @@ type TaskSpec struct {
 	// task (DESIGN §12.2); ReqIsolation is a sandbox.Isolation rank.
 	ReqHarness   string
 	ReqIsolation int
+	// Pool and ReqLabels place the task (ADR 0042): a runner of Pool that
+	// declares every label. Empty Pool means the default pool.
+	Pool      string
+	ReqLabels []string
 }
 
 // SignalConsumption marks a signal as consumed by a node.

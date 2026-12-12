@@ -108,7 +108,7 @@ UPDATE tasks SET status = $1, result = $2, error = $3,
     cost_usd = $4, complete_key = $5, finished_at = $6,
     lease_expires_at = NULL, version = version + 1
 WHERE id = $7 AND lease_id = $8 AND status IN ('leased', 'running')
-RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id
+RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id, req_labels
 `
 
 type CompleteTaskParams struct {
@@ -160,6 +160,7 @@ func (q *Queries) CompleteTask(ctx context.Context, arg CompleteTaskParams) (Tas
 		&i.LeaseID,
 		&i.CompleteKey,
 		&i.GatewayKeyID,
+		&i.ReqLabels,
 	)
 	return i, err
 }
@@ -220,7 +221,7 @@ const heartbeatTask = `-- name: HeartbeatTask :one
 UPDATE tasks SET lease_expires_at = $1, status = 'running', version = version + 1
 WHERE id = $2 AND lease_id = $3 AND status IN ('leased', 'running')
   AND lease_expires_at > $4
-RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id
+RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id, req_labels
 `
 
 type HeartbeatTaskParams struct {
@@ -265,6 +266,7 @@ func (q *Queries) HeartbeatTask(ctx context.Context, arg HeartbeatTaskParams) (T
 		&i.LeaseID,
 		&i.CompleteKey,
 		&i.GatewayKeyID,
+		&i.ReqLabels,
 	)
 	return i, err
 }
@@ -449,7 +451,7 @@ UPDATE tasks SET status = 'leased', runner_id = $1, lease_id = $2,
     lease_expires_at = $3, started_at = COALESCE(started_at, $4),
     version = version + 1
 WHERE id = $5 AND status = 'queued'
-RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id
+RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id, req_labels
 `
 
 type LeaseTaskParams struct {
@@ -495,6 +497,7 @@ func (q *Queries) LeaseTask(ctx context.Context, arg LeaseTaskParams) (Task, err
 		&i.LeaseID,
 		&i.CompleteKey,
 		&i.GatewayKeyID,
+		&i.ReqLabels,
 	)
 	return i, err
 }
@@ -668,7 +671,8 @@ SELECT id, run_id FROM tasks
 WHERE status = 'queued' AND pool = $1 AND kind = ANY($2::text[])
   AND (req_harness = '' OR req_harness = ANY($3::text[]))
   AND req_isolation <= $4
-  AND NOT (id = ANY($5::uuid[]))
+  AND req_labels <@ $5::text[]
+  AND NOT (id = ANY($6::uuid[]))
 ORDER BY created_at, id
 LIMIT 1
 FOR UPDATE SKIP LOCKED
@@ -679,6 +683,7 @@ type NextQueuedTaskParams struct {
 	Kinds         []string
 	Harnesses     []string
 	IsolationRank int32
+	Labels        []string
 	Skip          []pgtype.UUID
 }
 
@@ -695,6 +700,7 @@ func (q *Queries) NextQueuedTask(ctx context.Context, arg NextQueuedTaskParams) 
 		arg.Kinds,
 		arg.Harnesses,
 		arg.IsolationRank,
+		arg.Labels,
 		arg.Skip,
 	)
 	var i NextQueuedTaskRow

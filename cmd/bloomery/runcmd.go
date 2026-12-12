@@ -259,10 +259,21 @@ func printRun(w io.Writer, r *bloomeryv1.Run, output string) error {
 			detail = n.GetError().GetMessage()
 		case n.GetFeedback() != "":
 			detail = "feedback: " + strings.ReplaceAll(n.GetFeedback(), "\n", " / ")
+		case n.GetQueuedOn() != nil:
+			detail = waitingFor(n.GetQueuedOn())
 		}
 		_, _ = fmt.Fprintf(tw, "%s\t%d\t%s\t%s\t%s\n", nodeName(n), n.GetVisit(), n.GetType(), n.GetStatus(), detail)
 	}
 	return tw.Flush()
+}
+
+// waitingFor says which runner a queued task waits for (ADR 0042).
+func waitingFor(p *bloomeryv1.RunnerPlacement) string {
+	s := "waiting for a runner in pool " + p.GetPool()
+	if l := p.GetLabels(); len(l) > 0 {
+		s += " with labels " + strings.Join(l, ", ")
+	}
+	return s
 }
 
 // nodeName is the node key, with [index] for a foreach child.
@@ -279,6 +290,9 @@ func runJSON(r *bloomeryv1.Run) map[string]any {
 	for _, n := range r.GetNodes() {
 		node := map[string]any{"id": n.GetId(), "key": n.GetKey(), "visit": n.GetVisit(), "type": n.GetType(),
 			"status": n.GetStatus(), "feedback": n.GetFeedback(), "outputs": n.GetOutputs().AsMap()}
+		if q := n.GetQueuedOn(); q != nil {
+			node["queuedOn"] = map[string]any{"pool": q.GetPool(), "labels": q.GetLabels()}
+		}
 		if e := n.GetError(); e != nil {
 			node["error"] = map[string]any{"code": e.GetCode(), "message": e.GetMessage()}
 		}

@@ -58,13 +58,13 @@ func newRunnersCmd() *cobra.Command {
 			return rpcError("runners list", err)
 		}
 		tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
-		_, _ = fmt.Fprintln(tw, "ID\tNAME\tPOOL\tISOLATION\tHARNESSES\tLAST SEEN\tSTATE")
+		_, _ = fmt.Fprintln(tw, "ID\tNAME\tPOOL\tLABELS\tISOLATION\tHARNESSES\tLAST SEEN\tSTATE")
 		for _, r := range resp.Msg.GetRunners() {
 			state := "active"
 			if r.GetRevoked() {
 				state = "revoked"
 			}
-			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.GetId(), r.GetName(), r.GetPool(), r.GetIsolation(),
+			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.GetId(), r.GetName(), r.GetPool(), strings.Join(r.GetLabels(), ","), r.GetIsolation(),
 				strings.Join(r.GetHarnesses(), ","), r.GetLastSeenAt().AsTime().Format(time.RFC3339), state)
 		}
 		return tw.Flush()

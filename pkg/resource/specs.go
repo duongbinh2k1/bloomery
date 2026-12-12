@@ -49,6 +49,8 @@ type ProjectSpec struct {
 	// Tracker is the issue tracker whose tickets start the project's
 	// workflows and show their runs (ADR 0039).
 	Tracker *ProjectTracker `json:"tracker,omitempty"`
+	// RunsOn places the project's runner tasks (ADR 0042).
+	RunsOn *RunsOn `json:"runsOn,omitempty"`
 }
 
 // ProjectTracker names the tracker project a Bloomery project takes
@@ -249,6 +251,9 @@ type Node struct {
 	// RunBy is the job role allowed to trigger or re-run the node.
 	RunBy  string      `json:"runBy,omitempty"`
 	Policy *PolicyBody `json:"policy,omitempty" jsonschema:"description=Node policy layer"`
+	// RunsOn places the node's tasks: agent, script, and a foreach's
+	// integrate task (ADR 0042).
+	RunsOn *RunsOn `json:"runsOn,omitempty"`
 
 	// agent
 	Agent    string   `json:"agent,omitempty" jsonschema:"description=AgentProfile name"`
@@ -425,10 +430,23 @@ type SeedData struct {
 	Port     int               `json:"port,omitempty" jsonschema:"minimum=1,maximum=65535,description=default: guessed from well-known images"`
 }
 
-// RunnerPoolSpec groups runners and says who may use them.
+// RunnerPoolSpec names a pool of runners and says which projects may use
+// it (ADR 0042). Runners join a pool with a join token an org-admin made.
 type RunnerPoolSpec struct {
-	Labels          []string `json:"labels,omitempty"`
-	AllowedProjects []string `json:"allowedProjects,omitempty" jsonschema:"description=empty means every project in scope"`
+	AllowedProjects []string `json:"allowedProjects,omitempty" jsonschema:"description=projects under the pool's scope that may use it; empty means all of them"`
+}
+
+// DefaultRunnerPool always exists; tasks run there unless runsOn says
+// otherwise. A RunnerPool of that name narrows who may use it.
+const DefaultRunnerPool = "default"
+
+// RunsOn places a project's or a node's tasks (ADR 0042).
+type RunsOn struct {
+	// Pool is a RunnerPool name; a node's overrides its project's.
+	Pool string `json:"pool,omitempty" jsonschema:"maxLength=63,pattern=^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"`
+	// Labels must all be declared by the runner (gpu, arm64); they pick
+	// capabilities and are never a security boundary.
+	Labels []string `json:"labels,omitempty" jsonschema:"uniqueItems=true"`
 }
 
 // SkillSpec references an Agent Skills directory.

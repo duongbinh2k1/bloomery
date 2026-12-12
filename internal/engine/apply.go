@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -16,6 +17,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/audit"
 	"github.com/duongbinh2k1/bloomery/internal/outbox"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 	"github.com/duongbinh2k1/bloomery/pkg/telemetry"
 )
 
@@ -169,6 +171,7 @@ func enqueueTask(ctx context.Context, q *db.Queries, runID pgtype.UUID, t TaskSp
 		ID: id, NodeID: mustID(t.NodeID), RunID: runID, Kind: t.Kind, Jobspec: canon, JobspecDigest: digest,
 		Attempt: int32(t.Attempt), IdempotencyKey: t.IdempotencyKey, CreatedAt: ts(now),
 		ReqHarness: t.ReqHarness, ReqIsolation: int32(t.ReqIsolation),
+		Pool: cmp.Or(t.Pool, api.DefaultRunnerPool), ReqLabels: nonNil(t.ReqLabels),
 	})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) { // ErrNoRows: the task already exists (idempotent)
 		return fmt.Errorf("enqueue task %s: %w", t.IdempotencyKey, err)

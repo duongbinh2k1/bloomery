@@ -8,6 +8,14 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Runner pools and placement (ADR 0042): `runsOn: {pool, labels}` on a
+  project or an agent, script or foreach node places its tasks; a runner
+  takes a task only from its own pool and when it declares every label.
+  `RunnerPool` resources say which projects may use a pool, a join token
+  must name an existing pool, and runs that would use a pool they may not
+  are refused. Policy `runner.allowedPools` and `runner.requiredLabels`
+  constrain placement. A node waiting for a runner shows the pool and
+  labels it waits for.
 - Runs started from untrusted content (ADR 0041): every run records its
   source (`manual`, `schedule`, `issue`, `tracker`) in its snapshot, audit
   entry, API and run attestation. A Policy's `whenStartedBy.<source>` adds
@@ -130,6 +138,8 @@ and may change between minor versions.
   taken together per commit (`ciWorkflows` narrows them).
 
 ### Changed
+- `RunnerPool.spec.labels` is removed (ADR 0042): it was never read, and
+  runners declare their own labels. Remove it from RunnerPool manifests.
 - Plugin factories take `(ctx, cfg, host plugin.Host)`; plugins read
   their secrets through `host` at each use (ADR 0038). Out-of-process
   plugins rebuild against the new `grpcadapter.Serve` signature; the wire

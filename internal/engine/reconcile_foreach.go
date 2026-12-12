@@ -51,9 +51,17 @@ func (b *builder) stepForeach(n Node, spec api.Node) error {
 	}
 	t, ok := b.latestTask(n.ID)
 	if !ok {
+		place, e := b.placement(spec, policyView(b.snap.Policy.Values))
+		if e != nil {
+			b.failNode(n, e)
+			return nil
+		}
+		job := b.integrateJob(n, spec, kids)
+		job["runner"] = place.section()
 		b.d.EnqueueTasks = append(b.d.EnqueueTasks, TaskSpec{
 			NodeID: n.ID, Kind: TaskKindIntegrate, Attempt: 1,
-			IdempotencyKey: fmt.Sprintf("%s/%s/integrate/1", b.st.Run.ID, n.ID), JobSpec: b.integrateJob(n, spec, kids),
+			IdempotencyKey: fmt.Sprintf("%s/%s/integrate/1", b.st.Run.ID, n.ID), JobSpec: job,
+			Pool: place.pool, ReqLabels: place.labels,
 		})
 		return nil
 	}

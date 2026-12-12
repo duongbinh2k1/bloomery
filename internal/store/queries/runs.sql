@@ -61,8 +61,8 @@ RETURNING *;
 
 -- name: InsertTask :one
 INSERT INTO tasks (id, node_id, run_id, kind, status, jobspec, jobspec_digest, attempt, idempotency_key,
-                   created_at, req_harness, req_isolation)
-VALUES ($1, $2, $3, $4, 'queued', $5, $6, $7, $8, $9, $10, $11)
+                   created_at, req_harness, req_isolation, pool, req_labels)
+VALUES ($1, $2, $3, $4, 'queued', $5, $6, $7, $8, $9, $10, $11, $12, $13)
 ON CONFLICT (idempotency_key) DO NOTHING
 RETURNING *;
 

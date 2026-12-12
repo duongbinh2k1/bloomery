@@ -70,6 +70,7 @@ which a `wait` node can require.
 | Revocable | `TestJoinTokens` *(int)* (revoked credential is rejected) |
 | Lease and digest checked by the server | see "Agent forges evidence"; `TestExpiredLeaseIsReleasedToAnotherRunner` *(int)* |
 | A crashed runner does not keep work | `cmd/bloomery`: `TestRunnerCrashReleasesTask` *(int)* |
+| A runner only gets tasks of its admin-assigned pool; pools say which projects may use them; labels never grant access (ADR 0042) | `internal/runnerapi`: `TestLeaseHonoursPoolsAndLabels` *(int)*; `internal/engine`: reconcile cases on runner placement |
 
 ### Runaway cost
 

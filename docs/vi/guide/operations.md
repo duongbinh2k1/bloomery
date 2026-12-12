@@ -482,6 +482,52 @@ ngắn, không cần xoay.
 --file new.yaml`, hoặc sửa file) rồi khởi động lại. Với OIDC: thu hồi API
 token cá nhân qua `AuthService.RevokeAPIToken`.
 
+## Runner pool
+
+Mặc định mọi runner tham gia pool `default` và nhận mọi task. Muốn giữ code
+của một project trên runner trong mạng riêng của nó, hoặc đưa một số task
+sang máy có GPU, hãy dùng pool và nhãn (ADR 0042):
+
+```yaml
+kind: RunnerPool
+metadata: {name: eu-private, scope: unit/payments}
+spec:
+  allowedProjects: [core-gl]     # không bắt buộc: nếu bỏ trống thì mọi project trong unit
+---
+kind: Project
+metadata: {name: core-gl, scope: unit/payments}
+spec:
+  runsOn: {pool: eu-private}     # mọi task agent và script của project
+---
+kind: Workflow
+spec:
+  nodes:
+    train:
+      type: agent
+      runsOn: {labels: [gpu]}    # cần thêm runner có khai nhãn gpu
+```
+
+Cho runner tham gia pool bằng token tạo riêng cho pool đó:
+
+```bash
+bloomery runner-token create --pool eu-private
+```
+
+và khai nhãn của runner trong `runner.yaml` (`labels: [gpu, linux]`).
+
+- **Pool là ranh giới.** Chỉ org-admin tạo được join token, và runner
+  không tự đổi được pool. Run bị từ chối nếu một pool nó sẽ dùng không tồn
+  tại hoặc không cho phép project đó.
+- **Nhãn chỉ để chọn máy.** Runner tự khai nhãn của mình, nên đừng dựa vào
+  nhãn để giữ code ở một nơi nào đó.
+- **Chính sách.** `runner.allowedPools` giới hạn các pool cho task của một
+  unit hoặc project (task ở pool khác thất bại với
+  `runner_pool_not_allowed`), còn `runner.requiredLabels` thêm nhãn cho mọi
+  task.
+- **Task không ai nhận** sẽ nằm chờ. `bloomery run get` hiện
+  `waiting for a runner in pool eu-private with labels gpu`; xem
+  `bloomery runners list` để tìm runner có đúng pool và nhãn đó.
+
 ## Thu hồi runner
 
 Khi host chạy runner bị xâm nhập hoặc ngừng dùng:

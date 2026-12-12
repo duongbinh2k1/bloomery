@@ -416,6 +416,7 @@ type Task struct {
 	LeaseID        pgtype.UUID
 	CompleteKey    pgtype.Text
 	GatewayKeyID   pgtype.Text
+	ReqLabels      []string
 }
 
 type TaskLog struct {

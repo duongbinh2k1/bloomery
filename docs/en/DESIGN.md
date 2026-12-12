@@ -189,7 +189,7 @@ spec: { ... }
 | `AgentProfile` | org/unit/project | Harness + model + tools + MCP servers + skill references |
 | `SandboxTemplate` | org/unit/project | Image or snapshot, resources, isolation level, caches |
 | `DataPlan` | project | Data plan for the sandbox (section 14) |
-| `RunnerPool` | org/unit | Group of runners, labels, who may use it |
+| `RunnerPool` | org/unit | A pool of runners and which projects may use it; names unique in the organization (ADR 0042) |
 | `Skill` | org/unit/project | Reference to an Agent Skills directory (SKILL.md) packaged as OCI or in git |
 | `McpServer` | org/unit/project | Declares an allowed MCP server |
 | `Webhook` | org/unit/project | Event subscription |
@@ -573,7 +573,7 @@ for field in effective.mandatory:
 
 ### 10.4 Policy fields in v0.1
 
-`agent.allowedHarnesses`, `agent.allowedTools`, `agent.maxTurns`, `models.allowed`, `task.timeoutMinutes`, `verify.required`, `verify.maxFixRounds`, `verify.requiredChecks`, `verify.protectedPaths` (superset), `verify.onProtectedChange` (ordered `review` < `fail`; unset means `fail`), `verify.protectedReviewRoles` (superset; ADR 0040), `budget.runUsdMax`, `budget.nodeUsdMax`, `approval.requiredForNodeTypes`, `approval.minApprovers`, `approval.separationOfDuties`, `sandbox.minIsolation`, `sandbox.egressAllow`, `evidence.required`, `artifacts.required`, `mcp.allowedServers`, `skills.allowed`, `skills.required`, `skills.maxRiskTier`, `skills.maxActive` (default 20), `knowledge.allowedSources` (subset), `knowledge.maxClassification` (ordered, `public` the strictest: a lower layer may only lower it), `knowledge.requirePinned` (stickyTrue: no on-demand search).
+`agent.allowedHarnesses`, `agent.allowedTools`, `agent.maxTurns`, `models.allowed`, `task.timeoutMinutes`, `verify.required`, `verify.maxFixRounds`, `verify.requiredChecks`, `verify.protectedPaths` (superset), `verify.onProtectedChange` (ordered `review` < `fail`; unset means `fail`), `verify.protectedReviewRoles` (superset; ADR 0040), `budget.runUsdMax`, `budget.nodeUsdMax`, `approval.requiredForNodeTypes`, `approval.minApprovers`, `approval.separationOfDuties`, `sandbox.minIsolation`, `sandbox.egressAllow`, `evidence.required`, `artifacts.required`, `mcp.allowedServers`, `skills.allowed`, `skills.required`, `skills.maxRiskTier`, `skills.maxActive` (default 20), `knowledge.allowedSources` (subset), `knowledge.maxClassification` (ordered, `public` the strictest: a lower layer may only lower it), `knowledge.requirePinned` (stickyTrue: no on-demand search), `runner.allowedPools` (subset), `runner.requiredLabels` (superset; ADR 0042).
 
 ---
 
@@ -615,10 +615,10 @@ Rules:
 
 ### 12.1 Registration
 
-1. An org-admin creates a join token (`AdminService.CreateJoinToken`, CLI `bloomery runner-token create`): single-use, valid 1 hour by default and at most 7 days. The server stores only its sha256.
+1. An org-admin creates a join token (`AdminService.CreateJoinToken`, CLI `bloomery runner-token create`): single-use, valid 1 hour by default and at most 7 days. The server stores only its sha256. It names the pool its runner joins (`--pool`): `default`, or a `RunnerPool` that exists (ADR 0042). The runner cannot choose or change its pool.
 2. The runner generates an Ed25519 key pair and stores the private key **outside every directory mounted into a sandbox**, with file mode 0600.
 3. The runner calls `Register(joinToken, name, publicKey, labels, capabilities)` and receives a runner credential (`blr_…`, shown once, stored as sha256). Every other `RunnerService` call sends it as `Authorization: Bearer`; user tokens are not accepted there. `RevokeRunner` invalidates it.
-4. **Capabilities** include: available harnesses (and versions), sandbox providers with isolation levels, CPU architecture, free-form labels (`java`, `maven`, `gpu`…).
+4. **Capabilities** include: available harnesses (and versions), sandbox providers with isolation levels, CPU architecture, free-form labels (`java`, `maven`, `gpu`…). The runner declares its labels itself, so they pick capabilities and are never a security boundary; the pool is the boundary.
 
 ### 12.2 Lease (long-poll, outbound-only from the runner)
 
@@ -630,7 +630,7 @@ UploadArtifact(taskId, leaseId, path, sha256, bytes)
 CompleteTask(taskId, leaseId, digest, result, attestation, idempotencyKey)
 ```
 
-- The server picks tasks with `FOR UPDATE SKIP LOCKED`, requiring that the runner's capabilities satisfy `task.requirements` (harness, `minIsolation`; labels later) and that the runner belongs to the task's pool (v0.1: one implicit pool, `default`). It then takes the run lock **without waiting**; a run busy in a reconcile is skipped this round, so leasing never deadlocks with the engine (ADR 0010).
+- The server picks tasks with `FOR UPDATE SKIP LOCKED`, requiring that the runner's capabilities satisfy `task.requirements` (harness, `minIsolation`, every label in `tasks.req_labels`) and that the runner belongs to the task's pool (`tasks.pool`). **As built (ADR 0042):** a task of an agent or script node runs in the node's `runsOn.pool`, else `Project.spec.runsOn.pool`, else `default`; a foreach's integrate task uses the foreach node's. Its required labels are the union of the project's and the node's `runsOn.labels` and policy `runner.requiredLabels`; a pool outside policy `runner.allowedPools` fails the node with `runner_pool_not_allowed`. When a run starts, every pool its tasks would use must exist (or be `default`) and let the project use it: a `RunnerPool` at org or at a unit above the project, listing it in `allowedProjects` when that is set (a `RunnerPool` named `default` narrows the default pool). Action tasks stay on the server. A node whose task waits for a runner shows the pool and labels (`NodeInstance.queued_on`). It then takes the run lock **without waiting**; a run busy in a reconcile is skipped this round, so leasing never deadlocks with the engine (ADR 0010).
 - Every lease gets a fresh `leaseId`. `Heartbeat`, `StreamLogs`, `UploadArtifact` and `CompleteTask` must present it. When the lease is gone (expired and handed to another runner, task canceled) they fail with `FAILED_PRECONDITION` and the runner stops.
 - The JobSpec is sent as RFC 8785 canonical JSON, so the runner can check the digest. Short-lived credentials (the SCM token) are issued after the lease commits and are not part of the digest.
 - On `CompleteTask` the server re-checks everything: the task is held by this runner under this `leaseId`, the lease is live, the digest matches the JobSpec, every artifact named in the result was uploaded with the stated sha256 and size. A retry with the same `leaseId` and idempotency key returns the recorded status.
@@ -648,6 +648,7 @@ CompleteTask(taskId, leaseId, digest, result, attestation, idempotencyKey)
   "sandbox": {"template": "java-17@sha256:…", "minIsolation": "container",
               "egressAllow": ["gateway.internal:443", "gitlab.internal:443"]},
   "dataPlan": {"mode": "seed", "ref": "…"},
+  "runner": {"pool": "eu-private", "labels": ["gpu"]},
   "knowledge": {"queries": [{"query": "refund rules", "sources": ["payments-docs"], "k": 8}],
                 "search": {"sources": ["payments-docs"], "maxCalls": 20}},
   "lessons": {"max": 3, "appliesTo": ["project", "unit"]},
@@ -1414,6 +1415,7 @@ Recorded in `docs/adr/NNNN-<name>.md` using the template: Context, Decision, Con
 | 0039 | Issue trackers |
 | 0040 | Protected paths from policy, with review instead of failure |
 | 0041 | Runs started from untrusted content |
+| 0042 | Runner pools and placement |
 
 ---
 

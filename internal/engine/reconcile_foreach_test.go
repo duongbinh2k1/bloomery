@@ -97,6 +97,8 @@ func TestReconcileForeach(t *testing.T) {
 				require.Equal(t, []any{ChildBranch("run/r1", "fan", 1, 0), ChildBranch("run/r1", "fan", 1, 1)}, in["branches"])
 				require.Equal(t, "fail", in["onConflict"])
 				require.Equal(t, "run/r1", task.JobSpec["repo"].(map[string]any)["pushRef"])
+				require.Equal(t, api.DefaultRunnerPool, task.Pool)
+				require.Equal(t, map[string]any{"pool": "default", "labels": []any{}}, task.JobSpec["runner"])
 			}},
 		{name: "integrated: foreach succeeds with the children's outputs", state: RunState{Run: runWithStories(2),
 			Nodes: []Node{fanRunning(2),

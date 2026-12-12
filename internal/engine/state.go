@@ -207,7 +207,7 @@ func taskFromRow(t db.Task) (Task, error) {
 	}
 	return Task{ID: idString(t.ID), NodeID: idString(t.NodeID), Kind: t.Kind, Status: TaskStatus(t.Status),
 		Attempt: int(t.Attempt), Outputs: res.Outputs, Error: terr, ProtectedReview: res.ProtectedReview,
-		Commit: res.Commit, Branch: res.Branch, FinishedAt: t.FinishedAt.Time}, nil
+		Commit: res.Commit, Branch: res.Branch, FinishedAt: t.FinishedAt.Time, Pool: t.Pool, ReqLabels: t.ReqLabels}, nil
 }
 
 // isNoRows reports a missing row.

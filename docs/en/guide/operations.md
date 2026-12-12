@@ -495,6 +495,52 @@ short-lived and need no rotation.
 init --file new.yaml`, or edit the file) and restart. With OIDC, personal
 API tokens are revoked through `AuthService.RevokeAPIToken`.
 
+## Runner pools
+
+By default every runner joins pool `default` and takes any task. To keep
+a project's code on runners inside its own network, or send some tasks to
+machines with a GPU, use pools and labels (ADR 0042):
+
+```yaml
+kind: RunnerPool
+metadata: {name: eu-private, scope: unit/payments}
+spec:
+  allowedProjects: [core-gl]     # optional: else every project under the unit
+---
+kind: Project
+metadata: {name: core-gl, scope: unit/payments}
+spec:
+  runsOn: {pool: eu-private}     # every agent and script task of the project
+---
+kind: Workflow
+spec:
+  nodes:
+    train:
+      type: agent
+      runsOn: {labels: [gpu]}    # also needs a runner that declares gpu
+```
+
+Join runners to the pool with a token made for it:
+
+```bash
+bloomery runner-token create --pool eu-private
+```
+
+and list their labels in `runner.yaml` (`labels: [gpu, linux]`).
+
+- **Pools are the boundary.** Only an org-admin can make a join token,
+  and the runner cannot change its pool. A run is refused when a pool it
+  would use does not exist or does not allow the project.
+- **Labels only pick machines.** A runner declares its own labels, so
+  never rely on them to keep code somewhere.
+- **Policy.** `runner.allowedPools` limits the pools of a unit's or a
+  project's tasks (a task in another pool fails with
+  `runner_pool_not_allowed`), and `runner.requiredLabels` adds labels to
+  every task.
+- **A task nobody takes** stays queued. `bloomery run get` shows
+  `waiting for a runner in pool eu-private with labels gpu`; check
+  `bloomery runners list` for a runner with that pool and those labels.
+
 ## Revoking a runner
 
 If a runner host is compromised or retired:

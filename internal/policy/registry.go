@@ -161,6 +161,8 @@ func DefaultFields() []Field {
 		{Path: "evidence.required", Op: StickyTrue, Type: TypeBool},
 		{Path: "artifacts.required", Op: Superset, Type: TypeStringList},
 		{Path: "mcp.allowedServers", Op: Subset, Type: TypeStringList},
+		{Path: "runner.allowedPools", Op: Subset, Type: TypeStringList},
+		{Path: "runner.requiredLabels", Op: Superset, Type: TypeStringList},
 		{Path: "skills.allowed", Op: Subset, Type: TypeStringList},
 		{Path: "skills.required", Op: Superset, Type: TypeStringList},
 		{Path: "skills.maxRiskTier", Op: Ceiling, Type: TypeInt},

@@ -53,7 +53,7 @@ func TestProcessMetrics(t *testing.T) {
 	node := mustUUID(v.State.Nodes[0].ID)
 	task, err := q.InsertTask(ctx, db.InsertTaskParams{ID: mustUUID("00000000-0000-0000-0000-0000000000aa"), NodeID: node, RunID: v.Row.ID,
 		Kind: "action", Jobspec: []byte("{}"), JobspecDigest: make([]byte, 32), Attempt: 1, IdempotencyKey: "metrics-test",
-		CreatedAt: pgtype.Timestamptz{Time: time.Now(), Valid: true}})
+		CreatedAt: pgtype.Timestamptz{Time: time.Now(), Valid: true}, Pool: "default", ReqLabels: []string{}})
 	require.NoError(t, err)
 	_, err = q.InsertMergeRequest(ctx, db.InsertMergeRequestParams{RunID: v.Row.ID, NodeID: node, TaskID: task.ID, Provider: "local",
 		ExternalID: "1", Url: "local://1", SourceBranch: v.Row.Branch, TargetBranch: "main", SourceSha: "abc",

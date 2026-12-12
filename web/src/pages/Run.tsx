@@ -178,6 +178,7 @@ function NodePanel({ nodes, nodeKey }: { nodes: NodeInstance[]; nodeKey: string 
         <Fact k="Cost" v={<span className="mono">{n.costUsd ? usd(n.costUsd) : "—"}</span>} />
       </dl>
       {n.feedback && <p className="feedback">{n.feedback}</p>}
+      {n.queuedOn && <p className="hint">{waitingFor(n.queuedOn)}</p>}
       {n.error && (
         <div className="error">
           <strong>{n.error.code}</strong> {n.error.message}
@@ -206,6 +207,11 @@ function NodePanel({ nodes, nodeKey }: { nodes: NodeInstance[]; nodeKey: string 
       )}
     </section>
   );
+}
+
+/** Which runner a queued task waits for (ADR 0042). */
+function waitingFor(p: { pool: string; labels: string[] }): string {
+  return `Waiting for a runner in pool ${p.pool}` + (p.labels.length > 0 ? ` with labels ${p.labels.join(", ")}` : "");
 }
 
 function Fact({ k, v }: { k: string; v: React.ReactNode }) {
@@ -257,6 +263,7 @@ function NodesTab({ nodes, selected }: { nodes: NodeInstance[]; selected?: strin
               {n.visit > 1 && <span className="note"> v{n.visit}</span>}
               {n.itemIndex !== undefined && <span className="note"> item {n.itemIndex}</span>}
               {n.feedback && <div className="feedback">{n.feedback}</div>}
+              {n.queuedOn && <div className="note">{waitingFor(n.queuedOn)}</div>}
               {n.error && (
                 <div className="note">
                   <strong>{n.error.code}</strong> {n.error.message}

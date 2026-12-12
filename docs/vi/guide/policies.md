@@ -39,8 +39,8 @@ Mỗi trường có một toán tử gộp:
 |---|---|---|
 | `ceiling` | số nhỏ nhất thắng | `agent.maxTurns`, `task.timeoutMinutes`, `verify.maxFixRounds`, `budget.runUsdMax`, `budget.nodeUsdMax`, `skills.maxRiskTier`, `skills.maxActive` |
 | `floor` | số lớn nhất thắng | `approval.minApprovers` |
-| `subset` | danh sách chỉ được thu hẹp | `agent.allowedHarnesses`, `agent.allowedTools`, `models.allowed`, `sandbox.egressAllow`, `mcp.allowedServers`, `skills.allowed` |
-| `superset` | danh sách chỉ được mở rộng | `verify.requiredChecks`, `verify.protectedPaths`, `verify.protectedReviewRoles`, `approval.requiredForNodeTypes`, `artifacts.required`, `skills.required` |
+| `subset` | danh sách chỉ được thu hẹp | `agent.allowedHarnesses`, `agent.allowedTools`, `models.allowed`, `sandbox.egressAllow`, `mcp.allowedServers`, `skills.allowed`, `runner.allowedPools` |
+| `superset` | danh sách chỉ được mở rộng | `verify.requiredChecks`, `verify.protectedPaths`, `verify.protectedReviewRoles`, `approval.requiredForNodeTypes`, `artifacts.required`, `skills.required`, `runner.requiredLabels` |
 | `stickyTrue` | đã true thì giữ true | `verify.required`, `approval.separationOfDuties`, `evidence.required` |
 | `ordered` | chỉ được chuyển sang mức chặt hơn | `sandbox.minIsolation` (`process < container < microvm`), `verify.onProtectedChange` (`review < fail`) |
 

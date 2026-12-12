@@ -28,6 +28,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/artifact"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/gateway"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
 // Errors the API maps to Connect codes.
@@ -41,7 +42,7 @@ var (
 
 // Defaults (DESIGN §12.2, ADR 0012).
 const (
-	DefaultPool          = "default"
+	DefaultPool          = api.DefaultRunnerPool
 	DefaultLease         = 60 * time.Second
 	DefaultJoinTokenTTL  = time.Hour
 	MaxJoinTokenTTL      = 7 * 24 * time.Hour
@@ -117,9 +118,12 @@ func New(st *store.Store, az authz.Authorizer, artifacts artifact.Store, scmFor 
 
 // Runner is an authenticated runner.
 type Runner struct {
-	ID            pgtype.UUID
-	Name          string
-	Pool          string
+	ID   pgtype.UUID
+	Name string
+	Pool string
+	// Labels are what the runner declared; they pick tasks, never a
+	// security boundary (ADR 0042).
+	Labels        []string
 	Harnesses     []string
 	IsolationRank int
 	Isolation     string
@@ -207,6 +211,9 @@ func (s *Service) CreateJoinToken(ctx context.Context, actor, pool string, ttl t
 		if err != nil {
 			return err
 		}
+		if err := resource.CheckRunnerPool(ctx, q, pool); err != nil {
+			return err
+		}
 		id := newID()
 		if _, err := q.InsertJoinToken(ctx, db.InsertJoinTokenParams{ID: id, TokenHash: hash, Pool: pool,
 			CreatedBy: actor, CreatedAt: ts(now), ExpiresAt: ts(expires)}); err != nil {
@@ -280,6 +287,6 @@ func (s *Service) Authenticate(ctx context.Context, credential string) (Runner, 
 	if err != nil {
 		return Runner{}, fmt.Errorf("runner %s public key: %w", audit.UUIDString(row.ID), err)
 	}
-	return Runner{ID: row.ID, Name: row.Name, Pool: row.Pool, Harnesses: row.Harnesses, IsolationRank: int(row.IsolationRank),
+	return Runner{ID: row.ID, Name: row.Name, Pool: row.Pool, Labels: row.Labels, Harnesses: row.Harnesses, IsolationRank: int(row.IsolationRank),
 		Isolation: row.Isolation, PublicKey: pub, KeyID: row.KeyID}, nil
 }

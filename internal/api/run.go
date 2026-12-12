@@ -260,6 +260,10 @@ func toRunRow(r db.Run) *bloomeryv1.Run {
 func toRun(v runs.View) *bloomeryv1.Run {
 	out := toRunRow(v.Row)
 	out.CostUsd, out.BudgetUsd = v.State.Run.CostUSD, v.State.Run.BudgetUSD
+	latest := map[string]engine.Task{} // tasks are in creation order
+	for _, t := range v.State.Tasks {
+		latest[t.NodeID] = t
+	}
 	for _, n := range v.State.Nodes {
 		pn := &bloomeryv1.NodeInstance{
 			Id: n.ID, Key: n.Key, Visit: int32(n.Visit), Type: n.Type, Status: string(n.Status),
@@ -279,6 +283,9 @@ func toRun(v runs.View) *bloomeryv1.Run {
 		if n.FinishedAt != nil {
 			pn.FinishedAt = timestamppb.New(*n.FinishedAt)
 		}
+		if t, ok := latest[n.ID]; ok && t.Status == engine.TaskQueued {
+			pn.QueuedOn = toPlacement(t.Kind, t.Pool, t.ReqLabels)
+		}
 		out.Nodes = append(out.Nodes, pn)
 	}
 	start, nodes, keys, edges := runs.Graph(v.Snap.Spec)
@@ -293,6 +300,15 @@ func toRun(v runs.View) *bloomeryv1.Run {
 	return out
 }
 
+// toPlacement is where a runner task runs; nil for action tasks, which
+// the server runs itself (ADR 0042).
+func toPlacement(kind, pool string, labels []string) *bloomeryv1.RunnerPlacement {
+	if kind == engine.TaskKindAction {
+		return nil
+	}
+	return &bloomeryv1.RunnerPlacement{Pool: pool, Labels: labels}
+}
+
 // ListTasks implements RunService.
 func (h *RunHandler) ListTasks(ctx context.Context, req *connect.Request[bloomeryv1.ListTasksRequest]) (*connect.Response[bloomeryv1.ListTasksResponse], error) {
 	tasks, err := h.svc.ListTasks(ctx, actor(ctx), req.Msg.GetRunId())
@@ -303,7 +319,8 @@ func (h *RunHandler) ListTasks(ctx context.Context, req *connect.Request[bloomer
 	for _, t := range tasks {
 		r := t.Row
 		pt := &bloomeryv1.Task{Id: audit.UUIDString(r.ID), NodeId: audit.UUIDString(r.NodeID), Kind: r.Kind, Status: r.Status,
-			Attempt: r.Attempt, Error: toRunError(t.Error), Commit: t.Commit, CreatedAt: timestamppb.New(r.CreatedAt.Time)}
+			Attempt: r.Attempt, Error: toRunError(t.Error), Commit: t.Commit, CreatedAt: timestamppb.New(r.CreatedAt.Time),
+			Placement: toPlacement(r.Kind, r.Pool, r.ReqLabels)}
 		if f, err := r.CostUsd.Float64Value(); err == nil && f.Valid {
 			pt.CostUsd = f.Float64
 		}

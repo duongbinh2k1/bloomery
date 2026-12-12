@@ -39,6 +39,7 @@ SELECT id, run_id FROM tasks
 WHERE status = 'queued' AND pool = sqlc.arg(pool) AND kind = ANY(sqlc.arg(kinds)::text[])
   AND (req_harness = '' OR req_harness = ANY(sqlc.arg(harnesses)::text[]))
   AND req_isolation <= sqlc.arg(isolation_rank)
+  AND req_labels <@ sqlc.arg(labels)::text[]
   AND NOT (id = ANY(sqlc.arg(skip)::uuid[]))
 ORDER BY created_at, id
 LIMIT 1

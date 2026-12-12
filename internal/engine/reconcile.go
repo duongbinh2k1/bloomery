@@ -375,7 +375,7 @@ func (b *builder) stepTask(n Node, spec api.Node) error {
 		b.d.EnqueueTasks = append(b.d.EnqueueTasks, TaskSpec{
 			NodeID: n.ID, Kind: taskKind(spec.Type), Attempt: 1,
 			IdempotencyKey: fmt.Sprintf("%s/%s/1", b.st.Run.ID, n.ID), JobSpec: j.spec,
-			ReqHarness: j.reqHarness, ReqIsolation: j.reqIsolation,
+			ReqHarness: j.reqHarness, ReqIsolation: j.reqIsolation, Pool: j.place.pool, ReqLabels: j.place.labels,
 		})
 		return nil
 	case NodeRunning, NodeWaitingApproval:

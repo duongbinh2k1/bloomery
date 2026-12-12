@@ -189,7 +189,7 @@ spec: { ... }
 | `AgentProfile` | org/unit/project | Harness + model + tool + MCP server + skill tham chiếu |
 | `SandboxTemplate` | org/unit/project | Image hoặc snapshot, tài nguyên, mức cách ly, cache |
 | `DataPlan` | project | Kế hoạch dữ liệu cho sandbox (mục 14) |
-| `RunnerPool` | org/unit | Nhóm runner, nhãn, ai được dùng |
+| `RunnerPool` | org/unit | Một pool runner và những project được dùng nó; tên là duy nhất trong tổ chức (ADR 0042) |
 | `Skill` | org/unit/project | Tham chiếu tới một thư mục Agent Skills (SKILL.md) đóng gói OCI hoặc trong git |
 | `McpServer` | org/unit/project | Khai báo MCP server được phép dùng |
 | `Webhook` | org/unit/project | Đăng ký nhận event |
@@ -573,7 +573,7 @@ for field in effective.mandatory:
 
 ### 10.4 Trường chính sách v0.1
 
-`agent.allowedHarnesses`, `agent.allowedTools`, `agent.maxTurns`, `models.allowed`, `task.timeoutMinutes`, `verify.required`, `verify.maxFixRounds`, `verify.requiredChecks`, `verify.protectedPaths` (superset), `verify.onProtectedChange` (ordered `review` < `fail`; không đặt nghĩa là `fail`), `verify.protectedReviewRoles` (superset; ADR 0040), `budget.runUsdMax`, `budget.nodeUsdMax`, `approval.requiredForNodeTypes`, `approval.minApprovers`, `approval.separationOfDuties`, `sandbox.minIsolation`, `sandbox.egressAllow`, `evidence.required`, `artifacts.required`, `mcp.allowedServers`, `skills.allowed`, `skills.required`, `skills.maxRiskTier`, `skills.maxActive` (mặc định 20), `knowledge.allowedSources` (subset), `knowledge.maxClassification` (ordered, `public` là chặt nhất: tầng dưới chỉ được hạ xuống), `knowledge.requirePinned` (stickyTrue: cấm tìm kiếm on-demand).
+`agent.allowedHarnesses`, `agent.allowedTools`, `agent.maxTurns`, `models.allowed`, `task.timeoutMinutes`, `verify.required`, `verify.maxFixRounds`, `verify.requiredChecks`, `verify.protectedPaths` (superset), `verify.onProtectedChange` (ordered `review` < `fail`; không đặt nghĩa là `fail`), `verify.protectedReviewRoles` (superset; ADR 0040), `budget.runUsdMax`, `budget.nodeUsdMax`, `approval.requiredForNodeTypes`, `approval.minApprovers`, `approval.separationOfDuties`, `sandbox.minIsolation`, `sandbox.egressAllow`, `evidence.required`, `artifacts.required`, `mcp.allowedServers`, `skills.allowed`, `skills.required`, `skills.maxRiskTier`, `skills.maxActive` (mặc định 20), `knowledge.allowedSources` (subset), `knowledge.maxClassification` (ordered, `public` là chặt nhất: tầng dưới chỉ được hạ xuống), `knowledge.requirePinned` (stickyTrue: cấm tìm kiếm on-demand), `runner.allowedPools` (subset), `runner.requiredLabels` (superset; ADR 0042).
 
 ---
 
@@ -615,10 +615,10 @@ Quy tắc:
 
 ### 12.1 Đăng ký
 
-1. Org-admin tạo join token (`AdminService.CreateJoinToken`, CLI `bloomery runner-token create`): dùng một lần, mặc định có hạn 1 giờ, tối đa 7 ngày. Server chỉ lưu sha256 của token.
+1. Org-admin tạo join token (`AdminService.CreateJoinToken`, CLI `bloomery runner-token create`): dùng một lần, mặc định có hạn 1 giờ, tối đa 7 ngày. Server chỉ lưu sha256 của token. Token ghi pool mà runner sẽ tham gia (`--pool`): `default`, hoặc một `RunnerPool` đã tồn tại (ADR 0042). Runner không tự chọn hay đổi được pool của mình.
 2. Runner sinh cặp khóa Ed25519, lưu khóa bí mật **ngoài mọi thư mục sandbox mount vào**, quyền file 0600.
 3. Runner gọi `Register(joinToken, name, publicKey, labels, capabilities)` và nhận về runner credential (`blr_…`, chỉ hiện một lần, lưu dạng sha256). Mọi lời gọi `RunnerService` khác gửi credential này qua `Authorization: Bearer`; token của user không được chấp nhận ở đây. `RevokeRunner` vô hiệu hóa credential.
-4. **Capabilities** gồm: harness có sẵn (và phiên bản), sandbox provider cùng mức cách ly, kiến trúc CPU, nhãn tự do (`java`, `maven`, `gpu`…).
+4. **Capabilities** gồm: harness có sẵn (và phiên bản), sandbox provider cùng mức cách ly, kiến trúc CPU, nhãn tự do (`java`, `maven`, `gpu`…). Nhãn do runner tự khai, nên chỉ dùng để chọn năng lực, không bao giờ là ranh giới bảo mật; ranh giới là pool.
 
 ### 12.2 Lease (long-poll, chỉ kết nối từ runner ra)
 
@@ -630,7 +630,7 @@ UploadArtifact(taskId, leaseId, path, sha256, bytes)
 CompleteTask(taskId, leaseId, digest, result, attestation, idempotencyKey)
 ```
 
-- Server chọn task bằng `FOR UPDATE SKIP LOCKED`, với điều kiện capabilities của runner thỏa `task.requirements` (harness, `minIsolation`; nhãn để sau) và runner thuộc pool của task (v0.1: một pool ngầm định là `default`). Sau đó server lấy khóa run **không chờ**; run đang bận reconcile thì bỏ qua lượt này, nên việc lease không bao giờ deadlock với engine (ADR 0010).
+- Server chọn task bằng `FOR UPDATE SKIP LOCKED`, với điều kiện capabilities của runner thỏa `task.requirements` (harness, `minIsolation`, mọi nhãn trong `tasks.req_labels`) và runner thuộc pool của task (`tasks.pool`). **Đã làm (ADR 0042):** task của node agent hoặc script chạy trong `runsOn.pool` của node, nếu không có thì `Project.spec.runsOn.pool`, nếu không nữa thì `default`; task integrate của foreach dùng pool của node foreach. Nhãn yêu cầu là hợp của `runsOn.labels` ở project và node cùng policy `runner.requiredLabels`; pool nằm ngoài policy `runner.allowedPools` làm node thất bại với `runner_pool_not_allowed`. Khi run bắt đầu, mọi pool mà task của nó sẽ dùng phải tồn tại (hoặc là `default`) và cho phép project dùng: một `RunnerPool` ở org hoặc ở unit phía trên project, có tên project trong `allowedProjects` nếu trường này được đặt (một `RunnerPool` tên `default` thu hẹp pool mặc định). Task action vẫn chạy trên server. Node có task đang chờ runner hiển thị pool và nhãn (`NodeInstance.queued_on`). Sau đó server lấy khóa run **không chờ**; run đang bận reconcile thì bỏ qua lượt này, nên việc lease không bao giờ deadlock với engine (ADR 0010).
 - Mỗi lần lease có một `leaseId` mới. `Heartbeat`, `StreamLogs`, `UploadArtifact` và `CompleteTask` phải gửi kèm nó. Khi lease không còn (hết hạn và đã giao cho runner khác, hoặc task bị hủy), các lời gọi này trả `FAILED_PRECONDITION` và runner dừng lại.
 - JobSpec được gửi dưới dạng JSON chuẩn hóa RFC 8785 để runner tự kiểm digest. Credential ngắn hạn (token SCM) được cấp sau khi lease đã commit và không nằm trong digest.
 - Khi nhận `CompleteTask`, server kiểm tra lại mọi thứ: task đang được runner này giữ với đúng `leaseId`, lease còn hiệu lực, digest khớp với JobSpec, mọi artifact nêu trong kết quả đã được upload với đúng sha256 và kích thước. Gọi lại với cùng `leaseId` và idempotency key thì nhận lại trạng thái đã ghi.
@@ -648,6 +648,7 @@ CompleteTask(taskId, leaseId, digest, result, attestation, idempotencyKey)
   "sandbox": {"template": "java-17@sha256:…", "minIsolation": "container",
               "egressAllow": ["gateway.internal:443", "gitlab.internal:443"]},
   "dataPlan": {"mode": "seed", "ref": "…"},
+  "runner": {"pool": "eu-private", "labels": ["gpu"]},
   "knowledge": {"queries": [{"query": "refund rules", "sources": ["payments-docs"], "k": 8}],
                 "search": {"sources": ["payments-docs"], "maxCalls": 20}},
   "lessons": {"max": 3, "appliesTo": ["project", "unit"]},
@@ -1414,6 +1415,7 @@ Ghi trong `docs/adr/NNNN-<tên>.md` theo mẫu: Context, Decision, Consequences,
 | 0039 | Issue tracker |
 | 0040 | Protected path từ chính sách, duyệt thay vì thất bại |
 | 0041 | Run khởi chạy từ nội dung không tin cậy |
+| 0042 | Runner pool và nơi chạy task |
 
 ---
 

@@ -61,6 +61,8 @@ func (s *Service) admit(ctx context.Context, q *db.Queries, actor string, obj ap
 		err = a.skill(ctx)
 	case api.KindKnowledgeSource:
 		err = a.knowledgeSource()
+	case api.KindRunnerPool:
+		err = a.runnerPool(ctx)
 	}
 	if err != nil {
 		return err

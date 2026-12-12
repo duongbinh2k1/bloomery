@@ -20,6 +20,7 @@ type job struct {
 	spec         map[string]any
 	reqHarness   string
 	reqIsolation int
+	place        placement
 	budget       budget
 }
 
@@ -120,6 +121,14 @@ func (b *builder) jobSpec(n Node, spec api.Node, attempt int) (job, *Error) {
 	if sb, ok := j.spec["sandbox"].(map[string]any); ok {
 		iso, _ := sb["minIsolation"].(string)
 		j.reqIsolation = sandbox.Isolation(iso).Rank()
+	}
+	if spec.Type == api.NodeAgent || spec.Type == api.NodeScript {
+		p, e := b.placement(spec, pv)
+		if e != nil {
+			return job{}, e
+		}
+		j.place = p
+		j.spec["runner"] = p.section()
 	}
 	return j, nil
 }

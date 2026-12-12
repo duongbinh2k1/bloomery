@@ -103,7 +103,7 @@ func (q *Queries) DeleteWakeup(ctx context.Context, runID pgtype.UUID) error {
 const finishTask = `-- name: FinishTask :one
 UPDATE tasks SET status = $2, result = $3, error = $4, finished_at = $5, lease_expires_at = NULL, version = version + 1
 WHERE id = $1 AND status IN ('queued', 'leased', 'running')
-RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id
+RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id, req_labels
 `
 
 type FinishTaskParams struct {
@@ -150,6 +150,7 @@ func (q *Queries) FinishTask(ctx context.Context, arg FinishTaskParams) (Task, e
 		&i.LeaseID,
 		&i.CompleteKey,
 		&i.GatewayKeyID,
+		&i.ReqLabels,
 	)
 	return i, err
 }
@@ -365,7 +366,7 @@ func (q *Queries) GetRunArtifact(ctx context.Context, arg GetRunArtifactParams) 
 }
 
 const getTask = `-- name: GetTask :one
-SELECT id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id FROM tasks WHERE id = $1
+SELECT id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id, req_labels FROM tasks WHERE id = $1
 `
 
 func (q *Queries) GetTask(ctx context.Context, id pgtype.UUID) (Task, error) {
@@ -397,12 +398,13 @@ func (q *Queries) GetTask(ctx context.Context, id pgtype.UUID) (Task, error) {
 		&i.LeaseID,
 		&i.CompleteKey,
 		&i.GatewayKeyID,
+		&i.ReqLabels,
 	)
 	return i, err
 }
 
 const getTaskForUpdate = `-- name: GetTaskForUpdate :one
-SELECT id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id FROM tasks WHERE id = $1 FOR UPDATE
+SELECT id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id, req_labels FROM tasks WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetTaskForUpdate(ctx context.Context, id pgtype.UUID) (Task, error) {
@@ -434,6 +436,7 @@ func (q *Queries) GetTaskForUpdate(ctx context.Context, id pgtype.UUID) (Task, e
 		&i.LeaseID,
 		&i.CompleteKey,
 		&i.GatewayKeyID,
+		&i.ReqLabels,
 	)
 	return i, err
 }
@@ -736,10 +739,10 @@ func (q *Queries) InsertSignal(ctx context.Context, arg InsertSignalParams) (Sig
 
 const insertTask = `-- name: InsertTask :one
 INSERT INTO tasks (id, node_id, run_id, kind, status, jobspec, jobspec_digest, attempt, idempotency_key,
-                   created_at, req_harness, req_isolation)
-VALUES ($1, $2, $3, $4, 'queued', $5, $6, $7, $8, $9, $10, $11)
+                   created_at, req_harness, req_isolation, pool, req_labels)
+VALUES ($1, $2, $3, $4, 'queued', $5, $6, $7, $8, $9, $10, $11, $12, $13)
 ON CONFLICT (idempotency_key) DO NOTHING
-RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id
+RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id, req_labels
 `
 
 type InsertTaskParams struct {
@@ -754,6 +757,8 @@ type InsertTaskParams struct {
 	CreatedAt      pgtype.Timestamptz
 	ReqHarness     string
 	ReqIsolation   int32
+	Pool           string
+	ReqLabels      []string
 }
 
 func (q *Queries) InsertTask(ctx context.Context, arg InsertTaskParams) (Task, error) {
@@ -769,6 +774,8 @@ func (q *Queries) InsertTask(ctx context.Context, arg InsertTaskParams) (Task, e
 		arg.CreatedAt,
 		arg.ReqHarness,
 		arg.ReqIsolation,
+		arg.Pool,
+		arg.ReqLabels,
 	)
 	var i Task
 	err := row.Scan(
@@ -797,6 +804,7 @@ func (q *Queries) InsertTask(ctx context.Context, arg InsertTaskParams) (Task, e
 		&i.LeaseID,
 		&i.CompleteKey,
 		&i.GatewayKeyID,
+		&i.ReqLabels,
 	)
 	return i, err
 }
@@ -1297,7 +1305,7 @@ func (q *Queries) ListSignals(ctx context.Context, runID pgtype.UUID) ([]Signal,
 }
 
 const listTasks = `-- name: ListTasks :many
-SELECT id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id FROM tasks WHERE run_id = $1 ORDER BY created_at, id
+SELECT id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id, req_labels FROM tasks WHERE run_id = $1 ORDER BY created_at, id
 `
 
 func (q *Queries) ListTasks(ctx context.Context, runID pgtype.UUID) ([]Task, error) {
@@ -1335,6 +1343,7 @@ func (q *Queries) ListTasks(ctx context.Context, runID pgtype.UUID) ([]Task, err
 			&i.LeaseID,
 			&i.CompleteKey,
 			&i.GatewayKeyID,
+			&i.ReqLabels,
 		); err != nil {
 			return nil, err
 		}

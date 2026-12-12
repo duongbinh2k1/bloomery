@@ -326,6 +326,13 @@ func (s *Service) RunInputs(ctx context.Context, q *db.Queries, project, workflo
 	if in.ArtifactTypes, err = l.artifactTypes(ctx, project, in.Project); err != nil {
 		return in, err
 	}
+	projScope, err := api.ParseScope(proj.Scope)
+	if err != nil {
+		return in, err
+	}
+	if err := l.checkPools(ctx, ref, project, projScope, in.Project, in.Workflow); err != nil {
+		return in, err
+	}
 	return in, nil
 }
 

@@ -156,6 +156,15 @@ message Task {
   google.protobuf.Timestamp started_at = 9;
   google.protobuf.Timestamp finished_at = 10;
   string commit = 11;
+  // Where the task runs (ADR 0042); unset for action tasks.
+  RunnerPlacement placement = 12;
+}
+
+// RunnerPlacement is the pool a task runs in and the labels its runner
+// must declare (ADR 0042).
+message RunnerPlacement {
+  string pool = 1;
+  repeated string labels = 2;
 }
 
 message GetTaskLogsRequest {
@@ -204,6 +213,9 @@ message NodeInstance {
   // Set on a foreach node's children: the item they run and their foreach.
   optional int32 item_index = 14;
   string parent_id = 15;
+  // Set while the node's latest task waits for a runner: no runner of
+  // that pool with those labels has taken it yet (ADR 0042).
+  RunnerPlacement queued_on = 16;
 }
 
 message StartRunRequest {

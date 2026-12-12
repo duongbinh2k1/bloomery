@@ -24,6 +24,8 @@ governed.
   Jira tickets that then follow the run.
 - Runs record where they came from; policy can give runs from issues less,
   and issue text reaches agents marked as untrusted, never shell commands.
+- Runner pools: tasks stay on runners in a project's network zone or with
+  the right hardware, enforced by policy.
 - The declarative `cli` harness, to run any agent CLI with a headless
   mode.
 - Workflows shipped in packs, and a starter pack (`fix-issue`).
@@ -42,8 +44,6 @@ governed.
 
 ### Planned
 
-- **Runner pools.** Keep tasks on runners in a given network zone or
-  region, set by workflow and policy.
 - **Roles from IdP groups.** Job roles, owners and admins from OIDC
   groups, then SCIM deprovisioning.
 - **Subflows.** A workflow step that runs another workflow, for chains

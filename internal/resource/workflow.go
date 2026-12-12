@@ -252,12 +252,12 @@ func (v *wfValidator) checkTerminalReachable() {
 
 // nodeFields lists which type-specific fields each node type accepts.
 var nodeFields = map[string][]string{
-	api.NodeAgent:   {"agent", "prompt", "produces", "verify", "outputsSchema", "sandbox", "dataPlan", "context", "lessons"},
-	api.NodeScript:  {"run", "sandbox", "dataPlan", "produces", "outputsSchema"},
+	api.NodeAgent:   {"agent", "prompt", "produces", "verify", "outputsSchema", "sandbox", "dataPlan", "context", "lessons", "runsOn"},
+	api.NodeScript:  {"run", "sandbox", "dataPlan", "produces", "outputsSchema", "runsOn"},
 	api.NodeGate:    {"when", "then", "else", "maxVisits"},
 	api.NodeHuman:   {"approvers", "separationOfDuties", "onReject", "form"},
 	api.NodeWait:    {"signal", "match", "timeout", "failOn"},
-	api.NodeForeach: {"items", "maxParallel", "integrate", "template"},
+	api.NodeForeach: {"items", "maxParallel", "integrate", "template", "runsOn"},
 	api.NodeAction:  {"action", "with"},
 }
 
@@ -268,7 +268,7 @@ func setFields(n api.Node) []string {
 	}{
 		{"agent", n.Agent != ""}, {"prompt", n.Prompt != ""}, {"produces", len(n.Produces) > 0},
 		{"verify", n.Verify}, {"outputsSchema", n.OutputsSchema != nil}, {"context", n.Context != nil},
-		{"lessons", n.Lessons != nil},
+		{"lessons", n.Lessons != nil}, {"runsOn", n.RunsOn != nil},
 		{"run", n.Run != ""}, {"sandbox", n.Sandbox != ""}, {"dataPlan", n.DataPlan != ""},
 		{"when", n.When != ""}, {"then", n.Then != ""}, {"else", n.Else != ""}, {"maxVisits", n.MaxVisits != 0},
 		{"approvers", n.Approvers != nil}, {"separationOfDuties", n.SeparationOfDuties},

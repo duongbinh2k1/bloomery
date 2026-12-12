@@ -147,6 +147,7 @@ type Lease struct {
 type claimer struct {
 	pool      string
 	kinds     []string
+	labels    []string
 	harnesses []string
 	rank      int
 	runnerID  pgtype.UUID // invalid for the server
@@ -161,7 +162,7 @@ func (s *Service) tryLease(ctx context.Context, c claimer) (*db.Task, error) {
 		var leased *db.Task
 		busy := false
 		err := s.store.InTx(ctx, func(q *db.Queries) error {
-			next, err := q.NextQueuedTask(ctx, db.NextQueuedTaskParams{Pool: c.pool, Kinds: c.kinds,
+			next, err := q.NextQueuedTask(ctx, db.NextQueuedTaskParams{Pool: c.pool, Kinds: c.kinds, Labels: nonNil(c.labels),
 				Harnesses: nonNil(c.harnesses), IsolationRank: int32(c.rank), Skip: skip})
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil
@@ -212,7 +213,7 @@ func (s *Service) Lease(ctx context.Context, r Runner, wait time.Duration) (*Lea
 	wait = min(max(wait, 0), MaxWait)
 	deadline := time.Now().Add(wait)
 	_ = s.store.Queries().TouchRunner(ctx, db.TouchRunnerParams{ID: r.ID, LastSeenAt: ts(s.now())})
-	c := claimer{pool: r.Pool, kinds: strings.Split(runnerKinds, ","), harnesses: r.Harnesses, rank: r.IsolationRank, runnerID: r.ID}
+	c := claimer{pool: r.Pool, kinds: strings.Split(runnerKinds, ","), labels: r.Labels, harnesses: r.Harnesses, rank: r.IsolationRank, runnerID: r.ID}
 	for {
 		t, err := s.tryLease(ctx, c)
 		if err != nil {
