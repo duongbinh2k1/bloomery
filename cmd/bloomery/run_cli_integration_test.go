@@ -122,9 +122,9 @@ func TestRunCLI(t *testing.T) {
 	r.waitFor(id2, "review", waitingReview(1))
 	_, err = r.as("bob", "inbox", "reject", id2, "review")
 	require.ErrorContains(t, err, "a rejection needs a comment")
+	// No approve here: once triage reruns, review's next visit waits and
+	// would take it. A stale visit is refused in internal/runs (chat test).
 	r.must("bob", "inbox", "reject", id2, "review", "--comment", "missing changelog")
-	_, err = r.as("bob", "inbox", "approve", id2, "review")
-	require.Error(t, err, "the rejected visit no longer waits")
 	v = r.waitFor(id2, "second review", waitingReview(2))
 	require.Equal(t, "rejected", v.node("review", 1))
 	for _, n := range v.Nodes {
