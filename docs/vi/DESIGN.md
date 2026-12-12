@@ -375,7 +375,7 @@ spec:
 
     build:
       type: foreach
-      items: "inputs.stories"
+      items: "nodes['design'].outputs.stories"   # the stories the design node listed
       maxParallel: 3
       integrate: {strategy: sequential, onConflict: fail}   # mục 18
       template:

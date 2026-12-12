@@ -19,7 +19,7 @@ or to an issue.
 | Error branches (`onError`) instead of failing the run | M2 | A failed node fails the run in v0.1. |
 | Node policy violation at task creation fails the node | DESIGN §10.3, M2 | DESIGN says `blocked(policy)` until unblocked; not implemented. |
 | `process` sandbox applies no rlimits and no read-only mounts | DESIGN §13.2, M3 | Dev/test only and recorded as `isolation: process`; DESIGN lists rlimits. Add `ulimit` wrapping or drop the claim. |
-| Runner labels and per-project pools | DESIGN §12.2, M3 | Leases match harness and isolation in the single `default` pool; labels are stored but not matched. |
+| Runner labels and per-project pools | DESIGN §12.2, M3 | Planned: see "Runner pools and placement" under Design review gaps. |
 | Policy that allows editing `verify.protectedPaths` | DESIGN §17.1, M4 | A protected-path hit always fails the task (ADR 0013). |
 | Verify loop ignores the budget | DESIGN §17.1, M4 | Fix rounds stop at `maxFixRounds` only. Since M6 a LiteLLM key caps spend inside the task (`max_budget`), but the runner does not stop the loop when the budget runs out, and harness-reported cost is only checked between visits. |
 | Agent outputs validated against `outputsSchema` | DESIGN §15.3 | The runner reads `.bloomery/outputs.json` without a schema check. |
@@ -38,7 +38,7 @@ or to an issue.
 | Delete foreach child branches after integration | ADR 0020, M7 | Child branches stay in the repository after a successful integrate. |
 | `integrate.onConflict: agentFix` | DESIGN §18.1 | v0.2: run an agent with a standard prompt to resolve conflicts. |
 | `onBaseMoved: rebase` | DESIGN §18.1, ADR 0020 | Rebase the run branch onto the moved default branch before integrating or opening an MR. |
-| OIDC group → job role mapping | ADR 0021, M8 | Roles stay in resources keyed by the username claim. |
+| OIDC group → job role mapping | ADR 0021, M8 | Planned: see "Roles from IdP groups, then SCIM" under Design review gaps. |
 | Browser end-to-end tests for the UI | M8 | The UI was checked by hand in a browser (PROGRESS M8); unit tests cover its pure logic and Go tests cover the API it calls. Add Playwright runs against `bloomery dev --demo`. |
 | Merged-MR events from `scm-local` | ADR 0022, M8 | Only GitLab reports merges, so `costPerAccepted` stays unset with the local SCM. |
 | `TemplateBuilder` and `Attacher` over gRPC | ADR 0023, M9 | External sandbox providers get setup run in every sandbox and no helper services. |
@@ -52,6 +52,19 @@ or to an issue.
 | Node progress in the runs list | UI redesign | `ListRuns` returns runs without nodes, so the Runs table cannot show per-node progress segments; add a compact node-status summary to the list response. |
 | Server-side metric time series | DESIGN §22.2, UI redesign | Metrics charts (runs per day, lead time, per workflow) are computed in the browser from the latest 500 runs; add a bucketed series to `ProcessMetrics`, plus where lead time goes (agents, people, CI, budget). |
 | Live log of the selected node in the graph view | UI redesign | Logs live in the Tasks tab; the graph's node panel could tail the node's current task. |
+
+## Design review gaps (2026-12-12)
+
+Found by checking the code against DESIGN, in the order to fix them. Each
+needs its ADR first, except where noted.
+
+| Item | Priority | Notes |
+|---|---|---|
+| Runner pools and placement | P1 | Every task is queued in pool `default`: `InsertTask` (internal/store/queries/runs.sql:63) never sets `tasks.pool`, so a runner joined with `runner-token create --pool X` never gets work, and `NextQueuedTask` (runners.sql:39) ignores runner labels. The `RunnerPool` kind (pkg/resource/kinds.go:39, `labels`, `allowedProjects`) is never used, and no policy field constrains placement. A task cannot be kept in a network zone or region. Plan: `RunnerPool` resources become real (a join token must name one; `allowedProjects` checked); a node or SandboxTemplate field `runsOn: {pool, labels}` and policy `runner.allowedPools` (subset) and `runner.requiredLabels` (superset), frozen in the snapshot and JobSpec; Apply sets `tasks.pool` and `tasks.req_labels`, and the lease query requires `req_labels <@ runner.labels`. ADR and DESIGN §12.2. |
+| Roles from IdP groups, then SCIM | P1 | Only `usernameClaim` is read from the ID token (internal/authn/web.go:224); roles are lists of user names (`Project.spec.jobRoles`, members, owners, approvers, admins). Plan: a configurable `groupsClaim` read at login into the session; `Subject.Groups`; every principal list accepts `group:<name>`, as Skill owners already accept `unit:` and `project:` (internal/resource/skills.go `isOwner`); evaluated in `authz.Evaluate`. Then SCIM to deprovision users and revoke their tokens. Replaces the two OIDC rows above. ADR. |
+| `subflow` node | P1 | DESIGN §8.2 lists it for v0.2 but it was in no plan; the node type enum has no `subflow` (pkg/resource/specs.go:227). Groundwork exists: `runs.parent_run_id` (migrations/0003_runtime.sql:21) and cost roll-up along the parent chain (internal/runnerapi/complete.go `rollUpCost`). Plan: `subflow: {workflow, inputs}`; the child run is created in the transaction that starts the node, with its own frozen snapshot, as the parent's principal; the parent's budget caps it; cancelling the parent cancels it; its outputs become the node's outputs; depth at most 3. ADR. |
+| Postgres behind a transaction-mode pooler | P2 | Three things break behind PgBouncer in transaction mode, and the guides say nothing: migrations take a session advisory lock (internal/store/migrate.go:92), so concurrent replicas are not serialized; pgx's default statement cache needs prepared statements; LISTEN on the listener's own connection (internal/store/store.go:82, same URL) succeeds but gets no notifications, and a listener that stops is never restarted (internal/engine/worker.go:99; the 1 s poll keeps the engine correct). Plan: say in the operations guide that the server needs a direct or session-mode connection; optional `database.directUrl` for migrations and the listener; a `database.pooler: transaction` setting that switches pgx to `QueryExecModeExec`; restart the listener with backoff. No ADR; a line in DESIGN §9.2. |
+| Artifacts in the Inbox for non-developers | P2 | `GetArtifact` already lets anyone who can read the run open an artifact up to 8 MiB (internal/runs/artifacts.go:51), but the run page shows it as raw text (web/src/pages/RunTabs.tsx:162) and the Inbox approval item shows none (web/src/pages/Inbox.tsx `Item`), so a BA or PO approving a spec has to open the run and read raw Markdown. Plan: list the artifacts of the nodes before a human node in its Inbox item; render Markdown safely (no raw HTML). Later: the files the run changed, through the SCM plugin. No ADR. |
 
 ## Enterprise readiness (v0.2+)
 
@@ -77,7 +90,6 @@ expected within the first months, **P3** later or for specific sectors.
 | Feed secret findings back to the agent | P3 | ADR 0032 fails the task. A fix round that names `path:line (rule)` without the value would save a re-run; decide whether that is acceptable. |
 | Data classification on projects | P2 | `Project.spec.classification` drives policy: which models (self-hosted only for confidential code), which egress, which knowledge sources. Needed for data residency rules. |
 | Periodic budgets and chargeback | P2 | Budgets are per run and node. Add monthly ceilings per unit and project, alerts at thresholds, and a cost report by unit, project, workflow and model for chargeback. |
-| OIDC groups and SCIM provisioning | P2 | Extends "OIDC group → job role mapping" above: roles and admins from IdP groups, deprovisioned users lose access and their tokens. |
 | Retention, legal hold and SIEM export | P2 | No retention for logs, artifacts, evidence or audit. Per-scope retention policies, legal hold on a run, and a documented audit/event export (OTel logs or syslog/CEF through an EventSink). |
 | Kubernetes sandbox and Helm chart | P2 | One Pod per task (no Docker socket on nodes), RuntimeClass for Kata; Helm chart for server and runners (DESIGN §30). |
 | Bitbucket, Azure DevOps SCMs | P2 | Common in enterprises. GitHub shipped (ADR 0028). |

@@ -37,6 +37,17 @@ governed.
 
 ### Planned
 
+- **Runner pools.** Keep tasks on runners in a given network zone or
+  region, set by workflow and policy.
+- **Roles from IdP groups.** Job roles, owners and admins from OIDC
+  groups, then SCIM deprovisioning.
+- **Subflows.** A workflow step that runs another workflow, for chains
+  from an epic to features and for shared steps such as a security
+  review.
+- **Reviewing artifacts in the Inbox.** The spec or design an approver
+  is asked to sign off, rendered next to the decision.
+- **Postgres behind PgBouncer.** Documented requirements and settings
+  for transaction-mode poolers.
 - **Verify in a fresh sandbox.** Run the checks again in a clean sandbox
   built from the task's commit, so the agent cannot influence them.
 - **More agents.** First-class Codex and OpenCode harnesses, and the `cli`
@@ -52,7 +63,6 @@ governed.
 Picked by demand from pilots; any of these may move into v0.2:
 
 - Kubernetes sandbox (one Pod per task) and a Helm chart.
-- Roles from OIDC groups and SCIM deprovisioning.
 - Monthly budgets per unit and project, and a cost report for chargeback.
 - Retention, legal hold, and audit export to a SIEM.
 - Bitbucket and Azure DevOps; GitLab issue triggers; a check run on the
