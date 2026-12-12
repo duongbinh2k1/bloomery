@@ -11,6 +11,8 @@ import (
 	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/secrets"
 	_ "github.com/duongbinh2k1/bloomery/plugins/builtin"
+	"github.com/duongbinh2k1/bloomery/plugins/secrets-aws/awstest"
+	"github.com/duongbinh2k1/bloomery/plugins/secrets-gcp/gcptest"
 	"github.com/duongbinh2k1/bloomery/plugins/secrets-vault/vaulttest"
 )
 
@@ -43,5 +45,34 @@ func TestVault(t *testing.T) {
 	Run(t, s, Fixture{Single: "secret/data/bloomery/single", Multi: "secret/data/bloomery/db", Missing: "secret/data/nope",
 		Rotate: func(_ *testing.T, v string) {
 			fake.PutKV2("bloomery/db", map[string]any{"user": "bloomery", "password": v})
+		}})
+}
+
+func TestAWSSecretsManager(t *testing.T) {
+	key := awstest.Key{ID: "AKIACONFORMANCE", Secret: "conformance-secret"}
+	fake := awstest.New("eu-central-1", key)
+	t.Cleanup(fake.Close)
+	fake.Put("bloomery/single", "single-value")
+	fake.Put("bloomery/db", `{"user":"bloomery","password":"p1"}`)
+	awstest.UseKey(t, key)
+	s, err := secrets.Builtins.New(t.Context(), "aws-secretsmanager", plugin.Config{"region": "eu-central-1", "endpoint": fake.URL}, plugin.Host{})
+	require.NoError(t, err)
+	Run(t, s, Fixture{Single: "bloomery/single", Multi: "bloomery/db", Missing: "bloomery/nope",
+		Rotate: func(_ *testing.T, v string) {
+			fake.Put("bloomery/db", `{"user":"bloomery","password":"`+v+`"}`)
+		}})
+}
+
+func TestGCPSecretManager(t *testing.T) {
+	fake := gcptest.New("acme")
+	t.Cleanup(fake.Close)
+	fake.Add("projects/acme/secrets/single", "single-value")
+	fake.Add("projects/acme/secrets/db", `{"user":"bloomery","password":"p1"}`)
+	fake.UseCredentialsFile(t)
+	s, err := secrets.Builtins.New(t.Context(), "gcp-secretmanager", plugin.Config{"project": "acme", "endpoint": fake.URL}, plugin.Host{})
+	require.NoError(t, err)
+	Run(t, s, Fixture{Single: "single", Multi: "projects/acme/secrets/db", Missing: "nope",
+		Rotate: func(_ *testing.T, v string) {
+			fake.Add("projects/acme/secrets/db", `{"user":"bloomery","password":"`+v+`"}`)
 		}})
 }

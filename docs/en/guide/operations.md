@@ -599,13 +599,53 @@ refuses it. Give the role a policy that only reads the paths you list.
 **`file`** reads one file per secret under `dir`, the layout of a Kubernetes
 secret volume, the Secrets Store CSI driver or a Vault Agent template. A
 file holding a JSON object can be read by `key`. Paths cannot leave `dir`.
-Use it for AWS Secrets Manager, GCP Secret Manager and Azure Key Vault
-through the CSI driver until those have stores of their own.
+Use it for Azure Key Vault through the CSI driver.
 
 ```yaml
 secrets:
   stores: {mounted: {plugin: file, config: {dir: /var/run/secrets/bloomery}}}
   values: {GITLAB_TOKEN: {store: mounted, path: gitlab-token}}
+```
+
+**`aws-secretsmanager`** reads AWS Secrets Manager (ADR 0063). `path` is a
+secret name or ARN; add `?versionStage=AWSPREVIOUS` (or `AWSPENDING`, or a
+label of your own) or `?versionId=<id>` to read another version than
+`AWSCURRENT`. With `key`, the secret must hold a JSON object, the shape AWS
+recommends for several values; without it the whole secret string is the
+value. Config: `region` (default `AWS_REGION`), `endpoint` (a VPC or FIPS
+endpoint) and `timeout`. Credentials are the ones the AWS SDKs find:
+`AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`, else IRSA (a service account
+annotated with `eks.amazonaws.com/role-arn`), EKS Pod Identity or ECS task
+credentials, else the EC2 instance role. Allow the role
+`secretsmanager:GetSecretValue` on the secrets you list (and `kms:Decrypt`
+if they use a customer managed key).
+
+```yaml
+secrets:
+  stores: {aws: {plugin: aws-secretsmanager, config: {region: eu-west-1}}}
+  values:
+    GITHUB_TOKEN:  {store: aws, path: bloomery/github, key: token}
+    OLD_DB_PASSWORD: {store: aws, path: "prod/db?versionStage=AWSPREVIOUS", key: password}
+```
+
+**`gcp-secretmanager`** reads Google Cloud Secret Manager (ADR 0063).
+`path` is `projects/<project>/secrets/<secret>`, or just `<secret>` in the
+store's `project` (default: the credentials' project), optionally ending
+in `/versions/<n>`, `/versions/<alias>` or `/versions/latest` (the
+default). `key` reads a field of a JSON payload; without it the payload
+is the value. Config: `project`, `endpoint` (a regional endpoint for
+`projects/<p>/locations/<l>/secrets/<s>`) and `timeout`. Credentials are
+Application Default Credentials: `GOOGLE_APPLICATION_CREDENTIALS` (a key
+file or a Workload Identity Federation configuration), else the metadata
+server, which on GKE serves Workload Identity Federation for GKE. Grant
+`roles/secretmanager.secretAccessor` on the secrets you list.
+
+```yaml
+secrets:
+  stores: {gcp: {plugin: gcp-secretmanager, config: {project: acme-prod}}}
+  values:
+    SLACK_BOT_TOKEN: {store: gcp, path: slack-bot-token}
+    GITLAB_TOKEN:    {store: gcp, path: projects/acme-shared/secrets/gitlab/versions/stable, key: token}
 ```
 
 **How values are read.** Every mapped value is read when the process
@@ -620,8 +660,9 @@ after that, the operation that needs it fails. Out-of-process plugins get
 their `env:` values when they start, so they see a rotation after a
 restart.
 
-The store's own credentials (the Vault token, AppRole secret id) always
-come from the environment or a file, and so do the database URL, the
+The store's own credentials (the Vault token, AppRole secret id, the
+AWS or GCP workload identity) always come from the environment, a file
+or the platform, and so do the database URL, the
 runner join token and the users file.
 
 ## Key rotation

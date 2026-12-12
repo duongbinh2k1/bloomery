@@ -6,7 +6,6 @@ package file
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -107,17 +106,9 @@ func pick(path, key string, raw []byte) (string, error) {
 	if key == "" {
 		return strings.TrimRight(string(raw), "\r\n"), nil
 	}
-	var fields map[string]any
-	if err := json.Unmarshal(raw, &fields); err != nil {
-		return "", fmt.Errorf("secrets file: %s: key %q needs a JSON object in the file", path, key)
+	v, err := secrets.JSONField(raw, key)
+	if err != nil {
+		return "", fmt.Errorf("secrets file: %s: %w", path, err)
 	}
-	v, ok := fields[key]
-	if !ok {
-		return "", fmt.Errorf("secrets file: %s has no key %q: %w", path, key, secrets.ErrNotFound)
-	}
-	str, ok := v.(string)
-	if !ok {
-		return "", fmt.Errorf("secrets file: %s: key %q is not a string", path, key)
-	}
-	return str, nil
+	return v, nil
 }

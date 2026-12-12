@@ -1060,7 +1060,7 @@ Cách hiện thực (M8, ADR 0022): `MetricsService.ProcessMetrics` tính các c
 | `harness.Harness` | v1alpha1 | `mock`, `claude-code` |
 | `scm.Provider` | v1alpha1 | `local`, `gitlab`, `github` |
 | `chat.Provider` | v1alpha1 | `slack` (chỉ builtin: chưa có gRPC adapter) |
-| `secrets.Store` | v1alpha1 | `vault`, `file` (chỉ builtin; ADR 0038) |
+| `secrets.Store` | v1alpha1 | `vault`, `file`, `aws-secretsmanager`, `gcp-secretmanager` (chỉ builtin; ADR 0038, 0063) |
 | `tracker.Provider` | v1alpha1 | `jira` (chỉ builtin; ADR 0039) |
 | `knowledge.Connector` | v1alpha1 | `git`, `files` (chỉ builtin; ADR 0026) |
 | `gateway.Gateway` | v1alpha1 | `passthrough`, `litellm` |
@@ -1136,6 +1136,7 @@ type Store interface {
     Info() Info
     Get(ctx context.Context, path, key string) (Secret, error) // Secret{Value, Version, ExpiresAt}; ErrNotFound, ErrForbidden
 }
+func JSONField(raw []byte, key string) (string, error)     // một field của secret chứa JSON object (file, AWS, GCP); lỗi không bao giờ trích raw
 // pkg/plugin: thứ factory nhận được; Host rỗng đọc biến môi trường
 type Host struct{ Secrets Secrets }                    // Secrets.Secret(ctx, name) (string, error); ErrSecretNotSet
 func (h Host) Var(name string) SecretVar               // Get(ctx) và Check(ctx), mỗi lần đều đọc qua h
@@ -1307,6 +1308,8 @@ secrets:                                 # ADR 0038; tên không có trong value
   stores:
     vault: {plugin: vault, config: {address: "https://vault.internal:8200", auth: {kubernetes: {role: bloomery-server}}}}
     # mounted: {plugin: file, config: {dir: /var/run/secrets/bloomery}}   # secret volume của Kubernetes, CSI driver, Vault Agent
+    # aws: {plugin: aws-secretsmanager, config: {region: eu-west-1}}   # IRSA, EKS Pod Identity, role của instance (ADR 0063)
+    # gcp: {plugin: gcp-secretmanager, config: {project: acme-prod}}  # Application Default Credentials, GKE Workload Identity
   values:
     GITLAB_TOKEN: {store: vault, path: secret/data/bloomery/gitlab, key: token}
     BLOOMERY_WEBHOOK_SECRET: {store: vault, path: secret/data/bloomery/webhook, key: signing}

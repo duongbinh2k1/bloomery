@@ -4,7 +4,9 @@ package secrets
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/duongbinh2k1/bloomery/pkg/plugin"
@@ -47,3 +49,23 @@ type Store interface {
 // process environment only: their own credentials cannot come from
 // another store.
 var Builtins = plugin.NewRegistry[Store]("secrets")
+
+// JSONField returns the string value of key in raw, a JSON object: how
+// stores whose secrets are one opaque value (a file, an AWS or GCP
+// secret) serve a key. A missing key wraps ErrNotFound. Errors never
+// quote raw, which is a secret.
+func JSONField(raw []byte, key string) (string, error) {
+	var fields map[string]any
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return "", fmt.Errorf("key %q needs a JSON object in the secret", key)
+	}
+	v, ok := fields[key]
+	if !ok {
+		return "", fmt.Errorf("no key %q: %w", key, ErrNotFound)
+	}
+	str, ok := v.(string)
+	if !ok {
+		return "", fmt.Errorf("key %q is not a string", key)
+	}
+	return str, nil
+}
