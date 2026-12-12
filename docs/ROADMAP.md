@@ -48,6 +48,10 @@ governed.
   is asked to sign off, rendered next to the decision.
 - **Postgres behind PgBouncer.** Documented requirements and settings
   for transaction-mode poolers.
+- **Consistent code from parallel agents.** Protected check files set by
+  policy, checks on the integrated branch, review routed by the files a
+  change touches, agents that resolve merge conflicts, and check rules
+  shipped read-only in the Pack.
 - **Verify in a fresh sandbox.** Run the checks again in a clean sandbox
   built from the task's commit, so the agent cannot influence them.
 - **More agents.** First-class Codex and OpenCode harnesses, and the `cli`
