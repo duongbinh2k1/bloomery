@@ -60,6 +60,8 @@ type verifySpec struct {
 	// approve the changes under review.
 	OnProtectedChange string   `json:"onProtectedChange"`
 	ReviewRoles       []string `json:"reviewRoles"`
+	// Rules are the packs' check rules, mounted read-only (ADR 0050).
+	Rules []ruleRef `json:"rules"`
 }
 
 // review reports whether protected changes wait for approval instead of

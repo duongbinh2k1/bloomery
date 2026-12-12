@@ -96,7 +96,7 @@ func snapshotOf(in resource.RunInputs, project, workflow, source string) engine.
 		Spec: in.Workflow, PolicyLayers: in.Layers,
 		Policy:        engine.PolicyValues{Values: in.Effective.Values, Mandatory: in.Effective.Mandatory},
 		Repo:          engine.RepoSnapshot{Provider: in.Project.Repo.Provider, URL: in.Project.Repo.URL, DefaultBranch: defaultBranch(in.Project)},
-		AgentProfiles: in.AgentProfiles, SandboxTemplates: in.SandboxTemplates, DataPlans: in.DataPlans, Skills: in.Skills, McpServers: in.McpServers, Warnings: in.Warnings, ArtifactTypes: in.ArtifactTypes,
+		AgentProfiles: in.AgentProfiles, SandboxTemplates: in.SandboxTemplates, DataPlans: in.DataPlans, Skills: in.Skills, McpServers: in.McpServers, Warnings: in.Warnings, ArtifactTypes: in.ArtifactTypes, CheckRules: in.CheckRules,
 		Verify: in.Project.Verify, Source: source, RunsOn: in.Project.RunsOn}
 	for _, p := range in.Project.Packs {
 		snap.Packs = append(snap.Packs, p.Name)

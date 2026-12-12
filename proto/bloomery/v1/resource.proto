@@ -60,6 +60,13 @@ service ResourceService {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 
+  // PushCheckRules stores a bundle of check rule files (a canonical tar,
+  // ADR 0050) by its sha256 digest. A Pack's checkRules then names the
+  // digest. Storing the same bundle again is a no-op.
+  rpc PushCheckRules(PushCheckRulesRequest) returns (PushCheckRulesResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+
   // ListSkills lists Skills with the review state of their current bundle.
   rpc ListSkills(ListSkillsRequest) returns (ListSkillsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
@@ -373,4 +380,15 @@ message McpServerReview {
   google.protobuf.Timestamp approved_at = 14;
   // The caller may approve the current spec now; ApproveMcpServer checks again.
   bool can_approve = 15;
+}
+
+message PushCheckRulesRequest {
+  // The canonical tar produced by `bloomery check-rules push` (pkg/bundle).
+  bytes bundle = 1;
+}
+
+message PushCheckRulesResponse {
+  // "sha256:<hex>" of the bundle.
+  string digest = 1;
+  int32 files = 2;
 }

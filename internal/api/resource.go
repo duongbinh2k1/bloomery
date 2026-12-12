@@ -21,6 +21,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1/bloomeryv1connect"
 	"github.com/duongbinh2k1/bloomery/internal/audit"
 	"github.com/duongbinh2k1/bloomery/internal/authn"
+	"github.com/duongbinh2k1/bloomery/internal/checkrules"
 	"github.com/duongbinh2k1/bloomery/internal/policy"
 	"github.com/duongbinh2k1/bloomery/internal/resource"
 	"github.com/duongbinh2k1/bloomery/internal/skills"
@@ -33,6 +34,7 @@ import (
 type ResourceHandler struct {
 	svc    *resource.Service
 	skills *skills.Store
+	rules  *checkrules.Store
 	log    *slog.Logger
 }
 
@@ -47,6 +49,30 @@ func NewResourceHandler(svc *resource.Service, log *slog.Logger) *ResourceHandle
 func (h *ResourceHandler) WithSkills(st *skills.Store) *ResourceHandler {
 	h.skills = st
 	return h
+}
+
+// WithCheckRules enables PushCheckRules over st.
+func (h *ResourceHandler) WithCheckRules(st *checkrules.Store) *ResourceHandler {
+	h.rules = st
+	return h
+}
+
+// PushCheckRules implements ResourceService.PushCheckRules. The push itself
+// changes nothing a run sees; applying a Pack that pins the digest does,
+// and that goes through admission and the audit log (ADR 0050).
+func (h *ResourceHandler) PushCheckRules(ctx context.Context, req *connect.Request[bloomeryv1.PushCheckRulesRequest]) (*connect.Response[bloomeryv1.PushCheckRulesResponse], error) {
+	if h.rules == nil {
+		return nil, connect.NewError(connect.CodeUnimplemented, errors.New("this server stores no check rules"))
+	}
+	if len(req.Msg.GetBundle()) == 0 {
+		return nil, invalidArgument("bundle", "is required")
+	}
+	b, err := h.rules.Put(ctx, req.Msg.GetBundle())
+	if err != nil {
+		return nil, invalidArgument("bundle", err.Error())
+	}
+	h.log.InfoContext(ctx, "check rules stored", "digest", b.Digest, "files", len(b.Files), "by", actor(ctx))
+	return connect.NewResponse(&bloomeryv1.PushCheckRulesResponse{Digest: b.Digest, Files: int32(len(b.Files))}), nil //nolint:gosec // ≤ bundle.MaxFiles
 }
 
 // PushSkillBundle implements ResourceService.PushSkillBundle.

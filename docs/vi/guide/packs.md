@@ -84,6 +84,48 @@ spec:
 - Run ghi lại phiên bản pack đã định nghĩa nó (`pack/starter@1.0.0`); hộp
   thoại Start run trên UI cũng hiện thông tin này.
 
+## Check rules
+
+Các file mà check đọc, như cấu hình lint, luật kiến trúc hay ngưỡng trùng
+lặp, thường nằm trong repository mà agent sửa, nên agent được yêu cầu làm
+cho check pass có thể nới lỏng chúng. Pack có thể mang các file đó thay
+cho repository (ADR 0050). Đẩy một thư mục chứa file luật:
+
+```bash
+bloomery check-rules push ./rules/go-service --as admin
+```
+
+Lệnh in ra digest của bundle. Ghim digest đó trong pack rồi apply pack:
+
+```yaml
+kind: Pack
+metadata: {name: go-service, scope: org}
+spec:
+  version: 1.1.0
+  checkRules: {digest: "sha256:3f2a…"}
+```
+
+Mọi run của project dùng pack này mount các file ở chế độ read-only tại
+`/bloomery/check-rules/go-service`; `$BLOOMERY_CHECK_RULES` chứa
+`/bloomery/check-rules`. Trỏ lệnh verify của project tới đó:
+
+```yaml
+kind: Project
+spec:
+  packs: [{name: go-service, version: "^1.1"}]
+  verify:
+    commands:
+      lint: golangci-lint run --config $BLOOMERY_CHECK_RULES/go-service/golangci.yml
+```
+
+- Run giữ nguyên bộ luật lúc nó bắt đầu. Muốn đổi luật, đẩy file mới rồi
+  apply pack với digest mới; lịch sử revision của pack ghi lại ai đã đổi.
+- Agent đọc được luật nhưng không sửa được, và các file này không bao giờ
+  nằm trong commit của nó. Apply pack với digest mà server chưa có sẽ bị
+  từ chối.
+- Check rules cần sandbox dạng container như `docker`. Sandbox `process`
+  không giữ được mount read-only nên từ chối task.
+
 ## Starter pack
 
 `examples/starters/starter-pack.yaml` có hai quy trình:

@@ -83,6 +83,49 @@ spec:
 - The run records which pack version defined it (`pack/starter@1.0.0`);
   the UI's Start run dialog shows it too.
 
+## Check rules
+
+The files your checks read, such as a lint configuration, architecture
+rules or a duplication threshold, normally sit in the repository the agent
+edits, so an agent asked to make the checks pass can loosen them. A pack
+can ship them instead (ADR 0050). Push a directory of rule files:
+
+```bash
+bloomery check-rules push ./rules/go-service --as admin
+```
+
+It prints the bundle's digest. Pin it in the pack and apply the pack:
+
+```yaml
+kind: Pack
+metadata: {name: go-service, scope: org}
+spec:
+  version: 1.1.0
+  checkRules: {digest: "sha256:3f2a…"}
+```
+
+Every run of a project that uses the pack mounts the files read-only at
+`/bloomery/check-rules/go-service`; `$BLOOMERY_CHECK_RULES` holds
+`/bloomery/check-rules`. Point the project's verify commands at them:
+
+```yaml
+kind: Project
+spec:
+  packs: [{name: go-service, version: "^1.1"}]
+  verify:
+    commands:
+      lint: golangci-lint run --config $BLOOMERY_CHECK_RULES/go-service/golangci.yml
+```
+
+- A run keeps the rules it started with. To change them, push the new
+  files and apply the pack with the new digest; the pack's revision
+  history records who did.
+- The agent can read the rules but cannot change them, and the files are
+  never in its commit. Applying a pack whose digest the server does not
+  hold is rejected.
+- The rules need a container sandbox such as `docker`. The `process`
+  sandbox cannot keep a mount read-only, so it refuses the task.
+
 ## The starter pack
 
 `examples/starters/starter-pack.yaml` ships two processes:

@@ -62,6 +62,9 @@ const (
 	// ResourceServiceGetSkillBundleProcedure is the fully-qualified name of the ResourceService's
 	// GetSkillBundle RPC.
 	ResourceServiceGetSkillBundleProcedure = "/bloomery.v1.ResourceService/GetSkillBundle"
+	// ResourceServicePushCheckRulesProcedure is the fully-qualified name of the ResourceService's
+	// PushCheckRules RPC.
+	ResourceServicePushCheckRulesProcedure = "/bloomery.v1.ResourceService/PushCheckRules"
 	// ResourceServiceListSkillsProcedure is the fully-qualified name of the ResourceService's
 	// ListSkills RPC.
 	ResourceServiceListSkillsProcedure = "/bloomery.v1.ResourceService/ListSkills"
@@ -104,6 +107,10 @@ type ResourceServiceClient interface {
 	// GetSkillBundle returns the files of a Skill's current bundle, so
 	// reviewers can read what they approve. Large or binary files are cut.
 	GetSkillBundle(context.Context, *connect.Request[v1.GetSkillBundleRequest]) (*connect.Response[v1.GetSkillBundleResponse], error)
+	// PushCheckRules stores a bundle of check rule files (a canonical tar,
+	// ADR 0050) by its sha256 digest. A Pack's checkRules then names the
+	// digest. Storing the same bundle again is a no-op.
+	PushCheckRules(context.Context, *connect.Request[v1.PushCheckRulesRequest]) (*connect.Response[v1.PushCheckRulesResponse], error)
 	// ListSkills lists Skills with the review state of their current bundle.
 	ListSkills(context.Context, *connect.Request[v1.ListSkillsRequest]) (*connect.Response[v1.ListSkillsResponse], error)
 	// ApproveMcpServer approves an McpServer's current spec (ADR 0027): by
@@ -202,6 +209,13 @@ func NewResourceServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		pushCheckRules: connect.NewClient[v1.PushCheckRulesRequest, v1.PushCheckRulesResponse](
+			httpClient,
+			baseURL+ResourceServicePushCheckRulesProcedure,
+			connect.WithSchema(resourceServiceMethods.ByName("PushCheckRules")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
 		listSkills: connect.NewClient[v1.ListSkillsRequest, v1.ListSkillsResponse](
 			httpClient,
 			baseURL+ResourceServiceListSkillsProcedure,
@@ -239,6 +253,7 @@ type resourceServiceClient struct {
 	pushSkillBundle  *connect.Client[v1.PushSkillBundleRequest, v1.PushSkillBundleResponse]
 	approveSkill     *connect.Client[v1.ApproveSkillRequest, v1.ApproveSkillResponse]
 	getSkillBundle   *connect.Client[v1.GetSkillBundleRequest, v1.GetSkillBundleResponse]
+	pushCheckRules   *connect.Client[v1.PushCheckRulesRequest, v1.PushCheckRulesResponse]
 	listSkills       *connect.Client[v1.ListSkillsRequest, v1.ListSkillsResponse]
 	approveMcpServer *connect.Client[v1.ApproveMcpServerRequest, v1.ApproveMcpServerResponse]
 	listMcpServers   *connect.Client[v1.ListMcpServersRequest, v1.ListMcpServersResponse]
@@ -299,6 +314,11 @@ func (c *resourceServiceClient) GetSkillBundle(ctx context.Context, req *connect
 	return c.getSkillBundle.CallUnary(ctx, req)
 }
 
+// PushCheckRules calls bloomery.v1.ResourceService.PushCheckRules.
+func (c *resourceServiceClient) PushCheckRules(ctx context.Context, req *connect.Request[v1.PushCheckRulesRequest]) (*connect.Response[v1.PushCheckRulesResponse], error) {
+	return c.pushCheckRules.CallUnary(ctx, req)
+}
+
 // ListSkills calls bloomery.v1.ResourceService.ListSkills.
 func (c *resourceServiceClient) ListSkills(ctx context.Context, req *connect.Request[v1.ListSkillsRequest]) (*connect.Response[v1.ListSkillsResponse], error) {
 	return c.listSkills.CallUnary(ctx, req)
@@ -345,6 +365,10 @@ type ResourceServiceHandler interface {
 	// GetSkillBundle returns the files of a Skill's current bundle, so
 	// reviewers can read what they approve. Large or binary files are cut.
 	GetSkillBundle(context.Context, *connect.Request[v1.GetSkillBundleRequest]) (*connect.Response[v1.GetSkillBundleResponse], error)
+	// PushCheckRules stores a bundle of check rule files (a canonical tar,
+	// ADR 0050) by its sha256 digest. A Pack's checkRules then names the
+	// digest. Storing the same bundle again is a no-op.
+	PushCheckRules(context.Context, *connect.Request[v1.PushCheckRulesRequest]) (*connect.Response[v1.PushCheckRulesResponse], error)
 	// ListSkills lists Skills with the review state of their current bundle.
 	ListSkills(context.Context, *connect.Request[v1.ListSkillsRequest]) (*connect.Response[v1.ListSkillsResponse], error)
 	// ApproveMcpServer approves an McpServer's current spec (ADR 0027): by
@@ -439,6 +463,13 @@ func NewResourceServiceHandler(svc ResourceServiceHandler, opts ...connect.Handl
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	resourceServicePushCheckRulesHandler := connect.NewUnaryHandler(
+		ResourceServicePushCheckRulesProcedure,
+		svc.PushCheckRules,
+		connect.WithSchema(resourceServiceMethods.ByName("PushCheckRules")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
 	resourceServiceListSkillsHandler := connect.NewUnaryHandler(
 		ResourceServiceListSkillsProcedure,
 		svc.ListSkills,
@@ -484,6 +515,8 @@ func NewResourceServiceHandler(svc ResourceServiceHandler, opts ...connect.Handl
 			resourceServiceApproveSkillHandler.ServeHTTP(w, r)
 		case ResourceServiceGetSkillBundleProcedure:
 			resourceServiceGetSkillBundleHandler.ServeHTTP(w, r)
+		case ResourceServicePushCheckRulesProcedure:
+			resourceServicePushCheckRulesHandler.ServeHTTP(w, r)
 		case ResourceServiceListSkillsProcedure:
 			resourceServiceListSkillsHandler.ServeHTTP(w, r)
 		case ResourceServiceApproveMcpServerProcedure:
@@ -541,6 +574,10 @@ func (UnimplementedResourceServiceHandler) ApproveSkill(context.Context, *connec
 
 func (UnimplementedResourceServiceHandler) GetSkillBundle(context.Context, *connect.Request[v1.GetSkillBundleRequest]) (*connect.Response[v1.GetSkillBundleResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.ResourceService.GetSkillBundle is not implemented"))
+}
+
+func (UnimplementedResourceServiceHandler) PushCheckRules(context.Context, *connect.Request[v1.PushCheckRulesRequest]) (*connect.Response[v1.PushCheckRulesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.ResourceService.PushCheckRules is not implemented"))
 }
 
 func (UnimplementedResourceServiceHandler) ListSkills(context.Context, *connect.Request[v1.ListSkillsRequest]) (*connect.Response[v1.ListSkillsResponse], error) {

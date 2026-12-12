@@ -50,6 +50,11 @@ func (provider) Info() sandbox.ProviderInfo {
 }
 
 func (provider) Create(_ context.Context, spec sandbox.Spec) (sandbox.Sandbox, error) {
+	for _, m := range spec.Mounts {
+		if m.ReadOnly { // nothing here could enforce it
+			return nil, fmt.Errorf("read-only mount %s: %w", m.Target, sandbox.ErrNotSupported)
+		}
+	}
 	root, err := os.MkdirTemp("", "sandbox-echo-")
 	if err != nil {
 		return nil, fmt.Errorf("create sandbox root: %w", err)

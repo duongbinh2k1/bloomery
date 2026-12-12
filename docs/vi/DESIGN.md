@@ -228,6 +228,7 @@ spec:
   agentProfiles: [ ... ]
   skills: [ {ref: oci://registry/skills/api-standard@sha256:...} ]
   policy: { mandatory: {...}, defaults: {...} }
+  checkRules: {digest: "sha256:..."}   # file luật mà các check đọc (ADR 0050)
 ```
 
 - Project dùng pack bằng `spec.packs: [{name: speckit, version: "^1.2", roleMapping: {PM: BA, Dev: Dev}}]`.
@@ -722,7 +723,7 @@ type Spec struct {
     CPU, MemoryMB, DiskMB int
     Egress       EgressPolicy   // allowlist host:port. Rỗng = chặn hết
     Env          map[string]string
-    Mounts       []Mount        // chỉ workspace và cache read-only
+    Mounts       []Mount        // workspace, check rules và cache; ReadOnly được cưỡng chế, không thì Create báo lỗi
     Workdir      string         // nơi lệnh bắt đầu chạy; thường là đích mount của workspace
     Timeout      time.Duration
 }
@@ -732,7 +733,7 @@ type Spec struct {
 
 | Provider | Mức | v0.1 | Ghi chú |
 |---|---|---|---|
-| `process` | `process` | ✅ | Chỉ cho dev/test. Thư mục tạm, env sạch, rlimit. Attestation ghi rõ `isolation: process` (độ tin thấp) |
+| `process` | `process` | ✅ | Chỉ cho dev/test. Thư mục tạm, env sạch, rlimit. Từ chối mount read-only vì không cưỡng chế được. Attestation ghi rõ `isolation: process` (độ tin thấp) |
 | `docker` | `container` | ✅ | `--network` riêng đi qua egress proxy, `--read-only` rootfs, user không phải root, cap-drop ALL, seccomp mặc định |
 | `kata` | `microvm` | v0.2 | Kata Containers (Firecracker/Cloud Hypervisor) qua containerd hoặc K8s RuntimeClass |
 | `e2b`, `opensandbox` | `microvm` | cộng đồng | Qua plugin ngoài |
@@ -859,6 +860,7 @@ loop:
 
 - Checks chạy **trong sandbox nhưng do runner điều khiển**: agent không chọn lệnh, lệnh lấy từ JobSpec.
 - **Chống agent sửa test và luật kiểm:** `verify.protectedPaths` (glob) trong JobSpec là hợp của `Project.spec.verify.protectedPaths` và trường chính sách `verify.protectedPaths`, nên tổ chức hay unit có thể bảo vệ cấu hình lint và test kiến trúc ở mọi project. Runner liệt kê thay đổi trong workspace bằng git, bên ngoài sandbox. Với `verify.onProtectedChange: fail` (mặc định), chạm file được bảo vệ sau bất kỳ vòng agent nào thì task thất bại với `protected_path_modified`. **Đã làm (ADR 0040):** với `review` và có `verify.protectedReviewRoles`, các vòng vẫn tiếp tục; những file được bảo vệ có trong thay đổi cuối cùng được commit và push, được báo trong `TaskResult.protected_changes` và trong attestation (`protectedPathsCheck: review`, `protectedChanges`), còn diff của chúng được tải lên thành artifact `protected-changes`. Server đối chiếu danh sách với JobSpec đã lease và lưu kèm các vai trò lấy từ chính JobSpec đó. Node sau đó chờ ở `waiting_approval` cho tới khi mỗi vai trò có một người giữ vai trò ấy duyệt (mỗi lần duyệt ghi vai trò nó được tính cho, `approvals.role`); người khởi chạy run và người mà node chạy thay không được quyết định. Duyệt xong thì thêm `outputs.protectedReview: {files, approvedBy}`; từ chối thì node thất bại với `protected_change_rejected`. `review` mà không có vai trò nào thì coi như `fail`. Task script và integrate không bị kiểm. Một item của foreach được gọi là `key[index]` khi quyết định. Các lần duyệt này chưa được đăng lên chat.
+- **Check rules từ pack (ADR 0050):** các file mà check đọc (cấu hình lint, luật kiến trúc, ngưỡng) có thể nằm trong pack thay vì trong repository mà agent sửa. `Pack.spec.checkRules.digest` ghim một bundle đã đẩy bằng `bloomery check-rules push`; admission từ chối digest mà server không có, và đổi luật nghĩa là một revision mới của Pack. Snapshot của run đóng băng `checkRules` (pack → digest) cho mọi pack mà project dùng, và phần verify của JobSpec liệt kê chúng thành `rules: [{pack, digest}]` (task agent, và task integrate có verify hoặc sửa xung đột), nên digest của JobSpec cho biết task được kiểm bằng luật nào. Runner tải từng bundle (`FetchCheckRules`, chỉ digest mà JobSpec đang lease nêu), kiểm digest, ghi ra ngoài workspace và mount read-only tại `/bloomery/check-rules/<pack>`, đường dẫn nằm trong `$BLOOMERY_CHECK_RULES`; lệnh verify đọc luật từ đó. Sandbox provider không cưỡng chế được mount read-only thì từ chối nó (`sandbox.ErrNotSupported`), nên sandbox process không chạy được task có check rules.
 - **Secret không bao giờ lên nhánh (ADR 0032):** trước khi task agent hay script commit, runner quét các file task đã thay đổi bằng bộ luật mặc định của Betterleaks. Comment `gitleaks:allow`/`betterleaks:allow` trong file bị bỏ qua, và thư mục trạng thái của harness không được quét vì không bao giờ được commit. Có phát hiện thì task thất bại với `secret_detected` và không có gì được push. Thông báo lỗi chỉ ghi `path:line (rule)`, không bao giờ ghi secret. `Project.spec.verify.secretAllow` (glob) liệt kê các đường dẫn fixture được bỏ qua; danh sách này tới runner qua phần `scan` của JobSpec. Attestation của task ghi `secretScan: passed|failed`.
 - **Secret không lọt vào log hay báo cáo (ADR 0033):** runner cắt output theo dòng và thay mọi secret mà cùng bộ phát hiện tìm thấy bằng `[REDACTED]` trước khi log task rời runner; lô nào không kiểm được thì bị giữ lại. Output của các check trong verify report được xóa secret trước khi tải lên; các vòng sửa của agent vẫn thấy đầy đủ bên trong sandbox.
 - Chi tiết (ADR 0013): check chuẩn không có lệnh của project thì `skipped`, check bắt buộc mà thiếu lệnh thì task fail với `check_missing`; mọi check đều chạy ở mỗi vòng; report được upload thành artifact `verify-report` (không bao giờ commit), kể cả khi task fail; protectedPaths (glob có `**`) được kiểm sau mỗi vòng agent, dù có bật verify hay không, và fail ngay; mã lỗi `verify_failed`, `check_missing`, `protected_path_modified`.
@@ -1075,7 +1077,7 @@ Ngoài ra, mức không cần code là Pack, Workflow, Policy, Skill.
 
 ### 23.4 Conformance
 
-- `conformance/<interface>/` là bộ test chạy được với mọi hiện thực: `go test ./conformance/sandbox -args -provider=docker` hoặc `-plugin=/đường/dẫn/binary` (cách hiện thực: plugin OCI thì tải trước bằng `bloomery plugin verify`). Mọi builtin của các interface ngoài tiến trình cũng chạy bộ test qua adapter gRPC.
+- `conformance/<interface>/` là bộ test chạy được với mọi hiện thực: `go test ./conformance/sandbox -args -provider=docker` hoặc `-plugin=/đường/dẫn/binary` (cách hiện thực: plugin OCI thì tải trước bằng `bloomery plugin verify`). Mọi builtin của các interface ngoài tiến trình cũng chạy bộ test qua adapter gRPC. Bộ test sandbox kiểm rằng mount `ReadOnly` không ghi được, hoặc `Create` từ chối nó bằng `ErrNotSupported` (ADR 0050).
 - Plugin builtin bắt buộc phải qua conformance trong CI.
 - Định nghĩa Go trong `pkg/plugin/<interface>/` là bản chuẩn; các phác thảo ở §13.1, §15.1, §18.2 và §19.3 chỉ tóm tắt. `harness.StateDir` (`.bloomery/harness`) là thư mục trong workspace mà harness được dùng cho file riêng của nó; runner không bao giờ commit thư mục này. `sandbox.TemplateBuilder` là interface tùy chọn cho provider đóng template vào image (§13.4); conformance kiểm tra nó khi provider có hiện thực. `sandbox.Attacher` là interface tùy chọn cho sandbox chạy service phụ trên mạng riêng của nó (§14). Bốn interface chưa có phác thảo ở chỗ khác, cùng phía host khi dựng plugin:
 

@@ -18,6 +18,7 @@ import (
 
 	"github.com/duongbinh2k1/bloomery/internal/attest"
 	"github.com/duongbinh2k1/bloomery/internal/audit"
+	"github.com/duongbinh2k1/bloomery/internal/checkrules"
 	"github.com/duongbinh2k1/bloomery/internal/engine"
 	"github.com/duongbinh2k1/bloomery/internal/knowledge"
 	"github.com/duongbinh2k1/bloomery/internal/resource"
@@ -107,6 +108,45 @@ func (s *Service) FetchSkillBundle(ctx context.Context, r Runner, taskID, leaseI
 		return nil, err
 	}
 	return b.Tar, nil
+}
+
+// FetchCheckRules returns the check rules bundle with digest if the leased
+// task's JobSpec names it in verify.rules (ADR 0050).
+func (s *Service) FetchCheckRules(ctx context.Context, r Runner, taskID, leaseID, digest string) ([]byte, error) {
+	if s.artifacts == nil {
+		return nil, errors.New("no artifact store is configured")
+	}
+	t, err := leased(ctx, s.store.Queries(), &r, taskID, leaseID)
+	if err != nil {
+		return nil, err
+	}
+	var spec struct {
+		Verify *struct {
+			Rules []struct {
+				Digest string `json:"digest"`
+			} `json:"rules"`
+		} `json:"verify"`
+	}
+	if err := json.Unmarshal(t.Jobspec, &spec); err != nil {
+		return nil, fmt.Errorf("decode jobspec: %w", err)
+	}
+	named := false
+	if spec.Verify != nil {
+		for _, r := range spec.Verify.Rules {
+			named = named || (r.Digest != "" && r.Digest == digest)
+		}
+	}
+	if !named {
+		return nil, resource.Reject("checkRules", resource.ReasonForbidden, "digest", "the task's JobSpec does not name check rules %s", digest)
+	}
+	data, err := checkrules.NewStore(s.artifacts).Get(ctx, digest)
+	if errors.Is(err, checkrules.ErrNotFound) {
+		return nil, fmt.Errorf("check rules %s: %w", digest, resource.ErrNotFound)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return data, nil
 }
 
 // ArtifactRef is an uploaded artifact named in a result.

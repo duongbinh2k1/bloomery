@@ -29,6 +29,9 @@ service RunnerService {
   // FetchSkillBundle returns a skill bundle the leased task's JobSpec names
   // by digest (ADR 0025). Other digests are refused.
   rpc FetchSkillBundle(FetchSkillBundleRequest) returns (FetchSkillBundleResponse);
+  // FetchCheckRules returns a check rules bundle the leased task's JobSpec
+  // names by digest in verify.rules (ADR 0050). Other digests are refused.
+  rpc FetchCheckRules(FetchCheckRulesRequest) returns (FetchCheckRulesResponse);
   // FetchKnowledge resolves the leased task's knowledge queries, frozen in
   // its JobSpec, with the run's principal and the task's policy (ADR 0026).
   rpc FetchKnowledge(FetchKnowledgeRequest) returns (FetchKnowledgeResponse);
@@ -223,6 +226,18 @@ message FetchSkillBundleRequest {
 
 message FetchSkillBundleResponse {
   // The canonical tar (pkg/skill); the runner checks it against the digest.
+  bytes bundle = 1;
+}
+
+message FetchCheckRulesRequest {
+  string task_id = 1;
+  string lease_id = 2;
+  // "sha256:<hex>" as in the JobSpec's verify.rules.
+  string digest = 3;
+}
+
+message FetchCheckRulesResponse {
+  // The canonical tar (pkg/bundle); the runner checks it against the digest.
   bytes bundle = 1;
 }
 

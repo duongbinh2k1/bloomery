@@ -60,11 +60,12 @@ governed.
   from the signed evidence.
 - PostgreSQL behind PgBouncer in transaction mode, with a direct
   connection for the engine's listener and migrations.
+- Check rules shipped in a pack: lint configuration and architecture
+  rules mounted read-only for every agent's checks, so parallel agents
+  are held to the same rules and cannot loosen them.
 
 ### Planned
 
-- **Consistent code from parallel agents.** Check rules shipped
-  read-only in the Pack.
 - **Verify in a fresh sandbox.** Run the checks again in a clean sandbox
   built from the task's commit, so the agent cannot influence them.
 - **More agents.** First-class Codex and OpenCode harnesses, and the `cli`

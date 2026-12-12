@@ -1,14 +1,14 @@
 package skill
 
 import (
-	"bufio"
 	"bytes"
-	"fmt"
 	"path"
 	"regexp"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/duongbinh2k1/bloomery/pkg/bundle"
 )
 
 // Risk tiers (ADR 0025): what a skill can do beyond instructing the agent.
@@ -80,46 +80,9 @@ func toolsText(m Manifest) string {
 }
 
 // Finding is a likely secret in a bundle. It names where, never what.
-type Finding struct {
-	Path string
-	Line int
-	Rule string
-}
-
-func (f Finding) String() string { return fmt.Sprintf("%s:%d: %s", f.Path, f.Line, f.Rule) }
-
-var secretRules = []struct {
-	name string
-	re   *regexp.Regexp
-}{
-	{"private key", regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----`)},
-	{"AWS access key", regexp.MustCompile(`\b(AKIA|ASIA)[0-9A-Z]{16}\b`)},
-	{"GitHub token", regexp.MustCompile(`\b(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})\b`)},
-	{"GitLab token", regexp.MustCompile(`\bglpat-[A-Za-z0-9_-]{20,}\b`)},
-	{"Slack token", regexp.MustCompile(`\bxox[abposr]-[A-Za-z0-9-]{10,}\b`)},
-	{"Anthropic API key", regexp.MustCompile(`\bsk-ant-[A-Za-z0-9_-]{20,}\b`)},
-	{"OpenAI API key", regexp.MustCompile(`\bsk-(proj-)?[A-Za-z0-9_-]{32,}\b`)},
-	{"Google API key", regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{35}\b`)},
-	{"Stripe live key", regexp.MustCompile(`\b[rs]k_live_[0-9A-Za-z]{20,}\b`)},
-	{"JWT", regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}`)},
-	{"credentials in URL", regexp.MustCompile(`[a-z][a-z0-9+.-]*://[^/\s:@]+:[^/\s@]{3,}@`)},
-}
+type Finding = bundle.Finding
 
 // ScanSecrets reports lines that look like credentials. Skills are shared
 // across teams and copied into sandboxes, so a bundle with any finding is
 // refused (ADR 0025).
-func ScanSecrets(b Bundle) []Finding {
-	var out []Finding
-	for _, f := range b.Files {
-		sc := bufio.NewScanner(bytes.NewReader(f.Data))
-		sc.Buffer(make([]byte, 64*1024), MaxBundleBytes)
-		for line := 1; sc.Scan(); line++ {
-			for _, r := range secretRules {
-				if r.re.Match(sc.Bytes()) {
-					out = append(out, Finding{Path: f.Path, Line: line, Rule: r.name})
-				}
-			}
-		}
-	}
-	return out
-}
+func ScanSecrets(b Bundle) []Finding { return bundle.ScanSecrets(b.Files) }

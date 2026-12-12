@@ -1,8 +1,10 @@
 // Package sandboxprocess is the builtin `process` sandbox provider (DESIGN
 // §13.2): a private directory, a clean environment and its own process
-// group. It is for development and tests only. It does not enforce egress,
-// read-only mounts or resource limits, which is why it advertises the
-// weakest isolation level and attestations record `isolation: process`.
+// group. It is for development and tests only. It does not enforce egress
+// or resource limits, which is why it advertises the weakest isolation
+// level and attestations record `isolation: process`. It cannot enforce
+// read-only mounts either, so it refuses them rather than hand out a
+// writable directory the caller believes is read-only.
 //
 // It may only import pkg/.
 package sandboxprocess
@@ -61,6 +63,9 @@ func (p *Provider) Info() sandbox.ProviderInfo {
 // Create implements sandbox.Provider.
 func (p *Provider) Create(_ context.Context, spec sandbox.Spec) (sandbox.Sandbox, error) {
 	for _, m := range spec.Mounts {
+		if m.ReadOnly {
+			return nil, fmt.Errorf("process sandbox: cannot make mount %s read-only; use a container sandbox: %w", m.Target, sandbox.ErrNotSupported)
+		}
 		if !filepath.IsAbs(m.Source) || !path.IsAbs(m.Target) {
 			return nil, fmt.Errorf("process sandbox: mount %s → %s must use absolute paths", m.Source, m.Target)
 		}

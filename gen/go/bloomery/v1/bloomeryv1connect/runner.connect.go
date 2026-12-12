@@ -51,6 +51,9 @@ const (
 	// RunnerServiceFetchSkillBundleProcedure is the fully-qualified name of the RunnerService's
 	// FetchSkillBundle RPC.
 	RunnerServiceFetchSkillBundleProcedure = "/bloomery.v1.RunnerService/FetchSkillBundle"
+	// RunnerServiceFetchCheckRulesProcedure is the fully-qualified name of the RunnerService's
+	// FetchCheckRules RPC.
+	RunnerServiceFetchCheckRulesProcedure = "/bloomery.v1.RunnerService/FetchCheckRules"
 	// RunnerServiceFetchKnowledgeProcedure is the fully-qualified name of the RunnerService's
 	// FetchKnowledge RPC.
 	RunnerServiceFetchKnowledgeProcedure = "/bloomery.v1.RunnerService/FetchKnowledge"
@@ -81,6 +84,9 @@ type RunnerServiceClient interface {
 	// FetchSkillBundle returns a skill bundle the leased task's JobSpec names
 	// by digest (ADR 0025). Other digests are refused.
 	FetchSkillBundle(context.Context, *connect.Request[v1.FetchSkillBundleRequest]) (*connect.Response[v1.FetchSkillBundleResponse], error)
+	// FetchCheckRules returns a check rules bundle the leased task's JobSpec
+	// names by digest in verify.rules (ADR 0050). Other digests are refused.
+	FetchCheckRules(context.Context, *connect.Request[v1.FetchCheckRulesRequest]) (*connect.Response[v1.FetchCheckRulesResponse], error)
 	// FetchKnowledge resolves the leased task's knowledge queries, frozen in
 	// its JobSpec, with the run's principal and the task's policy (ADR 0026).
 	FetchKnowledge(context.Context, *connect.Request[v1.FetchKnowledgeRequest]) (*connect.Response[v1.FetchKnowledgeResponse], error)
@@ -145,6 +151,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("FetchSkillBundle")),
 			connect.WithClientOptions(opts...),
 		),
+		fetchCheckRules: connect.NewClient[v1.FetchCheckRulesRequest, v1.FetchCheckRulesResponse](
+			httpClient,
+			baseURL+RunnerServiceFetchCheckRulesProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("FetchCheckRules")),
+			connect.WithClientOptions(opts...),
+		),
 		fetchKnowledge: connect.NewClient[v1.FetchKnowledgeRequest, v1.FetchKnowledgeResponse](
 			httpClient,
 			baseURL+RunnerServiceFetchKnowledgeProcedure,
@@ -175,6 +187,7 @@ type runnerServiceClient struct {
 	uploadArtifact         *connect.Client[v1.UploadArtifactRequest, v1.UploadArtifactResponse]
 	completeTask           *connect.Client[v1.CompleteTaskRequest, v1.CompleteTaskResponse]
 	fetchSkillBundle       *connect.Client[v1.FetchSkillBundleRequest, v1.FetchSkillBundleResponse]
+	fetchCheckRules        *connect.Client[v1.FetchCheckRulesRequest, v1.FetchCheckRulesResponse]
 	fetchKnowledge         *connect.Client[v1.FetchKnowledgeRequest, v1.FetchKnowledgeResponse]
 	searchKnowledgeForTask *connect.Client[v1.SearchKnowledgeForTaskRequest, v1.SearchKnowledgeForTaskResponse]
 	getKnowledgeDocument   *connect.Client[v1.GetKnowledgeDocumentRequest, v1.GetKnowledgeDocumentResponse]
@@ -215,6 +228,11 @@ func (c *runnerServiceClient) FetchSkillBundle(ctx context.Context, req *connect
 	return c.fetchSkillBundle.CallUnary(ctx, req)
 }
 
+// FetchCheckRules calls bloomery.v1.RunnerService.FetchCheckRules.
+func (c *runnerServiceClient) FetchCheckRules(ctx context.Context, req *connect.Request[v1.FetchCheckRulesRequest]) (*connect.Response[v1.FetchCheckRulesResponse], error) {
+	return c.fetchCheckRules.CallUnary(ctx, req)
+}
+
 // FetchKnowledge calls bloomery.v1.RunnerService.FetchKnowledge.
 func (c *runnerServiceClient) FetchKnowledge(ctx context.Context, req *connect.Request[v1.FetchKnowledgeRequest]) (*connect.Response[v1.FetchKnowledgeResponse], error) {
 	return c.fetchKnowledge.CallUnary(ctx, req)
@@ -249,6 +267,9 @@ type RunnerServiceHandler interface {
 	// FetchSkillBundle returns a skill bundle the leased task's JobSpec names
 	// by digest (ADR 0025). Other digests are refused.
 	FetchSkillBundle(context.Context, *connect.Request[v1.FetchSkillBundleRequest]) (*connect.Response[v1.FetchSkillBundleResponse], error)
+	// FetchCheckRules returns a check rules bundle the leased task's JobSpec
+	// names by digest in verify.rules (ADR 0050). Other digests are refused.
+	FetchCheckRules(context.Context, *connect.Request[v1.FetchCheckRulesRequest]) (*connect.Response[v1.FetchCheckRulesResponse], error)
 	// FetchKnowledge resolves the leased task's knowledge queries, frozen in
 	// its JobSpec, with the run's principal and the task's policy (ADR 0026).
 	FetchKnowledge(context.Context, *connect.Request[v1.FetchKnowledgeRequest]) (*connect.Response[v1.FetchKnowledgeResponse], error)
@@ -309,6 +330,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("FetchSkillBundle")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceFetchCheckRulesHandler := connect.NewUnaryHandler(
+		RunnerServiceFetchCheckRulesProcedure,
+		svc.FetchCheckRules,
+		connect.WithSchema(runnerServiceMethods.ByName("FetchCheckRules")),
+		connect.WithHandlerOptions(opts...),
+	)
 	runnerServiceFetchKnowledgeHandler := connect.NewUnaryHandler(
 		RunnerServiceFetchKnowledgeProcedure,
 		svc.FetchKnowledge,
@@ -343,6 +370,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceCompleteTaskHandler.ServeHTTP(w, r)
 		case RunnerServiceFetchSkillBundleProcedure:
 			runnerServiceFetchSkillBundleHandler.ServeHTTP(w, r)
+		case RunnerServiceFetchCheckRulesProcedure:
+			runnerServiceFetchCheckRulesHandler.ServeHTTP(w, r)
 		case RunnerServiceFetchKnowledgeProcedure:
 			runnerServiceFetchKnowledgeHandler.ServeHTTP(w, r)
 		case RunnerServiceSearchKnowledgeForTaskProcedure:
@@ -384,6 +413,10 @@ func (UnimplementedRunnerServiceHandler) CompleteTask(context.Context, *connect.
 
 func (UnimplementedRunnerServiceHandler) FetchSkillBundle(context.Context, *connect.Request[v1.FetchSkillBundleRequest]) (*connect.Response[v1.FetchSkillBundleResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.RunnerService.FetchSkillBundle is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) FetchCheckRules(context.Context, *connect.Request[v1.FetchCheckRulesRequest]) (*connect.Response[v1.FetchCheckRulesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.RunnerService.FetchCheckRules is not implemented"))
 }
 
 func (UnimplementedRunnerServiceHandler) FetchKnowledge(context.Context, *connect.Request[v1.FetchKnowledgeRequest]) (*connect.Response[v1.FetchKnowledgeResponse], error) {

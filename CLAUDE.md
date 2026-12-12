@@ -46,6 +46,7 @@ make generate-check    # fail nếu code sinh ra bị cũ (CI dùng)
 ./bin/bloomery plugin push oci://REG/REPO:TAG --manifest plugin.yaml --binary linux/amd64=PATH   # đóng gói plugin ngoài (ADR 0024)
 ./bin/bloomery skill push ./skills/api-standard --scope org --version 1.0.0 --as admin   # đóng gói thư mục có SKILL.md, tải lên và apply Skill ghim theo digest (ADR 0025)
 ./bin/bloomery skill approve api-standard --scope org --as alice   # owner khác người push duyệt bundle hiện tại; `skill list` xem trạng thái và mức rủi ro
+./bin/bloomery check-rules push ./rules/go-service --as admin   # đóng gói file luật (lint, kiến trúc) và in digest để ghim vào `Pack.spec.checkRules`; run mount read-only tại `$BLOOMERY_CHECK_RULES/<pack>` (ADR 0050, cần sandbox container)
 ./bin/bloomery skill show api-standard --scope org --file SKILL.md   # liệt kê file trong bundle hoặc in một file để đọc trước khi duyệt
 ./bin/bloomery mcp pin https://mcp.example.com/mcp --header-env Authorization=JIRA_AUTH   # in toolPins cho McpServer; runner chỉ cho gọi tool đã ghim qua MCP gateway
 ./bin/bloomery lesson list --state pending --as alice   # lesson agent đề xuất (node có `lessons`, ADR 0026); `lesson approve|reject <id>` để duyệt hoặc rút; KnowledgeSource `{connector: lessons}` ở scope đó phục vụ lesson đã duyệt

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -370,7 +371,16 @@ func (b *builder) checksSection(pv policyView) map[string]any {
 		}
 	}
 	checks, _ := pv.list("verify.requiredChecks")
-	return map[string]any{"checks": toAny(nonNil(checks)), "commands": commands}
+	section := map[string]any{"checks": toAny(nonNil(checks)), "commands": commands}
+	// The packs' rule files, mounted read-only for the checks (ADR 0050).
+	if len(b.snap.CheckRules) > 0 {
+		rules := []any{}
+		for _, pack := range slices.Sorted(maps.Keys(b.snap.CheckRules)) {
+			rules = append(rules, map[string]any{"pack": pack, "digest": b.snap.CheckRules[pack]})
+		}
+		section["rules"] = rules
+	}
+	return section
 }
 
 // protectedChange is what touching a protected path does (ADR 0040):

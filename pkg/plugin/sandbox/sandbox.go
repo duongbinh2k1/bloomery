@@ -144,13 +144,15 @@ type EgressPolicy struct {
 	Allow []string `json:"allow,omitempty"`
 }
 
-// Mount exposes a host directory inside the sandbox. Only the workspace and
-// read-only caches are ever mounted: never a directory holding keys or
+// Mount exposes a host directory inside the sandbox: the workspace, a
+// pack's check rules or a cache, never a directory holding keys or
 // credentials.
 type Mount struct {
-	Source   string `json:"source"` // host path
-	Target   string `json:"target"` // path inside the sandbox
-	ReadOnly bool   `json:"readOnly,omitempty"`
+	Source string `json:"source"` // host path
+	Target string `json:"target"` // path inside the sandbox
+	// ReadOnly mounts must not be writable from the sandbox. A provider
+	// that cannot enforce it fails Create with ErrNotSupported (ADR 0050).
+	ReadOnly bool `json:"readOnly,omitempty"`
 }
 
 // Spec describes a sandbox to create.

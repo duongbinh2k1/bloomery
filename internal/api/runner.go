@@ -148,6 +148,16 @@ func (h *RunnerHandler) FetchSkillBundle(ctx context.Context, req *connect.Reque
 	return connect.NewResponse(&bloomeryv1.FetchSkillBundleResponse{Bundle: data}), nil
 }
 
+// FetchCheckRules implements RunnerService.FetchCheckRules.
+func (h *RunnerHandler) FetchCheckRules(ctx context.Context, req *connect.Request[bloomeryv1.FetchCheckRulesRequest]) (*connect.Response[bloomeryv1.FetchCheckRulesResponse], error) {
+	m := req.Msg
+	data, err := h.svc.FetchCheckRules(ctx, runnerFrom(ctx), m.GetTaskId(), m.GetLeaseId(), m.GetDigest())
+	if err != nil {
+		return nil, toConnectError(ctx, h.log, err)
+	}
+	return connect.NewResponse(&bloomeryv1.FetchCheckRulesResponse{Bundle: data}), nil
+}
+
 // FetchKnowledge implements RunnerService.FetchKnowledge.
 func (h *RunnerHandler) FetchKnowledge(ctx context.Context, req *connect.Request[bloomeryv1.FetchKnowledgeRequest]) (*connect.Response[bloomeryv1.FetchKnowledgeResponse], error) {
 	m := req.Msg

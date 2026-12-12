@@ -172,6 +172,9 @@ type Snapshot struct {
 	ArtifactTypes map[string]api.ArtifactType `json:"artifactTypes,omitempty"`
 	// Packs are the names of the project's packs, for metrics filters.
 	Packs []string `json:"packs,omitempty"`
+	// CheckRules are the packs' check rule bundle digests by pack name,
+	// frozen when the run starts (ADR 0050).
+	CheckRules map[string]string `json:"checkRules,omitempty"`
 	// Verify is the project's verification configuration (DESIGN §17).
 	Verify *api.ProjectVerify `json:"verify,omitempty"`
 	// Source is how the run was started, one of api.RunSources (ADR 0041);

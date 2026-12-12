@@ -28,6 +28,7 @@ import (
 
 	"github.com/duongbinh2k1/bloomery/internal/authn"
 	"github.com/duongbinh2k1/bloomery/internal/authz"
+	"github.com/duongbinh2k1/bloomery/internal/checkrules"
 	"github.com/duongbinh2k1/bloomery/internal/engine"
 	"github.com/duongbinh2k1/bloomery/internal/resource"
 	"github.com/duongbinh2k1/bloomery/internal/runnerapi"
@@ -142,12 +143,13 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 		return err
 	}
 	skillStore := skills.NewStore(arts)
+	ruleStore := checkrules.NewStore(arts)
 	connectors, err := server.NewKnowledgeConnectors(ctx, host, cfg.Knowledge.Connectors)
 	if err != nil {
 		return err
 	}
 	svc := resource.NewService(st, resource.Options{Authorizer: az,
-		Hooks: []resource.AdmissionHook{skillStore, knowledge.Connectors(connectors)}})
+		Hooks: []resource.AdmissionHook{skillStore, ruleStore, knowledge.Connectors(connectors)}})
 	rbac.Source = svc
 	if cfg.Signer.Plugin == "" {
 		cfg.Signer = server.DefaultSigner(server.DefaultServerKey)
@@ -242,7 +244,7 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	if len(cfg.Chat) > 0 {
 		chatDeps = runs.ChatResolver(chatFor)
 	}
-	srv, err := server.Listen(ctx, cfg.Listen, server.Deps{DB: st, Version: version, Log: log, Resources: svc, Skills: skillStore,
+	srv, err := server.Listen(ctx, cfg.Listen, server.Deps{DB: st, Version: version, Log: log, Resources: svc, Skills: skillStore, CheckRules: ruleStore,
 		Auth: auth, AuthWeb: authWeb, SCIM: scimHandler, Authorizer: az, Metrics: metrics.New(st, az), UI: webui.Handler(),
 		Runs: runSvc, Runners: runners,
 		Deliveries: deliveries.New(st, az), SCM: runs.SCMResolver(scmFor), Chat: chatDeps, Trackers: trackerDeps, Identity: ids, Knowledge: knowSvc})

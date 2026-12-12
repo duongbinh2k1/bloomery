@@ -148,6 +148,19 @@ type PackSpec struct {
 	AgentProfiles []Ref          `json:"agentProfiles,omitempty"`
 	Skills        []Ref          `json:"skills,omitempty"`
 	Policy        *PolicyBody    `json:"policy,omitempty"`
+	// CheckRules are the rule files the project's checks read (lint
+	// configuration, architecture rules), mounted read-only into the
+	// sandbox at CheckRulesMount/<pack> (ADR 0050).
+	CheckRules *CheckRules `json:"checkRules,omitempty"`
+}
+
+// CheckRulesMount is where a run's check rules are mounted in the sandbox,
+// one directory per pack; the BLOOMERY_CHECK_RULES variable holds it.
+const CheckRulesMount = "/bloomery/check-rules"
+
+// CheckRules pins a bundle of rule files by digest (ADR 0050).
+type CheckRules struct {
+	Digest string `json:"digest" jsonschema:"required,pattern=^sha256:[0-9a-f]{64}$,description=from bloomery check-rules push"`
 }
 
 // PackWorkflow is a workflow shipped in a pack (ADR 0031). A project that

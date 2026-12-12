@@ -165,6 +165,8 @@ type execution struct {
 	// dataEnv reaches every command in the sandbox: connection details of
 	// the provisioned data (DESIGN §14).
 	dataEnv map[string]string
+	// rulesDir holds the packs' check rules on the host (ADR 0050).
+	rulesDir string
 }
 
 // outcome is what the pipeline produced.
@@ -210,6 +212,9 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 			return outcome{}, err
 		}
 		return outcome{commit: sha, reused: true, outputs: outputs, changes: changes}, nil
+	}
+	if err := x.prepareCheckRules(ctx, filepath.Join(root, "check-rules")); err != nil {
+		return outcome{}, err
 	}
 	if x.spec.Kind == kindIntegrate {
 		return x.integrate(ctx, ws)
@@ -324,6 +329,10 @@ func (x *execution) sandbox(ctx context.Context, wsDir string) (sandbox.Sandbox,
 			allow = append(allow, x.mcpAddr)
 		}
 		spec.Egress = sandbox.EgressPolicy{Allow: allow}
+	}
+	if m, ok := x.checkRulesMount(); ok {
+		spec.Mounts = append(spec.Mounts, m)
+		spec.Env[EnvCheckRules] = m.Target
 	}
 	if err := x.r.checkMounts(spec.Mounts); err != nil {
 		return nil, err

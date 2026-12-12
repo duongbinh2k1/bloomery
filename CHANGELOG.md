@@ -8,6 +8,11 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Check rules shipped in a pack (ADR 0050): `bloomery check-rules push`
+  uploads a directory of rule files, `Pack.spec.checkRules.digest` pins
+  it, and every run of a project using the pack mounts the files
+  read-only at `/bloomery/check-rules/<pack>` (`$BLOOMERY_CHECK_RULES`)
+  for its verify commands. Runs freeze the digest; the JobSpec names it.
 - PostgreSQL behind PgBouncer in transaction mode: `database.directUrl`
   (`BLOOMERY_DATABASE_DIRECT_URL`) gives the engine's listener a direct
   connection. The listener checks at start that it receives what the pool
@@ -222,6 +227,10 @@ and may change between minor versions.
   GitHub Actions is the CI (ADR 0035).
 
 ### Fixed
+- A sandbox asked for a read-only mount it cannot enforce now refuses it
+  (`sandbox.ErrNotSupported`) instead of mounting it writable: the
+  `process` sandbox and the example `sandbox-echo` plugin did. The sandbox
+  conformance suite checks this for every provider.
 - A server whose engine cannot start now exits with the engine's error
   instead of serving requests that no engine acts on.
 - The runner retries a call the server reset by restarting. connect-go

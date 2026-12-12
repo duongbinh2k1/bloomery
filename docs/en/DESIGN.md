@@ -228,6 +228,7 @@ spec:
   agentProfiles: [ ... ]
   skills: [ {ref: oci://registry/skills/api-standard@sha256:...} ]
   policy: { mandatory: {...}, defaults: {...} }
+  checkRules: {digest: "sha256:..."}   # rule files the checks read (ADR 0050)
 ```
 
 - A project uses a pack via `spec.packs: [{name: speckit, version: "^1.2", roleMapping: {PM: BA, Dev: Dev}}]`.
@@ -722,7 +723,7 @@ type Spec struct {
     CPU, MemoryMB, DiskMB int
     Egress       EgressPolicy   // host:port allowlist. Empty = block everything
     Env          map[string]string
-    Mounts       []Mount        // only the workspace and read-only caches
+    Mounts       []Mount        // the workspace, check rules and caches; ReadOnly is enforced or Create fails
     Workdir      string         // where commands start; usually the workspace mount target
     Timeout      time.Duration
 }
@@ -732,7 +733,7 @@ type Spec struct {
 
 | Provider | Level | v0.1 | Notes |
 |---|---|---|---|
-| `process` | `process` | ✅ | Dev/test only. Temp directory, clean env, rlimits. Attestation explicitly records `isolation: process` (low assurance) |
+| `process` | `process` | ✅ | Dev/test only. Temp directory, clean env, rlimits. Refuses read-only mounts it cannot enforce. Attestation explicitly records `isolation: process` (low assurance) |
 | `docker` | `container` | ✅ | Dedicated `--network` routed through the egress proxy, `--read-only` rootfs, non-root user, cap-drop ALL, default seccomp |
 | `kata` | `microvm` | v0.2 | Kata Containers (Firecracker/Cloud Hypervisor) via containerd or K8s RuntimeClass |
 | `e2b`, `opensandbox` | `microvm` | community | Via external plugins |
@@ -859,6 +860,7 @@ loop:
 
 - Checks run **inside the sandbox but are driven by the runner**: the agent does not choose the commands; they come from the JobSpec.
 - **Preventing agents from editing tests and check rules:** the JobSpec's `verify.protectedPaths` (globs) is the union of `Project.spec.verify.protectedPaths` and policy `verify.protectedPaths`, so an organization or unit can protect lint configs and architecture tests in every project. The runner lists the workspace's changes with git outside the sandbox. Under `verify.onProtectedChange: fail` (the default) a hit after any agent round fails the task with `protected_path_modified`. **As built (ADR 0040):** under `review`, with `verify.protectedReviewRoles` set, the rounds go on; the hits in the final change are committed and pushed, reported in `TaskResult.protected_changes` and the attestation (`protectedPathsCheck: review`, `protectedChanges`), and their diff is uploaded as artifact `protected-changes`. The server checks them against the leased JobSpec and stores them with the roles from that JobSpec. The node then waits in `waiting_approval` until a holder of each role approves (each approval records the role it counts for, `approvals.role`); the person who started the run and the one the node ran for may not decide. Approval adds `outputs.protectedReview: {files, approvedBy}`; a rejection fails the node with `protected_change_rejected`. `review` without a role fails closed. Script and integrate tasks are not checked. A foreach child is decided as `key[index]`. These reviews are not posted to chat.
+- **Check rules from the pack (ADR 0050):** the files the checks read (lint configuration, architecture rules, thresholds) can ship in a pack instead of the repository the agent edits. `Pack.spec.checkRules.digest` pins a bundle pushed with `bloomery check-rules push`; admission rejects a digest the server does not hold, and changing the rules is a new Pack revision. The run snapshot freezes `checkRules` (pack → digest) for every pack the project uses, and the JobSpec's verify section lists them as `rules: [{pack, digest}]` (agent tasks and integrate tasks that verify or fix conflicts), so the JobSpec digest names the rules a task was checked with. The runner fetches each bundle (`FetchCheckRules`, only digests the leased JobSpec names), checks its digest, writes it outside the workspace and mounts it read-only at `/bloomery/check-rules/<pack>`, named by `$BLOOMERY_CHECK_RULES`; verify commands read it from there. A sandbox provider that cannot enforce a read-only mount refuses it (`sandbox.ErrNotSupported`), so the process sandbox cannot run tasks with check rules.
 - **Secrets never reach the branch (ADR 0032):** before any agent or script task commits, the runner scans the files it changed with Betterleaks' default rules. Inline `gitleaks:allow`/`betterleaks:allow` comments are ignored, and the harness state directory is skipped because it is never committed. A finding fails the task with `secret_detected` and nothing is pushed. The error lists `path:line (rule)`, never the secret. `Project.spec.verify.secretAllow` (globs) lists fixture paths to skip; it reaches the runner in the JobSpec's `scan` section. The task attestation records `secretScan: passed|failed`.
 - **Secrets never reach logs or reports (ADR 0033):** the runner cuts output at line ends and replaces every secret the same detector finds with `[REDACTED]` before task logs leave it; a batch it cannot check is withheld. Check output in the verify report is redacted before upload; the agent's fix rounds still see it in full inside the sandbox.
 - Details (ADR 0013): a standard check with no project command is `skipped`, a required one fails the task with `check_missing`; every check runs every round; the report is uploaded as artifact `verify-report` (never committed), for failed tasks too; protected paths (`**` globs) are checked after every agent round, verify or not, and fail at once; failure codes `verify_failed`, `check_missing`, `protected_path_modified`.
@@ -1075,7 +1077,7 @@ Beyond that, the no-code level is Packs, Workflows, Policies and Skills.
 
 ### 23.4 Conformance
 
-- `conformance/<interface>/` is a test suite that runs against any implementation: `go test ./conformance/sandbox -args -provider=docker` or `-plugin=/path/to/binary` (as built: fetch an OCI plugin first with `bloomery plugin verify`). Every builtin of the out-of-process interfaces also runs its suite through the gRPC adapter.
+- `conformance/<interface>/` is a test suite that runs against any implementation: `go test ./conformance/sandbox -args -provider=docker` or `-plugin=/path/to/binary` (as built: fetch an OCI plugin first with `bloomery plugin verify`). Every builtin of the out-of-process interfaces also runs its suite through the gRPC adapter. The sandbox suite checks that a `ReadOnly` mount is not writable, or that `Create` refuses it with `ErrNotSupported` (ADR 0050).
 - Builtin plugins must pass conformance in CI.
 - The Go definitions in `pkg/plugin/<interface>/` are authoritative; the sketches in §13.1, §15.1, §18.2 and §19.3 summarize them. `harness.StateDir` (`.bloomery/harness`) is the workspace directory a harness may use for its own files; the runner never commits it. `sandbox.TemplateBuilder` is an optional interface for providers that bake templates into images (§13.4); conformance tests it when implemented. `sandbox.Attacher` is an optional interface for sandboxes that run helper services on their private network (§14). Four interfaces have no sketch elsewhere, and the host side of construction:
 

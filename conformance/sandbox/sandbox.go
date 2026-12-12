@@ -40,9 +40,7 @@ func Run(t *testing.T, p sandbox.Provider) {
 	t.Run("timeout and cancel", func(t *testing.T) { testTimeout(t, p) })
 	t.Run("optional features", func(t *testing.T) { testOptional(t, p) })
 	t.Run("destroy", func(t *testing.T) { testDestroy(t, p) })
-	if info.Isolation.AtLeast(sandbox.IsolationContainer) {
-		t.Run("read-only mount", func(t *testing.T) { testReadOnly(t, p) })
-	}
+	t.Run("read-only mount", func(t *testing.T) { testReadOnly(t, p) })
 	if tb, ok := p.(sandbox.TemplateBuilder); ok {
 		t.Run("template build", func(t *testing.T) { testTemplate(t, p, tb) })
 	}
@@ -237,11 +235,22 @@ func testDestroy(t *testing.T, p sandbox.Provider) {
 	require.False(t, errors.Is(err, sandbox.ErrNotSupported))
 }
 
+// testReadOnly: a read-only mount is readable and not writable, or the
+// provider refuses to create the sandbox. Handing out a writable mount the
+// caller asked to be read-only is never allowed (ADR 0050).
 func testReadOnly(t *testing.T, p sandbox.Provider) {
 	cache := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(cache, "c.txt"), []byte("cached"), 0o644))
-	sb, _ := create(t, p, sandbox.Mount{Source: cache, Target: "/cache", ReadOnly: true})
+	spec := sandbox.Spec{Workdir: Workdir, Timeout: 2 * time.Minute, Mounts: []sandbox.Mount{
+		{Source: t.TempDir(), Target: Workdir}, {Source: cache, Target: "/cache", ReadOnly: true}}}
+	sb, err := p.Create(t.Context(), spec)
+	if err != nil {
+		require.ErrorIs(t, err, sandbox.ErrNotSupported, "a provider that cannot enforce read-only mounts refuses them")
+		return
+	}
+	t.Cleanup(func() { _ = sb.Destroy(context.Background()) })
 	out, _, res := sh(t, sb, `cat /cache/c.txt && echo x > /cache/new.txt`, nil)
 	require.Equal(t, "cached", out)
 	require.NotEqual(t, 0, res.ExitCode, "read-only mounts are not writable")
+	require.NoFileExists(t, filepath.Join(cache, "new.txt"))
 }
