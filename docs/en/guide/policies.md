@@ -41,7 +41,7 @@ Each field has one merge operator:
 | `floor` | the highest number wins | `approval.minApprovers` |
 | `subset` | lists can only shrink | `agent.allowedHarnesses`, `agent.allowedTools`, `models.allowed`, `sandbox.egressAllow`, `mcp.allowedServers`, `skills.allowed`, `runner.allowedPools` |
 | `superset` | lists can only grow | `verify.requiredChecks`, `verify.protectedPaths`, `verify.protectedReviewRoles`, `approval.requiredForNodeTypes`, `artifacts.required`, `skills.required`, `runner.requiredLabels` |
-| `stickyTrue` | once true, stays true | `verify.required`, `verify.afterIntegrate`, `approval.separationOfDuties`, `evidence.required` |
+| `stickyTrue` | once true, stays true | `verify.required`, `verify.afterIntegrate`, `verify.freshSandbox`, `approval.separationOfDuties`, `evidence.required` |
 | `ordered` | can only move to a stricter level | `sandbox.minIsolation` (`process < container < microvm`), `verify.onProtectedChange` (`review < fail`) |
 
 The effective policy is computed when a run starts (and again for each task,

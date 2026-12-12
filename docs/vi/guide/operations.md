@@ -39,6 +39,9 @@ cấp cho nó Docker socket và đặt `sandbox: {plugin: docker}`.
   không nằm trong biến môi trường của bản triển khai.
 - Runner chạy trên host tách khỏi server, dùng sandbox `docker` hoặc mạnh
   hơn; đặt `sandbox.minIsolation: container` ở chính sách organization.
+- Policy `verify.freshSandbox: true` (mandatory ở organization) để verify
+  report mà mỗi task ký đến từ một sandbox agent chưa từng dùng, chạy trên
+  đúng commit được push (ADR 0051).
 - Đặt OTLP endpoint trong `telemetry` để có trace.
 
 ## Kết nối GitHub

@@ -148,6 +148,9 @@ func DefaultFields() []Field {
 		{Path: "verify.requiredChecks", Op: Superset, Type: TypeStringList},
 		// Checks on a foreach's merged commit before it is pushed (ADR 0045).
 		{Path: "verify.afterIntegrate", Op: StickyTrue, Type: TypeBool},
+		// Checks run once more on the task's commit in a sandbox the agent
+		// never used, and that run is the report (ADR 0051).
+		{Path: "verify.freshSandbox", Op: StickyTrue, Type: TypeBool},
 		// Protected paths and what touching one does (ADR 0040): fail is
 		// stricter than review, and each listed role must approve.
 		{Path: "verify.protectedPaths", Op: Superset, Type: TypeStringList},

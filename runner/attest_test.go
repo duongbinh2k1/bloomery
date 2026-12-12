@@ -39,7 +39,7 @@ func TestTaskAttestation(t *testing.T) {
 	x.r.signer = sg
 	x.lease = &bloomeryv1.Lease{TaskId: "t1", RunnerId: "r1", JobspecDigest: []byte{0xab, 0xcd},
 		ModelProviders: []string{"anthropic", "bedrock"}}
-	x.report = &verifyReport{Result: "passed", FixRounds: 1}
+	x.report = &verifyReport{Result: "passed", FixRounds: 1, FreshSandbox: true}
 	know := []evidence.KnowledgeRef{{Source: "adrs", Scope: "org", Document: "adr/1.md", Version: "b1", Digest: "sha256:aa"}}
 	x.knowledge = know
 	at := time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)
@@ -67,7 +67,7 @@ func TestTaskAttestation(t *testing.T) {
 		RunnerID: "r1", Isolation: "process", Harness: "mock", HarnessVer: p.HarnessVer, Model: "m1",
 		ModelProviders: []string{"anthropic", "bedrock"}, McpServers: []evidence.McpServerRef{{Name: "jira", Digest: "sha256:j1"}},
 		Knowledge: know, Attempts: 2,
-		Succeeded: true, Verify: &evidence.VerifySummary{Digest: "0102", Passed: true, FixRounds: 1},
+		Succeeded: true, Verify: &evidence.VerifySummary{Digest: "0102", Passed: true, FixRounds: 1, FreshSandbox: true},
 		Usage: evidence.Usage{InputTokens: 5, CostUSD: 0.5}, StartedAt: at, FinishedAt: at, ProtectedPaths: "passed"}, p)
 
 	res = &bloomeryv1.TaskResult{ErrorCode: "protected_path_modified"}

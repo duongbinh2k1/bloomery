@@ -144,6 +144,19 @@ With `verify: true` the runner runs the project's checks after the agent
 (`Project.spec.verify.commands`, e.g. `test`). A failing check is fed back
 to the agent, up to `verify.maxFixRounds` rounds.
 
+### Checking again in a fresh sandbox
+
+The fix loop runs the checks where the agent worked, so a file the agent
+left out of its commit, or a tool it changed, can make them pass. Policy
+`verify.freshSandbox: true` adds one more run (ADR 0051): once the checks
+pass, the runner commits, throws the agent's sandbox away and runs every
+check again on that commit in a new sandbox, after the template's setup
+and the data plan. Only a commit that passes there is pushed, and that run
+is the verify report the task signs (`freshSandbox: true`). If it fails,
+the task fails with `verify_failed` and the message points at files the
+commit leaves out; there is no fix round. It costs one more sandbox setup
+per task, within the same `task.timeoutMinutes`.
+
 ### Protected files
 
 Files in `verify.protectedPaths` must not change: by default an edit there

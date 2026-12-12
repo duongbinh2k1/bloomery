@@ -92,7 +92,7 @@ func (x *execution) integrate(ctx context.Context, ws *workspace) (outcome, erro
 	}
 	var report []*bloomeryv1.ArtifactRef
 	if v := x.spec.Verify; v != nil && v.Enabled {
-		err := x.verifyMerged(ctx, box, v)
+		err := x.verifyMerged(ctx, ws, box, v, head)
 		report = x.uploadReport(ctx)
 		if err != nil {
 			return outcome{artifacts: report, usage: usage}, err
@@ -247,7 +247,7 @@ func (m *mergeBox) sandbox(ctx context.Context) (sandbox.Sandbox, error) {
 	if m.sb != nil {
 		return m.sb, nil
 	}
-	sb, err := m.x.sandbox(ctx, m.ws.Dir)
+	sb, err := m.x.sandbox(ctx, m.ws.Dir, true)
 	if err != nil {
 		return nil, fail("sandbox_failed", "%v", err)
 	}
@@ -276,11 +276,9 @@ func (m *mergeBox) agent(ctx context.Context) (sandbox.Sandbox, harness.Harness,
 }
 
 func (m *mergeBox) close(ctx context.Context) {
-	if m.sb == nil {
-		return
-	}
-	if err := m.sb.Destroy(context.WithoutCancel(ctx)); err != nil {
-		m.x.log.WarnContext(ctx, "destroy sandbox", "error", err)
+	if m.sb != nil {
+		m.x.destroy(ctx, m.sb)
+		m.sb = nil
 	}
 }
 
@@ -310,20 +308,34 @@ func (x *execution) baseMoved(ctx context.Context, ws *workspace) (map[string]an
 }
 
 // verifyMerged runs the checks on the merged commit in a sandbox built
-// like the children's (ADR 0045). There is no fix round.
-func (x *execution) verifyMerged(ctx context.Context, box *mergeBox, v *verifySpec) error {
-	sb, err := box.sandbox(ctx)
-	if err != nil {
-		return err
+// like the children's (ADR 0045). There is no fix round. With freshSandbox,
+// a box an agent resolved conflicts in is closed and the checks run in a
+// new one (ADR 0051).
+func (x *execution) verifyMerged(ctx context.Context, ws *workspace, box *mergeBox, v *verifySpec, head string) error {
+	var failed string
+	if v.FreshSandbox && x.agentRan {
+		box.close(ctx)
+		var err error
+		if failed, err = x.freshChecks(ctx, ws, head); err != nil {
+			return err
+		}
+	} else {
+		sb, err := box.sandbox(ctx)
+		if err != nil {
+			return err
+		}
+		checks, err := x.runChecks(ctx, sb, v)
+		if err != nil {
+			return err
+		}
+		x.report = &verifyReport{Result: statusPassed, Checks: checks}
+		if slices.ContainsFunc(checks, func(c checkResult) bool { return c.Status == statusFailed }) {
+			x.report.Result = statusFailed
+			failed = failedNames(checks)
+		}
 	}
-	checks, err := x.runChecks(ctx, sb, v)
-	if err != nil {
-		return err
-	}
-	x.report = &verifyReport{Result: statusPassed, Checks: checks}
-	if slices.ContainsFunc(checks, func(c checkResult) bool { return c.Status == statusFailed }) {
-		x.report.Result = statusFailed
-		return fail(CodeIntegrateVerify, "the merged commit fails %s; nothing was pushed", failedNames(checks))
+	if failed != "" {
+		return fail(CodeIntegrateVerify, "the merged commit fails %s; nothing was pushed", failed)
 	}
 	x.system(ctx, "the merged commit passed the checks")
 	return nil

@@ -71,7 +71,7 @@ func TestCheckRulesMountedReadOnly(t *testing.T) {
 
 	var got sandbox.Spec
 	x.r.sandbox = recordingProvider{spec: &got}
-	_, err = x.sandbox(t.Context(), t.TempDir())
+	_, err = x.sandbox(t.Context(), t.TempDir(), true)
 	require.ErrorContains(t, err, "recorded")
 	require.Contains(t, got.Mounts, sandbox.Mount{Source: dir, Target: api.CheckRulesMount, ReadOnly: true})
 	require.Equal(t, api.CheckRulesMount, got.Env[EnvCheckRules])
@@ -83,7 +83,7 @@ func TestCheckRulesNeedReadOnlyMounts(t *testing.T) {
 	x.r.client = rulesClient{bundles: map[string][]byte{b.Digest: b.Tar}}
 	require.NoError(t, x.prepareCheckRules(t.Context(), filepath.Join(t.TempDir(), "check-rules")))
 	// The process sandbox cannot keep the rules read-only, so it refuses.
-	_, err := x.sandbox(t.Context(), t.TempDir())
+	_, err := x.sandbox(t.Context(), t.TempDir(), true)
 	require.ErrorIs(t, err, sandbox.ErrNotSupported)
 }
 

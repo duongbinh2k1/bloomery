@@ -230,10 +230,22 @@ type commitInfo struct {
 	Outputs                map[string]any
 }
 
-// commitAndPush commits every change except the outputs file, the
-// knowledge passages and the harness state directory, and pushes the
-// push branch. It returns the branch tip and whether a commit was made.
+// commitAndPush commits and pushes (see commit and push).
 func (w *workspace) commitAndPush(ctx context.Context, ci commitInfo) (string, bool, error) {
+	head, changed, err := w.commit(ctx, ci)
+	if err != nil {
+		return "", false, err
+	}
+	if err := w.push(ctx); err != nil {
+		return "", false, err
+	}
+	return head, changed, nil
+}
+
+// commit commits every change except the outputs file, the knowledge
+// passages and the harness state directory. It returns HEAD and whether a
+// commit was made.
+func (w *workspace) commit(ctx context.Context, ci commitInfo) (string, bool, error) {
 	if err := w.stage(ctx); err != nil {
 		return "", false, err
 	}
@@ -255,12 +267,23 @@ func (w *workspace) commitAndPush(ctx context.Context, ci commitInfo) (string, b
 	if err != nil {
 		return "", false, err
 	}
-	// Push even without a commit, so the run branch exists for later nodes
-	// and merge requests. Never forced: a moved branch fails the task.
-	if _, err := w.g(ctx, "push", "--quiet", "origin", "HEAD:refs/heads/"+w.PushRef); err != nil {
-		return "", false, err
-	}
 	return head, changed, nil
+}
+
+// push pushes HEAD to the push branch, even without a commit, so the run
+// branch exists for later nodes and merge requests. Never forced: a moved
+// branch fails the task.
+func (w *workspace) push(ctx context.Context) error {
+	_, err := w.g(ctx, "push", "--quiet", "origin", "HEAD:refs/heads/"+w.PushRef)
+	return err
+}
+
+// checkout writes commit's tracked files to dir, a new work tree of the
+// same repository: no untracked or ignored files, nothing the agent left
+// outside the commit (ADR 0051).
+func (w *workspace) checkout(ctx context.Context, commit, dir string) error {
+	_, err := w.g(ctx, "worktree", "add", "--quiet", "--detach", dir, commit)
+	return err
 }
 
 // stage stages the work tree for a commit, leaving out the files the

@@ -40,6 +40,9 @@ container isolation give it the Docker socket and `sandbox: {plugin: docker}`.
   not in the deployment's environment.
 - Runners on hosts separate from the server, with `docker` or a stronger
   sandbox; policy `sandbox.minIsolation: container` at the organization.
+- Policy `verify.freshSandbox: true` (mandatory at the organization) so
+  the verify report each task signs comes from a sandbox the agent never
+  used, run on the pushed commit (ADR 0051).
 - OTLP endpoint in `telemetry` for traces.
 
 ## Connecting GitHub

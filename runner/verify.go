@@ -62,6 +62,9 @@ type verifySpec struct {
 	ReviewRoles       []string `json:"reviewRoles"`
 	// Rules are the packs' check rules, mounted read-only (ADR 0050).
 	Rules []ruleRef `json:"rules"`
+	// FreshSandbox runs the checks once more on the task's commit in a
+	// sandbox the agent never used; that run is the report (ADR 0051).
+	FreshSandbox bool `json:"freshSandbox"`
 }
 
 // review reports whether protected changes wait for approval instead of
@@ -95,6 +98,9 @@ type verifyReport struct {
 	Result    string        `json:"result"` // passed | failed
 	FixRounds int           `json:"fixRounds"`
 	Checks    []checkResult `json:"checks"`
+	// FreshSandbox is set when Checks ran on the commit in a sandbox the
+	// agent never used (ADR 0051).
+	FreshSandbox bool `json:"freshSandbox,omitempty"`
 }
 
 // checkOrder is build, test, contract, then the other required checks.

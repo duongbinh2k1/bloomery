@@ -372,6 +372,10 @@ func (b *builder) checksSection(pv policyView) map[string]any {
 	}
 	checks, _ := pv.list("verify.requiredChecks")
 	section := map[string]any{"checks": toAny(nonNil(checks)), "commands": commands}
+	// The report comes from a sandbox the agent never used (ADR 0051).
+	if pv.bool("verify.freshSandbox") {
+		section["freshSandbox"] = true
+	}
 	// The packs' rule files, mounted read-only for the checks (ADR 0050).
 	if len(b.snap.CheckRules) > 0 {
 		rules := []any{}

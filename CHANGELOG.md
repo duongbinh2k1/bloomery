@@ -8,6 +8,12 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Verify in a fresh sandbox (ADR 0051): with policy
+  `verify.freshSandbox`, once the fix loop passes the runner checks the
+  task's commit again in a new work tree and sandbox (setup and data plan
+  again, no MCP gateway) before pushing it; that run is the verify report
+  the attestation covers (`freshSandbox: true`). `task.timeoutMinutes`
+  now bounds all of a task's sandboxes together.
 - Check rules shipped in a pack (ADR 0050): `bloomery check-rules push`
   uploads a directory of rule files, `Pack.spec.checkRules.digest` pins
   it, and every run of a project using the pack mounts the files

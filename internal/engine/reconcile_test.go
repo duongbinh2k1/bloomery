@@ -201,6 +201,7 @@ func TestReconcile(t *testing.T) {
 				require.Equal(t, false, task.JobSpec["verify"].(map[string]any)["enabled"])
 				require.Equal(t, map[string]any{"test": "make test"}, task.JobSpec["verify"].(map[string]any)["commands"])
 				require.NotContains(t, task.JobSpec["verify"], "rules", "no pack ships check rules")
+				require.NotContains(t, task.JobSpec["verify"], "freshSandbox", "off unless policy asks")
 				require.NotContains(t, task.JobSpec, "taskId", "Apply assigns the task id")
 			}},
 		{name: "agent profile meets the policy",
@@ -208,7 +209,7 @@ func TestReconcile(t *testing.T) {
 				withPolicy(map[string]any{
 					"agent":   map[string]any{"allowedTools": []any{"Read", "Bash", "Grep"}, "allowedHarnesses": []any{"mock"}},
 					"sandbox": map[string]any{"minIsolation": "process", "egressAllow": []any{"git:443"}},
-					"verify":  map[string]any{"required": true}, "evidence": map[string]any{"required": true},
+					"verify":  map[string]any{"required": true, "freshSandbox": true}, "evidence": map[string]any{"required": true},
 					"task": map[string]any{"timeoutMinutes": 10},
 				})(s)
 				withNode("design", api.Node{Type: api.NodeAgent, Agent: "default", Prompt: "x", Sandbox: "py", DataPlan: "seed", Next: "review",
@@ -234,6 +235,7 @@ func TestReconcile(t *testing.T) {
 				require.Equal(t, true, task.JobSpec["verify"].(map[string]any)["enabled"])
 				require.Equal(t, []any{map[string]any{"pack": "go-service", "digest": "sha256:aa"}, map[string]any{"pack": "web", "digest": "sha256:bb"}},
 					task.JobSpec["verify"].(map[string]any)["rules"], "the packs' check rules, sorted by pack")
+				require.Equal(t, true, task.JobSpec["verify"].(map[string]any)["freshSandbox"])
 				require.Equal(t, []any{"tests/**"}, task.JobSpec["verify"].(map[string]any)["protectedPaths"])
 				require.Equal(t, map[string]any{"required": true}, task.JobSpec["evidence"])
 				require.EqualValues(t, 10, task.JobSpec["timeouts"].(map[string]any)["taskMinutes"])

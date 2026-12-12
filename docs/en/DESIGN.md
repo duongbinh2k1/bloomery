@@ -577,7 +577,7 @@ for field in effective.mandatory:
 
 ### 10.4 Policy fields in v0.1
 
-`agent.allowedHarnesses`, `agent.allowedTools`, `agent.maxTurns`, `models.allowed`, `task.timeoutMinutes`, `verify.required`, `verify.maxFixRounds`, `verify.requiredChecks`, `verify.afterIntegrate` (stickyTrue; ADR 0045), `verify.protectedPaths` (superset), `verify.onProtectedChange` (ordered `review` < `fail`; unset means `fail`), `verify.protectedReviewRoles` (superset; ADR 0040), `budget.runUsdMax`, `budget.nodeUsdMax`, `approval.requiredForNodeTypes`, `approval.minApprovers`, `approval.separationOfDuties`, `sandbox.minIsolation`, `sandbox.egressAllow`, `evidence.required`, `artifacts.required`, `mcp.allowedServers`, `skills.allowed`, `skills.required`, `skills.maxRiskTier`, `skills.maxActive` (default 20), `knowledge.allowedSources` (subset), `knowledge.maxClassification` (ordered, `public` the strictest: a lower layer may only lower it), `knowledge.requirePinned` (stickyTrue: no on-demand search), `runner.allowedPools` (subset), `runner.requiredLabels` (superset; ADR 0042).
+`agent.allowedHarnesses`, `agent.allowedTools`, `agent.maxTurns`, `models.allowed`, `task.timeoutMinutes`, `verify.required`, `verify.maxFixRounds`, `verify.requiredChecks`, `verify.afterIntegrate` (stickyTrue; ADR 0045), `verify.freshSandbox` (stickyTrue; ADR 0051), `verify.protectedPaths` (superset), `verify.onProtectedChange` (ordered `review` < `fail`; unset means `fail`), `verify.protectedReviewRoles` (superset; ADR 0040), `budget.runUsdMax`, `budget.nodeUsdMax`, `approval.requiredForNodeTypes`, `approval.minApprovers`, `approval.separationOfDuties`, `sandbox.minIsolation`, `sandbox.egressAllow`, `evidence.required`, `artifacts.required`, `mcp.allowedServers`, `skills.allowed`, `skills.required`, `skills.maxRiskTier`, `skills.maxActive` (default 20), `knowledge.allowedSources` (subset), `knowledge.maxClassification` (ordered, `public` the strictest: a lower layer may only lower it), `knowledge.requirePinned` (stickyTrue: no on-demand search), `runner.allowedPools` (subset), `runner.requiredLabels` (superset; ADR 0042).
 
 ---
 
@@ -869,6 +869,8 @@ loop:
 
 Runner results serve **fast fixing**. The source of truth is **independent CI** (a `wait` node waiting for a pipeline signal). The run attestation records both: the runner result and the CI result.
 
+- **Fresh sandbox (ADR 0051):** with policy `verify.freshSandbox` (JobSpec `verify.freshSandbox`), once the fix loop passes the runner commits locally, destroys the agent's sandbox and checks the commit again in a new work tree (`git worktree add`: only committed files) and a new sandbox from the same template, with the check rules and the JobSpec's egress but not the MCP gateway, after the template's setup and the data plan again. Only a passing commit is pushed; that run is the verify report (`freshSandbox: true`) the attestation covers. A failure there fails the task with `verify_failed` and no fix round. An integrate task does the same when an agent resolved conflicts in its sandbox. `task.timeoutMinutes` bounds all of a task's sandboxes together.
+
 ### 17.3 Artifact contract
 
 - `produces: [spec]` together with the pack's `artifactTypes` definition (path, `requiredHeadings`, JSON Schema for JSON/YAML artifacts).
@@ -928,7 +930,7 @@ type SCMProvider interface {
 
 | Predicate type | Signed by | Subject | Predicate (summary) |
 |---|---|---|---|
-| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), artifacts (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness and version, model, `attempts`, `verifyReport` (digest + summary), `usage`, `startedAt/finishedAt`, `protectedPathsCheck`, `protectedChanges` (ADR 0040), `secretScan`, `changes` (files, counts, truncated; ADR 0046: the server rejects a result that differs), `conflictsResolved` (branch, files; ADR 0047), `modelProviders` (ADR 0049), `skills` (name, digest), `mcpServers` (name, spec digest; ADR 0049), `knowledge` (documents read: source, scope, document, version, digest), `mcp` (calls per tool) |
+| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), artifacts (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness and version, model, `attempts`, `verifyReport` (digest + summary; `freshSandbox` when the checks ran in a fresh sandbox, ADR 0051), `usage`, `startedAt/finishedAt`, `protectedPathsCheck`, `protectedChanges` (ADR 0040), `secretScan`, `changes` (files, counts, truncated; ADR 0046: the server rejects a result that differs), `conflictsResolved` (branch, files; ADR 0047), `modelProviders` (ADR 0049), `skills` (name, digest), `mcpServers` (name, spec digest; ADR 0049), `knowledge` (documents read: source, scope, document, version, digest), `mcp` (calls per tool) |
 | `https://bloomery.dev/attestation/node/v0.1` | Server | digests of task attestations | `runId`, `nodeKey`, `visit`, `approvals[]` (user, decision, time), `effectivePolicyDigest`, `budget` |
 | `https://bloomery.dev/attestation/run/v0.1` | Server | digests of node attestations, final commit, MR | `workflowRevision`, `snapshotDigest`, `source` (ADR 0041), `ciResult`, `cost`, `outcome` |
 

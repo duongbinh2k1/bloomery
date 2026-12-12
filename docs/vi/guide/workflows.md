@@ -143,6 +143,19 @@ Với `verify: true`, sau khi agent chạy xong runner chạy các lệnh kiểm
 project (`Project.spec.verify.commands`, ví dụ `test`). Lệnh nào trượt thì
 kết quả được đưa lại cho agent, tối đa `verify.maxFixRounds` vòng.
 
+### Kiểm lại trong sandbox mới
+
+Vòng sửa chạy check ngay nơi agent làm việc, nên một file agent không đưa
+vào commit, hay một công cụ nó đã sửa, có thể khiến check pass. Policy
+`verify.freshSandbox: true` thêm một lượt chạy (ADR 0051): khi check đã
+pass, runner commit, bỏ sandbox của agent và chạy lại mọi check trên đúng
+commit đó trong một sandbox mới, sau khi chạy lại setup của template và
+data plan. Chỉ commit pass ở đó mới được push, và lượt chạy này là verify
+report mà task ký (`freshSandbox: true`). Nếu fail, task fail với
+`verify_failed` và thông báo gợi ý tìm các file commit bỏ sót; không có
+vòng sửa. Mỗi task tốn thêm một lần dựng sandbox, trong cùng
+`task.timeoutMinutes`.
+
 ### File được bảo vệ
 
 File trong `verify.protectedPaths` không được thay đổi: mặc định, sửa vào

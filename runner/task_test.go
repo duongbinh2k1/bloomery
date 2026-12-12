@@ -152,7 +152,7 @@ func TestTemplateSetupIsBakedWhenTheProviderBuilds(t *testing.T) {
 	x, _, _ := newExec(t, spec)
 	b := &builder{Provider: x.r.sandbox}
 	x.r.sandbox = b
-	sb, err := x.sandbox(t.Context(), t.TempDir())
+	sb, err := x.sandbox(t.Context(), t.TempDir(), true)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sb.Destroy(context.Background()) })
 	require.True(t, x.baked)

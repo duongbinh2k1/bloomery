@@ -577,7 +577,7 @@ for field in effective.mandatory:
 
 ### 10.4 Trường chính sách v0.1
 
-`agent.allowedHarnesses`, `agent.allowedTools`, `agent.maxTurns`, `models.allowed`, `task.timeoutMinutes`, `verify.required`, `verify.maxFixRounds`, `verify.requiredChecks`, `verify.afterIntegrate` (stickyTrue; ADR 0045), `verify.protectedPaths` (superset), `verify.onProtectedChange` (ordered `review` < `fail`; không đặt nghĩa là `fail`), `verify.protectedReviewRoles` (superset; ADR 0040), `budget.runUsdMax`, `budget.nodeUsdMax`, `approval.requiredForNodeTypes`, `approval.minApprovers`, `approval.separationOfDuties`, `sandbox.minIsolation`, `sandbox.egressAllow`, `evidence.required`, `artifacts.required`, `mcp.allowedServers`, `skills.allowed`, `skills.required`, `skills.maxRiskTier`, `skills.maxActive` (mặc định 20), `knowledge.allowedSources` (subset), `knowledge.maxClassification` (ordered, `public` là chặt nhất: tầng dưới chỉ được hạ xuống), `knowledge.requirePinned` (stickyTrue: cấm tìm kiếm on-demand), `runner.allowedPools` (subset), `runner.requiredLabels` (superset; ADR 0042).
+`agent.allowedHarnesses`, `agent.allowedTools`, `agent.maxTurns`, `models.allowed`, `task.timeoutMinutes`, `verify.required`, `verify.maxFixRounds`, `verify.requiredChecks`, `verify.afterIntegrate` (stickyTrue; ADR 0045), `verify.freshSandbox` (stickyTrue; ADR 0051), `verify.protectedPaths` (superset), `verify.onProtectedChange` (ordered `review` < `fail`; không đặt nghĩa là `fail`), `verify.protectedReviewRoles` (superset; ADR 0040), `budget.runUsdMax`, `budget.nodeUsdMax`, `approval.requiredForNodeTypes`, `approval.minApprovers`, `approval.separationOfDuties`, `sandbox.minIsolation`, `sandbox.egressAllow`, `evidence.required`, `artifacts.required`, `mcp.allowedServers`, `skills.allowed`, `skills.required`, `skills.maxRiskTier`, `skills.maxActive` (mặc định 20), `knowledge.allowedSources` (subset), `knowledge.maxClassification` (ordered, `public` là chặt nhất: tầng dưới chỉ được hạ xuống), `knowledge.requirePinned` (stickyTrue: cấm tìm kiếm on-demand), `runner.allowedPools` (subset), `runner.requiredLabels` (superset; ADR 0042).
 
 ---
 
@@ -869,6 +869,8 @@ loop:
 
 Kết quả của runner phục vụ **sửa nhanh**. Nguồn sự thật là **CI độc lập** (node `wait` chờ signal pipeline). Attestation của run ghi cả hai: kết quả runner và kết quả CI.
 
+- **Sandbox mới (ADR 0051):** với policy `verify.freshSandbox` (JobSpec `verify.freshSandbox`), khi vòng sửa đã pass, runner commit cục bộ, hủy sandbox của agent rồi kiểm lại commit trong một work tree mới (`git worktree add`: chỉ có file đã commit) và một sandbox mới từ cùng template, có check rules và egress của JobSpec nhưng không có MCP gateway, sau khi chạy lại setup của template và data plan. Chỉ commit pass mới được push; lần chạy này là verify report (`freshSandbox: true`) mà attestation bao phủ. Fail ở đây thì task fail với `verify_failed`, không có vòng sửa. Task integrate làm tương tự khi một agent đã giải xung đột trong sandbox của nó. `task.timeoutMinutes` giới hạn chung mọi sandbox của một task.
+
 ### 17.3 Hợp đồng artifact
 
 - `produces: [spec]` cùng định nghĩa `artifactTypes` trong pack (đường dẫn, `requiredHeadings`, JSON Schema cho artifact dạng JSON/YAML).
@@ -928,7 +930,7 @@ type SCMProvider interface {
 
 | Predicate type | Ký bởi | Subject | Predicate (tóm tắt) |
 |---|---|---|---|
-| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), các artifact (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness và phiên bản, model, `attempts`, `verifyReport` (digest + tóm tắt), `usage`, `startedAt/finishedAt`, `protectedPathsCheck`, `protectedChanges` (ADR 0040), `secretScan`, `changes` (file, số dòng, truncated; ADR 0046: server từ chối kết quả khác với attestation), `conflictsResolved` (nhánh, file; ADR 0047), `modelProviders` (ADR 0049), `skills` (tên, digest), `mcpServers` (tên, digest của spec; ADR 0049), `knowledge` (tài liệu đã đọc: source, scope, tài liệu, version, digest), `mcp` (số lần gọi mỗi tool) |
+| `https://bloomery.dev/attestation/task/v0.1` | Runner | commit (`gitCommit`), các artifact (`sha256`) | `jobspecDigest`, `runnerId`, `isolation`, harness và phiên bản, model, `attempts`, `verifyReport` (digest + tóm tắt; `freshSandbox` khi các check chạy trong sandbox mới, ADR 0051), `usage`, `startedAt/finishedAt`, `protectedPathsCheck`, `protectedChanges` (ADR 0040), `secretScan`, `changes` (file, số dòng, truncated; ADR 0046: server từ chối kết quả khác với attestation), `conflictsResolved` (nhánh, file; ADR 0047), `modelProviders` (ADR 0049), `skills` (tên, digest), `mcpServers` (tên, digest của spec; ADR 0049), `knowledge` (tài liệu đã đọc: source, scope, tài liệu, version, digest), `mcp` (số lần gọi mỗi tool) |
 | `https://bloomery.dev/attestation/node/v0.1` | Server | digest của các task attestation | `runId`, `nodeKey`, `visit`, `approvals[]` (user, quyết định, thời điểm), `effectivePolicyDigest`, `budget` |
 | `https://bloomery.dev/attestation/run/v0.1` | Server | digest của các node attestation, commit cuối, MR | `workflowRevision`, `snapshotDigest`, `source` (ADR 0041), `ciResult`, `cost`, `outcome` |
 

@@ -47,13 +47,15 @@ Tests marked *(int)* need `-tags integration`; *(docker)* needs Docker.
 | `protectedPaths` fail the task | `runner`: `TestProtectedPathModified`; `pkg/glob`: `TestMatch` |
 | Policy protects check files in every project; changes wait for each review role, never the run's own principal (ADR 0040) | `engine`: `TestReconcileProtectedReview`; `runnerapi`: `TestProtectedReview`; `cmd/bloomery`: `TestProtectedChangeReview` *(int)* |
 | Check rule files ship in a pack, mounted read-only outside the workspace; a sandbox that cannot enforce read-only refuses the mount (ADR 0050) | `runner`: `TestCheckRulesMountedReadOnly`, `TestCheckRulesNeedReadOnlyMounts`; `conformance/sandbox`: `read-only mount`; `runnerapi`: `TestCheckRulesFrozenAndFetched` *(int)*; `cmd/bloomery`: `TestCheckRulesPush` *(int)* |
+| Policy `verify.freshSandbox` checks the commit again in a sandbox the agent never used before it is pushed; that run is the attested report (ADR 0051) | `cmd/bloomery`: `TestFreshSandboxVerify` *(int)*; `runner`: `TestIntegrateFreshSandbox`, `TestFreshSandboxHasNoMCPGateway`, `TestSandboxTimeoutIsWhatIsLeft` |
 | Independent CI, human reviewers | `TestInboundHookSignalsRuns` *(int)*; `internal/runs`: `TestPairApprovalAndSeparationOfDuties` *(int)* |
 
-Known limitation: verify checks run in the agent's own sandbox (gap 5),
-so a passing verify report shows that the checks passed in an
-environment the agent could change. Treat it as feedback for the agent's
-fix loop; the independent check is the SCM's CI on the pushed commit,
-which a `wait` node can require.
+Gap 5 (verify checks run in the agent's own sandbox) is closed where
+policy sets `verify.freshSandbox`: the report then covers the pushed
+commit in a fresh sandbox. Without it, a passing report shows that the
+checks passed in an environment the agent could change; treat it as
+feedback for the fix loop. The independent check is still the SCM's CI on
+the pushed commit, which a `wait` node can require.
 
 ### SCM credential leak
 
@@ -147,18 +149,16 @@ the body, so anyone holding it can forge new events. Keep it secret, serve
 2. **Audit checkpoints are not exported to WORM storage** (§20).
 3. **No microVM sandbox provider** ships; container is the strongest
    isolation available.
-4. **`process` sandbox has no rlimits or read-only mounts**; it is for
-   development and is marked low assurance in evidence.
-5. **Verify runs in the agent's sandbox** (§17.1, `runner/verify.go`). The
-   build, test and other project checks run in the same sandbox and
-   workspace the agent used, after it finishes. The agent can leave
-   things there that change the result: ignored files (build caches,
-   dependency directories), files outside the workspace in the sandbox,
-   changed tools, or processes still running. The runner-side checks are
-   not affected: `protectedPaths` compares the workspace with the base
-   commit, and the `contract` check is done by the runner itself. Until checks
-   run once more in a fresh sandbox built from the commit (BACKLOG), the
-   verify report is evidence that the checks passed in the agent's
-   environment, not in a clean one. Rely on the SCM's CI for the
-   authoritative result: end workflows with a `wait` node on
-   `ci.pipeline.succeeded` before merge, and protect the default branch.
+4. **`process` sandbox has no rlimits and refuses read-only mounts**; it
+   is for development and is marked low assurance in evidence.
+5. **Verify runs in the agent's sandbox unless policy asks otherwise**
+   (§17.1, `runner/verify.go`). The fix loop's checks run in the sandbox
+   the agent used, where it can leave ignored files, changed tools or
+   running processes behind. Policy `verify.freshSandbox` (ADR 0051)
+   checks the commit again in a new work tree and sandbox before it is
+   pushed, and that run is the attested report; require it at the
+   organization. Without it, the verify report is evidence that the checks
+   passed in the agent's environment, not a clean one. Either way, rely on
+   the SCM's CI for the authoritative result: end workflows with a `wait`
+   node on `ci.pipeline.succeeded` before merge, and protect the default
+   branch.

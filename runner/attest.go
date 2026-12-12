@@ -55,7 +55,7 @@ func (x *execution) statement(res *bloomeryv1.TaskResult) (evidence.Statement, e
 			Digest: map[string]string{"sha256": hex.EncodeToString(a.GetSha256())}})
 		if a.GetName() == VerifyReportArtifact && x.report != nil {
 			p.Verify = &evidence.VerifySummary{Digest: hex.EncodeToString(a.GetSha256()),
-				Passed: x.report.Result == "passed", FixRounds: x.report.FixRounds}
+				Passed: x.report.Result == "passed", FixRounds: x.report.FixRounds, FreshSandbox: x.report.FreshSandbox}
 		}
 	}
 	if c := res.GetChanges(); c != nil {

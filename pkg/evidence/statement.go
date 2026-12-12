@@ -186,6 +186,9 @@ type VerifySummary struct {
 	Digest    string `json:"digest"` // hex sha256 of verify-report.json
 	Passed    bool   `json:"passed"`
 	FixRounds int    `json:"fixRounds"`
+	// FreshSandbox: the checks ran on the task's commit in a sandbox the
+	// agent never used (ADR 0051).
+	FreshSandbox bool `json:"freshSandbox,omitempty"`
 }
 
 // Usage is model usage.

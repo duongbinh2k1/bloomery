@@ -227,16 +227,13 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 	}
 	defer release()
 	sctx, end := startSpan(ctx, "sandbox.create")
-	sb, err := x.sandbox(sctx, ws.Dir)
+	sb, err := x.sandbox(sctx, ws.Dir, true)
 	end(err)
 	if err != nil {
 		return outcome{}, fail("sandbox_failed", "%v", err)
 	}
-	defer func() {
-		if err := sb.Destroy(context.WithoutCancel(ctx)); err != nil {
-			x.log.WarnContext(ctx, "destroy sandbox", "error", err)
-		}
-	}()
+	destroy := sync.OnceFunc(func() { x.destroy(ctx, sb) })
+	defer destroy()
 	if err := x.provisionData(ctx, sb); err != nil {
 		return outcome{}, err
 	}
@@ -254,8 +251,17 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 		// Keep the verify report of a failed task (DESIGN §17.1).
 		return outcome{artifacts: x.uploadReport(ctx)}, err
 	}
-	sha, changed, err := ws.commitAndPush(ctx, commitInfo{TaskID: x.spec.TaskID, RunID: x.spec.RunID, NodeKey: x.spec.NodeKey, Outputs: out.outputs})
+	sha, changed, err := ws.commit(ctx, commitInfo{TaskID: x.spec.TaskID, RunID: x.spec.RunID, NodeKey: x.spec.NodeKey, Outputs: out.outputs})
 	if err != nil {
+		return outcome{}, fail("push_failed", "commit: %v", err)
+	}
+	if x.freshVerifyNeeded() {
+		destroy() // nothing the agent left running outlives its sandbox
+		if err := x.freshVerify(ctx, ws, sha); err != nil {
+			return outcome{artifacts: x.uploadReport(ctx)}, err
+		}
+	}
+	if err := ws.push(ctx); err != nil {
 		return outcome{}, fail("push_failed", "%v", err)
 	}
 	if changed {
@@ -303,12 +309,27 @@ func (x *execution) system(ctx context.Context, format string, a ...any) {
 	x.log.InfoContext(ctx, fmt.Sprintf(format, a...), "task_id", x.spec.TaskID)
 }
 
-func (x *execution) sandbox(ctx context.Context, wsDir string) (sandbox.Sandbox, error) {
+// remaining is what is left of the task's time: task.timeoutMinutes bound
+// every sandbox of the task together, a fresh verify included (ADR 0051).
+func (x *execution) remaining() time.Duration {
+	total := time.Duration(max(x.spec.Timeouts.TaskMinutes, 1)) * time.Minute
+	if x.started.IsZero() {
+		return total
+	}
+	return total - time.Since(x.started)
+}
+
+// sandbox creates a sandbox with wsDir as its workspace. Only one an agent
+// works in reaches the runner's MCP gateway.
+func (x *execution) sandbox(ctx context.Context, wsDir string, forAgent bool) (sandbox.Sandbox, error) {
 	spec := sandbox.Spec{
 		Env:     map[string]string{"BLOOMERY_TASK_ID": x.spec.TaskID, "BLOOMERY_NODE": x.spec.NodeKey},
 		Mounts:  []sandbox.Mount{{Source: wsDir, Target: WorkspaceMount}},
 		Workdir: WorkspaceMount,
-		Timeout: time.Duration(max(x.spec.Timeouts.TaskMinutes, 1)) * time.Minute,
+		Timeout: x.remaining(),
+	}
+	if spec.Timeout <= 0 {
+		return nil, fmt.Errorf("the task's %d minutes are spent", max(x.spec.Timeouts.TaskMinutes, 1))
 	}
 	if s := x.spec.Sandbox; s != nil {
 		spec.CPU, spec.MemoryMB, spec.DiskMB = s.CPU, s.MemoryMB, s.DiskMB
@@ -325,7 +346,7 @@ func (x *execution) sandbox(ctx context.Context, wsDir string) (sandbox.Sandbox,
 		for _, d := range dropped {
 			x.system(ctx, "egress: %q has no address on this runner; left out of the allowlist", d)
 		}
-		if x.mcpAddr != "" {
+		if forAgent && x.mcpAddr != "" {
 			allow = append(allow, x.mcpAddr)
 		}
 		spec.Egress = sandbox.EgressPolicy{Allow: allow}

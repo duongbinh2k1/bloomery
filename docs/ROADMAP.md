@@ -63,11 +63,11 @@ governed.
 - Check rules shipped in a pack: lint configuration and architecture
   rules mounted read-only for every agent's checks, so parallel agents
   are held to the same rules and cannot loosen them.
+- Checks run again on the task's commit in a sandbox the agent never
+  used, before it is pushed, when policy asks for it.
 
 ### Planned
 
-- **Verify in a fresh sandbox.** Run the checks again in a clean sandbox
-  built from the task's commit, so the agent cannot influence them.
 - **More agents.** First-class Codex and OpenCode harnesses, and the `cli`
   profiles checked against the real CLIs.
 - **Skill and MCP registry, the rest.** Skills from OCI and Git sources,
