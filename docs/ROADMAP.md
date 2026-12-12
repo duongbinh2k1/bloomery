@@ -70,6 +70,8 @@ governed.
   a shared foundation first, a required reuse-first skill, duplication
   and size checks no agent can loosen, a consolidation step and a weekly
   architecture health review.
+- CI results from Jenkins, Buildkite and other CI outside the SCM, through
+  a signed per-project webhook instead of a Bloomery token.
 
 ### Planned
 

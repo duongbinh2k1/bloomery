@@ -33,7 +33,9 @@ container isolation give it the Docker socket and `sandbox: {plugin: docker}`.
 - `BLOOMERY_DATABASE_URL` from a secret store; run `bloomery migrate up`
   before starting a new version (`server` refuses an old schema).
 - Identity through OIDC (`auth.oidc`), not a users file; `tokenLogin: false`.
-- TLS in front of the server; `/hooks/` must be reachable by your SCM.
+- TLS in front of the server; `/hooks/` must be reachable by your SCM, and
+  by any CI outside it that reports to `/hooks/ci/<project>` (see
+  [Workflows](workflows.md#ci-outside-the-scm)).
 - `signer` key on a disk only the server reads (or an HSM-backed plugin).
 - `pluginTrust.publicKeys` set only if you install plugins by resource.
 - Tokens, keys and webhook secrets in a [secret store](#secret-stores),

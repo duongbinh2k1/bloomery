@@ -50,6 +50,22 @@ type ProjectSpec struct {
 	Tracker *ProjectTracker `json:"tracker,omitempty"`
 	// RunsOn places the project's runner tasks (ADR 0042).
 	RunsOn *RunsOn `json:"runsOn,omitempty"`
+	// CI accepts results from a CI outside the SCM (Jenkins, Buildkite…)
+	// at POST /hooks/ci/<project> (ADR 0057).
+	CI *ProjectCI `json:"ci,omitempty"`
+}
+
+// CISecretPrefix starts every ProjectCI.WebhookSecretEnv.
+const CISecretPrefix = "BLOOMERY_CI_"
+
+// ProjectCI configures the generic CI webhook of a project (ADR 0057).
+type ProjectCI struct {
+	// WebhookSecretEnv names the secret the CI signs its requests with,
+	// resolved on the server like every other secret (ADR 0038): from a
+	// secret store mapped under that name, else the environment. The
+	// prefix BLOOMERY_CI_ keeps a project from naming a secret meant for
+	// something else.
+	WebhookSecretEnv string `json:"webhookSecretEnv" jsonschema:"required,maxLength=128,pattern=^BLOOMERY_CI_[A-Z0-9_]+$"`
 }
 
 // ProjectTracker names the tracker project a Bloomery project takes

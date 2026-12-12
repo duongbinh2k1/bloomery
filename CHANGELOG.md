@@ -8,6 +8,11 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- A generic CI webhook (ADR 0057): Jenkins, Buildkite and other CI outside
+  the SCM post a signed `{ref, sha, status}` to `/hooks/ci/<project>` with
+  a per-project secret (`Project.spec.ci.webhookSecretEnv`) and no
+  Bloomery token; it becomes the same `ci.pipeline.*` signal GitLab and
+  GitHub send. The outbound webhook signature moved to `pkg/webhooksig`.
 - Guide "Keeping many agents consistent" (en, vi): the same starting point,
   instructions and checks for agents working in parallel, the merged
   result, and a policy to start from.

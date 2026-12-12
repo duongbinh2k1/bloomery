@@ -27,6 +27,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/resource"
 	"github.com/duongbinh2k1/bloomery/internal/store"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/artifact"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 	api "github.com/duongbinh2k1/bloomery/pkg/resource"
@@ -67,6 +68,8 @@ type Service struct {
 	chat ChatResolver
 	// Issue trackers whose tickets start runs and follow them (ADR 0039).
 	trackers TrackerResolver
+	// secrets resolves secret names resources hold (ADR 0038, 0057).
+	secrets plugin.Host
 }
 
 // Option configures the service.

@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/duongbinh2k1/bloomery/internal/server"
+	"github.com/duongbinh2k1/bloomery/pkg/webhooksig"
 	eventswebhook "github.com/duongbinh2k1/bloomery/plugins/events-webhook"
 )
 
@@ -26,7 +27,7 @@ func TestEventsCLI(t *testing.T) {
 	var types []string
 	hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		if eventswebhook.Verify([]byte("s"), r.Header.Get(eventswebhook.HeaderSignature), body, time.Now()) != nil {
+		if _, err := webhooksig.Verify([]byte("s"), r.Header.Get(webhooksig.Header), body, time.Now()); err != nil {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}

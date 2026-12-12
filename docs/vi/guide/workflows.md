@@ -365,6 +365,59 @@ thất bại ngay, không chờ tới `timeout`. Gửi
 `bloomery run signal <run-id> ci.pipeline.succeeded` không kèm payload để
 vượt qua CI bằng tay.
 
+### CI nằm ngoài SCM
+
+Jenkins, Buildkite hay CI nào khác không phải SCM của repository thì gửi
+kết quả tới webhook CI của project (ADR 0057). Đặt cho project một tên
+secret; server đọc giá trị của nó như các secret khác (từ biến môi trường
+hoặc secret store, xem [Vận hành](operations.md)), còn CI giữ cùng giá trị
+đó:
+
+```yaml
+kind: Project
+metadata: {name: shop, scope: unit/dev}
+spec:
+  repo: {provider: gitlab, url: https://gitlab.example/shop.git}
+  ci: {webhookSecretEnv: BLOOMERY_CI_SHOP}   # phải bắt đầu bằng BLOOMERY_CI_; giá trị dài ít nhất 16 byte
+```
+
+Khi pipeline xong, CI gửi branch, commit nó đã kiểm và kết quả, ký bằng
+secret đó (`Bloomery-Signature`, cùng cách ký với webhook ra của Bloomery;
+timestamp phải lệch không quá năm phút so với đồng hồ của server):
+
+```sh
+#!/bin/sh
+# ci-report.sh succeeded|failed
+set -eu
+body=$(printf '{"ref":"%s","sha":"%s","status":"%s","url":"%s"}' \
+  "$BRANCH_NAME" "$GIT_COMMIT" "$1" "$BUILD_URL")
+t=$(date +%s)
+sig=$(printf '%s.%s' "$t" "$body" | openssl dgst -sha256 -hmac "$BLOOMERY_CI_SECRET" | sed 's/^.* //')
+curl -fsS -X POST https://bloomery.example.com/hooks/ci/shop \
+  -H 'Content-Type: application/json' \
+  -H "Bloomery-Signature: t=$t,v1=$sig" \
+  --data-binary "$body"
+```
+
+Trong pipeline multibranch của Jenkins (đã có sẵn `BRANCH_NAME`,
+`GIT_COMMIT` và `BUILD_URL`):
+
+```groovy
+post {
+  success { withCredentials([string(credentialsId: 'bloomery-ci-shop', variable: 'BLOOMERY_CI_SECRET')]) { sh './ci-report.sh succeeded' } }
+  failure { withCredentials([string(credentialsId: 'bloomery-ci-shop', variable: 'BLOOMERY_CI_SECRET')]) { sh './ci-report.sh failed' } }
+}
+```
+
+Body là `{ref, sha, status, name?, url?}`: `ref` là nhánh run (có thể kèm
+`refs/heads/`), `sha` là commit id đầy đủ, `status` là `succeeded` hoặc
+`failed`, còn `name` và `url` mô tả pipeline. Nó thành
+`ci.pipeline.succeeded` hoặc `ci.pipeline.failed` cho các run đang chạy
+của project trên nhánh đó, theo quy tắc commit ở trên. Server trả 202
+(`{"signals": [...]}`, hoặc `{"duplicate": true}` khi một request bị gửi
+hai lần), 400 khi body sai, 401 khi chữ ký sai hoặc quá cũ, và 404 khi
+project không có `spec.ci`.
+
 ## Chạy theo lịch
 
 Project có thể chạy workflow theo lịch (ADR 0036). Lịch nằm trong project,

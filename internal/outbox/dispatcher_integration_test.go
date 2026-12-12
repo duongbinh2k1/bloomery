@@ -18,6 +18,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/events"
+	"github.com/duongbinh2k1/bloomery/pkg/webhooksig"
 	eventswebhook "github.com/duongbinh2k1/bloomery/plugins/events-webhook"
 )
 
@@ -40,7 +41,7 @@ func newReceiver(t *testing.T, secret string) *receiver {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		r.attempts = append(r.attempts, time.Now())
-		if err := eventswebhook.Verify([]byte(secret), req.Header.Get(eventswebhook.HeaderSignature), body, time.Now()); err != nil {
+		if _, err := webhooksig.Verify([]byte(secret), req.Header.Get(webhooksig.Header), body, time.Now()); err != nil {
 			http.Error(w, err.Error(), http.StatusUnauthorized)
 			return
 		}

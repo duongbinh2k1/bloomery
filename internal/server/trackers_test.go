@@ -30,3 +30,10 @@ func TestKnowledgeConnectorNameLessonsIsReserved(t *testing.T) {
 	_, err := NewKnowledgeConnectors(t.Context(), plugin.Host{}, map[string]PluginConfig{"lessons": {Plugin: "files"}})
 	require.ErrorContains(t, err, "builtin connector of approved lessons")
 }
+
+func TestCIHookNameIsReserved(t *testing.T) {
+	_, err := NewSCMResolver(t.Context(), nil, map[string]map[string]any{"ci": {}})
+	require.ErrorContains(t, err, "generic CI webhook")
+	_, err = NewTrackerResolver(t.Context(), plugin.Host{}, map[string]map[string]any{"ci": {}}, nil)
+	require.ErrorContains(t, err, "generic CI webhook")
+}

@@ -13,6 +13,7 @@ import (
 
 	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/events"
+	"github.com/duongbinh2k1/bloomery/pkg/webhooksig"
 	_ "github.com/duongbinh2k1/bloomery/plugins/builtin"
 	eventswebhook "github.com/duongbinh2k1/bloomery/plugins/events-webhook"
 )
@@ -42,7 +43,7 @@ func webhookTarget(t *testing.T) (plugin.Config, Target) {
 	fail, permanent := 0, false
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		if err := eventswebhook.Verify([]byte(secret), r.Header.Get(eventswebhook.HeaderSignature), body, time.Now()); err != nil {
+		if _, err := webhooksig.Verify([]byte(secret), r.Header.Get(webhooksig.Header), body, time.Now()); err != nil {
 			http.Error(w, err.Error(), http.StatusUnauthorized)
 			return
 		}
