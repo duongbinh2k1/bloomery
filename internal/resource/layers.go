@@ -31,6 +31,10 @@ func packLayer(name string) string     { return "pack/" + name }
 func projectLayer(name string) string  { return "project/" + name }
 func workflowLayer(name string) string { return "workflow/" + name }
 func nodeLayer(key string) string      { return "node/" + key }
+
+// sourceLayer names the layer a scope's Policy adds for runs from source.
+func sourceLayer(scopeLayer, source string) string { return scopeLayer + "/startedBy:" + source }
+
 func scopeLayer(s api.Scope) string {
 	switch s.Type {
 	case api.ScopeUnit:
@@ -59,13 +63,13 @@ func (l *loader) find(ctx context.Context, kind, scope, name string) (*api.Objec
 }
 
 // policyAt returns the Policy placed at scope, if any (at most one per scope).
-func (l *loader) policyAt(ctx context.Context, scope string) (*api.PolicyBody, error) {
+func (l *loader) policyAt(ctx context.Context, scope string) (*api.PolicySpec, error) {
 	if p := l.pending; p != nil && p.Kind == api.KindPolicy && p.Metadata.Scope == scope {
 		spec, err := api.DecodeSpec[api.PolicySpec](*p)
 		if err != nil {
 			return nil, err
 		}
-		return &spec.PolicyBody, nil
+		return &spec, nil
 	}
 	rows, err := l.q.ListLiveByKindScopes(ctx, db.ListLiveByKindScopesParams{Kind: api.KindPolicy, Scopes: []string{scope}})
 	if err != nil {
@@ -78,7 +82,7 @@ func (l *loader) policyAt(ctx context.Context, scope string) (*api.PolicyBody, e
 	if err != nil {
 		return nil, err
 	}
-	return &spec.PolicyBody, nil
+	return &spec, nil
 }
 
 // project returns the live project named name, honouring pending.
@@ -138,26 +142,71 @@ func (l *loader) findVisible(ctx context.Context, s api.Scope, kind, name string
 	return nil, nil
 }
 
+// policyScope is a scope that may hold a Policy, with its layer's name.
+type policyScope struct{ scope, layer string }
+
+// unitScopes lists the org and each unit down path, top first.
+func unitScopes(path []string) []policyScope {
+	out := []policyScope{{"org", orgLayer()}}
+	for i := 1; i <= len(path); i++ {
+		out = append(out, policyScope{api.UnitScope(path[:i]).String(), unitLayer(path[:i])})
+	}
+	return out
+}
+
 // unitLayers returns the org layer and one layer per unit down path.
 func (l *loader) unitLayers(ctx context.Context, path []string) ([]policy.Layer, error) {
 	var layers []policy.Layer
-	add := func(scope, name string) error {
-		body, err := l.policyAt(ctx, scope)
-		if err != nil || body == nil {
-			return err
-		}
-		layers = append(layers, policy.Layer{Name: name, Body: *body})
-		return nil
-	}
-	if err := add("org", orgLayer()); err != nil {
-		return nil, err
-	}
-	for i := 1; i <= len(path); i++ {
-		if err := add(api.UnitScope(path[:i]).String(), unitLayer(path[:i])); err != nil {
+	for _, ps := range unitScopes(path) {
+		spec, err := l.policyAt(ctx, ps.scope)
+		if err != nil {
 			return nil, err
+		}
+		if spec != nil {
+			layers = append(layers, policy.Layer{Name: ps.layer, Body: spec.PolicyBody})
 		}
 	}
 	return layers, nil
+}
+
+// sourceLayers returns the layers the Policies at scopes add for runs from
+// source (ADR 0041), in the order of scopes.
+func (l *loader) sourceLayers(ctx context.Context, scopes []policyScope, source string) ([]policy.Layer, error) {
+	var layers []policy.Layer
+	for _, ps := range scopes {
+		spec, err := l.policyAt(ctx, ps.scope)
+		if err != nil {
+			return nil, err
+		}
+		if spec == nil {
+			continue
+		}
+		if body, ok := spec.WhenStartedBy[source]; ok {
+			layers = append(layers, policy.Layer{Name: sourceLayer(ps.layer, source), Body: body})
+		}
+	}
+	return layers, nil
+}
+
+// projectSourceLayers returns the layers for runs of project from source:
+// the org's, then each unit's down to the project, then the project's.
+func (l *loader) projectSourceLayers(ctx context.Context, project, source string) ([]policy.Layer, error) {
+	if source == "" {
+		return nil, nil
+	}
+	proj, err := l.project(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+	if proj == nil {
+		return nil, fmt.Errorf("project %q does not exist", project)
+	}
+	ps, err := api.ParseScope(proj.Metadata.Scope)
+	if err != nil {
+		return nil, err
+	}
+	scopes := append(unitScopes(ps.UnitPath), policyScope{api.Scope{Type: api.ScopeProject, Project: project}.String(), projectLayer(project)})
+	return l.sourceLayers(ctx, scopes, source)
 }
 
 // projectLayers returns org → units → packs (in spec.packs order) → project.
@@ -202,18 +251,19 @@ func (l *loader) projectLayers(ctx context.Context, name string) ([]policy.Layer
 		return nil, err
 	}
 	if body != nil {
-		layers = append(layers, policy.Layer{Name: projectLayer(name), Body: *body})
+		layers = append(layers, policy.Layer{Name: projectLayer(name), Body: body.PolicyBody})
 	}
 	return layers, nil
 }
 
-// workflowLayers extends projectLayers with the workflow and, if node is not
-// empty, that node's layer.
-func workflowLayers(base []policy.Layer, wfName string, spec api.WorkflowSpec, node string) ([]policy.Layer, error) {
+// workflowLayers extends projectLayers with the workflow, then the layers
+// for the run's source and, if node is not empty, that node's layer.
+func workflowLayers(base []policy.Layer, wfName string, spec api.WorkflowSpec, source []policy.Layer, node string) ([]policy.Layer, error) {
 	layers := append([]policy.Layer(nil), base...)
 	if spec.Policy != nil {
 		layers = append(layers, policy.Layer{Name: workflowLayer(wfName), Body: *spec.Policy})
 	}
+	layers = append(layers, source...)
 	if node == "" {
 		return layers, nil
 	}

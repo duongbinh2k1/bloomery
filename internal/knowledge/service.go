@@ -259,7 +259,7 @@ func (s *Service) readable(ctx context.Context, actor, project string, taskPolic
 	if err != nil {
 		return nil, err
 	}
-	eff, err := s.resources.ExplainPolicy(ctx, project, "", "")
+	eff, err := s.resources.ExplainPolicy(ctx, project, "", "", "")
 	if err != nil {
 		return nil, err
 	}

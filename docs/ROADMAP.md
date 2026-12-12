@@ -22,6 +22,8 @@ governed.
 - GitHub as an SCM, with a GitHub App and CI results from GitHub Actions.
 - Runs started from issue labels and comments, from schedules, and from
   Jira tickets that then follow the run.
+- Runs record where they came from; policy can give runs from issues less,
+  and issue text reaches agents marked as untrusted, never shell commands.
 - The declarative `cli` harness, to run any agent CLI with a headless
   mode.
 - Workflows shipped in packs, and a starter pack (`fix-issue`).
@@ -49,8 +51,6 @@ governed.
   review.
 - **Reviewing artifacts in the Inbox.** The spec or design an approver
   is asked to sign off, rendered next to the decision.
-- **Safer runs from issues.** Runs record where they came from, and policy
-  can tighten what an issue-started run may reach.
 - **An AI inventory report.** Harnesses, models, Skills and MCP servers in
   use, with who approved them, from the signed evidence.
 - **Postgres behind PgBouncer.** Documented requirements and settings

@@ -54,6 +54,18 @@ export function RunPage() {
           </div>
           <dl className="meta">
             <Fact k="by" v={r.triggeredBy} />
+            {r.source && (
+              <Fact
+                k="from"
+                v={
+                  r.untrustedInputs.length > 0 ? (
+                    <span title={`Untrusted inputs: ${r.untrustedInputs.join(", ")}. Agents see them as data, never as instructions.`}>{r.source} · untrusted text</span>
+                  ) : (
+                    r.source
+                  )
+                }
+              />
+            )}
             <Fact k={terminal(r.status) ? "took" : "elapsed"} v={<span className="mono">{span(r.startedAt ?? r.createdAt, r.finishedAt)}</span>} />
             <Fact k="branch" v={<span className="mono">{r.branch || "—"}</span>} />
             <Fact k="created" v={when(r.createdAt)} />

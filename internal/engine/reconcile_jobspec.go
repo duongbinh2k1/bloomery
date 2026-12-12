@@ -68,13 +68,16 @@ func (b *builder) jobSpec(n Node, spec api.Node, attempt int) (job, *Error) {
 	defer func() { b.tmplEnv = nil }()
 	switch spec.Type {
 	case api.NodeAgent:
-		prompt, e := b.render(spec.Prompt, vars)
+		prompt, untrusted, e := b.renderPrompt(spec.Prompt, vars)
 		if e != nil {
 			return job{}, e
 		}
 		agent, harness, e := b.agentSection(spec, pv, prompt)
 		if e != nil {
 			return job{}, e
+		}
+		if untrusted {
+			agent["untrustedInput"] = true
 		}
 		j.spec["agent"] = agent
 		j.reqHarness = harness
@@ -95,6 +98,9 @@ func (b *builder) jobSpec(n Node, spec api.Node, attempt int) (job, *Error) {
 			return job{}, e
 		}
 	case api.NodeScript:
+		if e := b.checkScript(spec.Run); e != nil {
+			return job{}, e
+		}
 		run, e := b.render(spec.Run, vars)
 		if e != nil {
 			return job{}, e
@@ -513,14 +519,23 @@ func intersect(a, b []string) []string {
 	return out
 }
 
-func (b *builder) render(tmpl string, vars expr.Vars) (string, *Error) {
+// parse compiles a template in the node's expression environment.
+func (b *builder) parse(tmpl string) (*expr.Template, *Error) {
 	env := b.tmplEnv
 	if env == nil {
 		env = b.r.nodeEnv
 	}
 	t, err := env.ParseTemplate(tmpl)
 	if err != nil {
-		return "", &Error{Code: ErrCodeExpression, Message: err.Error()}
+		return nil, &Error{Code: ErrCodeExpression, Message: err.Error()}
+	}
+	return t, nil
+}
+
+func (b *builder) render(tmpl string, vars expr.Vars) (string, *Error) {
+	t, e := b.parse(tmpl)
+	if e != nil {
+		return "", e
 	}
 	out, err := t.Render(vars)
 	if err != nil {

@@ -256,7 +256,10 @@ func (l *loader) findSkill(ctx context.Context, project, name string) (*api.Obje
 // RunInputs reads, with q (the caller's transaction), everything needed to
 // start project/workflow. A policy violation in the merged layers rejects the
 // run rather than starting it with a clamped policy.
-func (s *Service) RunInputs(ctx context.Context, q *db.Queries, project, workflow string) (RunInputs, error) {
+// RunInputs loads what a run of workflow in project from source freezes
+// in its snapshot. Source selects the Policies' whenStartedBy layers
+// (ADR 0041); empty adds none.
+func (s *Service) RunInputs(ctx context.Context, q *db.Queries, project, workflow, source string) (RunInputs, error) {
 	var in RunInputs
 	ref := fmt.Sprintf("Workflow project/%s/%s", project, workflow)
 	org, err := q.GetLiveOrganization(ctx)
@@ -304,7 +307,11 @@ func (s *Service) RunInputs(ctx context.Context, q *db.Queries, project, workflo
 	if err != nil {
 		return in, err
 	}
-	if in.Layers, err = workflowLayers(base, workflow, in.Workflow, ""); err != nil {
+	src, err := l.projectSourceLayers(ctx, project, source)
+	if err != nil {
+		return in, err
+	}
+	if in.Layers, err = workflowLayers(base, workflow, in.Workflow, src, ""); err != nil {
 		return in, err
 	}
 	if in.Effective, err = s.policy.Merge(in.Layers); err != nil {

@@ -16,6 +16,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/resource"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/tracker"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
 // TrackerResolver returns the tracker provider configured under a name.
@@ -72,7 +73,7 @@ func (s *Service) DeliverTracker(ctx context.Context, provider, project string, 
 // ticket, and the runs it starts are recorded for sync.
 func (s *Service) trackerIssue(provider string, ev tracker.Event) (issueSource, issueEvent) {
 	ref := tracker.IssueRef{Key: ev.Issue.Key}
-	src := issueSource{provider: provider,
+	src := issueSource{provider: provider, source: api.RunSourceTracker,
 		mention: func(id string) string { return "`" + id + "`" },
 		reply: func(ctx context.Context, body string) {
 			p, err := s.trackerProvider(provider)

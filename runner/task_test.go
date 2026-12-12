@@ -160,3 +160,11 @@ func TestTemplateSetupIsBakedWhenTheProviderBuilds(t *testing.T) {
 	_, err = x.work(t.Context(), sb)
 	require.NoError(t, err, "the failing setup step was baked into the image, not run again")
 }
+
+func TestSystemPromptUntrustedNote(t *testing.T) {
+	plain := (&agentSection{}).systemPrompt(" k", " l")
+	require.Equal(t, systemPrompt+" k l", plain)
+	marked := (&agentSection{UntrustedInput: true}).systemPrompt(" k")
+	require.Equal(t, systemPrompt+untrustedNote+" k", marked)
+	require.Contains(t, marked, "<untrusted-input>")
+}

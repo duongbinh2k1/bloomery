@@ -197,6 +197,9 @@ message ExplainPolicyRequest {
   string workflow = 2;
   // Optional, needs workflow: add the node's policy layer.
   string node = 3;
+  // Optional: add the layers Policies set for runs from this source
+  // (manual, schedule, issue or tracker; ADR 0041).
+  string source = 4;
 }
 
 message ExplainPolicyResponse {

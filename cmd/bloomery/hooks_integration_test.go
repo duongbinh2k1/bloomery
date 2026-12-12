@@ -285,12 +285,16 @@ func TestGitHubIssueTriggersStartRuns(t *testing.T) {
 	require.Len(t, res.Runs, 1, "the label starts the workflow that declares it")
 	require.Contains(t, lastReply(), "https://bloomery.example.com/runs/"+res.Runs[0])
 	var run struct {
-		TriggeredBy string         `json:"triggeredBy"`
-		Inputs      map[string]any `json:"inputs"`
+		TriggeredBy     string         `json:"triggeredBy"`
+		Inputs          map[string]any `json:"inputs"`
+		Source          string         `json:"source"`
+		UntrustedInputs []string       `json:"untrustedInputs"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(mustCLI(t, "run", "get", res.Runs[0], "-o", "json")), &run))
 	require.Equal(t, "admin", run.TriggeredBy, "the run is the linked user's")
 	require.Equal(t, "Add search: Users need it (by octocat)", run.Inputs["requirement"])
+	require.Equal(t, "issue", run.Source, "ADR 0041: the run records where it came from")
+	require.Equal(t, []string{"requirement"}, run.UntrustedInputs, "the issue's text is untrusted")
 
 	code, body = label("lbl-1", "octocat")
 	require.Equal(t, http.StatusAccepted, code)

@@ -92,6 +92,9 @@ func TestBudgetBlocksAndRaiseUnblocks(t *testing.T) {
 	}
 	v, err := f.svc.StartRun(ctx, "mia", "", "p", "spend", nil)
 	require.NoError(t, err)
+	snap, err := engine.DecodeSnapshot(v.Row.Snapshot)
+	require.NoError(t, err)
+	require.Equal(t, api.RunSourceManual, snap.Source, "ADR 0041")
 	id := v.State.Run.ID
 	f.settle(t)
 	v, err = f.svc.GetRun(ctx, "mia", id)

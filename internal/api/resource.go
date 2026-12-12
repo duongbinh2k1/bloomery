@@ -310,7 +310,7 @@ func (h *ResourceHandler) ExplainPolicy(ctx context.Context, req *connect.Reques
 	if m.GetProject() == "" {
 		return nil, invalidArgument("project", "is required")
 	}
-	eff, err := h.svc.ExplainPolicy(ctx, m.GetProject(), m.GetWorkflow(), m.GetNode())
+	eff, err := h.svc.ExplainPolicy(ctx, m.GetProject(), m.GetWorkflow(), m.GetNode(), m.GetSource())
 	if err != nil {
 		return nil, toConnectError(ctx, h.log, err)
 	}

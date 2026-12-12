@@ -227,7 +227,33 @@ func (a *admitter) policyResource(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if err := a.sourcePolicies(ctx, chain, spec); err != nil {
+		return err
+	}
 	return a.checkRequiredNotShadowed(ctx, spec.PolicyBody)
+}
+
+// sourcePolicies checks each whenStartedBy body (ADR 0041) against the
+// chain above it: the scopes' layers, then their layers for that source
+// down to this one.
+func (a *admitter) sourcePolicies(ctx context.Context, chain []policy.Layer, spec api.PolicySpec) error {
+	scopes := unitScopes(a.scope.UnitPath)
+	if a.scope.Type == api.ScopeProject {
+		scopes = append(scopes, policyScope{a.scope.String(), projectLayer(a.scope.Project)})
+	}
+	for _, source := range sortedMapKeys(spec.WhenStartedBy) {
+		if !slices.Contains(api.RunSources, source) {
+			return reject(a.obj.Ref(), ReasonInvalid, "spec.whenStartedBy."+source, "unknown run source; must be one of %v", api.RunSources)
+		}
+		src, err := a.l.sourceLayers(ctx, scopes, source)
+		if err != nil {
+			return err
+		}
+		if err := a.checkViolations(append(slices.Clip(chain), src...), sourceLayer(scopeLayer(a.scope), source)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (a *admitter) pack(ctx context.Context) error {
@@ -292,7 +318,7 @@ func (a *admitter) packWorkflows(spec api.PackSpec) error {
 // workflowPolicy rejects a workflow whose own or node policy layers loosen
 // base, the chain above the workflow.
 func (a *admitter) workflowPolicy(base []policy.Layer, name string, spec api.WorkflowSpec) error {
-	chain, err := workflowLayers(base, name, spec, "")
+	chain, err := workflowLayers(base, name, spec, nil, "")
 	if err != nil {
 		return err
 	}
@@ -303,7 +329,7 @@ func (a *admitter) workflowPolicy(base []policy.Layer, name string, spec api.Wor
 		if spec.Nodes[key].Policy == nil {
 			continue
 		}
-		nodeChain, err := workflowLayers(base, name, spec, key)
+		nodeChain, err := workflowLayers(base, name, spec, nil, key)
 		if err != nil {
 			return err
 		}

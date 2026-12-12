@@ -8,6 +8,14 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Runs started from untrusted content (ADR 0041): every run records its
+  source (`manual`, `schedule`, `issue`, `tracker`) in its snapshot, audit
+  entry, API and run attestation. A Policy's `whenStartedBy.<source>` adds
+  layers for runs from that source only (`policy explain --source`). In
+  runs from issues and tickets, inputs are untrusted: agent prompts
+  enclose them in `<untrusted-input>` blocks the agent is told to read as
+  data, and a script command that reads one fails with
+  `untrusted_input_in_script`.
 - Protected paths from policy (ADR 0040): policy `verify.protectedPaths`
   adds to each project's list, and `verify.onProtectedChange: review` with
   `verify.protectedReviewRoles` lets a change to a protected file wait for

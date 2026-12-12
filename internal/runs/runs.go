@@ -5,12 +5,14 @@
 package runs
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -123,6 +125,8 @@ func (s *Service) StartRun(ctx context.Context, actor, idemKey, project, workflo
 
 // startHooks extend run creation for scheduled runs (ADR 0036).
 type startHooks struct {
+	// source is how the run is started (api.RunSources); empty means manual.
+	source string
 	// schedule names the schedule in the run's audit entry.
 	schedule string
 	// created runs in the creating transaction; an error rolls it back.
@@ -140,7 +144,8 @@ func (s *Service) startRun(ctx context.Context, actor, idemKey, project, workflo
 	var runID pgtype.UUID
 	err := s.store.InTx(ctx, func(q *db.Queries) error {
 		return idempotent(ctx, q, actor, "StartRun", idemKey, req, s.now(), &runID, func() (any, error) {
-			in, err := s.resources.RunInputs(ctx, q, project, workflow)
+			source := cmp.Or(hooks.source, api.RunSourceManual)
+			in, err := s.resources.RunInputs(ctx, q, project, workflow, source)
 			if err != nil {
 				return nil, err
 			}
@@ -152,7 +157,10 @@ func (s *Service) startRun(ctx context.Context, actor, idemKey, project, workflo
 				Policy:        engine.PolicyValues{Values: in.Effective.Values, Mandatory: in.Effective.Mandatory},
 				Repo:          engine.RepoSnapshot{Provider: in.Project.Repo.Provider, URL: in.Project.Repo.URL, DefaultBranch: defaultBranch(in.Project)},
 				AgentProfiles: in.AgentProfiles, SandboxTemplates: in.SandboxTemplates, DataPlans: in.DataPlans, Skills: in.Skills, McpServers: in.McpServers, Warnings: in.Warnings, ArtifactTypes: in.ArtifactTypes,
-				Verify: in.Project.Verify}
+				Verify: in.Project.Verify, Source: source}
+			if api.UntrustedRunSource(source) {
+				snap.UntrustedInputs = slices.Sorted(maps.Keys(inputs))
+			}
 			for _, p := range in.Project.Packs {
 				snap.Packs = append(snap.Packs, p.Name)
 			}

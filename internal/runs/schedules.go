@@ -183,7 +183,7 @@ func (s *Scheduler) fire(ctx context.Context, p scheduled, name string, sc api.S
 		}
 		return nil
 	}
-	runID, err := s.svc.startRun(ctx, p.owner, "", p.name, sc.Workflow, sc.Inputs, startHooks{schedule: name, created: claim})
+	runID, err := s.svc.startRun(ctx, p.owner, "", p.name, sc.Workflow, sc.Inputs, startHooks{source: api.RunSourceSchedule, schedule: name, created: claim})
 	var rej *resource.AdmissionError
 	switch {
 	case errors.Is(err, errSlotTaken):

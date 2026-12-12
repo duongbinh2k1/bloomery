@@ -236,6 +236,7 @@ func toRunRow(r db.Run) *bloomeryv1.Run {
 	}
 	if snap, err := engine.DecodeSnapshot(r.Snapshot); err == nil {
 		out.WorkflowGeneration = snap.WorkflowGeneration
+		out.Source, out.UntrustedInputs = snap.Source, snap.UntrustedInputs
 	}
 	var inputs map[string]any
 	if json.Unmarshal(r.Inputs, &inputs) == nil {

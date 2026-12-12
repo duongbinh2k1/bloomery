@@ -55,6 +55,35 @@ bloomery policy explain --project core-gl --workflow feature-delivery
 
 in ra từng trường, giá trị hiệu lực, tầng đặt giá trị và tầng giới hạn nó.
 
+## Quy tắc cho run từ issue
+
+Nội dung issue hoặc ticket do bất kỳ ai có quyền viết ở đó soạn ra, và nó
+đi tới agent. Một Policy có thể cho run khởi chạy theo cách đó ít quyền hơn
+run do thành viên tự chạy (ADR 0041):
+
+```yaml
+kind: Policy
+metadata: {name: org-baseline, scope: org}
+spec:
+  mandatory: {evidence: {required: true}}
+  whenStartedBy:
+    issue:                       # còn có: manual, schedule, tracker
+      mandatory:
+        knowledge: {maxClassification: internal}
+        mcp: {allowedServers: []}
+        sandbox: {egressAllow: [gateway, git]}
+        approval: {requiredForNodeTypes: [action]}
+```
+
+Các tầng này chỉ áp dụng cho run từ nguồn đó. Chúng đứng sau tầng
+Workflow, org trước, rồi từng unit, rồi project, nên chúng ràng buộc cả cấu
+hình của project và workflow; mỗi tầng chỉ được siết thêm so với các tầng
+nguồn phía trên nó. Xem kết quả bằng:
+
+```bash
+bloomery policy explain --project core-gl --workflow fix-issue --source issue
+```
+
 ## Ví dụ
 
 - `examples/getting-started.yaml` — các tầng organization, unit và project.

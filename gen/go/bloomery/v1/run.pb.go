@@ -157,9 +157,13 @@ type Run struct {
 	// A raised run ceiling; unset means budget.runUsdMax of the policy.
 	BudgetUsd *float64 `protobuf:"fixed64,16,opt,name=budget_usd,json=budgetUsd,proto3,oneof" json:"budget_usd,omitempty"`
 	// The workflow as frozen in the run's snapshot, for drawing.
-	Graph         *RunGraph `protobuf:"bytes,17,opt,name=graph,proto3" json:"graph,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Graph *RunGraph `protobuf:"bytes,17,opt,name=graph,proto3" json:"graph,omitempty"`
+	// How the run was started: manual, schedule, issue or tracker (ADR 0041).
+	Source string `protobuf:"bytes,18,opt,name=source,proto3" json:"source,omitempty"`
+	// Inputs rendered from text written outside the organization (ADR 0041).
+	UntrustedInputs []string `protobuf:"bytes,19,rep,name=untrusted_inputs,json=untrustedInputs,proto3" json:"untrusted_inputs,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Run) Reset() {
@@ -307,6 +311,20 @@ func (x *Run) GetBudgetUsd() float64 {
 func (x *Run) GetGraph() *RunGraph {
 	if x != nil {
 		return x.Graph
+	}
+	return nil
+}
+
+func (x *Run) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *Run) GetUntrustedInputs() []string {
+	if x != nil {
+		return x.UntrustedInputs
 	}
 	return nil
 }
@@ -2888,7 +2906,7 @@ const file_bloomery_v1_run_proto_rawDesc = "" +
 	"\x06values\x18\x03 \x01(\v2\x17.google.protobuf.StructR\x06values\x12\x18\n" +
 	"\acomment\x18\x04 \x01(\tR\acomment\"8\n" +
 	"\x12SubmitFormResponse\x12\"\n" +
-	"\x03run\x18\x01 \x01(\v2\x10.bloomery.v1.RunR\x03run\"\xb7\x05\n" +
+	"\x03run\x18\x01 \x01(\v2\x10.bloomery.v1.RunR\x03run\"\xfa\x05\n" +
 	"\x03Run\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\aproject\x18\x02 \x01(\tR\aproject\x12\x1a\n" +
@@ -2911,7 +2929,9 @@ const file_bloomery_v1_run_proto_rawDesc = "" +
 	"\bcost_usd\x18\x0f \x01(\x01R\acostUsd\x12\"\n" +
 	"\n" +
 	"budget_usd\x18\x10 \x01(\x01H\x00R\tbudgetUsd\x88\x01\x01\x12+\n" +
-	"\x05graph\x18\x11 \x01(\v2\x15.bloomery.v1.RunGraphR\x05graphB\r\n" +
+	"\x05graph\x18\x11 \x01(\v2\x15.bloomery.v1.RunGraphR\x05graph\x12\x16\n" +
+	"\x06source\x18\x12 \x01(\tR\x06source\x12)\n" +
+	"\x10untrusted_inputs\x18\x13 \x03(\tR\x0funtrustedInputsB\r\n" +
 	"\v_budget_usd\"|\n" +
 	"\bRunGraph\x12\x14\n" +
 	"\x05start\x18\x01 \x01(\tR\x05start\x12,\n" +

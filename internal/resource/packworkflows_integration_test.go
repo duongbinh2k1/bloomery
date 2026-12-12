@@ -105,13 +105,13 @@ spec:
 	require.NoError(t, err)
 	require.Contains(t, triggers, "fix-issue")
 
-	eff, err := e.svc.ExplainPolicy(ctx, "core-gl", "fix-issue", "implement")
+	eff, err := e.svc.ExplainPolicy(ctx, "core-gl", "fix-issue", "implement", "")
 	require.NoError(t, err)
 	require.Equal(t, "unit/dev-center", eff.Explain["agent.maxTurns"].ValueLayer)
 
 	// Reviewer is neither a job role of the project nor mapped: nobody could
 	// approve, so the run is refused.
-	_, err = e.svc.RunInputs(ctx, e.svc.store.Queries(), "core-gl", "fix-issue")
+	_, err = e.svc.RunInputs(ctx, e.svc.store.Queries(), "core-gl", "fix-issue", "")
 	ae := requireReason(t, err, ReasonInvalid)
 	require.Contains(t, ae.Error(), "[Reviewer]")
 
@@ -123,7 +123,7 @@ spec:
   repo: {provider: local, url: /tmp/core-gl}
   jobRoles: {BA: [alice], SA: [bob, carol], Dev: [dave], QA: [erin]}
   packs: [{name: starter, version: ^1.0.0, roleMapping: {Author: Dev, Reviewer: SA}}]`)
-	in, err := e.svc.RunInputs(ctx, e.svc.store.Queries(), "core-gl", "fix-issue")
+	in, err := e.svc.RunInputs(ctx, e.svc.store.Queries(), "core-gl", "fix-issue", "")
 	require.NoError(t, err)
 	require.Equal(t, "pack/starter@1.0.0", in.WorkflowSource)
 	require.Equal(t, int64(1), in.WorkflowGeneration, "the pack's generation")
@@ -131,15 +131,15 @@ spec:
 
 	// A new pack version reaches new runs.
 	e.mustApply(t, starterPack("1.1.0", "Reviewer", "sign-off"))
-	in, err = e.svc.RunInputs(ctx, e.svc.store.Queries(), "core-gl", "fix-issue")
+	in, err = e.svc.RunInputs(ctx, e.svc.store.Queries(), "core-gl", "fix-issue", "")
 	require.NoError(t, err)
 	require.Equal(t, "pack/starter@1.1.0", in.WorkflowSource)
 	require.Equal(t, int64(2), in.WorkflowGeneration)
 
-	in, err = e.svc.RunInputs(ctx, e.svc.store.Queries(), "core-gl", "sign-off")
+	in, err = e.svc.RunInputs(ctx, e.svc.store.Queries(), "core-gl", "sign-off", "")
 	require.NoError(t, err)
 	require.Equal(t, SourceProject, in.WorkflowSource)
 
-	_, err = e.svc.RunInputs(ctx, e.svc.store.Queries(), "core-gl", "missing")
+	_, err = e.svc.RunInputs(ctx, e.svc.store.Queries(), "core-gl", "missing", "")
 	require.True(t, errors.Is(err, ErrNotFound), "got %v", err)
 }

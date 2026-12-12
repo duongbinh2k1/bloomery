@@ -81,6 +81,12 @@ func scanExpr(s string) (body, rest string, err error) {
 // Render evaluates every expression and concatenates the result. Strings are
 // inserted as-is; other values are rendered as JSON.
 func (t *Template) Render(vars Vars) (string, error) {
+	return t.RenderEach(vars, func(_, out string) string { return out })
+}
+
+// RenderEach is Render with a hook: each expression's rendered text goes
+// through wrap, which receives the expression's source.
+func (t *Template) RenderEach(vars Vars, wrap func(src, out string) string) (string, error) {
 	var b strings.Builder
 	for i, lit := range t.literals {
 		b.WriteString(lit)
@@ -95,9 +101,18 @@ func (t *Template) Render(vars Vars) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("render %q: %w", t.programs[i].src, err)
 		}
-		b.WriteString(s)
+		b.WriteString(wrap(t.programs[i].src, s))
 	}
 	return b.String(), nil
+}
+
+// Exprs returns the source of each expression, in order.
+func (t *Template) Exprs() []string {
+	out := make([]string, len(t.programs))
+	for i, p := range t.programs {
+		out[i] = p.src
+	}
+	return out
 }
 
 // HasExpressions reports whether the template contains any ${{ }}.

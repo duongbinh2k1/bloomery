@@ -177,12 +177,15 @@ type Approval struct {
 
 // RunPredicate is signed by the server when a run finishes.
 type RunPredicate struct {
-	RunID            string    `json:"runId"`
-	Workflow         string    `json:"workflow"`
-	WorkflowRevision string    `json:"workflowRevision"`
-	SnapshotDigest   string    `json:"snapshotDigest"`
-	Outcome          string    `json:"outcome"`
-	CIResult         string    `json:"ciResult,omitempty"`
-	CostUSD          float64   `json:"costUsd"`
-	FinishedAt       time.Time `json:"finishedAt"`
+	RunID            string `json:"runId"`
+	Workflow         string `json:"workflow"`
+	WorkflowRevision string `json:"workflowRevision"`
+	SnapshotDigest   string `json:"snapshotDigest"`
+	// Source is how the run was started: manual, schedule, issue or
+	// tracker (ADR 0041); empty for runs created before it was recorded.
+	Source     string    `json:"source,omitempty"`
+	Outcome    string    `json:"outcome"`
+	CIResult   string    `json:"ciResult,omitempty"`
+	CostUSD    float64   `json:"costUsd"`
+	FinishedAt time.Time `json:"finishedAt"`
 }

@@ -111,9 +111,11 @@ func TestJiraTicketStartsAndFollowsRun(t *testing.T) {
 	var run struct {
 		TriggeredBy string         `json:"triggeredBy"`
 		Inputs      map[string]any `json:"inputs"`
+		Source      string         `json:"source"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(mustCLI(t, "run", "get", id, "-o", "json")), &run))
 	require.Equal(t, "admin", run.TriggeredBy)
+	require.Equal(t, "tracker", run.Source)
 	require.Equal(t, "BILL-7 Totals are off: Off by one cent. (by 712020:alice)", run.Inputs["requirement"])
 
 	_, body = send(fake.LabelWebhook(ctx, secret, "d-3", "BILL-7", "712020:alice", nil, []string{"bloomery"}))

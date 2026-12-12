@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/gowebpki/jcs"
@@ -342,8 +343,9 @@ func (s *Service) ListRevisions(ctx context.Context, kind, scope, name string) (
 }
 
 // ExplainPolicy computes the effective policy for a project, optionally
-// narrowed to a workflow and one of its nodes (DESIGN §10.3).
-func (s *Service) ExplainPolicy(ctx context.Context, project, workflow, node string) (policy.Effective, error) {
+// narrowed to a workflow and one of its nodes (DESIGN §10.3), for runs
+// from source (ADR 0041; empty adds no source layers).
+func (s *Service) ExplainPolicy(ctx context.Context, project, workflow, node, source string) (policy.Effective, error) {
 	if node != "" && workflow == "" {
 		return policy.Effective{}, reject("policy explain", ReasonInvalid, "node", "a node needs a workflow")
 	}
@@ -352,11 +354,20 @@ func (s *Service) ExplainPolicy(ctx context.Context, project, workflow, node str
 	if err != nil {
 		return policy.Effective{}, err
 	}
+	if source != "" && !slices.Contains(api.RunSources, source) {
+		return policy.Effective{}, reject("policy explain", ReasonInvalid, "source", "must be one of %v", api.RunSources)
+	}
 	layers, err := l.projectLayers(ctx, project)
 	if err != nil {
 		return policy.Effective{}, err
 	}
-	if workflow != "" {
+	src, err := l.projectSourceLayers(ctx, project, source)
+	if err != nil {
+		return policy.Effective{}, err
+	}
+	if workflow == "" {
+		layers = append(layers, src...)
+	} else {
 		wf, err := l.projectWorkflow(ctx, project, pspec, workflow)
 		if err != nil {
 			return policy.Effective{}, err
@@ -364,7 +375,7 @@ func (s *Service) ExplainPolicy(ctx context.Context, project, workflow, node str
 		if wf == nil {
 			return policy.Effective{}, fmt.Errorf("workflow %s in project %s: %w", workflow, project, ErrNotFound)
 		}
-		layers, err = workflowLayers(layers, workflow, wf.Spec, node)
+		layers, err = workflowLayers(layers, workflow, wf.Spec, src, node)
 		if err != nil {
 			return policy.Effective{}, fmt.Errorf("%w: %w", ErrNotFound, err)
 		}

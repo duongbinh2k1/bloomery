@@ -343,6 +343,33 @@ func TestReconcile(t *testing.T) {
 				require.Equal(t, "fail", v["onProtectedChange"], "nobody could approve")
 				require.Equal(t, []any{}, v["reviewRoles"])
 			}},
+		{name: "untrusted inputs are wrapped in the prompt and flagged for the runner",
+			snap:  func(s *Snapshot) { s.Source, s.UntrustedInputs = api.RunSourceIssue, []string{"title"} },
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				onlyTransition(t, d, "n1", NodeRunning)
+				a := d.EnqueueTasks[0].JobSpec["agent"].(map[string]any)
+				require.Equal(t, "Build \n<untrusted-input name=\"title\" source=\"issue\">\napi\n</untrusted-input>\n. ", a["prompt"])
+				require.Equal(t, true, a["untrustedInput"])
+			}},
+		{name: "a prompt without untrusted inputs is not flagged",
+			snap:  func(s *Snapshot) { s.Source, s.UntrustedInputs = api.RunSourceIssue, []string{"details"} },
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n1", "design", 1, api.NodeAgent, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				a := d.EnqueueTasks[0].JobSpec["agent"].(map[string]any)
+				require.Equal(t, "Build api. ", a["prompt"])
+				require.NotContains(t, a, "untrustedInput")
+			}},
+		{name: "a script command reading an untrusted input fails the node",
+			snap:  func(s *Snapshot) { s.Source, s.UntrustedInputs = api.RunSourceTracker, []string{"title"} },
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n5", "build", 1, api.NodeScript, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				tr := onlyTransition(t, d, "n5", NodeFailed)
+				require.Equal(t, ErrCodeUntrustedInScript, tr.Error.Code)
+				require.Contains(t, tr.Error.Message, "inputs title")
+				require.Contains(t, tr.Error.Message, "tracker")
+				require.Empty(t, d.EnqueueTasks)
+			}},
 		{name: "lessons the node allows go into the JobSpec",
 			snap: func(s *Snapshot) {
 				n := s.Spec.Nodes["design"]

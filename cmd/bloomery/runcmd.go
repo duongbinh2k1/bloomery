@@ -240,6 +240,13 @@ func printRun(w io.Writer, r *bloomeryv1.Run, output string) error {
 	}
 	_, _ = fmt.Fprintf(w, "Run %s  %s/%s (gen %d)  %s\n", r.GetId(), r.GetProject(), r.GetWorkflow(), r.GetWorkflowGeneration(), strings.ToUpper(r.GetStatus()))
 	_, _ = fmt.Fprintf(w, "Triggered by %s  branch %s  cost $%.2f\n", r.GetTriggeredBy(), r.GetBranch(), r.GetCostUsd())
+	if src := r.GetSource(); src != "" {
+		_, _ = fmt.Fprintf(w, "Started by %s", src)
+		if u := r.GetUntrustedInputs(); len(u) > 0 {
+			_, _ = fmt.Fprintf(w, "  untrusted inputs: %s", strings.Join(u, ", "))
+		}
+		_, _ = fmt.Fprintln(w)
+	}
 	if e := r.GetError(); e != nil {
 		_, _ = fmt.Fprintf(w, "Error: [%s] %s (node %s)\n", e.GetCode(), e.GetMessage(), e.GetNode())
 	}
@@ -286,7 +293,8 @@ func runJSON(r *bloomeryv1.Run) map[string]any {
 	}
 	out := map[string]any{"id": r.GetId(), "project": r.GetProject(), "workflow": r.GetWorkflow(),
 		"workflowGeneration": r.GetWorkflowGeneration(), "status": r.GetStatus(), "triggeredBy": r.GetTriggeredBy(),
-		"branch": r.GetBranch(), "inputs": r.GetInputs().AsMap(), "nodes": nodes, "costUsd": r.GetCostUsd()}
+		"branch": r.GetBranch(), "inputs": r.GetInputs().AsMap(), "nodes": nodes, "costUsd": r.GetCostUsd(),
+		"source": r.GetSource(), "untrustedInputs": r.GetUntrustedInputs()}
 	if r.BudgetUsd != nil {
 		out["budgetUsd"] = r.GetBudgetUsd()
 	}

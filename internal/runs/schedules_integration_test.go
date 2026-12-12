@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/duongbinh2k1/bloomery/internal/audit"
+	"github.com/duongbinh2k1/bloomery/internal/engine"
 	"github.com/duongbinh2k1/bloomery/internal/resource"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
 	api "github.com/duongbinh2k1/bloomery/pkg/resource"
@@ -99,6 +100,10 @@ func TestSchedules(t *testing.T) {
 	v, err := f.svc.GetRun(ctx, "olga", runID)
 	require.NoError(t, err)
 	require.Equal(t, "bootstrap", v.Row.TriggeredBy)
+	snap, err := engine.DecodeSnapshot(v.Row.Snapshot)
+	require.NoError(t, err)
+	require.Equal(t, api.RunSourceSchedule, snap.Source, "ADR 0041")
+	require.Empty(t, snap.UntrustedInputs)
 	require.Contains(t, f.events(t), EventScheduleRejected)
 
 	n, err = sched.Step(ctx)

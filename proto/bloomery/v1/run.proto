@@ -109,6 +109,10 @@ message Run {
   optional double budget_usd = 16;
   // The workflow as frozen in the run's snapshot, for drawing.
   RunGraph graph = 17;
+  // How the run was started: manual, schedule, issue or tracker (ADR 0041).
+  string source = 18;
+  // Inputs rendered from text written outside the organization (ADR 0041).
+  repeated string untrusted_inputs = 19;
 }
 
 // RunGraph is the workflow's node graph.

@@ -192,6 +192,7 @@ func (a *Attester) run(ctx context.Context, q *db.Queries, run db.Run, nodes []d
 	}
 	var snap struct {
 		Workflow string `json:"workflow"`
+		Source   string `json:"source"`
 	}
 	if err := json.Unmarshal(run.Snapshot, &snap); err != nil {
 		return fmt.Errorf("attest run: snapshot: %w", err)
@@ -201,7 +202,7 @@ func (a *Attester) run(ctx context.Context, q *db.Queries, run db.Run, nodes []d
 		return err
 	}
 	p := evidence.RunPredicate{RunID: audit.UUIDString(run.ID), Workflow: snap.Workflow,
-		WorkflowRevision: audit.UUIDString(run.WorkflowRevID), SnapshotDigest: digest, Outcome: run.Status,
+		WorkflowRevision: audit.UUIDString(run.WorkflowRevID), SnapshotDigest: digest, Source: snap.Source, Outcome: run.Status,
 		CostUSD: float(run.CostUsd), FinishedAt: now.UTC()}
 	return a.sign(ctx, q, run, SubjectKindRun, run.ID, evidence.RunPredicateType, subjects, p, now)
 }

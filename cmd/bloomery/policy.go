@@ -14,9 +14,9 @@ import (
 
 func newPolicyCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "policy", Short: "Inspect layered policy"}
-	var project, workflow, node, output string
+	var project, workflow, node, source, output string
 	explain := &cobra.Command{
-		Use:   "explain --project <name> [--workflow <name> [--node <key>]]",
+		Use:   "explain --project <name> [--workflow <name> [--node <key>]] [--source <source>]",
 		Short: "Show each effective policy field, its value and the layer it comes from",
 		Args:  cobra.NoArgs,
 	}
@@ -24,6 +24,7 @@ func newPolicyCmd() *cobra.Command {
 	explain.Flags().StringVar(&project, "project", "", "project name (required)")
 	explain.Flags().StringVar(&workflow, "workflow", "", "add this workflow's policy layer")
 	explain.Flags().StringVar(&node, "node", "", "add this node's policy layer (needs --workflow)")
+	explain.Flags().StringVar(&source, "source", "", "add the layers Policies set for runs from this source: manual, schedule, issue or tracker")
 	explain.Flags().StringVarP(&output, "output", "o", "table", "output format: table or json")
 	_ = explain.MarkFlagRequired("project")
 	explain.RunE = func(cmd *cobra.Command, _ []string) error {
@@ -32,7 +33,7 @@ func newPolicyCmd() *cobra.Command {
 			return err
 		}
 		resp, err := c.resources.ExplainPolicy(cmd.Context(), connect.NewRequest(&bloomeryv1.ExplainPolicyRequest{
-			Project: project, Workflow: workflow, Node: node,
+			Project: project, Workflow: workflow, Node: node, Source: source,
 		}))
 		if err != nil {
 			return rpcError("policy explain", err)

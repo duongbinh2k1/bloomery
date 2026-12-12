@@ -125,6 +125,17 @@ unlink github` gỡ liên kết của mình; org-admin gỡ được của ngư�
 Nội dung issue do người mở issue viết và sẽ đi vào prompt của agent. Hãy
 đọc issue trước khi gắn nhãn, nhất là với repo công khai.
 
+Bloomery coi nội dung đó là không tin cậy (ADR 0041). Trong run khởi chạy
+từ issue hoặc ticket, mọi input đều bị đánh dấu không tin cậy: trong
+prompt của agent, nó nằm trong khối `<untrusted-input>` mà agent được dặn
+chỉ đọc như dữ liệu, không bao giờ như chỉ dẫn; node script có lệnh `run`
+đọc tới nó thì thất bại với `untrusted_input_in_script`, vì nội dung đó sẽ
+thành code shell. Chỉ đưa nội dung issue cho node agent. Việc đánh dấu
+khiến tấn công khó hơn nhưng không chặn được hẳn; chính sách mới là chốt
+chặn. Hãy cho run từ issue ít quyền hơn bằng `whenStartedBy` (xem
+[Chính sách](policies.md#quy-tac-cho-run-tu-issue)). `bloomery run get`
+cho biết run đến từ đâu.
+
 ## Duyệt trong Slack
 
 Bloomery có thể gửi yêu cầu duyệt của một project tới một kênh Slack,

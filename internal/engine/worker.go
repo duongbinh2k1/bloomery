@@ -424,6 +424,9 @@ func CreateRun(ctx context.Context, q *db.Queries, nr NewRun, now time.Time) (db
 	if nr.Schedule != "" {
 		data["schedule"] = nr.Schedule
 	}
+	if nr.Snapshot.Source != "" {
+		data["source"] = nr.Snapshot.Source
+	}
 	raw, _ := json.Marshal(data)
 	if _, err := audit.Append(ctx, q, audit.Entry{OrgID: nr.OrgID, Time: now, Actor: nr.TriggeredBy,
 		Action: "run.create", Target: "run/" + idString(id), Data: raw}); err != nil {

@@ -59,6 +59,8 @@ type issueFields struct {
 type issueSource struct {
 	// provider names the source and the identity links of its senders.
 	provider string
+	// source is the run source of the runs it starts (ADR 0041).
+	source string
 	// reply posts a best-effort answer on the issue.
 	reply func(ctx context.Context, body string)
 	// mention renders a sender in a reply.
@@ -177,7 +179,7 @@ func (s *Service) startFromIssue(ctx context.Context, src issueSource, user, pro
 	if delivery != "" {
 		key = src.provider + ":" + delivery + ":" + workflow
 	}
-	runID, err := s.startRun(ctx, user, key, project, workflow, inputs, startHooks{created: src.tracked})
+	runID, err := s.startRun(ctx, user, key, project, workflow, inputs, startHooks{source: src.source, created: src.tracked})
 	var rej *resource.AdmissionError
 	if errors.As(err, &rej) {
 		src.reply(ctx, fmt.Sprintf("Workflow `%s` was not started for %s: %s", workflow, user, rej.Error()))
@@ -246,7 +248,7 @@ func triggerInputs(tr api.IssueTrigger, is issueFields, actor string) (map[strin
 // the issue or pull request through the repository's provider.
 func (s *Service) scmIssue(provider string, repo api.RepoRef, ev scm.IssueEvent) (issueSource, issueEvent) {
 	ref := scm.RepoRef{Provider: repo.Provider, URL: repo.URL}
-	src := issueSource{provider: provider, mention: func(login string) string { return "@" + login },
+	src := issueSource{provider: provider, source: api.RunSourceIssue, mention: func(login string) string { return "@" + login },
 		reply: func(ctx context.Context, body string) {
 			if s.scm == nil {
 				return

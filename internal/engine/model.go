@@ -139,10 +139,11 @@ type Snapshot struct {
 	// WorkflowGeneration is then the pack's generation.
 	WorkflowSource string           `json:"workflowSource,omitempty"`
 	Spec           api.WorkflowSpec `json:"spec"`
-	// PolicyLayers are the layers down to the Workflow; the Node layer is
-	// added at task creation.
+	// PolicyLayers are the layers down to the Workflow, then those the
+	// Policies set for the run's Source (ADR 0041); the Node layer is added
+	// at task creation.
 	PolicyLayers []policy.Layer `json:"policyLayers"`
-	// Policy is the effective policy down to the Workflow layer.
+	// Policy is the effective policy of PolicyLayers.
 	Policy PolicyValues `json:"policy"`
 	// BaseCommit is the head of Repo.DefaultBranch when the run started;
 	// empty for workflows that never touch the repository (ADR 0012).
@@ -167,6 +168,12 @@ type Snapshot struct {
 	Packs []string `json:"packs,omitempty"`
 	// Verify is the project's verification configuration (DESIGN §17).
 	Verify *api.ProjectVerify `json:"verify,omitempty"`
+	// Source is how the run was started, one of api.RunSources (ADR 0041);
+	// empty in runs created before it was recorded.
+	Source string `json:"source,omitempty"`
+	// UntrustedInputs names the inputs rendered from text written outside
+	// the organization (runs from issues and tickets), sorted.
+	UntrustedInputs []string `json:"untrustedInputs,omitempty"`
 }
 
 // RepoSnapshot is the repository a run works on.

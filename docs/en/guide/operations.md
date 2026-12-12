@@ -130,6 +130,17 @@ An issue body is written by whoever opened the issue and reaches the
 agent's prompt. Read an issue before labeling it, above all on public
 repositories.
 
+Bloomery treats that text as untrusted (ADR 0041). In a run started from
+an issue or a ticket, every input is marked untrusted: in an agent's
+prompt it is enclosed in an `<untrusted-input>` block that the agent is
+told to read as data, never as instructions, and a script node whose
+`run` command reads it fails with `untrusted_input_in_script`, because
+the text would become shell code. Pass issue text to agent nodes only.
+The marking makes injection harder but cannot stop it; the policy is the
+control. Give runs from issues less with `whenStartedBy` (see
+[Policies](policies.md#rules-for-runs-from-issues)). `bloomery run get`
+shows where a run came from.
+
 ## Approvals in Slack
 
 Bloomery can post a project's approval requests to a Slack channel, where

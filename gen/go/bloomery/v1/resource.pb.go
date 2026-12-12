@@ -1072,7 +1072,10 @@ type ExplainPolicyRequest struct {
 	// Optional: add the workflow's policy layer.
 	Workflow string `protobuf:"bytes,2,opt,name=workflow,proto3" json:"workflow,omitempty"`
 	// Optional, needs workflow: add the node's policy layer.
-	Node          string `protobuf:"bytes,3,opt,name=node,proto3" json:"node,omitempty"`
+	Node string `protobuf:"bytes,3,opt,name=node,proto3" json:"node,omitempty"`
+	// Optional: add the layers Policies set for runs from this source
+	// (manual, schedule, issue or tracker; ADR 0041).
+	Source        string `protobuf:"bytes,4,opt,name=source,proto3" json:"source,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1124,6 +1127,13 @@ func (x *ExplainPolicyRequest) GetWorkflow() string {
 func (x *ExplainPolicyRequest) GetNode() string {
 	if x != nil {
 		return x.Node
+	}
+	return ""
+}
+
+func (x *ExplainPolicyRequest) GetSource() string {
+	if x != nil {
+		return x.Source
 	}
 	return ""
 }
@@ -2624,11 +2634,12 @@ const file_bloomery_v1_resource_proto_rawDesc = "" +
 	"\x04spec\x18\x03 \x01(\v2\x17.google.protobuf.StructR\x04spec\x12\x1e\n" +
 	"\n" +
 	"generation\x18\x04 \x01(\x03R\n" +
-	"generation\"`\n" +
+	"generation\"x\n" +
 	"\x14ExplainPolicyRequest\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x1a\n" +
 	"\bworkflow\x18\x02 \x01(\tR\bworkflow\x12\x12\n" +
-	"\x04node\x18\x03 \x01(\tR\x04node\"\x87\x01\n" +
+	"\x04node\x18\x03 \x01(\tR\x04node\x12\x16\n" +
+	"\x06source\x18\x04 \x01(\tR\x06source\"\x87\x01\n" +
 	"\x15ExplainPolicyResponse\x120\n" +
 	"\x06fields\x18\x01 \x03(\v2\x18.bloomery.v1.PolicyFieldR\x06fields\x12<\n" +
 	"\n" +

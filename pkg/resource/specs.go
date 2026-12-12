@@ -130,6 +130,26 @@ type PolicyBody struct {
 // PolicySpec is a Policy resource. At most one Policy per scope.
 type PolicySpec struct {
 	PolicyBody
+	// WhenStartedBy adds layers for runs from one source only (ADR 0041),
+	// keyed by RunSource.
+	WhenStartedBy map[string]PolicyBody `json:"whenStartedBy,omitempty" jsonschema:"description=extra layers for runs from one source: manual, schedule, issue or tracker"`
+}
+
+// How a run was started (ADR 0041).
+const (
+	RunSourceManual   = "manual"
+	RunSourceSchedule = "schedule"
+	RunSourceIssue    = "issue"
+	RunSourceTracker  = "tracker"
+)
+
+// RunSources lists every run source.
+var RunSources = []string{RunSourceManual, RunSourceSchedule, RunSourceIssue, RunSourceTracker}
+
+// UntrustedRunSource reports whether runs from source take their inputs
+// from text written outside the organization.
+func UntrustedRunSource(source string) bool {
+	return source == RunSourceIssue || source == RunSourceTracker
 }
 
 // PackSpec is a versioned methodology bundle (DESIGN §6.3).

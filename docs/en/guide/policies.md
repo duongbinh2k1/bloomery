@@ -56,6 +56,35 @@ bloomery policy explain --project core-gl --workflow feature-delivery
 prints every field, its effective value, and the layer that set it and the
 layer that limits it.
 
+## Rules for runs from issues
+
+Text in an issue or ticket is written by anyone who can write there, and
+it reaches the agent. A Policy can give runs started that way less than
+runs a member starts by hand (ADR 0041):
+
+```yaml
+kind: Policy
+metadata: {name: org-baseline, scope: org}
+spec:
+  mandatory: {evidence: {required: true}}
+  whenStartedBy:
+    issue:                       # also: manual, schedule, tracker
+      mandatory:
+        knowledge: {maxClassification: internal}
+        mcp: {allowedServers: []}
+        sandbox: {egressAllow: [gateway, git]}
+        approval: {requiredForNodeTypes: [action]}
+```
+
+These layers apply only to runs from that source. They come after the
+Workflow layer, org first, then each unit, then the project, so they bind
+the project's and the workflow's settings; each may only tighten the
+source layers above it. See the result with:
+
+```bash
+bloomery policy explain --project core-gl --workflow fix-issue --source issue
+```
+
 ## Examples
 
 - `examples/getting-started.yaml` — organization, unit and project layers.

@@ -222,7 +222,7 @@ func TestExplainPolicySources(t *testing.T) {
 	e.seed(t)
 	e.mustApply(t, designWorkflowYAML(t))
 
-	eff, err := e.svc.ExplainPolicy(ctx, "core-gl", "feature-delivery", "")
+	eff, err := e.svc.ExplainPolicy(ctx, "core-gl", "feature-delivery", "", "")
 	require.NoError(t, err)
 	require.Empty(t, eff.Violations)
 	want := map[string]struct {
@@ -241,9 +241,9 @@ func TestExplainPolicySources(t *testing.T) {
 	}
 	require.Equal(t, "unit/dev-center", eff.Explain["agent.maxTurns"].MandatoryLayer)
 
-	_, err = e.svc.ExplainPolicy(ctx, "core-gl", "feature-delivery", "no-such-node")
+	_, err = e.svc.ExplainPolicy(ctx, "core-gl", "feature-delivery", "no-such-node", "")
 	require.ErrorIs(t, err, ErrNotFound)
-	_, err = e.svc.ExplainPolicy(ctx, "nope", "", "")
+	_, err = e.svc.ExplainPolicy(ctx, "nope", "", "", "")
 	require.ErrorIs(t, err, ErrNotFound)
 }
 
@@ -385,7 +385,7 @@ spec:
   roles: [PM, Architect, Dev]
   policy: {mandatory: {agent: {maxTurns: 30}}}`)
 	e.mustApply(t, project("^1.2", "{PM: BA, Architect: SA}"))
-	eff, err := e.svc.ExplainPolicy(context.Background(), "core-gl", "", "")
+	eff, err := e.svc.ExplainPolicy(context.Background(), "core-gl", "", "", "")
 	require.NoError(t, err)
 	require.Equal(t, "pack/speckit", eff.Explain["agent.maxTurns"].ValueLayer)
 }
