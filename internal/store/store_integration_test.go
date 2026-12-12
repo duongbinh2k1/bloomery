@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	neturl "net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -158,4 +159,43 @@ func TestListenersDoNotStarveThePool(t *testing.T) {
 	for _, d := range dones {
 		require.NoError(t, <-d)
 	}
+}
+
+// A listener that cannot receive what the pool notifies fails at start
+// instead of staying silent; here it reaches another database, as a
+// listener behind a transaction-mode pooler would never be woken.
+func TestListenDetectsLostNotifications(t *testing.T) {
+	url := pgtest.Start(t)
+	ctx := t.Context()
+	st, err := Open(ctx, url)
+	require.NoError(t, err)
+	t.Cleanup(st.Close)
+	_, err = st.pool.Exec(ctx, "CREATE DATABASE elsewhere")
+	require.NoError(t, err)
+	u, err := neturl.Parse(url)
+	require.NoError(t, err)
+	u.Path = "/elsewhere"
+	other := u.String()
+
+	lost, err := Open(ctx, url, WithDirectURL(other))
+	require.NoError(t, err)
+	t.Cleanup(lost.Close)
+	require.Equal(t, "elsewhere", lost.listen.Database)
+	_, err = lost.Listen(ctx, "bloomery_test", func(string) {})
+	require.ErrorIs(t, err, ErrNotificationsLost)
+	require.ErrorContains(t, err, "database.directUrl")
+
+	// The same pool with a direct URL to its own database listens fine.
+	direct, err := Open(ctx, url, WithDirectURL(url))
+	require.NoError(t, err)
+	t.Cleanup(direct.Close)
+	got := make(chan string, 1)
+	cctx, cancel := context.WithCancel(ctx)
+	done, err := direct.Listen(cctx, "bloomery_test", func(p string) { got <- p })
+	require.NoError(t, err)
+	_, err = direct.pool.Exec(ctx, "SELECT pg_notify('bloomery_test', 'hi')")
+	require.NoError(t, err)
+	require.Equal(t, "hi", <-got, "the listener's own probe is not passed on")
+	cancel()
+	require.NoError(t, <-done)
 }

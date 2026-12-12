@@ -86,9 +86,22 @@ func New(st *store.Store, opts Options) (*Engine, error) {
 // Reconciler returns the engine's pure reconciler.
 func (e *Engine) Reconciler() *Reconciler { return e.rec }
 
+// wakeupChannel is the channel Apply notifies when it adds a wakeup.
+const wakeupChannel = "bloomery_wakeup"
+
+// Listener restart backoff: notifications are an optimisation (polling
+// keeps the engine correct), so a lost listener is retried, not fatal.
+const (
+	listenRetryMin = time.Second
+	listenRetryMax = 30 * time.Second
+)
+
 // Run starts the listener, workers and sweeper and blocks until ctx ends.
+// A listener that cannot start fails Run, so a misconfigured database URL
+// (ErrNotificationsLost) is seen at start; one that stops later is
+// restarted with backoff.
 func (e *Engine) Run(ctx context.Context) error {
-	listenErr, err := e.store.Listen(ctx, "bloomery_wakeup", func(string) { e.poke() })
+	listenErr, err := e.listen(ctx)
 	if err != nil {
 		return fmt.Errorf("engine: %w", err)
 	}
@@ -97,12 +110,45 @@ func (e *Engine) Run(ctx context.Context) error {
 		wg.Go(func() { e.workLoop(ctx) })
 	}
 	wg.Go(func() { e.sweepLoop(ctx) })
-	if err := <-listenErr; err != nil {
-		// Notifications are an optimisation; polling keeps the engine correct.
-		e.log.WarnContext(ctx, "wakeup listener stopped; relying on polling", "error", err)
-	}
+	e.keepListening(ctx, listenErr)
 	wg.Wait()
 	return nil
+}
+
+func (e *Engine) listen(ctx context.Context) (<-chan error, error) {
+	return e.store.Listen(ctx, wakeupChannel, func(string) { e.poke() })
+}
+
+// keepListening restarts the listener whenever it stops, until ctx ends.
+func (e *Engine) keepListening(ctx context.Context, listenErr <-chan error) {
+	for {
+		err := <-listenErr
+		if err == nil || ctx.Err() != nil {
+			return
+		}
+		e.log.WarnContext(ctx, "wakeup listener stopped; polling until it is back", "error", err)
+		if listenErr = e.relisten(ctx); listenErr == nil {
+			return
+		}
+	}
+}
+
+// relisten starts the listener again, backing off between attempts. It
+// returns nil when ctx ends first.
+func (e *Engine) relisten(ctx context.Context) <-chan error {
+	for wait := listenRetryMin; ; wait = min(wait*2, listenRetryMax) {
+		sleep(ctx, wait)
+		if ctx.Err() != nil {
+			return nil
+		}
+		listenErr, err := e.listen(ctx)
+		if err == nil {
+			e.log.InfoContext(ctx, "wakeup listener restarted")
+			e.poke() // it missed what was notified meanwhile
+			return listenErr
+		}
+		e.log.WarnContext(ctx, "restart wakeup listener", "error", err)
+	}
 }
 
 // poke wakes idle workers without blocking.

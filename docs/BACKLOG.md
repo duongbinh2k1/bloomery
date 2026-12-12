@@ -57,7 +57,6 @@ needs its ADR first, except where noted.
 | Item | Priority | Notes |
 |---|---|---|
 | Runner pools: what is left | P3 | ADR 0042 places tasks by pool and labels, checks pools at run start and through policy. Not done: unit-admins making join tokens for their own pools, and moving queued tasks when a pool's `allowedProjects` narrows (runs already started keep their placement). |
-| Postgres behind a transaction-mode pooler | P2 | Three things break behind PgBouncer in transaction mode, and the guides say nothing: migrations take a session advisory lock (internal/store/migrate.go:92), so concurrent replicas are not serialized; pgx's default statement cache needs prepared statements; LISTEN on the listener's own connection (internal/store/store.go:82, same URL) succeeds but gets no notifications, and a listener that stops is never restarted (internal/engine/worker.go:99; the 1 s poll keeps the engine correct). Plan: say in the operations guide that the server needs a direct or session-mode connection; optional `database.directUrl` for migrations and the listener; a `database.pooler: transaction` setting that switches pgx to `QueryExecModeExec`; restart the listener with backoff. No ADR; a line in DESIGN §9.2. |
 
 ## Consistency across parallel agents (2026-12-12)
 

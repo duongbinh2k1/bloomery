@@ -26,6 +26,10 @@ const DefaultListen = ":8080"
 // EnvDatabaseURL names the environment variable holding the database URL.
 const EnvDatabaseURL = "BLOOMERY_DATABASE_URL"
 
+// EnvDatabaseDirectURL names the environment variable holding the direct
+// database URL (DatabaseConfig.DirectURL).
+const EnvDatabaseDirectURL = "BLOOMERY_DATABASE_DIRECT_URL"
+
 // Config is the subset of server.yaml implemented so far (DESIGN §27.1).
 // Unknown keys are rejected so a setting that is not implemented yet is never silently ignored.
 type Config struct {
@@ -158,8 +162,13 @@ type AuthConfig struct {
 
 // DatabaseConfig configures the PostgreSQL connection.
 type DatabaseConfig struct {
-	// URL contains credentials: never log it.
+	// URL contains credentials: never log it. It may go through a
+	// transaction-mode pooler such as PgBouncer (DESIGN §9.2).
 	URL string `yaml:"url"`
+	// DirectURL is a direct or session-mode connection for the engine's
+	// LISTEN, which a transaction-mode pooler does not serve; empty uses
+	// URL. Contains credentials: never log it.
+	DirectURL string `yaml:"directUrl"`
 }
 
 // Overrides are values from flags; empty fields leave the config unchanged.
@@ -171,7 +180,8 @@ type Overrides struct {
 }
 
 // ResolveConfig builds the effective config with precedence
-// flags > environment (BLOOMERY_DATABASE_URL) > config file > defaults.
+// flags > environment (BLOOMERY_DATABASE_URL, BLOOMERY_DATABASE_DIRECT_URL)
+// > config file > defaults.
 // path may be empty to skip the file.
 func ResolveConfig(path string, getenv func(string) string, flags Overrides) (Config, error) {
 	cfg := Config{}
@@ -187,6 +197,9 @@ func ResolveConfig(path string, getenv func(string) string, flags Overrides) (Co
 	}
 	if v := getenv(EnvDatabaseURL); v != "" {
 		cfg.Database.URL = v
+	}
+	if v := getenv(EnvDatabaseDirectURL); v != "" {
+		cfg.Database.DirectURL = v
 	}
 	if flags.Listen != "" {
 		cfg.Listen = flags.Listen

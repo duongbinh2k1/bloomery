@@ -466,3 +466,47 @@ func TestEngineSkipsBusyRun(t *testing.T) {
 		return ra.Status == string(RunRunning)
 	}, 5*time.Second, 20*time.Millisecond)
 }
+
+// A wakeup listener whose connection dies is restarted, so runs keep
+// moving on notifications rather than on the poll interval (DESIGN §9.2).
+func TestEngineRestartsLostListener(t *testing.T) {
+	e := newEnv(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	var wg sync.WaitGroup
+	t.Cleanup(func() { cancel(); wg.Wait() })
+	eng, err := New(e.st, Options{Workers: 1, PollInterval: time.Hour})
+	require.NoError(t, err)
+	wg.Go(func() { _ = eng.Run(ctx) })
+
+	listener := func() int {
+		var pid int
+		err := e.conn.QueryRow(ctx, `SELECT pid FROM pg_stat_activity WHERE query LIKE 'LISTEN %' AND pid <> pg_backend_pid()`).Scan(&pid)
+		if err != nil {
+			return 0
+		}
+		return pid
+	}
+	waiting := func(run pgtype.UUID) func() bool {
+		return func() bool {
+			_, _, st, err := Load(ctx, e.st.Queries(), run)
+			require.NoError(t, err)
+			for _, n := range st.Nodes {
+				if n.Status == NodeWaitingApproval {
+					return true
+				}
+			}
+			return false
+		}
+	}
+	require.Eventually(t, func() bool { return listener() != 0 }, 10*time.Second, 20*time.Millisecond)
+	first := listener()
+	require.Eventually(t, waiting(e.createRun(t, approvalWorkflow())), 5*time.Second, 20*time.Millisecond,
+		"a notification wakes the engine; the poll interval is an hour")
+
+	_, err = e.conn.Exec(ctx, `SELECT pg_terminate_backend($1)`, first)
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { p := listener(); return p != 0 && p != first }, 15*time.Second, 50*time.Millisecond,
+		"the listener connects again")
+	require.Eventually(t, waiting(e.createRun(t, approvalWorkflow())), 5*time.Second, 20*time.Millisecond,
+		"and notifications wake the engine again")
+}

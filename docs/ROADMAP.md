@@ -58,11 +58,11 @@ governed.
 - An AI inventory report: harnesses, models with their providers, Skills
   and MCP servers in use per project and period, with who approved them,
   from the signed evidence.
+- PostgreSQL behind PgBouncer in transaction mode, with a direct
+  connection for the engine's listener and migrations.
 
 ### Planned
 
-- **Postgres behind PgBouncer.** Documented requirements and settings
-  for transaction-mode poolers.
 - **Consistent code from parallel agents.** Check rules shipped
   read-only in the Pack.
 - **Verify in a fresh sandbox.** Run the checks again in a clean sandbox

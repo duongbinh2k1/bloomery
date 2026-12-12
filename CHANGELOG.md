@@ -8,6 +8,14 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- PostgreSQL behind PgBouncer in transaction mode: `database.directUrl`
+  (`BLOOMERY_DATABASE_DIRECT_URL`) gives the engine's listener a direct
+  connection. The listener checks at start that it receives what the pool
+  notifies and the server exits with an error naming `directUrl` if not;
+  a listener that drops reconnects with backoff. The operations guide
+  covers prepared statements (PgBouncer ≥ 1.21, or
+  `default_query_exec_mode=cache_describe`) and migrations. Checked with
+  PgBouncer 1.26.
 - AI inventory report (ADR 0049): `bloomery report inventory --since
   --until [--project] -o table|csv|json` (`MetricsService.AIInventory`)
   lists the harnesses, models, Skills and MCP servers the signed task
@@ -214,6 +222,8 @@ and may change between minor versions.
   GitHub Actions is the CI (ADR 0035).
 
 ### Fixed
+- A server whose engine cannot start now exits with the engine's error
+  instead of serving requests that no engine acts on.
 - The runner retries a call the server reset by restarting. connect-go
   reports a reset connection as `canceled`, so an artifact upload during
   a server restart failed its task.

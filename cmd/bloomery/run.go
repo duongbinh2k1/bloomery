@@ -50,6 +50,8 @@ type serveConfig struct {
 	// PublicURL is where people reach the UI; issue replies link to it.
 	PublicURL   string
 	DatabaseURL string
+	// DirectDatabaseURL is for the engine's listener; empty uses DatabaseURL.
+	DirectDatabaseURL string
 	// Users authenticates callers; nil disables authentication and authorization.
 	Users *authn.Users
 	// SCM and ArtifactStore configure plugins; zero values take the
@@ -111,7 +113,7 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 		return err
 	}
 	defer func() { _ = shutdownTracing(context.WithoutCancel(ctx)) }()
-	st, err := store.Open(ctx, cfg.DatabaseURL)
+	st, err := store.Open(ctx, cfg.DatabaseURL, store.WithDirectURL(cfg.DirectDatabaseURL))
 	if err != nil {
 		return err
 	}
@@ -276,20 +278,36 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	actionsDone := make(chan struct{})
 	go func() { runners.RunActions(actionsCtx); close(actionsDone) }()
 	defer func() { stopActions(); <-actionsDone }()
+	// An engine that cannot start (a listener behind a transaction-mode
+	// pooler, DESIGN §9.2) stops the server with its error: serving
+	// requests that no engine would act on hides the misconfiguration.
+	serveCtx, stopServe := context.WithCancelCause(ctx)
+	defer stopServe(nil)
 	engineCtx, stopEngine := context.WithCancel(ctx)
 	engineDone := make(chan error, 1)
-	go func() { engineDone <- eng.Run(engineCtx) }()
+	go func() {
+		err := eng.Run(engineCtx)
+		if err != nil {
+			stopServe(err)
+		}
+		engineDone <- err
+	}()
 	defer func() {
 		stopEngine() // also when Serve fails before ctx ends
+		// An engine error has already stopped Serve and is returned below.
 		if err := <-engineDone; err != nil {
-			log.ErrorContext(ctx, "engine stopped", "error", err)
+			log.DebugContext(ctx, "engine stopped", "error", err)
 		}
 	}()
 	log.InfoContext(ctx, "server listening", "addr", srv.Addr().String(), "version", version)
 	if onListening != nil {
 		onListening(srv.Addr().String())
 	}
-	return srv.Serve(ctx)
+	err = srv.Serve(serveCtx)
+	if cause := context.Cause(serveCtx); ctx.Err() == nil && cause != nil && !errors.Is(cause, context.Canceled) {
+		return cause
+	}
+	return err
 }
 
 // openPlugins merges the plugins declared in server.yaml with the

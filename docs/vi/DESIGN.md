@@ -486,6 +486,7 @@ ORDER BY due_at LIMIT 1 FOR UPDATE SKIP LOCKED;
   Sau đó, trong cùng transaction: `pg_try_advisory_xact_lock(hash(run_id))` (nếu bị giữ: lùi wakeup 50 ms rồi chuyển sang run khác) → nạp trạng thái → `Reconcile(now = giờ DB)` → `Apply` → lên lịch lại wakeup: xóa nếu run đã xong hoặc không còn gì chờ, `due_at = now` nếu quyết định có thay đổi, `due_at = WakeAt` cho timer.
 - Mọi bên ghi khác (API, lease sweeper, `CompleteTask`) lấy cùng khóa run (dạng chờ) trước khi đổi run, nên không ai đổi run khi nó đang được reconcile. Nếu `Reconcile` lỗi hoặc panic, run thất bại với `engine_error`. Chi tiết: ADR 0010.
 - Có `LISTEN bloomery_wakeup` để phản ứng gần như tức thì, cộng thêm vòng poll 1 giây để phòng mất notify.
+- Cách hiện thực: listener giữ một connection riêng, lấy từ `database.directUrl` nếu có, vì pooler ở transaction mode (PgBouncer) không chuyển notification. Lúc khởi động, listener tự gửi một notification thăm dò qua pool; nếu không nhận được thì engine từ chối khởi động. Listener dừng giữa chừng sẽ được kết nối lại với backoff (1 giây đến 30 giây). Các query có thể đi qua pooler ở transaction mode: hệ thống chỉ dùng advisory lock theo transaction, còn prepared statement được cache của pgx cần PgBouncer ≥ 1.21 với `max_prepared_statements` > 0 (mặc định 200 ở các bản hiện nay), hoặc thêm `default_query_exec_mode=cache_describe` vào URL (`exec` và `simple_protocol` gửi tham số jsonb dưới dạng bytes nên lỗi). Engine không khởi động được thì server dừng kèm lỗi đó. Migration lấy lock theo session nên cần kết nối trực tiếp. Đã kiểm với PgBouncer 1.26 ở transaction mode: demo §29 chạy trọn qua nó.
 - Timer chỉ là wakeup có `due_at` ở tương lai.
 
 ### 9.3 Bảo đảm
@@ -1247,7 +1248,7 @@ Quy tắc phụ thuộc:
 # server.yaml
 listen: ":8080"
 publicURL: "https://bloomery.example.com"
-database: {url: "postgres://...", maxConns: 30}
+database: {url: "postgres://...?pool_max_conns=30", directUrl: "postgres://..."}   # directUrl: for LISTEN when url is a transaction-mode pooler
 artifactStore: {plugin: s3, config: {bucket: bloomery, endpoint: ...}}   # mặc định: {plugin: fs, config: {dir: .bloomery/artifacts}}
 scm:                                    # tên provider của repo → config plugin; mặc định: {local: {}}
   local: {baseDir: /srv/git}

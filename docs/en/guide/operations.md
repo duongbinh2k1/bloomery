@@ -368,6 +368,41 @@ cosign verify ghcr.io/duongbinh2k1/bloomery:v0.1.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
+## PostgreSQL behind PgBouncer
+
+The server's queries may go through PgBouncer in transaction mode. Two
+things need a direct (or session-mode) connection: the engine's `LISTEN`,
+which a transaction-mode pooler does not deliver, and migrations, which
+take a session lock so replicas do not migrate at once.
+
+```yaml
+# server.yaml
+database:
+  url: "postgres://bloomery@pgbouncer:6432/bloomery"      # transaction mode
+  directUrl: "postgres://bloomery@postgres:5432/bloomery" # LISTEN only
+```
+
+```bash
+bloomery migrate up --database-url "postgres://bloomery@postgres:5432/bloomery"
+```
+
+`BLOOMERY_DATABASE_DIRECT_URL` sets `directUrl` from the environment. The
+listener sends itself a notification at start; if it does not arrive, the
+server exits with an error naming `database.directUrl` instead of running
+on the 1-second poll. A listener that drops later reconnects by itself.
+
+Prepared statements:
+
+- PgBouncer 1.21 or later with `max_prepared_statements` above 0 (200 in
+  current releases) needs nothing else.
+- An older PgBouncer, or `max_prepared_statements = 0`: add
+  `default_query_exec_mode=cache_describe` to `url`. The `exec` and
+  `simple_protocol` modes do not work: they send JSON parameters as bytes.
+
+Size the pool with `pool_max_conns` in `url` (default the larger of 4 and
+the number of CPUs) against PgBouncer's `default_pool_size`; each replica
+also holds one direct connection for its listener.
+
 ## Backups
 
 All state is in PostgreSQL; artifacts are in the artifact store.

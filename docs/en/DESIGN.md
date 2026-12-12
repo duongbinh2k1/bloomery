@@ -486,6 +486,7 @@ ORDER BY due_at LIMIT 1 FOR UPDATE SKIP LOCKED;
   Then, in the same transaction: `pg_try_advisory_xact_lock(hash(run_id))` (if taken: postpone the wakeup by 50 ms and move on) → load state → `Reconcile(now = DB time)` → `Apply` → reschedule the wakeup: delete it if the run finished or nothing is pending, `due_at = now` if the decision changed something, `due_at = WakeAt` for a timer.
 - Every other writer (API, lease sweeper, `CompleteTask`) takes the same run lock (blocking) before changing a run, so nothing changes a run while it is reconciled. If `Reconcile` errors or panics, the run fails with `engine_error`. Details: ADR 0010.
 - `LISTEN bloomery_wakeup` gives near-instant reaction, plus a 1-second poll loop in case a notify is lost.
+- As built: the listener holds its own connection, from `database.directUrl` when set, because a transaction-mode pooler (PgBouncer) does not deliver notifications. It sends itself a probe through the pool at start and the engine refuses to start if the probe never arrives; a listener that stops later is restarted with backoff (1 s to 30 s). Queries may go through a transaction-mode pooler: only transaction-scoped advisory locks are used, and pgx's cached prepared statements need PgBouncer ≥ 1.21 with `max_prepared_statements` > 0 (200 by default in current releases), or `default_query_exec_mode=cache_describe` in the URL (`exec` and `simple_protocol` send jsonb parameters as bytes and fail). An engine that cannot start stops the server with its error. Migrations take a session lock and need a direct connection. Checked with PgBouncer 1.26 in transaction mode: the §29 demo runs through it.
 - A timer is just a wakeup with a future `due_at`.
 
 ### 9.3 Guarantees
@@ -1247,7 +1248,7 @@ Dependency rules:
 # server.yaml
 listen: ":8080"
 publicURL: "https://bloomery.example.com"
-database: {url: "postgres://...", maxConns: 30}
+database: {url: "postgres://...?pool_max_conns=30", directUrl: "postgres://..."}   # directUrl: for LISTEN when url is a transaction-mode pooler
 artifactStore: {plugin: s3, config: {bucket: bloomery, endpoint: ...}}   # default: {plugin: fs, config: {dir: .bloomery/artifacts}}
 scm:                                    # repo provider name → plugin config; default: {local: {}}
   local: {baseDir: /srv/git}

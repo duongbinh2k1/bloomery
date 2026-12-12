@@ -51,6 +51,13 @@ func TestResolveConfig(t *testing.T) {
 			want:  Config{Listen: "127.0.0.1:1", Database: DatabaseConfig{URL: "postgres://flag"}, Auth: AuthConfig{UsersFile: "u.yaml"}},
 		},
 		{
+			name: "direct url for the listener, from file and env",
+			file: "database: {url: postgres://pgbouncer, directUrl: postgres://file-direct}\nauth: {disabled: true}\n",
+			env:  map[string]string{EnvDatabaseDirectURL: "postgres://env-direct"},
+			want: Config{Listen: DefaultListen, Database: DatabaseConfig{URL: "postgres://pgbouncer", DirectURL: "postgres://env-direct"},
+				Auth: AuthConfig{Disabled: true}},
+		},
+		{
 			name:  "no file, env only",
 			env:   map[string]string{EnvDatabaseURL: "postgres://env"},
 			flags: Overrides{NoAuth: true},

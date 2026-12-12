@@ -358,6 +358,42 @@ cosign verify ghcr.io/duongbinh2k1/bloomery:v0.1.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
+## PostgreSQL sau PgBouncer
+
+Các query của server có thể đi qua PgBouncer ở transaction mode. Có hai
+thứ cần kết nối trực tiếp (hoặc session mode): `LISTEN` của engine, vì
+pooler ở transaction mode không chuyển notification, và migration, vì nó
+lấy lock theo session để các replica không migrate cùng lúc.
+
+```yaml
+# server.yaml
+database:
+  url: "postgres://bloomery@pgbouncer:6432/bloomery"      # transaction mode
+  directUrl: "postgres://bloomery@postgres:5432/bloomery" # chỉ cho LISTEN
+```
+
+```bash
+bloomery migrate up --database-url "postgres://bloomery@postgres:5432/bloomery"
+```
+
+`BLOOMERY_DATABASE_DIRECT_URL` đặt `directUrl` từ biến môi trường. Lúc
+khởi động, listener tự gửi cho mình một notification; nếu không nhận
+được, server thoát với lỗi chỉ ra `database.directUrl`, thay vì âm thầm
+chạy bằng vòng poll 1 giây. Listener rớt kết nối giữa chừng sẽ tự kết nối
+lại.
+
+Prepared statement:
+
+- PgBouncer 1.21 trở lên với `max_prepared_statements` lớn hơn 0 (mặc định
+  200 ở các bản hiện nay) thì không cần làm gì thêm.
+- PgBouncer cũ hơn, hoặc `max_prepared_statements = 0`: thêm
+  `default_query_exec_mode=cache_describe` vào `url`. Chế độ `exec` và
+  `simple_protocol` không chạy được: chúng gửi tham số JSON dưới dạng bytes.
+
+Đặt kích thước pool bằng `pool_max_conns` trong `url` (mặc định là số lớn
+hơn giữa 4 và số CPU), cân với `default_pool_size` của PgBouncer; mỗi
+replica còn giữ thêm một kết nối trực tiếp cho listener.
+
 ## Sao lưu
 
 Toàn bộ trạng thái nằm trong PostgreSQL; artifact nằm trong artifact store.

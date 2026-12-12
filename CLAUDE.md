@@ -76,7 +76,7 @@ Công cụ dev (buf, sqlc, protoc-gen-*, golangci-lint v2) được ghim **mỗi
 
 Postgres nhúng (`internal/devenv`, ADR 0009) là binary native, **không dùng container**: tải một lần về `~/.embedded-postgres-go/`, giải nén vào `<user cache>/bloomery/postgres/<version>/`, chạy như process thường trên localhost. Test dùng `pgtest.Start(t)` để có một instance riêng trong thư mục tạm. Code sinh ra (`gen/`, `internal/store/db/`) được commit, không sửa tay.
 
-`bloomery migrate status` và `bloomery server` dùng Postgres ngoài qua `BLOOMERY_DATABASE_URL` hoặc `--database-url`. `server` từ chối chạy nếu schema chưa migrate.
+`bloomery migrate status` và `bloomery server` dùng Postgres ngoài qua `BLOOMERY_DATABASE_URL` hoặc `--database-url`. `server` từ chối chạy nếu schema chưa migrate. Sau PgBouncer ở transaction mode: `database.directUrl` (kết nối trực tiếp) cho LISTEN của engine, và chạy `migrate up` bằng kết nối trực tiếp.
 
 ## Kiến trúc tổng quan
 
