@@ -114,7 +114,7 @@ func TestVerifyLoopFixesInOneRound(t *testing.T) {
 		statuses[c.Name] = c.Status
 	}
 	require.Equal(t, map[string]string{"build": statusSkipped, "test": statusPassed, "contract": statusSkipped}, statuses)
-	x.logs.flush(t.Context())
+	x.logs.flush(t.Context(), true)
 	require.Contains(t, fl.text("system"), "fix round 1 of 2")
 	require.Contains(t, fl.text("stdout"), "FAIL: ok.txt says no")
 }

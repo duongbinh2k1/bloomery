@@ -42,6 +42,8 @@ and may change between minor versions.
   task with `secret_detected` and nothing is pushed. Inline allow comments
   are ignored; `Project.spec.verify.secretAllow` lists fixture paths. Task
   attestations record `secretScan`.
+- Secrets in task logs and verify reports are replaced with `[REDACTED]`
+  on the runner before they are sent (ADR 0033).
 - Runner setting `providerKey: {env, baseURL}`: the provider key agents use
   with the `passthrough` gateway, which DESIGN §16.1 described but the
   runner could not be given.

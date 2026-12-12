@@ -61,7 +61,9 @@ fake keys in test fixtures lists their paths in
 `Project.spec.verify.secretAllow` (globs, the same syntax as
 `protectedPaths`). The list lives in the project resource, which goes
 through admission and audit, never in the repository. It travels in the
-JobSpec's verify section, so the evidence digest covers it.
+JobSpec's `scan` section, so the evidence digest covers it. That section
+is present for every task that commits, script tasks included, which have
+no verify section.
 
 ### Placement
 
@@ -78,7 +80,7 @@ moves to `pkg/plugin` with a conformance test.
 - False positives fail tasks too. Betterleaks' default allowlists (lock
   files, common placeholders) keep this low; `secretAllow` covers the rest.
 - Not covered:
-  - Secrets in task logs: the runner does not redact them yet.
+  - Secrets in task logs and verify reports: ADR 0033 redacts them.
   - Personal data (names, emails, customer records): pattern rules are
     unreliable for it. It needs its own design with data classification
     (BACKLOG).

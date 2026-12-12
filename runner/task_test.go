@@ -51,7 +51,7 @@ func newExec(t *testing.T, spec jobSpec) (*execution, sandbox.Sandbox, *fakeLogs
 	t.Cleanup(func() { _ = sb.Destroy(context.Background()) })
 	fl := &fakeLogs{}
 	ctx, cancel := context.WithCancel(t.Context())
-	x := &execution{r: r, spec: spec, log: slog.New(slog.DiscardHandler), logs: newLogShipper(ctx, fl, "t", "l", slog.New(slog.DiscardHandler))}
+	x := &execution{r: r, spec: spec, log: slog.New(slog.DiscardHandler), logs: newLogShipper(ctx, fl, "t", "l", slog.New(slog.DiscardHandler), nil)}
 	t.Cleanup(func() { cancel(); x.logs.wait() })
 	return x, sb, fl
 }
@@ -65,7 +65,7 @@ func TestWorkScriptAndOutputs(t *testing.T) {
 	out, err := x.work(t.Context(), sb)
 	require.NoError(t, err)
 	require.Equal(t, map[string]any{"n": 2.0}, out.outputs)
-	x.logs.flush(t.Context())
+	x.logs.flush(t.Context(), true)
 	require.Contains(t, fl.text("stdout"), "built")
 }
 

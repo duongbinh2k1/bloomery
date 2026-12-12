@@ -87,6 +87,10 @@ the branch. Paths with fake keys, such as test fixtures, go in
 `Project.spec.verify.secretAllow` (globs). Comments like `gitleaks:allow`
 in the code are ignored, because the agent could write them.
 
+Secrets printed during the task, by the agent, a check or the sandbox
+setup, show up as `[REDACTED]` in the task log and in the verify report
+(ADR 0033).
+
 ## Loops must be bounded
 
 A cycle in the graph needs a `gate` with `maxVisits` or a `human` node with

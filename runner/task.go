@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"connectrpc.com/connect"
@@ -415,7 +416,7 @@ func (x *execution) uploadReport(ctx context.Context) []*bloomeryv1.ArtifactRef 
 	if x.report == nil {
 		return nil
 	}
-	data, err := json.MarshalIndent(x.report, "", "  ")
+	data, err := json.MarshalIndent(x.redactedReport(ctx), "", "  ")
 	if err != nil {
 		x.log.WarnContext(ctx, "encode verify report", "error", err)
 		return nil
@@ -433,6 +434,29 @@ func (x *execution) uploadReport(ctx context.Context) []*bloomeryv1.ArtifactRef 
 		return nil
 	}
 	return []*bloomeryv1.ArtifactRef{{Name: VerifyReportArtifact, Path: VerifyReportPath, Sha256: sum[:], Size: int64(len(data)), MediaType: mt}}
+}
+
+// redactedReport is a copy of the verify report with secrets cut out of the
+// checks' output, which leaves the runner as an artifact (ADR 0033). The
+// agent's fix rounds saw the output as it was, inside the sandbox.
+func (x *execution) redactedReport(ctx context.Context) verifyReport {
+	rep := *x.report
+	rep.Checks = slices.Clone(x.report.Checks)
+	if x.r.secrets == nil || len(rep.Checks) == 0 {
+		return rep
+	}
+	texts := make([]string, len(rep.Checks))
+	for i, c := range rep.Checks {
+		texts[i] = c.Output
+	}
+	out, err := redactTexts(ctx, x.r.secrets, texts)
+	if err != nil {
+		x.log.WarnContext(ctx, "redact verify report; check output withheld", "task_id", x.spec.TaskID, "error", err)
+	}
+	for i := range rep.Checks {
+		rep.Checks[i].Output = out[i]
+	}
+	return rep
 }
 
 // result turns the pipeline's outcome into a TaskResult.

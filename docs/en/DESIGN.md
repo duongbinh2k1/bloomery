@@ -844,6 +844,7 @@ loop:
 - Checks run **inside the sandbox but are driven by the runner**: the agent does not choose the commands; they come from the JobSpec.
 - **Preventing agents from editing tests:** `verify.protectedPaths` (globs) are checked after the agent runs. If the agent modified a file in this list, it fails with reason `protected_path_modified`, unless policy allows it.
 - **Secrets never reach the branch (ADR 0032):** before any agent or script task commits, the runner scans the files it changed with Betterleaks' default rules. Inline `gitleaks:allow`/`betterleaks:allow` comments are ignored, and the harness state directory is skipped because it is never committed. A finding fails the task with `secret_detected` and nothing is pushed. The error lists `path:line (rule)`, never the secret. `Project.spec.verify.secretAllow` (globs) lists fixture paths to skip; it reaches the runner in the JobSpec's `scan` section. The task attestation records `secretScan: passed|failed`.
+- **Secrets never reach logs or reports (ADR 0033):** the runner cuts output at line ends and replaces every secret the same detector finds with `[REDACTED]` before task logs leave it; a batch it cannot check is withheld. Check output in the verify report is redacted before upload; the agent's fix rounds still see it in full inside the sandbox.
 - Details (ADR 0013): a standard check with no project command is `skipped`, a required one fails the task with `check_missing`; every check runs every round; the report is uploaded as artifact `verify-report` (never committed), for failed tasks too; protected paths (`**` globs) are checked after every agent round, verify or not, and fail at once; failure codes `verify_failed`, `check_missing`, `protected_path_modified`.
 
 ### 17.2 Independent verification
@@ -1339,6 +1340,7 @@ Recorded in `docs/adr/NNNN-<name>.md` using the template: Context, Decision, Con
 | 0030 | Declarative `cli` harness |
 | 0031 | Workflows shipped in packs |
 | 0032 | Scanning task changes for secrets before they are pushed |
+| 0033 | Redacting secrets from task logs and verify reports |
 
 ---
 

@@ -37,10 +37,48 @@ type scanFile struct {
 	Content []byte
 }
 
-// secretScanner finds secrets in files. Findings must never hold the
-// secret or the matched text.
+// secretScanner finds secrets in files and in text the runner sends to the
+// server. Findings never hold the secret; secretsIn returns the values only
+// so the caller can cut them out (ADR 0033).
 type secretScanner interface {
 	scan(ctx context.Context, files []scanFile) ([]secretFinding, error)
+	redactor
+}
+
+// redactor lists the distinct secret values found in texts.
+type redactor interface {
+	secretsIn(ctx context.Context, texts []string) ([]string, error)
+}
+
+// Redaction markers (ADR 0033).
+const (
+	redactedMark = "[REDACTED]"
+	withheldMark = "[withheld: secret redaction failed]"
+	// minRedactLen keeps a short match from blanking out common words.
+	minRedactLen = 8
+)
+
+// redactTexts replaces every secret found in texts with redactedMark. When
+// the detector fails, the texts are withheld rather than sent unchecked.
+func redactTexts(ctx context.Context, r redactor, texts []string) ([]string, error) {
+	vals, err := r.secretsIn(ctx, texts)
+	if err != nil {
+		out := make([]string, len(texts))
+		for i := range out {
+			out[i] = withheldMark
+		}
+		return out, err
+	}
+	// Longest first, so a secret containing another is cut whole.
+	slices.SortFunc(vals, func(a, b string) int { return len(b) - len(a) })
+	out := make([]string, len(texts))
+	for i, t := range texts {
+		for _, v := range vals {
+			t = strings.ReplaceAll(t, v, redactedMark)
+		}
+		out[i] = t
+	}
+	return out, nil
 }
 
 // betterleaks is the default scanner: Betterleaks' default rules, with
@@ -69,6 +107,31 @@ func (b *betterleaks) scan(ctx context.Context, files []scanFile) ([]secretFindi
 			return nil, res.Err
 		}
 		out = append(out, secretFinding{Path: res.Finding.Attr(sources.AttrPath), Line: res.Finding.StartLine, Rule: res.Finding.RuleID})
+	}
+	return out, nil
+}
+
+func (b *betterleaks) secretsIn(ctx context.Context, texts []string) ([]string, error) {
+	files := make([]scanFile, len(texts))
+	for i, t := range texts {
+		files[i] = scanFile{Content: []byte(t)}
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	seen := map[string]bool{}
+	var out []string
+	for res := range b.d.Run(ctx, fileSource(files)) {
+		if res.Err != nil {
+			return nil, res.Err
+		}
+		v := res.Finding.Secret
+		if v == "" {
+			v = res.Finding.Match
+		}
+		if len(v) >= minRedactLen && !seen[v] {
+			seen[v] = true
+			out = append(out, v)
+		}
 	}
 	return out, nil
 }

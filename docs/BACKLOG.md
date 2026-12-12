@@ -68,7 +68,6 @@ expected within the first months, **P3** later or for specific sectors.
 | Issue tracker integration (Jira, GitLab issues) | P1 | Start a run from a ticket, link the run and its MR back, post status and the evidence link. Most enterprise work is tracked there, not in git. |
 | Chat notifications and approvals (Slack, Teams) | P1 | DESIGN §8.2 names `notify.slack` but no plugin exists. Inbox items should reach people where they are and be decidable there (signed callback, same authz as the API). |
 | Secret provider plugin (Vault, cloud secret managers) | P1 | Secrets come from environment variables only (`tokenEnv`, `secretEnv`). Needs `pkg/plugin/secrets`, short-lived leases, rotation, and references from resources instead of env names. |
-| Redact secrets from task logs | P1 | ADR 0032 scans changes before push; task logs (agent and check output) are not scanned or redacted yet. Run the same detector over log chunks on the runner before StreamLogs. |
 | Personal data in agent output | P2 | Pattern rules are unreliable for names, emails and customer records (ADR 0032). Needs data classification on projects first. |
 | Feed secret findings back to the agent | P3 | ADR 0032 fails the task. A fix round that names `path:line (rule)` without the value would save a re-run; decide whether that is acceptable. |
 | Data classification on projects | P2 | `Project.spec.classification` drives policy: which models (self-hosted only for confidential code), which egress, which knowledge sources. Needed for data residency rules. |

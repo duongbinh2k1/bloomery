@@ -88,6 +88,10 @@ gì lên nhánh. Đường dẫn chứa khóa giả, như fixture của test, đ
 `Project.spec.verify.secretAllow` (glob). Comment kiểu `gitleaks:allow`
 trong code bị bỏ qua, vì agent có thể tự viết chúng.
 
+Secret được in ra trong lúc task chạy, bởi agent, check hay bước dựng
+sandbox, hiện thành `[REDACTED]` trong log task và trong verify report
+(ADR 0033).
+
 ## Vòng lặp phải có giới hạn
 
 Một chu trình trong đồ thị cần có `gate` với `maxVisits` hoặc node `human`

@@ -281,7 +281,7 @@ func (r *Runner) execute(ctx context.Context, l *bloomeryv1.Lease) {
 
 	logCtx, stopLogs := context.WithCancel(context.WithoutCancel(ctx))
 	x := &execution{r: r, lease: l, spec: spec, log: log, started: time.Now(),
-		logs: newLogShipper(logCtx, r.client, l.GetTaskId(), l.GetLeaseId(), log)}
+		logs: newLogShipper(logCtx, r.client, l.GetTaskId(), l.GetLeaseId(), log, r.secrets)}
 	out, err := x.run(taskCtx)
 	cancel(nil)
 	<-hbDone

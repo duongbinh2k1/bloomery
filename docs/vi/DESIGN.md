@@ -844,6 +844,7 @@ loop:
 - Checks chạy **trong sandbox nhưng do runner điều khiển**: agent không chọn lệnh, lệnh lấy từ JobSpec.
 - **Chống agent sửa test:** `verify.protectedPaths` (glob) được kiểm sau khi agent chạy. Nếu agent sửa file trong danh sách này thì fail với lý do `protected_path_modified`, trừ khi chính sách cho phép.
 - **Secret không bao giờ lên nhánh (ADR 0032):** trước khi task agent hay script commit, runner quét các file task đã thay đổi bằng bộ luật mặc định của Betterleaks. Comment `gitleaks:allow`/`betterleaks:allow` trong file bị bỏ qua, và thư mục trạng thái của harness không được quét vì không bao giờ được commit. Có phát hiện thì task thất bại với `secret_detected` và không có gì được push. Thông báo lỗi chỉ ghi `path:line (rule)`, không bao giờ ghi secret. `Project.spec.verify.secretAllow` (glob) liệt kê các đường dẫn fixture được bỏ qua; danh sách này tới runner qua phần `scan` của JobSpec. Attestation của task ghi `secretScan: passed|failed`.
+- **Secret không lọt vào log hay báo cáo (ADR 0033):** runner cắt output theo dòng và thay mọi secret mà cùng bộ phát hiện tìm thấy bằng `[REDACTED]` trước khi log task rời runner; lô nào không kiểm được thì bị giữ lại. Output của các check trong verify report được xóa secret trước khi tải lên; các vòng sửa của agent vẫn thấy đầy đủ bên trong sandbox.
 - Chi tiết (ADR 0013): check chuẩn không có lệnh của project thì `skipped`, check bắt buộc mà thiếu lệnh thì task fail với `check_missing`; mọi check đều chạy ở mỗi vòng; report được upload thành artifact `verify-report` (không bao giờ commit), kể cả khi task fail; protectedPaths (glob có `**`) được kiểm sau mỗi vòng agent, dù có bật verify hay không, và fail ngay; mã lỗi `verify_failed`, `check_missing`, `protected_path_modified`.
 
 ### 17.2 Kiểm chứng độc lập
@@ -1339,6 +1340,7 @@ Ghi trong `docs/adr/NNNN-<tên>.md` theo mẫu: Context, Decision, Consequences,
 | 0030 | Harness `cli` khai báo bằng cấu hình |
 | 0031 | Workflow nằm trong pack |
 | 0032 | Quét secret trong thay đổi của task trước khi push |
+| 0033 | Xóa secret khỏi log task và verify report |
 
 ---
 

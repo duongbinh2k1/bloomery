@@ -254,6 +254,7 @@ func TestRunnerCrashReleasesTask(t *testing.T) {
 }
 
 // ADR 0032: a change holding a secret fails its task and is never pushed.
+// ADR 0033: the secret the agent printed is cut out of the task's logs.
 func TestSecretIsNotPushed(t *testing.T) {
 	server, users := startServerWithUsers(t)
 	r := runner{t: t, server: server, users: users}
@@ -264,6 +265,7 @@ func TestSecretIsNotPushed(t *testing.T) {
     files:
       - {path: deploy.sh, content: "export GITHUB_TOKEN=`+tok+`\n"}
       - {path: docs/notes.md, content: "# notes\n"}
+    commands: ["echo using `+tok+` for the push"]
 `)
 	r.must("admin", "apply", "-f", e2eResources(t, bare))
 	token := strings.Fields(r.must("admin", "runner-token", "create"))[0]
@@ -282,6 +284,11 @@ func TestSecretIsNotPushed(t *testing.T) {
 	require.Equal(t, "secret_detected", task["error"].(map[string]any)["code"], "%v", task)
 	require.Contains(t, task["error"].(map[string]any)["message"], "deploy.sh:1")
 	require.NotContains(t, fmt.Sprint(tl), tok)
+	status, logs := newAuthClient(t, server).call("bloomery.v1.RunService/GetTaskLogs", `{"runId":"`+v.ID+`","taskId":"`+task["id"].(string)+`"}`,
+		map[string]string{"Authorization": "Bearer " + alice})
+	require.Equal(t, http.StatusOK, status, logs)
+	require.Contains(t, fmt.Sprint(logs), "using [REDACTED] for the push")
+	require.NotContains(t, fmt.Sprint(logs), tok)
 
 	branch := "bloomery/run-" + strings.ReplaceAll(v.ID, "-", "")[:12]
 	refs := gitE(t, bare, "for-each-ref", "--format=%(refname)", "refs/heads/"+branch)
