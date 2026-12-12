@@ -8,6 +8,14 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- AWS Secrets Manager and GCP Secret Manager stores (ADR 0063):
+  `aws-secretsmanager` reads a secret's `AWSCURRENT` version, or another
+  with `?versionStage=` or `?versionId=`, with keys from the environment,
+  IRSA, EKS Pod Identity, ECS or the instance role; `gcp-secretmanager`
+  reads `latest`, a version number or an alias with Application Default
+  Credentials (GKE Workload Identity, the metadata server, a credentials
+  file). `key` reads a field of a JSON secret, as in `file`. See
+  [Secret stores](docs/en/guide/operations.md#secret-stores).
 - Holdout checks (ADR 0058): `Pack.spec.holdout: {digest, run}` and
   `bloomery holdout push`; the runner runs them on an agent task's commit in
   a fresh sandbox after the agent's is gone, keeps only passed or failed,

@@ -20,7 +20,9 @@ import (
 	_ "github.com/duongbinh2k1/bloomery/plugins/scm-github"          // scm: github
 	_ "github.com/duongbinh2k1/bloomery/plugins/scm-gitlab"          // scm: gitlab
 	_ "github.com/duongbinh2k1/bloomery/plugins/scm-local"           // scm: local
+	_ "github.com/duongbinh2k1/bloomery/plugins/secrets-aws"         // secrets: aws-secretsmanager
 	_ "github.com/duongbinh2k1/bloomery/plugins/secrets-file"        // secrets: file
+	_ "github.com/duongbinh2k1/bloomery/plugins/secrets-gcp"         // secrets: gcp-secretmanager
 	_ "github.com/duongbinh2k1/bloomery/plugins/secrets-vault"       // secrets: vault
 	_ "github.com/duongbinh2k1/bloomery/plugins/signer-file"         // signer: file
 	_ "github.com/duongbinh2k1/bloomery/plugins/tracker-jira"        // tracker: jira

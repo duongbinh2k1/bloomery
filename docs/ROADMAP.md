@@ -32,7 +32,8 @@ governed.
   mode.
 - Workflows shipped in packs, and a starter pack (`fix-issue`).
 - Approvals from Slack.
-- Secret stores: HashiCorp Vault and mounted secret files.
+- Secret stores: HashiCorp Vault, AWS Secrets Manager, GCP Secret Manager
+  and mounted secret files.
 - A secret scan of everything an agent pushes.
 - Knowledge sources: Markdown from Git repositories and directories,
   searched with each project's permissions and policy, given to agent

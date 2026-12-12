@@ -561,13 +561,54 @@ từ chối token. Hãy gán cho role một policy chỉ đọc các path bạn 
 **`file`** đọc mỗi secret một file trong `dir`, đúng cấu trúc của secret
 volume trong Kubernetes, Secrets Store CSI driver hoặc template của Vault
 Agent. File chứa một JSON object thì đọc được theo `key`. Path không ra
-ngoài được `dir`. Dùng store này cho AWS Secrets Manager, GCP Secret
-Manager và Azure Key Vault qua CSI driver cho tới khi chúng có store riêng.
+ngoài được `dir`. Dùng store này cho Azure Key Vault qua CSI driver.
 
 ```yaml
 secrets:
   stores: {mounted: {plugin: file, config: {dir: /var/run/secrets/bloomery}}}
   values: {GITLAB_TOKEN: {store: mounted, path: gitlab-token}}
+```
+
+**`aws-secretsmanager`** đọc AWS Secrets Manager (ADR 0063). `path` là tên
+hoặc ARN của secret; thêm `?versionStage=AWSPREVIOUS` (hoặc `AWSPENDING`,
+hoặc nhãn tự đặt) hay `?versionId=<id>` để đọc phiên bản khác
+`AWSCURRENT`. Có `key` thì secret phải chứa một JSON object, dạng AWS
+khuyên dùng cho nhiều giá trị; không có `key` thì cả chuỗi secret là giá trị.
+Cấu hình: `region` (mặc định `AWS_REGION`), `endpoint` (endpoint VPC hoặc
+FIPS) và `timeout`. Credential là loại mà AWS SDK tìm thấy:
+`AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`, nếu không có thì IRSA
+(service account gắn annotation `eks.amazonaws.com/role-arn`), EKS Pod
+Identity hoặc credential của ECS task, cuối cùng là role của EC2
+instance. Cho role quyền `secretsmanager:GetSecretValue` trên các secret
+bạn liệt kê (và `kms:Decrypt` nếu chúng dùng customer managed key).
+
+```yaml
+secrets:
+  stores: {aws: {plugin: aws-secretsmanager, config: {region: eu-west-1}}}
+  values:
+    GITHUB_TOKEN:  {store: aws, path: bloomery/github, key: token}
+    OLD_DB_PASSWORD: {store: aws, path: "prod/db?versionStage=AWSPREVIOUS", key: password}
+```
+
+**`gcp-secretmanager`** đọc Google Cloud Secret Manager (ADR 0063). `path`
+là `projects/<project>/secrets/<secret>`, hoặc chỉ `<secret>` trong
+`project` của store (mặc định: project của credential), có thể kết thúc
+bằng `/versions/<n>`, `/versions/<alias>` hoặc `/versions/latest` (mặc
+định). `key` đọc một field của payload JSON; không có `key` thì payload là
+giá trị. Cấu hình: `project`, `endpoint` (endpoint theo vùng cho
+`projects/<p>/locations/<l>/secrets/<s>`) và `timeout`. Credential là
+Application Default Credentials: `GOOGLE_APPLICATION_CREDENTIALS` (file
+key hoặc cấu hình Workload Identity Federation), nếu không có thì
+metadata server, mà trên GKE phục vụ Workload Identity Federation for
+GKE. Cấp `roles/secretmanager.secretAccessor` trên các secret bạn liệt
+kê.
+
+```yaml
+secrets:
+  stores: {gcp: {plugin: gcp-secretmanager, config: {project: acme-prod}}}
+  values:
+    SLACK_BOT_TOKEN: {store: gcp, path: slack-bot-token}
+    GITLAB_TOKEN:    {store: gcp, path: projects/acme-shared/secrets/gitlab/versions/stable, key: token}
 ```
 
 **Cách giá trị được đọc.** Mọi giá trị được ánh xạ đều được đọc lúc
@@ -582,8 +623,9 @@ trong `maxStale`) và có cảnh báo trong log; sau đó thao tác cần nó s�
 Plugin ngoài tiến trình nhận giá trị `env:` lúc khởi động, nên chỉ thấy
 giá trị mới sau khi khởi động lại.
 
-Credential của chính store (token Vault, secret id của AppRole) luôn lấy
-từ biến môi trường hoặc file, cũng như database URL, join token của runner
+Credential của chính store (token Vault, secret id của AppRole, workload
+identity của AWS hoặc GCP) luôn lấy từ biến môi trường, file hoặc nền
+tảng, cũng như database URL, join token của runner
 và users file.
 
 ## Xoay khóa
