@@ -16,7 +16,7 @@ merge requests open. Every step runs under layered policy, a spending cap and si
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 [![Status](https://img.shields.io/badge/status-v0.1%20alpha-ff7a1a)](docs/PROGRESS.md)
 
-[Quickstart](docs/en/guide/quickstart.md) · [Workflows](docs/en/guide/workflows.md) · [Design](docs/en/DESIGN.md) · [Tiếng Việt](docs/vi/guide/quickstart.md)
+[Documentation](https://duongbinh2k1.github.io/bloomery/) · [Quickstart](docs/en/guide/quickstart.md) · [How it compares](docs/en/comparison.md) · [Design](docs/en/DESIGN.md) · [Tiếng Việt](docs/vi/guide/quickstart.md)
 
 </div>
 

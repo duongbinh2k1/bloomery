@@ -1341,6 +1341,7 @@ Recorded in `docs/adr/NNNN-<name>.md` using the template: Context, Decision, Con
 | 0031 | Workflows shipped in packs |
 | 0032 | Scanning task changes for secrets before they are pushed |
 | 0033 | Redacting secrets from task logs and verify reports |
+| 0034 | Documentation site built from docs/ in place |
 
 ---
 

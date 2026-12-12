@@ -1,0 +1,30 @@
+/* The UI's "forge control" palette (web/src/styles.css): graphite surfaces
+   and one ember accent. */
+:root {
+  --vp-c-brand-1: #c2560c;
+  --vp-c-brand-2: #d9650f;
+  --vp-c-brand-3: #e8661a;
+  --vp-c-brand-soft: rgb(232 102 26 / 0.14);
+  --vp-font-family-base: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --vp-font-family-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: linear-gradient(120deg, #ff7a1a 20%, #ffb77a);
+}
+
+.dark {
+  --vp-c-bg: #0a0c10;
+  --vp-c-bg-alt: #0d1015;
+  --vp-c-bg-elv: #11151b;
+  --vp-c-bg-soft: #161b22;
+  --vp-c-divider: #1a1f27;
+  --vp-c-border: #222832;
+  --vp-c-gutter: #07090c;
+  --vp-c-text-1: #e7eaee;
+  --vp-c-text-2: #9aa3af;
+  --vp-c-brand-1: #ff9a4d;
+  --vp-c-brand-2: #ff7a1a;
+  --vp-c-brand-3: #e8661a;
+  --vp-code-block-bg: #0c0f13;
+}
+
+.VPHero .image-src { max-width: 100%; border-radius: 12px; box-shadow: 0 24px 60px -20px rgb(0 0 0 / 0.5); }

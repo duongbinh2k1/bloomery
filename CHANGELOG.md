@@ -42,6 +42,9 @@ and may change between minor versions.
   task with `secret_detected` and nothing is pushed. Inline allow comments
   are ignored; `Project.spec.verify.secretAllow` lists fixture paths. Task
   attestations record `secretScan`.
+- Documentation site built from `docs/` in place with VitePress, in
+  English and Vietnamese, with search, the ADRs and a comparison page;
+  published to GitHub Pages by `.github/workflows/docs.yml` (ADR 0034).
 - Secrets in task logs and verify reports are replaced with `[REDACTED]`
   on the runner before they are sent (ADR 0033).
 - Runner setting `providerKey: {env, baseURL}`: the provider key agents use

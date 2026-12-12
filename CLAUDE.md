@@ -10,7 +10,7 @@ Bloomery là framework mã nguồn mở điều phối quy trình phát triển 
 - Kế hoạch: `docs/en/IMPLEMENTATION_PLAN.md` (làm theo milestone, tuần tự, M0 → M9).
 - Quyết định kiến trúc: `docs/adr/` (mẫu: `0000-template.md`; danh sách ADR dự kiến ở DESIGN §31).
 
-**Tài liệu song ngữ:** `docs/en/` là bản gốc, `docs/vi/` là bản dịch tiếng Việt cùng cấu trúc. Sửa DESIGN hoặc IMPLEMENTATION_PLAN thì phải sửa **cả hai bản trong cùng một commit**; nếu hai bản lệch nhau, bản tiếng Anh thắng. ADR và `docs/PROGRESS.md` chỉ viết bằng tiếng Anh, không có bản dịch.
+**Tài liệu song ngữ:** `docs/en/` là bản gốc, `docs/vi/` là bản dịch tiếng Việt cùng cấu trúc. Sửa DESIGN hoặc IMPLEMENTATION_PLAN thì phải sửa **cả hai bản trong cùng một commit**; nếu hai bản lệch nhau, bản tiếng Anh thắng. ADR và `docs/PROGRESS.md` chỉ viết bằng tiếng Anh, không có bản dịch. Guide, `index.md` và `comparison.md` cũng có hai bản en/vi; trang mới trong guide thì thêm vào sidebar ở `site/.vitepress/config.mts`.
 
 **Trạng thái hiện tại:** xem `docs/PROGRESS.md` (M0–M9 xong: v0.1 đủ tính năng; việc tiếp theo chọn từ BACKLOG). Việc hoãn lại ghi ở `docs/BACKLOG.md`.
 
@@ -27,6 +27,7 @@ Bloomery là framework mã nguồn mở điều phối quy trình phát triển 
 
 ```
 make generate          # buf + sqlc (chạy sau khi sửa proto hoặc SQL); cần mạng cho plugin TS remote
+make site              # trang tài liệu (VitePress, site/) từ docs/ tại chỗ; fail nếu có link hỏng (ADR 0034)
 make web               # build UI (web/, cần Node 22+ và pnpm) vào internal/webui/dist để `make build` nhúng; không build thì binary hiện trang báo chưa có UI
 make build             # build ./bin/bloomery
 make test              # unit test (-race), không cần mạng

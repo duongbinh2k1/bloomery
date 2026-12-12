@@ -1341,6 +1341,7 @@ Ghi trong `docs/adr/NNNN-<tên>.md` theo mẫu: Context, Decision, Consequences,
 | 0031 | Workflow nằm trong pack |
 | 0032 | Quét secret trong thay đổi của task trước khi push |
 | 0033 | Xóa secret khỏi log task và verify report |
+| 0034 | Trang tài liệu dựng từ docs/ tại chỗ |
 
 ---
 

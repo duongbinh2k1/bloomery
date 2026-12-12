@@ -10,6 +10,9 @@
 
 # UI build output
 /web/node_modules/
+/site/node_modules/
+/site/.vitepress/dist/
+/site/.vitepress/cache/
 /internal/webui/dist/*
 !/internal/webui/dist/.gitkeep
 /bloomery

@@ -16,7 +16,7 @@ tool_pkg_protoc-gen-go-grpc    := google.golang.org/grpc/cmd/protoc-gen-go-grpc
 tool_pkg_sqlc                  := github.com/sqlc-dev/sqlc/cmd/sqlc
 tool_pkg_golangci-lint         := github.com/golangci/golangci-lint/v2/cmd/golangci-lint
 
-.PHONY: perf release test-chaos all build test test-integration test-stress lint generate generate-check web e2e tools clean
+.PHONY: perf release test-chaos all build test test-integration test-stress lint generate generate-check web site e2e tools clean
 
 all: lint test build
 
@@ -71,6 +71,11 @@ generate-check: generate
 web:
 	cd web && pnpm install --frozen-lockfile && pnpm test && pnpm build
 	@touch internal/webui/dist/.gitkeep
+
+# Documentation site from docs/ (ADR 0034) into site/.vitepress/dist; fails
+# on a dead link. Preview: cd site && pnpm preview.
+site:
+	cd site && pnpm install --frozen-lockfile && pnpm build
 
 e2e: build
 	$(BIN)/bloomery demo
