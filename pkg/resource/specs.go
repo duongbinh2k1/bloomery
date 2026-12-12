@@ -102,7 +102,7 @@ type Schedule struct {
 
 // RepoRef points at the project's repository.
 type RepoRef struct {
-	Provider string `json:"provider" jsonschema:"required,enum=local,enum=gitlab,enum=github"`
+	Provider string `json:"provider" jsonschema:"required,enum=local,enum=gitlab,enum=github,enum=bitbucket"`
 	URL      string `json:"url" jsonschema:"required,minLength=1"`
 }
 

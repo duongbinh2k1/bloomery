@@ -8,6 +8,14 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- `bitbucket` SCM provider for Bitbucket Cloud (ADR 0061): pull requests,
+  comments, branch heads and build statuses (the `bloomery/evidence`
+  status included) with a repository, project or workspace access token.
+  Webhooks (`/hooks/bitbucket/<project>`, signed with `X-Hub-Signature`)
+  map a commit's build statuses, taken together, and merged pull requests
+  to the same signals as GitLab and GitHub. No issue triggers: Bitbucket
+  Cloud removed its issue tracker. Setup:
+  [Connecting Bitbucket Cloud](docs/en/guide/operations.md#connecting-bitbucket-cloud).
 - Holdout checks (ADR 0058): `Pack.spec.holdout: {digest, run}` and
   `bloomery holdout push`; the runner runs them on an agent task's commit in
   a fresh sandbox after the agent's is gone, keeps only passed or failed,

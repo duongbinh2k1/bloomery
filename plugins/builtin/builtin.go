@@ -17,6 +17,7 @@ import (
 	_ "github.com/duongbinh2k1/bloomery/plugins/knowledge-git"       // knowledge: git
 	_ "github.com/duongbinh2k1/bloomery/plugins/sandbox-docker"      // sandbox: docker
 	_ "github.com/duongbinh2k1/bloomery/plugins/sandbox-process"     // sandbox: process
+	_ "github.com/duongbinh2k1/bloomery/plugins/scm-bitbucket"       // scm: bitbucket
 	_ "github.com/duongbinh2k1/bloomery/plugins/scm-github"          // scm: github
 	_ "github.com/duongbinh2k1/bloomery/plugins/scm-gitlab"          // scm: gitlab
 	_ "github.com/duongbinh2k1/bloomery/plugins/scm-local"           // scm: local

@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/duongbinh2k1/bloomery/pkg/webhooksig"
+	"github.com/duongbinh2k1/bloomery/plugins/scm-bitbucket/bitbuckettest"
 	"github.com/duongbinh2k1/bloomery/plugins/scm-github/githubtest"
 	"github.com/duongbinh2k1/bloomery/plugins/scm-gitlab/gitlabtest"
 )
@@ -196,6 +197,70 @@ func TestInboundGitHubHookSignalsRuns(t *testing.T) {
 	require.Eventually(t, func() bool {
 		return strings.Contains(mustCLI(t, "run", "get", started.ID), "SUCCEEDED")
 	}, 20*time.Second, 50*time.Millisecond, "every workflow run on the commit passed")
+}
+
+// ADR 0061: the bitbucket provider checks X-Hub-Signature and maps the
+// commit's build statuses, taken together, to the same signal and payload
+// keys as GitLab, so the same workflow waits on Bitbucket Cloud too.
+func TestInboundBitbucketHookSignalsRuns(t *testing.T) {
+	const secret = "bb-hook-secret"
+	t.Setenv("HOOKS_BITBUCKET_TOKEN", "bb-test")
+	t.Setenv("HOOKS_BITBUCKET_SECRET", secret)
+	fake := bitbuckettest.New("bb-test")
+	t.Cleanup(fake.Close)
+	prodSHA := strings.Repeat("a", 40)
+	fake.AddRepo("acme/shop", map[string]string{"main": prodSHA})
+	fixtures := filepath.Join(t.TempDir(), "shop.yaml")
+	yaml := strings.NewReplacer("__PROVIDER__", "bitbucket", "__REPO__", "https://bitbucket.org/acme/shop.git").Replace(hookFixtures)
+	require.NoError(t, os.WriteFile(fixtures, []byte(yaml), 0o600))
+
+	url, _ := startServerWith(t, func(sc *serveConfig) {
+		sc.SCM = map[string]map[string]any{"local": {}, "bitbucket": {"apiURL": fake.URL, "tokenEnv": "HOOKS_BITBUCKET_TOKEN",
+			"webhookSecretEnv": "HOOKS_BITBUCKET_SECRET"}}
+	})
+	t.Setenv("BLOOMERY_SERVER", url)
+	mustCLI(t, "apply", "-f", fixtures)
+	var started struct {
+		ID     string `json:"id"`
+		Branch string `json:"branch"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(mustCLI(t, "run", "start", "--project", "shop", "--workflow", "deploy", "-o", "json")), &started))
+	require.Eventually(t, func() bool {
+		return strings.Contains(mustCLI(t, "run", "get", started.ID), "waiting_signal")
+	}, 20*time.Second, 50*time.Millisecond)
+
+	post := func(key, event, delivery, body string) int {
+		mac := hmac.New(sha256.New, []byte(key))
+		mac.Write([]byte(body))
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, url+"/hooks/bitbucket/shop", strings.NewReader(body))
+		require.NoError(t, err)
+		req.Header.Set("X-Hub-Signature", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+		req.Header.Set("X-Event-Key", event)
+		req.Header.Set("X-Request-UUID", delivery)
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		_ = resp.Body.Close()
+		return resp.StatusCode
+	}
+	set := func(key, state string) {
+		fake.SetStatus("acme/shop", bitbuckettest.Status{Commit: prodSHA, Key: key, State: state, Refname: started.Branch})
+	}
+	finished := func(key string) string {
+		return fmt.Sprintf(`{"repository":{"full_name":"acme/shop"},"commit_status":{"key":%q,"state":"SUCCESSFUL","refname":%q,`+
+			`"links":{"commit":{"href":"https://api.bitbucket.org/2.0/repositories/acme/shop/commit/%s"}}}}`, key, started.Branch, prodSHA)
+	}
+	set("test", "SUCCESSFUL")
+	set("lint", "INPROGRESS")
+	require.Equal(t, http.StatusUnauthorized, post("wrong", "repo:commit_status_updated", "d-0", finished("test")), "a bad signature is rejected")
+	require.Equal(t, http.StatusAccepted, post(secret, "repo:push", "d-1", `{}`), "other events are acknowledged")
+	require.Equal(t, http.StatusAccepted, post(secret, "repo:commit_status_updated", "d-2", finished("test")))
+	time.Sleep(300 * time.Millisecond)
+	require.Contains(t, mustCLI(t, "run", "get", started.ID), "waiting_signal", "lint is still running on the commit")
+	set("lint", "SUCCESSFUL")
+	require.Equal(t, http.StatusAccepted, post(secret, "repo:commit_status_updated", "d-3", finished("lint")))
+	require.Eventually(t, func() bool {
+		return strings.Contains(mustCLI(t, "run", "get", started.ID), "SUCCEEDED")
+	}, 20*time.Second, 50*time.Millisecond, "every build status on the commit passed")
 }
 
 // ADR 0057: a CI outside the SCM (here Jenkins, for a GitLab repository)

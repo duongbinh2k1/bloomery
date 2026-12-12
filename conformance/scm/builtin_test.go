@@ -15,6 +15,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/grpcadapter"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 	_ "github.com/duongbinh2k1/bloomery/plugins/builtin"
+	"github.com/duongbinh2k1/bloomery/plugins/scm-bitbucket/bitbuckettest"
 	"github.com/duongbinh2k1/bloomery/plugins/scm-github/githubtest"
 	"github.com/duongbinh2k1/bloomery/plugins/scm-gitlab/gitlabtest"
 )
@@ -61,6 +62,18 @@ func gitlabFixture(t *testing.T) (Fixture, plugin.Config) {
 		plugin.Config{"url": fake.URL, "tokenEnv": "CONFORMANCE_GITLAB_TOKEN"}
 }
 
+// bitbucketFixture serves the repository from a fake Bitbucket Cloud API.
+// Bitbucket has no issues: CommentIssue is not supported.
+func bitbucketFixture(t *testing.T) (Fixture, plugin.Config) {
+	t.Setenv("CONFORMANCE_BITBUCKET_TOKEN", "bb-test")
+	fake := bitbuckettest.New("bb-test")
+	t.Cleanup(fake.Close)
+	main, feature := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	fake.AddRepo("acme/app", map[string]string{"main": main, "feature": feature})
+	return Fixture{Repo: scm.RepoRef{Provider: "bitbucket", URL: "https://bitbucket.org/acme/app.git"}, MainSHA: main, FeatureSHA: feature},
+		plugin.Config{"apiURL": fake.URL, "tokenEnv": "CONFORMANCE_BITBUCKET_TOKEN"}
+}
+
 // githubFixture serves the repository from a fake GitHub API, with a
 // token or, when app is set, through a GitHub App installation.
 func githubFixture(app bool) func(*testing.T) (Fixture, plugin.Config) {
@@ -91,9 +104,10 @@ func githubFixture(app bool) func(*testing.T) (Fixture, plugin.Config) {
 
 func TestBuiltinProviders(t *testing.T) {
 	fixtures := map[string]func(*testing.T) (Fixture, plugin.Config){
-		"local":  func(t *testing.T) (Fixture, plugin.Config) { return localFixture(t), nil },
-		"gitlab": gitlabFixture,
-		"github": githubFixture(false),
+		"local":     func(t *testing.T) (Fixture, plugin.Config) { return localFixture(t), nil },
+		"gitlab":    gitlabFixture,
+		"bitbucket": bitbucketFixture,
+		"github":    githubFixture(false),
 	}
 	for _, name := range scm.Builtins.Names() {
 		t.Run(name, func(t *testing.T) {
