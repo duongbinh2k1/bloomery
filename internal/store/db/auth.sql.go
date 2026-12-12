@@ -52,6 +52,15 @@ func (q *Queries) DeleteExpiredSessions(ctx context.Context, before pgtype.Times
 	return err
 }
 
+const deleteUserGroups = `-- name: DeleteUserGroups :exec
+DELETE FROM user_groups WHERE user_id = $1
+`
+
+func (q *Queries) DeleteUserGroups(ctx context.Context, userID string) error {
+	_, err := q.db.Exec(ctx, deleteUserGroups, userID)
+	return err
+}
+
 const deleteUserGroupsBySource = `-- name: DeleteUserGroupsBySource :exec
 DELETE FROM user_groups WHERE user_id = $1 AND source = $2
 `
@@ -281,6 +290,56 @@ func (q *Queries) RevokeSession(ctx context.Context, arg RevokeSessionParams) (S
 		&i.RevokedAt,
 	)
 	return i, err
+}
+
+const revokeUserAPITokens = `-- name: RevokeUserAPITokens :many
+UPDATE api_tokens SET revoked_at = $1
+WHERE user_id = $2 AND revoked_at IS NULL AND expires_at > $1
+RETURNING id
+`
+
+type RevokeUserAPITokensParams struct {
+	Now    pgtype.Timestamptz
+	UserID string
+}
+
+// Every live token of user (ADR 0048).
+func (q *Queries) RevokeUserAPITokens(ctx context.Context, arg RevokeUserAPITokensParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, revokeUserAPITokens, arg.Now, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const revokeUserSessions = `-- name: RevokeUserSessions :execrows
+UPDATE sessions SET revoked_at = $1
+WHERE user_id = $2 AND revoked_at IS NULL AND expires_at > $1
+`
+
+type RevokeUserSessionsParams struct {
+	Now    pgtype.Timestamptz
+	UserID string
+}
+
+func (q *Queries) RevokeUserSessions(ctx context.Context, arg RevokeUserSessionsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeUserSessions, arg.Now, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const touchAPIToken = `-- name: TouchAPIToken :exec

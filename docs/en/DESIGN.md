@@ -587,7 +587,8 @@ for field in effective.mandatory:
 - Personal API tokens and service account tokens are both scoped and expiring.
 - **v0.1 (ADR 0011):** a users file holds static users with bearer tokens (`Authorization: Bearer`); `bloomery dev` generates one with random tokens in `.bloomery/users.yaml`. Users marked `org-admin` there bootstrap an empty installation. `bloomery server` refuses to start unless a users file is set or authentication is explicitly disabled.
 - **As built (M8, ADR 0021):** besides users-file tokens, the server accepts personal API tokens (`blp_…`, `AuthService.CreateAPIToken|ListAPITokens|RevokeAPIToken`, 30 days by default, at most 365) and browser sessions (`bloomery_session` cookie, server-side, 12h by default). OIDC sign-in uses the authorization code flow with PKCE and a nonce under `/auth/login` and `/auth/callback`; the user id is the `usernameClaim` (default `preferred_username`). A cookie only authenticates a POST with a Connect/JSON/proto content type and a matching `Origin` (CSRF). `auth.tokenLogin` (on in `bloomery dev`) lets a browser sign in with a pasted token. `AuthService.WhoAmI` returns the user, sign-in method and whether they are org-admin.
-- **Groups (ADR 0043):** with `auth.oidc.groupsClaim` set, each OIDC sign-in reads the user's groups (ID token, else userinfo) into `user_groups`, replacing that user's earlier ones, with an audit entry and `dev.bloomery.user.groups.synced` when they change. A membership counts for `auth.oidc.groupsMaxAge` (default 24h) after the sign-in that saw it, whatever credential the user then presents (session, API token, a scheduled run, a chat approval). `WhoAmI` returns them. SCIM provisioning is planned.
+- **Groups (ADR 0043):** with `auth.oidc.groupsClaim` set, each OIDC sign-in reads the user's groups (ID token, else userinfo) into `user_groups`, replacing that user's earlier ones, with an audit entry and `dev.bloomery.user.groups.synced` when they change. A membership counts for `auth.oidc.groupsMaxAge` (default 24h) after the sign-in that saw it, whatever credential the user then presents (session, API token, a scheduled run, a chat approval). `WhoAmI` returns them.
+- **SCIM provisioning (ADR 0048):** with `auth.scim` set, the identity provider manages users and groups through SCIM 2.0 under `/scim/v2/` (`Users`, `Groups`, `ServiceProviderConfig`; filters `eq` joined by `and`; PATCH as Entra ID and Okta send it), authenticated by its own bearer token from `auth.scim.tokenEnv` (default `BLOOMERY_SCIM_TOKEN`, through the secret store) and by nothing else. A SCIM user's lowercased `userName` is the Bloomery user id, so it must equal the OIDC `usernameClaim`; a group's `displayName` is what `group:<name>` matches. Memberships go to `user_groups` with source `scim` and no expiry, in the same transaction as the SCIM change. Deactivating (`active: false`) or deleting a user, in that transaction, revokes all their API tokens and sessions and removes their memberships from every source; `RBAC.Authorize` then denies them every action whatever the credential (users-file token, scheduled run, chat or SCM approval), and OIDC or token sign-in is refused. A deleted user stays as a tombstone so stays blocked; reactivating restores their SCIM groups. Every change is audited with actor `scim` and emits `dev.bloomery.scim.user.*` / `dev.bloomery.scim.group.*` and `dev.bloomery.user.revoked`.
 - Runners use a **runner-specific credential**, obtained with a single-use join token. The credential is bound to the runner's Ed25519 public key.
 - **SCM identity links (ADR 0029):** a user links one login per SCM provider by proving control of both: `IdentityService.CreateLinkCode` (CLI `bloomery identity link github --login L`) returns a one-time code bound to the user, provider and login (15 minutes, only its sha256 stored), and the person comments `/bloomery link <code>` as that login on an issue of a connected repository. The verified webhook's sender must be that login. A login belongs to at most one user. `ListLinks` shows your links (everyone's for an org-admin with `all`); `Unlink` removes yours, and an org-admin may remove anyone's but never create one. Linking and unlinking are audited (`identity.link`, `identity.unlink`) and evented.
 
@@ -1254,6 +1255,7 @@ auth:
          groupsClaim: groups, groupsMaxAge: 24h}   # ADR 0043; unset groupsClaim reads no groups
   sessionTTL: 12h                       # default
   tokenLogin: false                     # default; `bloomery dev` turns it on
+  scim: {tokenEnv: BLOOMERY_SCIM_TOKEN}   # ADR 0048; default: no SCIM endpoint
 signer: {plugin: file, config: {path: /var/lib/bloomery/server.key}}   # default: {plugin: file, config: {path: .bloomery/server-key.pem, create: true}}
 audit: {checkpointInterval: 1h}          # default 1h (DESIGN §20)
 eventSinks:                              # default: none (DESIGN §21)
@@ -1427,6 +1429,7 @@ Recorded in `docs/adr/NNNN-<name>.md` using the template: Context, Decision, Con
 | 0045 | Verify the integrated branch |
 | 0046 | Changed files from the trusted side |
 | 0047 | An agent resolves integrate conflicts |
+| 0048 | SCIM provisioning |
 
 ---
 

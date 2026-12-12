@@ -67,15 +67,37 @@ func TestEvaluate(t *testing.T) {
 }
 
 type fakeSource struct {
-	dir    Directory
-	groups map[string][]string
-	err    error
+	dir     Directory
+	groups  map[string][]string
+	blocked map[string]bool
+	err     error
 }
 
 func (f fakeSource) Directory(context.Context) (Directory, error) { return f.dir, f.err }
 
 func (f fakeSource) Groups(_ context.Context, user string) ([]string, error) {
 	return f.groups[user], nil
+}
+
+func (f fakeSource) Blocked(_ context.Context, user string) (bool, error) {
+	return f.blocked[user], nil
+}
+
+// ADR 0048: a user the identity provider deactivated is denied
+// everything, whatever role lists still name them.
+func TestBlockedUserIsDenied(t *testing.T) {
+	dir := Directory{OrgAdmins: []string{"ana"}, Projects: map[string]ProjectRoles{"core": {Owners: []string{"ana"}}}}
+	r := RBAC{Source: fakeSource{dir: dir, blocked: map[string]bool{"ana": true}}, OrgAdmins: []string{"ana"}}
+	for _, a := range []Action{ActionResourceRead, ActionResourceApply, ActionRunnerAdmin, ActionRunStart, ActionRunDecide} {
+		d, err := r.Authorize(t.Context(), Subject{ID: "ana"}, a, Target{Scope: "project/core"})
+		require.NoError(t, err)
+		require.False(t, d.Allowed, a)
+		require.Contains(t, d.Reason, "deactivated by the identity provider")
+	}
+	r.Source = fakeSource{dir: dir}
+	d, err := r.Authorize(t.Context(), Subject{ID: "ana"}, ActionRunStart, Target{Scope: "project/core"})
+	require.NoError(t, err)
+	require.True(t, d.Allowed)
 }
 
 func TestGroupsHoldRoles(t *testing.T) {

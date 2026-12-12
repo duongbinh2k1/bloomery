@@ -42,6 +42,26 @@ const (
 // caller's, or is no longer live.
 var ErrNotFound = errors.New("not found")
 
+// ErrBlocked is a user the identity provider deactivated (ADR 0048).
+var ErrBlocked = errors.New("deactivated by the identity provider")
+
+// refuseBlocked fails with ErrBlocked for a user the identity provider
+// deactivated. The shared lock orders it with SCIM writes, so a credential
+// issued here is either refused or revoked by the deactivation.
+func refuseBlocked(ctx context.Context, q *db.Queries, user string) error {
+	if err := q.LockSCIMShared(ctx); err != nil {
+		return fmt.Errorf("lock scim: %w", err)
+	}
+	blocked, err := q.SCIMUserBlocked(ctx, user)
+	if err != nil {
+		return fmt.Errorf("check whether %s is deactivated: %w", user, err)
+	}
+	if blocked {
+		return ErrBlocked
+	}
+	return nil
+}
+
 // ErrInvalid is a request with an invalid name or lifetime.
 var ErrInvalid = errors.New("invalid")
 
@@ -116,12 +136,15 @@ func (c *Credentials) CreateToken(ctx context.Context, user, name string, ttl ti
 	now := c.now()
 	var out APIToken
 	err = c.store.InTx(ctx, func(q *db.Queries) error {
+		if err := refuseBlocked(ctx, q, user); err != nil {
+			return err
+		}
 		row, err := q.InsertAPIToken(ctx, db.InsertAPITokenParams{UserID: user, Name: name, Digest: digest[:], Now: ts(now), ExpiresAt: ts(now.Add(ttl))})
 		if err != nil {
 			return fmt.Errorf("insert api token: %w", err)
 		}
 		out = toAPIToken(row)
-		return record(ctx, q, user, "token.create", "token/"+out.ID, EventTokenCreated,
+		return Record(ctx, q, user, "token.create", "token/"+out.ID, EventTokenCreated,
 			map[string]any{"tokenId": out.ID, "user": user, "name": name, "expiresAt": out.ExpiresAt}, now)
 	})
 	return tok, out, err
@@ -153,7 +176,7 @@ func (c *Credentials) RevokeToken(ctx context.Context, user, id string) error {
 		} else if err != nil {
 			return fmt.Errorf("revoke api token: %w", err)
 		}
-		return record(ctx, q, user, "token.revoke", "token/"+id, EventTokenRevoked, map[string]any{"tokenId": id, "user": user}, now)
+		return Record(ctx, q, user, "token.revoke", "token/"+id, EventTokenRevoked, map[string]any{"tokenId": id, "user": user}, now)
 	})
 }
 
@@ -179,13 +202,16 @@ func (c *Credentials) CreateSession(ctx context.Context, user, method string) (s
 	now := c.now()
 	exp := now.Add(c.sessionTTL)
 	err = c.store.InTx(ctx, func(q *db.Queries) error {
+		if err := refuseBlocked(ctx, q, user); err != nil {
+			return err
+		}
 		if err := q.InsertSession(ctx, db.InsertSessionParams{Digest: digest[:], UserID: user, Method: method, Now: ts(now), ExpiresAt: ts(exp)}); err != nil {
 			return fmt.Errorf("insert session: %w", err)
 		}
 		if err := q.DeleteExpiredSessions(ctx, ts(now)); err != nil {
 			return fmt.Errorf("delete expired sessions: %w", err)
 		}
-		return record(ctx, q, user, "session.create", "user/"+user, EventSessionCreated,
+		return Record(ctx, q, user, "session.create", "user/"+user, EventSessionCreated,
 			map[string]any{"user": user, "method": method, "expiresAt": exp.UTC()}, now)
 	})
 	return id, exp, err
@@ -213,14 +239,14 @@ func (c *Credentials) RevokeSession(ctx context.Context, id string) error {
 		if err != nil {
 			return fmt.Errorf("revoke session: %w", err)
 		}
-		return record(ctx, q, row.UserID, "session.revoke", "user/"+row.UserID, EventSessionRevoked, map[string]any{"user": row.UserID}, now)
+		return Record(ctx, q, row.UserID, "session.revoke", "user/"+row.UserID, EventSessionRevoked, map[string]any{"user": row.UserID}, now)
 	})
 }
 
-// record audits a credential change and emits its event. Before an
-// Organization exists there is no audit chain to append to; the event is
-// still emitted.
-func record(ctx context.Context, q *db.Queries, actor, action, target, eventType string, data map[string]any, now time.Time) error {
+// Record audits a change to a user or credential and emits its event, in
+// q's transaction. Before an Organization exists there is no audit chain
+// to append to; the event is still emitted.
+func Record(ctx context.Context, q *db.Queries, actor, action, target, eventType string, data map[string]any, now time.Time) error {
 	org, err := q.GetLiveOrganization(ctx)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):

@@ -22,6 +22,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/resource"
 	"github.com/duongbinh2k1/bloomery/internal/runnerapi"
 	"github.com/duongbinh2k1/bloomery/internal/runs"
+	"github.com/duongbinh2k1/bloomery/internal/scim"
 	"github.com/duongbinh2k1/bloomery/internal/skills"
 )
 
@@ -43,6 +44,9 @@ type Deps struct {
 	Auth *authn.Auth
 	// AuthWeb serves sign-in under /auth/; nil leaves it unmounted.
 	AuthWeb http.Handler
+	// SCIM serves provisioning under /scim/v2/ with its own bearer token
+	// (ADR 0048); nil leaves it unmounted.
+	SCIM http.Handler
 	// Authorizer answers WhoAmI's org-admin question.
 	Authorizer authz.Authorizer
 	// Runs serves RunService and InboxService; nil leaves them unmounted.
@@ -121,6 +125,10 @@ func Listen(ctx context.Context, listen string, deps Deps) (*Server, error) {
 		mux.Handle(authn.AuthPrefix, deps.AuthWeb)
 		public = append(public, authn.AuthPrefix)
 	}
+	if deps.SCIM != nil {
+		mux.Handle(scim.Prefix, deps.SCIM)
+		public = append(public, scim.Prefix)
+	}
 	if deps.Runs != nil && deps.SCM != nil {
 		// Providers authenticate inbound webhooks themselves (DESIGN §21).
 		mux.Handle(api.HooksPrefix, api.NewHooksHandler(deps.Runs, deps.SCM, deps.Trackers, deps.Log))
@@ -169,7 +177,7 @@ func withUI(ui, api http.Handler) http.Handler {
 
 // isUIPath is false for API, auth, webhook and gRPC paths.
 func isUIPath(p string) bool {
-	for _, prefix := range []string{"/bloomery.", "/grpc.", authn.AuthPrefix, api.HooksPrefix, api.ChatPrefix} {
+	for _, prefix := range []string{"/bloomery.", "/grpc.", authn.AuthPrefix, api.HooksPrefix, api.ChatPrefix, scim.Prefix} {
 		if strings.HasPrefix(p, prefix) {
 			return false
 		}

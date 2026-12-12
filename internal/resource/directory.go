@@ -74,6 +74,16 @@ func (s *Service) Groups(ctx context.Context, user string) ([]string, error) {
 	return groupsOf(ctx, s.store.Queries(), user, s.now())
 }
 
+// Blocked reports a user deactivated or deleted through SCIM (ADR 0048).
+// It implements authz.DirectorySource.
+func (s *Service) Blocked(ctx context.Context, user string) (bool, error) {
+	b, err := s.store.Queries().SCIMUserBlocked(ctx, user)
+	if err != nil {
+		return false, fmt.Errorf("check whether %s is deactivated: %w", user, err)
+	}
+	return b, nil
+}
+
 // Subject is user with the groups they are in now.
 func (s *Service) Subject(ctx context.Context, user string) (authz.Subject, error) {
 	groups, err := s.Groups(ctx, user)

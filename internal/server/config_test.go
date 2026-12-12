@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/duongbinh2k1/bloomery/internal/authn"
+	"github.com/duongbinh2k1/bloomery/internal/scim"
 	"github.com/duongbinh2k1/bloomery/internal/secrets"
 )
 
@@ -103,6 +104,17 @@ func TestResolveConfig(t *testing.T) {
 			name:    "oidc and disabled conflict",
 			file:    "database: {url: postgres://file}\nauth: {oidc: {issuer: x}, disabled: true}\n",
 			wantErr: "mutually exclusive",
+		},
+		{
+			name: "scim with oidc",
+			file: "database: {url: postgres://file}\nauth: {oidc: {issuer: x}, scim: {tokenEnv: IDP_SCIM}}\n",
+			want: Config{Listen: DefaultListen, Database: DatabaseConfig{URL: "postgres://file"}, Auth: AuthConfig{
+				OIDC: &authn.OIDCConfig{Issuer: "x"}, SCIM: &scim.Config{TokenEnv: "IDP_SCIM"}}},
+		},
+		{
+			name:    "scim needs authentication",
+			file:    "database: {url: postgres://file}\nauth: {disabled: true, scim: {}}\n",
+			wantErr: "auth.scim needs authentication",
 		},
 		{
 			name:    "auth file and disabled conflict",

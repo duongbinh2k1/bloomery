@@ -8,6 +8,13 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- SCIM provisioning (ADR 0048): with `auth.scim`, the identity provider
+  creates, deactivates and deletes users and manages groups under
+  `/scim/v2/` with its own bearer token. Pushed memberships grant
+  `group:<name>` roles with no expiry. Deactivating or deleting a user
+  revokes all their API tokens and sessions, removes their groups, denies
+  them every role check whatever the credential, and refuses their
+  sign-in. Works with what Okta and Entra ID send.
 - Agents resolve integrate conflicts (ADR 0047):
   `integrate.onConflict: agentFix` runs the foreach template's agent once
   per conflicting merge, in the template's sandbox under the foreach's

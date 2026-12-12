@@ -480,7 +480,9 @@ ngắn, không cần xoay.
 
 **Token người dùng.** Với users file: sinh token mới (`bloomery users init
 --file new.yaml`, hoặc sửa file) rồi khởi động lại. Với OIDC: thu hồi API
-token cá nhân qua `AuthService.RevokeAPIToken`.
+token cá nhân qua `AuthService.RevokeAPIToken`; với
+[SCIM](#provisioning-bang-scim), vô hiệu hóa user trên identity provider
+sẽ thu hồi tất cả.
 
 ## Vai trò từ nhóm của identity provider
 
@@ -526,6 +528,42 @@ spec:
   cho ứng dụng.
 - Mỗi lần nhóm của user thay đổi đều được ghi audit (`user.groups.sync`)
   và phát event `dev.bloomery.user.groups.synced`.
+
+## Provisioning bằng SCIM
+
+Nhóm đọc lúc đăng nhập có thể chậm hơn provider tới `groupsMaxAge`, và
+người đã nghỉ việc vẫn giữ API token cho tới khi token hết hạn. Với SCIM,
+provider đẩy thay đổi ngay khi chúng xảy ra (ADR 0048):
+
+```yaml
+auth:
+  oidc: {...}
+  scim:
+    tokenEnv: BLOOMERY_SCIM_TOKEN   # mặc định; một chuỗi ngẫu nhiên dài
+```
+
+Trên provider, đặt SCIM base URL là `https://bloomery.example.com/scim/v2`
+và bearer token là cùng giá trị đó. Okta: app integration có bật SCIM
+provisioning (push users, deactivate users, push groups). Entra ID:
+provisioning của enterprise application, chế độ Automatic.
+
+- **`userName` là user id trong Bloomery**, viết thường: hãy map nó với
+  giá trị mà `usernameClaim` của OIDC mang (mặc định `preferred_username`).
+  Ký tự cho phép: chữ, số và `.` `_` `@` `-`, tối đa 63.
+- **Nhóm do provider đẩy sang** có hiệu lực không hết hạn cho tới khi
+  provider gỡ membership; `group:<displayName>` so khớp với chúng. Nhóm
+  đọc lúc đăng nhập OIDC vẫn dùng song song được.
+- **Vô hiệu hóa hoặc xóa user** thu hồi ngay mọi API token và phiên của
+  họ, gỡ nhóm của họ ở mọi nguồn, và khiến mọi kiểm tra vai trò từ chối
+  họ, kể cả khi tên họ được ghi trong YAML hay họ có token trong users
+  file. Đăng nhập bị từ chối. Kích hoạt lại thì các nhóm SCIM được khôi
+  phục; API token cá nhân phải tạo lại.
+- **Đổi tên user** (`userName`) thu hồi những gì id cũ đang giữ.
+- Token SCIM chỉ được nhận dưới `/scim/v2/`, và token của user không được
+  nhận ở đó. Xoay token trong secret store trước, rồi tới provider.
+- Mọi thay đổi qua SCIM được ghi audit với actor `scim` và phát
+  `dev.bloomery.scim.user.*`, `dev.bloomery.scim.group.*` và
+  `dev.bloomery.user.revoked`.
 
 ## Runner pool
 

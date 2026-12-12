@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -31,6 +32,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/resource"
 	"github.com/duongbinh2k1/bloomery/internal/runnerapi"
 	"github.com/duongbinh2k1/bloomery/internal/runs"
+	"github.com/duongbinh2k1/bloomery/internal/scim"
 	"github.com/duongbinh2k1/bloomery/internal/server"
 	"github.com/duongbinh2k1/bloomery/internal/skills"
 	"github.com/duongbinh2k1/bloomery/internal/store"
@@ -90,6 +92,8 @@ type serveConfig struct {
 	ScheduleTick time.Duration
 	// OIDC enables browser sign-in with an OpenID Connect provider.
 	OIDC *authn.OIDCConfig
+	// SCIM serves SCIM provisioning (ADR 0048).
+	SCIM *scim.Config
 	// TokenLogin lets browsers sign in by pasting a token (dev).
 	TokenLogin bool
 	// SessionTTL is the browser session lifetime; zero means 12h.
@@ -199,7 +203,15 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	runners := runnerapi.New(st, az, arts, runnerapi.SCMResolver(scmFor),
 		runnerapi.Options{Lease: cfg.RunnerLease, Gateway: gw, Host: host, Knowledge: knowSvc, Lessons: knowSvc}, log)
 	var auth *authn.Auth
-	var authWeb http.Handler
+	var authWeb, scimHandler http.Handler
+	if cfg.SCIM != nil {
+		if !cfg.authEnabled() {
+			return errors.New("auth.scim needs authentication to be configured")
+		}
+		if scimHandler, err = scim.NewHandler(ctx, scim.New(st), *cfg.SCIM, secretsRes, log); err != nil {
+			return err
+		}
+	}
 	if cfg.authEnabled() {
 		creds := authn.NewCredentials(st, cfg.SessionTTL)
 		auth = &authn.Auth{Users: cfg.Users, Credentials: creds}
@@ -229,7 +241,7 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 		chatDeps = runs.ChatResolver(chatFor)
 	}
 	srv, err := server.Listen(ctx, cfg.Listen, server.Deps{DB: st, Version: version, Log: log, Resources: svc, Skills: skillStore,
-		Auth: auth, AuthWeb: authWeb, Authorizer: az, Metrics: metrics.New(st, az), UI: webui.Handler(),
+		Auth: auth, AuthWeb: authWeb, SCIM: scimHandler, Authorizer: az, Metrics: metrics.New(st, az), UI: webui.Handler(),
 		Runs: runSvc, Runners: runners,
 		Deliveries: deliveries.New(st, az), SCM: runs.SCMResolver(scmFor), Chat: chatDeps, Trackers: trackerDeps, Identity: ids, Knowledge: knowSvc})
 	if err != nil {

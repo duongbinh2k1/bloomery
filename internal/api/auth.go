@@ -71,6 +71,9 @@ func (h *AuthHandler) CreateAPIToken(ctx context.Context, req *connect.Request[b
 		if errors.Is(err, authn.ErrInvalid) {
 			return nil, invalidArgument("name", err.Error())
 		}
+		if errors.Is(err, authn.ErrBlocked) {
+			return nil, connect.NewError(connect.CodePermissionDenied, err)
+		}
 		h.log.ErrorContext(ctx, "create api token", "error", err)
 		return nil, connect.NewError(connect.CodeInternal, errors.New("create token"))
 	}

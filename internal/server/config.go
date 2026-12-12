@@ -15,6 +15,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/duongbinh2k1/bloomery/internal/authn"
+	"github.com/duongbinh2k1/bloomery/internal/scim"
 	"github.com/duongbinh2k1/bloomery/internal/secrets"
 	"github.com/duongbinh2k1/bloomery/pkg/telemetry"
 )
@@ -151,6 +152,8 @@ type AuthConfig struct {
 	SessionTTL time.Duration `yaml:"sessionTTL"`
 	// Disabled turns authentication and authorization off (local testing only).
 	Disabled bool `yaml:"disabled"`
+	// SCIM lets the identity provider provision users and groups (ADR 0048).
+	SCIM *scim.Config `yaml:"scim"`
 }
 
 // DatabaseConfig configures the PostgreSQL connection.
@@ -228,6 +231,9 @@ func ResolveConfig(path string, getenv func(string) string, flags Overrides) (Co
 	}
 	if configured && cfg.Auth.Disabled {
 		return Config{}, errors.New("auth.disabled is mutually exclusive with auth.usersFile and auth.oidc")
+	}
+	if cfg.Auth.SCIM != nil && cfg.Auth.Disabled {
+		return Config{}, errors.New("auth.scim needs authentication: it cannot be used with auth.disabled")
 	}
 	return cfg, nil
 }

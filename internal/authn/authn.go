@@ -34,6 +34,9 @@ type File struct {
 	Users []User `yaml:"users"`
 }
 
+// ValidUserID reports whether id is a valid user id.
+func ValidUserID(id string) bool { return idPattern.MatchString(id) }
+
 var idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._@-]{0,62}$`)
 
 // MinTokenLength rejects guessable tokens.

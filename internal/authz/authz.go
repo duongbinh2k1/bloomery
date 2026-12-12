@@ -142,6 +142,8 @@ type DirectorySource interface {
 	Directory(ctx context.Context) (Directory, error)
 	// Groups are the groups user is in now (ADR 0043).
 	Groups(ctx context.Context, user string) ([]string, error)
+	// Blocked reports a user the identity provider deactivated (ADR 0048).
+	Blocked(ctx context.Context, user string) (bool, error)
 }
 
 // RBAC is the default scoped-RBAC authorizer.
@@ -154,6 +156,13 @@ type RBAC struct {
 
 // Authorize implements Authorizer.
 func (r RBAC) Authorize(ctx context.Context, sub Subject, action Action, target Target) (Decision, error) {
+	blocked, err := r.Source.Blocked(ctx, sub.ID)
+	if err != nil {
+		return Decision{}, err
+	}
+	if blocked {
+		return deny("%s was deactivated by the identity provider", sub.ID), nil
+	}
 	dir, err := r.Source.Directory(ctx)
 	if err != nil {
 		return Decision{}, fmt.Errorf("load role bindings: %w", err)

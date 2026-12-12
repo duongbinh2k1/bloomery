@@ -493,7 +493,9 @@ short-lived and need no rotation.
 
 **User tokens.** With a users file, generate new tokens (`bloomery users
 init --file new.yaml`, or edit the file) and restart. With OIDC, personal
-API tokens are revoked through `AuthService.RevokeAPIToken`.
+API tokens are revoked through `AuthService.RevokeAPIToken`; with
+[SCIM](#provisioning-with-scim), deactivating the user in the identity
+provider revokes all of them.
 
 ## Roles from identity provider groups
 
@@ -539,6 +541,44 @@ spec:
   assigned to the application.
 - Every change of a user's groups is audited (`user.groups.sync`) and
   emitted as `dev.bloomery.user.groups.synced`.
+
+## Provisioning with SCIM
+
+Groups read at sign-in lag behind the provider by up to `groupsMaxAge`,
+and someone who leaves keeps their API tokens until they expire. With
+SCIM the provider pushes changes as they happen (ADR 0048):
+
+```yaml
+auth:
+  oidc: {...}
+  scim:
+    tokenEnv: BLOOMERY_SCIM_TOKEN   # default; a long random value
+```
+
+In the provider, set the SCIM base URL to
+`https://bloomery.example.com/scim/v2` and the bearer token to the same
+value. Okta: an app integration with SCIM provisioning (push users,
+deactivate users, push groups). Entra ID: the enterprise application's
+provisioning, mode Automatic.
+
+- **`userName` is the Bloomery user id**, lowercased: map it to the value
+  your OIDC `usernameClaim` carries (by default `preferred_username`).
+  Allowed characters: letters, digits and `.` `_` `@` `-`, at most 63.
+- **Groups pushed by the provider** count with no expiry until the
+  provider removes the membership; `group:<displayName>` matches them.
+  Groups from OIDC sign-in still work alongside.
+- **Deactivating or deleting a user** revokes all their API tokens and
+  sessions at once, removes their groups from every source, and makes
+  every role check deny them, even for a name listed in YAML or a token
+  in the users file. Signing in is refused. Reactivating restores their
+  SCIM groups; personal API tokens must be created again.
+- **Renaming a user** (`userName`) revokes what the old id held.
+- The SCIM token is accepted only under `/scim/v2/`, and user tokens are
+  not accepted there. Rotate it in the secret store and then in the
+  provider.
+- Every SCIM change is audited with actor `scim` and emitted as
+  `dev.bloomery.scim.user.*`, `dev.bloomery.scim.group.*` and
+  `dev.bloomery.user.revoked`.
 
 ## Runner pools
 

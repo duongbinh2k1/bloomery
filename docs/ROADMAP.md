@@ -51,11 +51,11 @@ governed.
   changed files, and a gate can send a change under a path to a review.
 - Agents that resolve merge conflicts between parallel stories, checked
   before anything is pushed.
+- SCIM provisioning: the identity provider pushes users and groups, and
+  deactivating someone ends their sessions, tokens and roles at once.
 
 ### Planned
 
-- **SCIM.** The identity provider pushes users and groups, and
-  deactivating a user revokes their sessions and tokens.
 - **Reviewing artifacts in the Inbox.** The spec or design an approver
   is asked to sign off, rendered next to the decision.
 - **An AI inventory report.** Harnesses, models, Skills and MCP servers in

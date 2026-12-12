@@ -333,6 +333,30 @@ type ScheduleFire struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type ScimGroup struct {
+	ID          pgtype.UUID
+	DisplayName string
+	ExternalID  pgtype.Text
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+}
+
+type ScimGroupMember struct {
+	GroupID pgtype.UUID
+	UserID  pgtype.UUID
+}
+
+type ScimUser struct {
+	ID          pgtype.UUID
+	UserName    string
+	ExternalID  pgtype.Text
+	DisplayName pgtype.Text
+	Active      bool
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+	DeletedAt   pgtype.Timestamptz
+}
+
 type ScmIdentity struct {
 	Provider string
 	Login    string

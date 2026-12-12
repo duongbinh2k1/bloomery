@@ -11,10 +11,13 @@ import (
 )
 
 type Querier interface {
+	// The live, active users among ids, to resync after a group change.
+	ActiveSCIMUsers(ctx context.Context, ids []pgtype.UUID) ([]ScimUser, error)
 	// The groups user is in now, from every source (ADR 0043).
 	ActiveUserGroups(ctx context.Context, arg ActiveUserGroupsParams) ([]string, error)
 	AddNodeCost(ctx context.Context, arg AddNodeCostParams) error
 	AddRunCost(ctx context.Context, arg AddRunCostParams) (AddRunCostRow, error)
+	AddSCIMGroupMembers(ctx context.Context, arg AddSCIMGroupMembersParams) error
 	CancelTask(ctx context.Context, arg CancelTaskParams) (int64, error)
 	// An open message that is not posted yet or no longer shows its node:
 	// the node stopped waiting, the run stopped, or decisions arrived.
@@ -42,6 +45,8 @@ type Querier interface {
 	// Live resources whose scope is exactly s or nested below s (s/...).
 	CountLiveInScope(ctx context.Context, s string) (int64, error)
 	CountNodeApprovals(ctx context.Context, nodeID pgtype.UUID) (int32, error)
+	CountSCIMGroups(ctx context.Context, arg CountSCIMGroupsParams) (int64, error)
+	CountSCIMUsers(ctx context.Context, arg CountSCIMUsersParams) (int64, error)
 	// The engine's single clock (ADR 0010): transaction start time.
 	DBNow(ctx context.Context) (pgtype.Timestamptz, error)
 	DecideKnowledgeLesson(ctx context.Context, arg DecideKnowledgeLessonParams) error
@@ -58,6 +63,10 @@ type Querier interface {
 	// A user has at most one outstanding code per provider; expired codes of
 	// anyone are dropped along the way.
 	DeleteLinkCodesOf(ctx context.Context, arg DeleteLinkCodesOfParams) error
+	DeleteSCIMGroup(ctx context.Context, id pgtype.UUID) error
+	// Keeps a tombstone, so the user stays blocked.
+	DeleteSCIMUser(ctx context.Context, arg DeleteSCIMUserParams) error
+	DeleteUserGroups(ctx context.Context, userID string) error
 	DeleteUserGroupsBySource(ctx context.Context, arg DeleteUserGroupsBySourceParams) error
 	DeleteWakeup(ctx context.Context, runID pgtype.UUID) error
 	// Waiting human nodes of running runs in projects with spec.chat that have
@@ -101,6 +110,10 @@ type Querier interface {
 	GetRunStatus(ctx context.Context, id pgtype.UUID) (string, error)
 	GetRunner(ctx context.Context, id pgtype.UUID) (Runner, error)
 	GetRunnerByCredential(ctx context.Context, credentialHash []byte) (Runner, error)
+	GetSCIMGroup(ctx context.Context, id pgtype.UUID) (ScimGroup, error)
+	GetSCIMGroupForUpdate(ctx context.Context, id pgtype.UUID) (ScimGroup, error)
+	GetSCIMUser(ctx context.Context, id pgtype.UUID) (ScimUser, error)
+	GetSCIMUserForUpdate(ctx context.Context, id pgtype.UUID) (ScimUser, error)
 	GetScheduledProject(ctx context.Context, name string) (GetScheduledProjectRow, error)
 	GetSkillApproval(ctx context.Context, arg GetSkillApprovalParams) (SkillApproval, error)
 	GetSkillBundle(ctx context.Context, digest string) (SkillBundle, error)
@@ -132,6 +145,9 @@ type Querier interface {
 	InsertRevision(ctx context.Context, arg InsertRevisionParams) error
 	InsertRun(ctx context.Context, arg InsertRunParams) (Run, error)
 	InsertRunner(ctx context.Context, arg InsertRunnerParams) (Runner, error)
+	InsertSCIMGroup(ctx context.Context, arg InsertSCIMGroupParams) (ScimGroup, error)
+	// SCIM 2.0 provisioning (ADR 0048).
+	InsertSCIMUser(ctx context.Context, arg InsertSCIMUserParams) (ScimUser, error)
 	InsertSession(ctx context.Context, arg InsertSessionParams) error
 	InsertSignal(ctx context.Context, arg InsertSignalParams) (Signal, error)
 	InsertSkillApproval(ctx context.Context, arg InsertSkillApprovalParams) (int64, error)
@@ -193,6 +209,8 @@ type Querier interface {
 	// Running runs of a project an inbound webhook may signal; an empty branch
 	// matches every run of the project.
 	ListRunsForInbound(ctx context.Context, arg ListRunsForInboundParams) ([]pgtype.UUID, error)
+	ListSCIMGroups(ctx context.Context, arg ListSCIMGroupsParams) ([]ScimGroup, error)
+	ListSCIMUsers(ctx context.Context, arg ListSCIMUsersParams) ([]ScimUser, error)
 	// Live projects with schedules, with who applied their current revision
 	// and when (ADR 0036).
 	ListScheduledProjects(ctx context.Context) ([]ListScheduledProjectsRow, error)
@@ -208,6 +226,8 @@ type Querier interface {
 	ListTaskArtifacts(ctx context.Context, taskID pgtype.UUID) ([]Artifact, error)
 	ListTaskLogs(ctx context.Context, arg ListTaskLogsParams) ([]TaskLog, error)
 	ListTasks(ctx context.Context, runID pgtype.UUID) ([]Task, error)
+	// Which of ids are live users; the rest are unknown.
+	LiveSCIMUserIDs(ctx context.Context, ids []pgtype.UUID) ([]pgtype.UUID, error)
 	// Serializes appends to one org's hash chain.
 	LockAuditChain(ctx context.Context, orgID pgtype.UUID) error
 	// Serializes requests sharing an Idempotency-Key.
@@ -216,6 +236,11 @@ type Querier interface {
 	LockResourceWrites(ctx context.Context) error
 	// Serializes changes to one run between API calls and engine workers.
 	LockRun(ctx context.Context, runID pgtype.UUID) error
+	// SCIM writes are rare: one at a time keeps memberships consistent.
+	LockSCIM(ctx context.Context) error
+	// Taken before issuing a credential, so it cannot slip past a concurrent
+	// deactivation (ADR 0048).
+	LockSCIMShared(ctx context.Context) error
 	MarkChatMessage(ctx context.Context, arg MarkChatMessageParams) error
 	MarkMergeRequestCommented(ctx context.Context, arg MarkMergeRequestCommentedParams) error
 	// Records that a project's merge request was merged; returns the rows changed.
@@ -238,6 +263,8 @@ type Querier interface {
 	RecordInboundDelivery(ctx context.Context, arg RecordInboundDeliveryParams) (int64, error)
 	// Queues a delivery again now; its attempt count is kept.
 	Redeliver(ctx context.Context, arg RedeliverParams) (WebhookDelivery, error)
+	RemoveSCIMGroupMembers(ctx context.Context, arg RemoveSCIMGroupMembersParams) error
+	RemoveSCIMUserMemberships(ctx context.Context, userID pgtype.UUID) error
 	RequestKnowledgeSync(ctx context.Context, arg RequestKnowledgeSyncParams) (int64, error)
 	// Makes the lessons sources at scope due now, after a decision.
 	RequestLessonSyncs(ctx context.Context, arg RequestLessonSyncsParams) error
@@ -246,6 +273,16 @@ type Querier interface {
 	RevokeAPIToken(ctx context.Context, arg RevokeAPITokenParams) (ApiToken, error)
 	RevokeRunner(ctx context.Context, arg RevokeRunnerParams) (int64, error)
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) (Session, error)
+	// Every live token of user (ADR 0048).
+	RevokeUserAPITokens(ctx context.Context, arg RevokeUserAPITokensParams) ([]pgtype.UUID, error)
+	RevokeUserSessions(ctx context.Context, arg RevokeUserSessionsParams) (int64, error)
+	SCIMGroupMembers(ctx context.Context, groupID pgtype.UUID) ([]SCIMGroupMembersRow, error)
+	SCIMGroupNameTaken(ctx context.Context, arg SCIMGroupNameTakenParams) (bool, error)
+	SCIMGroupNamesOfUser(ctx context.Context, userID pgtype.UUID) ([]string, error)
+	// True when SCIM manages user_name and no live, active user has it: the
+	// user was deactivated or deleted (ADR 0048).
+	SCIMUserBlocked(ctx context.Context, userName string) (bool, error)
+	SCIMUserNameTaken(ctx context.Context, arg SCIMUserNameTakenParams) (bool, error)
 	// Full-text search restricted to the given sources: filtering happens in
 	// the query, so hidden documents never take part in ranking (ADR 0026).
 	SearchKnowledge(ctx context.Context, arg SearchKnowledgeParams) ([]SearchKnowledgeRow, error)
@@ -271,6 +308,8 @@ type Querier interface {
 	UpdateResource(ctx context.Context, arg UpdateResourceParams) (Resource, error)
 	// Optimistic: matches only the expected version.
 	UpdateRunState(ctx context.Context, arg UpdateRunStateParams) (Run, error)
+	UpdateSCIMGroup(ctx context.Context, arg UpdateSCIMGroupParams) (ScimGroup, error)
+	UpdateSCIMUser(ctx context.Context, arg UpdateSCIMUserParams) (ScimUser, error)
 	UpsertKnowledgeDocument(ctx context.Context, arg UpsertKnowledgeDocumentParams) error
 	UpsertServerKey(ctx context.Context, arg UpsertServerKeyParams) error
 	// Keeps the earliest due time when a wakeup already exists.

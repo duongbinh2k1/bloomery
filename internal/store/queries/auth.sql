@@ -55,3 +55,16 @@ FROM unnest(sqlc.arg(groups)::text[]) AS g;
 SELECT DISTINCT user_id FROM user_groups
 WHERE group_name = ANY(sqlc.arg(groups)::text[]) AND (expires_at IS NULL OR expires_at > sqlc.arg(now))
 ORDER BY user_id;
+
+-- name: RevokeUserAPITokens :many
+-- Every live token of user (ADR 0048).
+UPDATE api_tokens SET revoked_at = @now
+WHERE user_id = @user_id AND revoked_at IS NULL AND expires_at > @now
+RETURNING id;
+
+-- name: RevokeUserSessions :execrows
+UPDATE sessions SET revoked_at = @now
+WHERE user_id = @user_id AND revoked_at IS NULL AND expires_at > @now;
+
+-- name: DeleteUserGroups :exec
+DELETE FROM user_groups WHERE user_id = sqlc.arg(user_id);

@@ -239,6 +239,13 @@ func (w *Web) callback(rw http.ResponseWriter, r *http.Request) {
 		fail(http.StatusForbidden, fmt.Sprintf("claim %s is not a valid user id", w.claim), nil)
 		return
 	}
+	if blocked, err := w.cfg.Credentials.Blocked(r.Context(), user); err != nil {
+		fail(http.StatusInternalServerError, "deactivation check", err)
+		return
+	} else if blocked {
+		fail(http.StatusForbidden, "this user was deactivated by the identity provider", nil)
+		return
+	}
 	groups, err := w.groups(r.Context(), user, claims, tok)
 	if err != nil {
 		fail(http.StatusForbidden, "groups claim", err)
@@ -275,7 +282,10 @@ func (w *Web) tokenLogin(rw http.ResponseWriter, r *http.Request) {
 		writeJSON(rw, http.StatusUnauthorized, map[string]any{"code": "unauthenticated", "message": "invalid token"})
 		return
 	}
-	if err := w.startSession(rw, r, user, "token"); err != nil {
+	if err := w.startSession(rw, r, user, "token"); errors.Is(err, ErrBlocked) {
+		writeJSON(rw, http.StatusForbidden, map[string]any{"code": "permission_denied", "message": err.Error()})
+		return
+	} else if err != nil {
 		w.cfg.Log.ErrorContext(r.Context(), "token sign-in", "error", err)
 		http.Error(rw, "internal error", http.StatusInternalServerError)
 		return
