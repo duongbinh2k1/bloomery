@@ -134,7 +134,8 @@ func Listen(ctx context.Context, listen string, deps Deps) (*Server, error) {
 		public = append(public, scim.Prefix)
 	}
 	if deps.Runs != nil && deps.SCM != nil {
-		// Providers authenticate inbound webhooks themselves (DESIGN §21).
+		// Providers authenticate inbound webhooks themselves (DESIGN §21);
+		// the generic CI webhook checks the project's secret (ADR 0057).
 		mux.Handle(api.HooksPrefix, api.NewHooksHandler(deps.Runs, deps.SCM, deps.Trackers, deps.Log))
 		public = append(public, api.HooksPrefix)
 	}

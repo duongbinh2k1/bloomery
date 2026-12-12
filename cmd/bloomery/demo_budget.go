@@ -17,6 +17,7 @@ import (
 
 	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
 	"github.com/duongbinh2k1/bloomery/internal/server"
+	"github.com/duongbinh2k1/bloomery/pkg/webhooksig"
 	eventswebhook "github.com/duongbinh2k1/bloomery/plugins/events-webhook"
 )
 
@@ -65,7 +66,7 @@ func startDemoWebhook(ctx context.Context, opts demoOptions, out io.Writer) (*de
 			http.Error(w, "read body", http.StatusBadRequest)
 			return
 		}
-		if err := eventswebhook.Verify([]byte(secret), r.Header.Get(eventswebhook.HeaderSignature), body, time.Now()); err != nil {
+		if _, err := webhooksig.Verify([]byte(secret), r.Header.Get(webhooksig.Header), body, time.Now()); err != nil {
 			http.Error(w, "bad signature", http.StatusUnauthorized)
 			return
 		}

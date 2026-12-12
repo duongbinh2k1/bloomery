@@ -34,7 +34,8 @@ metadata: {name: core-gl, scope: unit/dev-center}
 spec:
   repo: {provider: gitlab, url: https://gitlab.example/core.git}
   jobRoles: {BA: [alice], Dev: [bob]}
-  packs: [{name: speckit, version: "^1.2", roleMapping: {PM: BA}}]`,
+  packs: [{name: speckit, version: "^1.2", roleMapping: {PM: BA}}]
+  ci: {webhookSecretEnv: BLOOMERY_CI_CORE_GL}`,
 		"policy": `
 apiVersion: bloomery.dev/v1alpha1
 kind: Policy
@@ -96,6 +97,16 @@ func TestParseRejects(t *testing.T) {
 			name: "bad enum",
 			doc:  "apiVersion: bloomery.dev/v1alpha1\nkind: Project\nmetadata: {name: p, scope: unit/u}\nspec: {repo: {provider: svn, url: x}}",
 			want: "/spec/repo/provider",
+		},
+		{
+			name: "CI secret outside the CI prefix",
+			doc:  "apiVersion: bloomery.dev/v1alpha1\nkind: Project\nmetadata: {name: p, scope: unit/u}\nspec: {repo: {provider: local, url: x}, ci: {webhookSecretEnv: GITLAB_WEBHOOK_SECRET}}",
+			want: "/spec/ci/webhookSecretEnv",
+		},
+		{
+			name: "CI without a secret",
+			doc:  "apiVersion: bloomery.dev/v1alpha1\nkind: Project\nmetadata: {name: p, scope: unit/u}\nspec: {repo: {provider: local, url: x}, ci: {}}",
+			want: "/spec/ci",
 		},
 		{
 			name: "invalid name",

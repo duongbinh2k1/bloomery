@@ -13,6 +13,7 @@ import (
 
 	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/events"
+	"github.com/duongbinh2k1/bloomery/pkg/webhooksig"
 )
 
 func TestDeliver(t *testing.T) {
@@ -37,7 +38,8 @@ func TestDeliver(t *testing.T) {
 	require.Equal(t, "application/cloudevents+json", got.header.Get("Content-Type"))
 	require.Equal(t, "d-1", got.header.Get(HeaderDelivery))
 	require.Equal(t, ev.Type, got.header.Get(HeaderEvent))
-	require.NoError(t, Verify([]byte("secret"), got.header.Get(HeaderSignature), got.body, time.Now()))
+	_, err = webhooksig.Verify([]byte("secret"), got.header.Get(HeaderSignature), got.body, time.Now())
+	require.NoError(t, err)
 	var wire map[string]any
 	require.NoError(t, json.Unmarshal(got.body, &wire))
 	require.Equal(t, "1.0", wire["specversion"])

@@ -18,6 +18,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/duongbinh2k1/bloomery/pkg/webhooksig"
 	"github.com/duongbinh2k1/bloomery/plugins/scm-github/githubtest"
 	"github.com/duongbinh2k1/bloomery/plugins/scm-gitlab/gitlabtest"
 )
@@ -195,6 +196,88 @@ func TestInboundGitHubHookSignalsRuns(t *testing.T) {
 	require.Eventually(t, func() bool {
 		return strings.Contains(mustCLI(t, "run", "get", started.ID), "SUCCEEDED")
 	}, 20*time.Second, 50*time.Millisecond, "every workflow run on the commit passed")
+}
+
+// ADR 0057: a CI outside the SCM (here Jenkins, for a GitLab repository)
+// posts a signed {ref, sha, status} to /hooks/ci/<project>. It becomes the
+// signal GitLab's own pipelines send, for the runs on that branch; the
+// engine then applies the commit rule of ADR 0035 to it unchanged.
+func TestInboundCIHookSignalsRuns(t *testing.T) {
+	const secret = "jenkins-ci-secret-0123"
+	t.Setenv("HOOKS_GITLAB_TOKEN", "glpat-test")
+	t.Setenv("BLOOMERY_CI_SHOP", secret)
+	fake := gitlabtest.New("glpat-test")
+	t.Cleanup(fake.Close)
+	prodSHA := strings.Repeat("a", 40)
+	fake.AddProject("acme/shop", map[string]string{"main": prodSHA})
+	fixtures := filepath.Join(t.TempDir(), "shop.yaml")
+	yaml := strings.NewReplacer("__PROVIDER__", "gitlab", "__REPO__", fake.URL+"/acme/shop.git",
+		"members: [admin]}", "members: [admin], ci: {webhookSecretEnv: BLOOMERY_CI_SHOP}}").Replace(hookFixtures)
+	require.NoError(t, os.WriteFile(fixtures, []byte(yaml), 0o600))
+	url, _ := startServerWith(t, func(sc *serveConfig) {
+		sc.SCM = map[string]map[string]any{"local": {}, "gitlab": {"url": fake.URL, "tokenEnv": "HOOKS_GITLAB_TOKEN"}}
+	})
+	t.Setenv("BLOOMERY_SERVER", url)
+	mustCLI(t, "apply", "-f", fixtures)
+	start := func() (id, branch string) {
+		var r struct {
+			ID     string `json:"id"`
+			Branch string `json:"branch"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(mustCLI(t, "run", "start", "--project", "shop", "--workflow", "deploy", "-o", "json")), &r))
+		require.Eventually(t, func() bool {
+			return strings.Contains(mustCLI(t, "run", "get", r.ID), "waiting_signal")
+		}, 20*time.Second, 50*time.Millisecond)
+		return r.ID, r.Branch
+	}
+	post := func(path, key, body string) (int, string) {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, url+path, strings.NewReader(body))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/json")
+		if key != "" {
+			req.Header.Set(webhooksig.Header, webhooksig.Sign([]byte(key), time.Now(), []byte(body)))
+		}
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		b, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		return resp.StatusCode, string(b)
+	}
+	result := func(branch, sha, status string) string {
+		return fmt.Sprintf(`{"ref":%q,"sha":%q,"status":%q,"name":"jenkins #7","url":"https://jenkins.example/job/shop/7/"}`, branch, sha, status)
+	}
+
+	id, branch := start()
+	ok := result(branch, prodSHA, "succeeded")
+	code, _ := post("/hooks/ci/shop", "", ok)
+	require.Equal(t, http.StatusUnauthorized, code, "unsigned")
+	code, _ = post("/hooks/ci/shop", "wrong-secret-0123456", ok)
+	require.Equal(t, http.StatusUnauthorized, code, "signed with another secret")
+	code, _ = post("/hooks/ci/nope", secret, ok)
+	require.Equal(t, http.StatusNotFound, code, "unknown project")
+	code, _ = post("/hooks/ci/shop", secret, `{"ref":"x","sha":"abc","status":"succeeded"}`)
+	require.Equal(t, http.StatusBadRequest, code, "a malformed result")
+	code, _ = post("/hooks/ci/shop", secret, strings.Repeat(" ", 1<<20+1))
+	require.Equal(t, http.StatusRequestEntityTooLarge, code, "bodies are bounded like other webhooks")
+	code, body := post("/hooks/ci/shop", secret, result("other", prodSHA, "succeeded"))
+	require.Equal(t, http.StatusAccepted, code)
+	require.JSONEq(t, `{"signals":[]}`, body, "another branch: accepted, no run")
+	time.Sleep(300 * time.Millisecond)
+	require.Contains(t, mustCLI(t, "run", "get", id), "waiting_signal")
+	code, body = post("/hooks/ci/shop", secret, ok)
+	require.Equal(t, http.StatusAccepted, code)
+	require.Contains(t, body, `"signals":["`)
+	require.Eventually(t, func() bool {
+		return strings.Contains(mustCLI(t, "run", "get", id), "SUCCEEDED")
+	}, 20*time.Second, 50*time.Millisecond, "the CI result for the run's commit completes it")
+
+	id, branch = start()
+	code, _ = post("/hooks/ci/shop", secret, result(branch, prodSHA, "failed"))
+	require.Equal(t, http.StatusAccepted, code)
+	require.Eventually(t, func() bool {
+		out := mustCLI(t, "run", "get", id)
+		return strings.Contains(out, "FAILED") && strings.Contains(out, "received ci.pipeline.failed")
+	}, 20*time.Second, 50*time.Millisecond, "failOn: a failed result fails the wait at once")
 }
 
 const triageWorkflow = `

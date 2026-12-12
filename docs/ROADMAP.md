@@ -74,6 +74,8 @@ governed.
   reads them: a warning by default, or the task stops when policy says so.
 - The repository's AGENTS.md reaches Claude Code agents on every CLI
   version, without a CLAUDE.md in the repository.
+- CI results from Jenkins, Buildkite and other CI outside the SCM, through
+  a signed per-project webhook instead of a Bloomery token.
 
 ### Planned
 

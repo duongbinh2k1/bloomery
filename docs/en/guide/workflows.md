@@ -377,6 +377,60 @@ at once instead of waiting for `timeout`. Sending
 `bloomery run signal <run-id> ci.pipeline.succeeded` without a payload
 overrides CI by hand.
 
+### CI outside the SCM
+
+Jenkins, Buildkite or any other CI that is not the repository's SCM
+reports to the project's CI webhook instead (ADR 0057). Give the project a
+secret name; the server reads its value like its other secrets (from the
+environment or a secret store, see [Operations](operations.md)), and the
+CI holds the same value:
+
+```yaml
+kind: Project
+metadata: {name: shop, scope: unit/dev}
+spec:
+  repo: {provider: gitlab, url: https://gitlab.example/shop.git}
+  ci: {webhookSecretEnv: BLOOMERY_CI_SHOP}   # must start with BLOOMERY_CI_; value at least 16 bytes
+```
+
+When the pipeline ends, the CI posts the branch, the commit it checked
+and the outcome, signed with that secret (`Bloomery-Signature`, the same
+scheme as Bloomery's outbound webhooks; the timestamp must be within five
+minutes of the server's clock):
+
+```sh
+#!/bin/sh
+# ci-report.sh succeeded|failed
+set -eu
+body=$(printf '{"ref":"%s","sha":"%s","status":"%s","url":"%s"}' \
+  "$BRANCH_NAME" "$GIT_COMMIT" "$1" "$BUILD_URL")
+t=$(date +%s)
+sig=$(printf '%s.%s' "$t" "$body" | openssl dgst -sha256 -hmac "$BLOOMERY_CI_SECRET" | sed 's/^.* //')
+curl -fsS -X POST https://bloomery.example.com/hooks/ci/shop \
+  -H 'Content-Type: application/json' \
+  -H "Bloomery-Signature: t=$t,v1=$sig" \
+  --data-binary "$body"
+```
+
+In a Jenkins multibranch pipeline (which sets `BRANCH_NAME`,
+`GIT_COMMIT` and `BUILD_URL`):
+
+```groovy
+post {
+  success { withCredentials([string(credentialsId: 'bloomery-ci-shop', variable: 'BLOOMERY_CI_SECRET')]) { sh './ci-report.sh succeeded' } }
+  failure { withCredentials([string(credentialsId: 'bloomery-ci-shop', variable: 'BLOOMERY_CI_SECRET')]) { sh './ci-report.sh failed' } }
+}
+```
+
+The body is `{ref, sha, status, name?, url?}`: `ref` is the run branch
+(`refs/heads/` optional), `sha` the full commit id, `status` `succeeded`
+or `failed`, and `name` and `url` describe the pipeline. It becomes
+`ci.pipeline.succeeded` or `ci.pipeline.failed` for the project's running
+runs on that branch, with the commit rule above. The server answers 202
+(`{"signals": [...]}`, or `{"duplicate": true}` for a request sent twice),
+400 for a malformed body, 401 for a bad or stale signature and 404 when
+the project has no `spec.ci`.
+
 ## Running on a schedule
 
 A project can start workflows on a schedule (ADR 0036). Schedules live in

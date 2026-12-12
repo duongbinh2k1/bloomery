@@ -10,6 +10,7 @@ import (
 	knowledgesvc "github.com/duongbinh2k1/bloomery/internal/knowledge"
 	"github.com/duongbinh2k1/bloomery/internal/outbox"
 	"github.com/duongbinh2k1/bloomery/internal/resource"
+	"github.com/duongbinh2k1/bloomery/internal/runs"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/artifact"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/chat"
@@ -29,6 +30,9 @@ type SCMResolver func(provider string) (scm.Provider, error)
 // NewSCMResolver builds every configured SCM provider up front, so a bad
 // config fails at startup, and resolves them by name.
 func NewSCMResolver(ctx context.Context, h *pluginhost.Host, cfgs map[string]map[string]any) (SCMResolver, error) {
+	if err := notCIHook(cfgs, "an SCM"); err != nil {
+		return nil, err
+	}
 	return resolver(cfgs, "SCM", func(name string, c plugin.Config) (scm.Provider, error) {
 		return pluginhost.Open(ctx, h, scm.Builtins, name, c)
 	})
@@ -72,6 +76,9 @@ type TrackerResolver func(name string) (tracker.Provider, error)
 // (ADR 0039). Tracker providers are builtin only. Their webhooks share
 // /hooks/<provider>/ with SCM providers, so a name may not be both.
 func NewTrackerResolver(ctx context.Context, host plugin.Host, cfgs, scmCfgs map[string]map[string]any) (TrackerResolver, error) {
+	if err := notCIHook(cfgs, "a tracker"); err != nil {
+		return nil, err
+	}
 	for name := range cfgs {
 		if _, dup := scmCfgs[name]; dup {
 			return nil, fmt.Errorf("%q is configured both as an SCM and as a tracker; webhooks could not tell them apart", name)
@@ -80,6 +87,15 @@ func NewTrackerResolver(ctx context.Context, host plugin.Host, cfgs, scmCfgs map
 	return resolver(cfgs, "tracker", func(name string, c plugin.Config) (tracker.Provider, error) {
 		return tracker.Builtins.New(ctx, name, c, host)
 	})
+}
+
+// notCIHook refuses a provider named like the generic CI webhook, whose
+// requests share /hooks/<provider>/ (ADR 0057).
+func notCIHook(cfgs map[string]map[string]any, what string) error {
+	if _, ok := cfgs[runs.CIHookProvider]; ok {
+		return fmt.Errorf("%q cannot be configured as %s: /hooks/%s/ is the generic CI webhook", runs.CIHookProvider, what, runs.CIHookProvider)
+	}
+	return nil
 }
 
 // resolver opens every provider in cfgs and returns a lookup by name.

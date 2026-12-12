@@ -235,7 +235,7 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	ids := identity.New(st, az)
 	runSvc := runs.New(st, svc, az, nil, runs.WithSCM(runs.SCMResolver(scmFor)), runs.WithArtifacts(arts),
 		runs.WithIssueTriggers(ids, cfg.PublicURL, log), runs.WithChat(runs.ChatResolver(chatFor)),
-		runs.WithTrackers(runs.TrackerResolver(trackerFor)))
+		runs.WithTrackers(runs.TrackerResolver(trackerFor)), runs.WithSecrets(host))
 	var trackerDeps runs.TrackerResolver
 	if len(cfg.Trackers) > 0 {
 		trackerDeps = runs.TrackerResolver(trackerFor)

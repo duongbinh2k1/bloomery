@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/runs"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/tracker"
+	"github.com/duongbinh2k1/bloomery/pkg/webhooksig"
 )
 
 // HooksPrefix is where inbound webhooks arrive: POST /hooks/<provider>/<project>.
@@ -18,17 +20,22 @@ const HooksPrefix = "/hooks/"
 // MaxHookBody bounds an inbound webhook body.
 const MaxHookBody = 1 << 20
 
-// NewHooksHandler serves inbound webhooks (DESIGN §21) from SCM providers
-// and from issue trackers (ADR 0039); a provider name belongs to one of
-// them. The provider plugin authenticates the request (shared secret or
-// signature); the webhook id is the project name. Callers carry no
-// Bloomery token. trackerFor may be nil.
+// NewHooksHandler serves inbound webhooks (DESIGN §21) from SCM providers,
+// from issue trackers (ADR 0039) and from CI outside the SCM at
+// /hooks/ci/<project> (ADR 0057); a provider name belongs to one of them.
+// The provider plugin, or for CI the project's signing secret,
+// authenticates the request; the webhook id is the project name. Callers
+// carry no Bloomery token. trackerFor may be nil.
 func NewHooksHandler(svc *runs.Service, scmFor runs.SCMResolver, trackerFor runs.TrackerResolver, log *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+HooksPrefix+"{provider}/{id}", func(w http.ResponseWriter, r *http.Request) {
 		provider, project := r.PathValue("provider"), r.PathValue("id")
 		lg := log.With("provider", provider, "project", project)
 		r.Body = http.MaxBytesReader(w, r.Body, MaxHookBody)
+		if provider == runs.CIHookProvider {
+			serveCIHook(w, r, svc, project, lg)
+			return
+		}
 		if p, err := scmFor(provider); err == nil {
 			serveSCMHook(w, r, svc, p, provider, project, lg)
 			return
@@ -66,6 +73,28 @@ func serveSCMHook(w http.ResponseWriter, r *http.Request, svc *runs.Service, p s
 			body = map[string]any{"runs": orEmpty(res.Runs)}
 		}
 		writeAccepted(w, body)
+	}
+}
+
+func serveCIHook(w http.ResponseWriter, r *http.Request, svc *runs.Service, project string, lg *slog.Logger) {
+	body, err := io.ReadAll(r.Body)
+	if tooLarge := (*http.MaxBytesError)(nil); errors.As(err, &tooLarge) {
+		http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+		return
+	}
+	if err != nil {
+		http.Error(w, "could not read the request body", http.StatusBadRequest)
+		return
+	}
+	res, err := svc.DeliverCI(r.Context(), project, r.Header.Get(webhooksig.Header), body)
+	if errors.Is(err, runs.ErrHookUnauthenticated) {
+		lg.WarnContext(r.Context(), "inbound webhook rejected", "error", err)
+		http.Error(w, "webhook verification failed", http.StatusUnauthorized)
+		return
+	}
+	if !deliveryFailed(w, r, err, lg) {
+		lg.InfoContext(r.Context(), "inbound webhook", "signals", len(res.Signals))
+		writeAccepted(w, map[string]any{"signals": orEmpty(res.Signals)})
 	}
 }
 

@@ -19,7 +19,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/secrets"
 	"github.com/duongbinh2k1/bloomery/internal/server"
 	"github.com/duongbinh2k1/bloomery/internal/store"
-	eventswebhook "github.com/duongbinh2k1/bloomery/plugins/events-webhook"
+	"github.com/duongbinh2k1/bloomery/pkg/webhooksig"
 	"github.com/duongbinh2k1/bloomery/plugins/secrets-vault/vaulttest"
 )
 
@@ -37,7 +37,7 @@ func TestSecretsFromVault(t *testing.T) {
 	hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		for _, s := range []string{"s1", "s2"} {
-			if eventswebhook.Verify([]byte(s), r.Header.Get(eventswebhook.HeaderSignature), body, time.Now()) == nil {
+			if _, err := webhooksig.Verify([]byte(s), r.Header.Get(webhooksig.Header), body, time.Now()); err == nil {
 				mu.Lock()
 				verified[s]++
 				mu.Unlock()

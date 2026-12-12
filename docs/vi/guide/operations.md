@@ -32,7 +32,9 @@ cấp cho nó Docker socket và đặt `sandbox: {plugin: docker}`.
 - `BLOOMERY_DATABASE_URL` lấy từ kho secret; chạy `bloomery migrate up`
   trước khi khởi động phiên bản mới (`server` từ chối schema cũ).
 - Danh tính qua OIDC (`auth.oidc`), không dùng users file; `tokenLogin: false`.
-- TLS phía trước server; SCM phải gọi tới được `/hooks/`.
+- TLS phía trước server; SCM phải gọi tới được `/hooks/`, và cả CI nằm
+  ngoài SCM nếu nó gửi kết quả tới `/hooks/ci/<project>` (xem
+  [Workflow](workflows.md#ci-nam-ngoai-scm)).
 - Khóa `signer` nằm trên đĩa chỉ server đọc được (hoặc plugin dùng HSM).
 - Chỉ đặt `pluginTrust.publicKeys` nếu bạn cài plugin bằng resource.
 - Token, khóa và secret webhook nằm trong [secret store](#secret-store),

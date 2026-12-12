@@ -14,6 +14,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/resource"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/scm"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
 // ErrUnknownHook means no project accepts webhooks at that address.
@@ -40,15 +41,34 @@ type InboundResult struct {
 // branch), waking them (DESIGN §21); an issue event may link an identity
 // or start runs (ADR 0029).
 func (s *Service) DeliverInbound(ctx context.Context, provider, project string, ev scm.InboundEvent) (InboundResult, error) {
-	spec, err := s.projectSpec(ctx, project)
-	if errors.Is(err, resource.ErrNotFound) || (err == nil && spec.Repo.Provider != provider) {
-		return InboundResult{}, ErrUnknownHook
-	}
+	spec, err := s.hookProject(ctx, project)
 	if err != nil {
 		return InboundResult{}, err
 	}
+	if spec.Repo.Provider != provider {
+		return InboundResult{}, ErrUnknownHook
+	}
+	return s.deliver(ctx, provider, project, spec, ev)
+}
+
+// hookProject loads the project a webhook names; an unknown project is
+// ErrUnknownHook.
+func (s *Service) hookProject(ctx context.Context, project string) (api.ProjectSpec, error) {
+	spec, err := s.projectSpec(ctx, project)
+	if errors.Is(err, resource.ErrNotFound) {
+		return api.ProjectSpec{}, ErrUnknownHook
+	}
+	return spec, err
+}
+
+// deliver handles a verified event for project, once per delivery id: it
+// signals the project's running runs on ev.Branch, or handles an issue
+// event. provider names the sender in the audit record and in the
+// delivery ids it remembers.
+func (s *Service) deliver(ctx context.Context, provider, project string, spec api.ProjectSpec, ev scm.InboundEvent) (InboundResult, error) {
 	ref := "project/" + project
 	var raw []byte
+	var err error
 	if ev.Issue == nil {
 		if ev.Signal == "" || len(ev.Signal) > 128 {
 			return InboundResult{}, reject(ref, resource.ReasonInvalid, "signal", "the provider mapped the webhook to no signal name")
