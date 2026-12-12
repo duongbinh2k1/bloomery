@@ -89,6 +89,7 @@ spec:
     ci:
       type: wait
       signal: ci.pipeline.succeeded   # `bloomery demo` sends it, as a CI pipeline would
+      failOn: [ci.pipeline.failed]
       next: open-mr
     open-mr:
       type: action

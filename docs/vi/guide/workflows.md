@@ -43,7 +43,7 @@ thức, mọi tham chiếu và chính sách trước khi lưu bất cứ thứ g
 | `script` | chạy một lệnh trong sandbox (build, test, migration) | `run`, `sandbox`, `dataPlan` |
 | `gate` | tính một điều kiện CEL rồi đi tới `then` hoặc `else` | `when`, `then`, `else`, `maxVisits` |
 | `human` | chờ người thuộc một job role duyệt | `approvers`, `separationOfDuties`, `onReject`, `form` |
-| `wait` | chờ một signal (kết quả CI, sự kiện ngoài), có thể lọc bằng điều kiện | `signal`, `match`, `timeout` |
+| `wait` | chờ một signal (kết quả CI, sự kiện ngoài), có thể lọc bằng điều kiện | `signal`, `match`, `timeout`, `failOn` |
 | `foreach` | chạy `template` một lần cho mỗi phần tử, song song, rồi tích hợp các nhánh | `items`, `maxParallel`, `template`, `integrate` |
 | `action` | gọi một action chạy trên server | `action` (`scm.openMergeRequest`, `scm.comment`), `with` |
 
@@ -55,6 +55,8 @@ lại node) và `policy` (tầng chính sách Node, xem [Chính sách](policies.
 `${{ … }}` trong chuỗi và các trường `when`/`items`/`match` là CEL. Có sẵn:
 
 - `inputs.<tên>` — input của run;
+- `run.id`, `run.branch`, `run.triggeredBy` và `run.commit` — commit đầu
+  nhánh run sau lần đẩy gần nhất;
 - `nodes['<key>'].outputs`, `nodes['<key>'].artifacts` — kết quả của các
   node đã xong;
 - `feedback` — nhận xét của người duyệt sau khi từ chối, rỗng nếu không có;
@@ -109,6 +111,29 @@ bloomery run cancel <run-id>
 ```
 
 Dùng `--idempotency-key` khi script có thể gọi lại `run start`.
+
+## Chờ CI
+
+Node `wait` có thể giữ run lại cho tới khi CI của repository đã kiểm nhánh
+run:
+
+```yaml
+ci:
+  type: wait
+  signal: ci.pipeline.succeeded
+  failOn: [ci.pipeline.failed]
+  timeout: 2h
+  next: open-mr
+```
+
+SCM provider biến webhook CI thành các signal này (pipeline của GitLab,
+workflow run của GitHub Actions; xem [Vận hành](operations.md)). Kết quả CI
+chỉ được tính cho commit mà run đẩy gần nhất: kết quả của lần đẩy trước
+vẫn được lưu nhưng không bao giờ được dùng cho commit hiện tại, kể cả khi
+nó tới sau lúc node wait bắt đầu (ADR 0035). Signal trong `failOn` làm node
+thất bại ngay, không chờ tới `timeout`. Gửi
+`bloomery run signal <run-id> ci.pipeline.succeeded` không kèm payload để
+vượt qua CI bằng tay.
 
 ## Ví dụ
 

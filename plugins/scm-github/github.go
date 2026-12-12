@@ -66,10 +66,14 @@ type Config struct {
 	// WebhookSecretEnv names the variable holding the webhook secret
 	// (default GITHUB_WEBHOOK_SECRET); unset disables inbound webhooks.
 	WebhookSecretEnv string `json:"webhookSecretEnv,omitempty"`
-	// CIApp is the app whose check suites map to CI signals (default
-	// github-actions).
-	CIApp   string `json:"ciApp,omitempty"`
-	Timeout string `json:"timeout,omitempty"`
+	// CIApp is the app whose results map to CI signals (default
+	// github-actions). For GitHub Actions the commit's workflow runs are
+	// combined (ADR 0035); another app's check suites map one by one.
+	CIApp string `json:"ciApp,omitempty"`
+	// CIWorkflows names the GitHub Actions workflows whose runs count;
+	// empty counts every workflow run on the commit.
+	CIWorkflows []string `json:"ciWorkflows,omitempty"`
+	Timeout     string   `json:"timeout,omitempty"`
 }
 
 // Provider implements scm.Provider for one GitHub endpoint.
@@ -78,6 +82,8 @@ type Provider struct {
 	creds  credentials
 	secret string
 	ciApp  string
+	// ciWorkflows narrows the workflows that count; empty means all.
+	ciWorkflows []string
 }
 
 // New checks c and reads the secrets.
@@ -102,7 +108,7 @@ func newProvider(c Config, now func() time.Time) (*Provider, error) {
 		return nil, err
 	}
 	return &Provider{api: api, creds: creds, secret: os.Getenv(orDefault(c.WebhookSecretEnv, DefaultWebhookSecretEnv)),
-		ciApp: orDefault(c.CIApp, DefaultCIApp)}, nil
+		ciApp: orDefault(c.CIApp, DefaultCIApp), ciWorkflows: c.CIWorkflows}, nil
 }
 
 func newCredentials(c Config, api *client, now func() time.Time) (credentials, error) {

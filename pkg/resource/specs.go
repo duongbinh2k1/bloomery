@@ -203,6 +203,9 @@ type Node struct {
 	Signal  string `json:"signal,omitempty"`
 	Match   string `json:"match,omitempty"`
 	Timeout string `json:"timeout,omitempty" jsonschema:"description=Go duration such as 2h"`
+	// FailOn lists signals that fail the wait, such as ci.pipeline.failed
+	// (ADR 0035).
+	FailOn []string `json:"failOn,omitempty"`
 
 	// foreach
 	Items       string     `json:"items,omitempty"`

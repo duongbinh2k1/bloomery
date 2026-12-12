@@ -1,6 +1,7 @@
 package scmgithub
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -9,6 +10,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -16,10 +19,12 @@ import (
 )
 
 // VerifyInboundWebhook implements scm.Provider. X-Hub-Signature-256 must
-// be the HMAC-SHA256 of the body under the webhook secret. A completed
-// check suite of the CI app maps to ci.pipeline.succeeded or
-// ci.pipeline.failed with {ref, sha, pipelineId, status}; a merged pull
-// request maps to scm.mr.merged with {mergeRequest, sha}. A label added to
+// be the HMAC-SHA256 of the body under the webhook secret. CI results map
+// to ci.pipeline.succeeded or ci.pipeline.failed with {ref, sha,
+// pipelineId, status}: for GitHub Actions a completed workflow run decides
+// for the whole commit (ADR 0035), for another CI app a completed check
+// suite decides alone. A merged pull request maps to scm.mr.merged with
+// {mergeRequest, sha}. A label added to
 // an issue or pull request and a new comment on one map to an issue event
 // (ADR 0029). Everything else (ping included) is scm.ErrIgnoredEvent.
 func (p *Provider) VerifyInboundWebhook(r *http.Request) (scm.InboundEvent, error) {
@@ -35,7 +40,15 @@ func (p *Provider) VerifyInboundWebhook(r *http.Request) (scm.InboundEvent, erro
 	}
 	var ev scm.InboundEvent
 	switch r.Header.Get("X-GitHub-Event") {
+	case "workflow_run":
+		if p.ciApp != DefaultCIApp {
+			return scm.InboundEvent{}, scm.ErrIgnoredEvent
+		}
+		ev, err = p.workflowRunEvent(r.Context(), body)
 	case "check_suite":
+		if p.ciApp == DefaultCIApp { // one per workflow run: workflow_run decides
+			return scm.InboundEvent{}, scm.ErrIgnoredEvent
+		}
 		ev, err = checkSuiteEvent(body, p.ciApp)
 	case "pull_request":
 		ev, err = pullRequestEvent(body)
@@ -64,14 +77,89 @@ func validSignature(secret string, body []byte, header string) bool {
 	return hmac.Equal(sig, mac.Sum(nil))
 }
 
-// ciConclusions maps a check suite conclusion to a signal; conclusions not
-// listed (neutral, skipped, stale) are ignored.
+// ciConclusions maps a check suite or workflow run conclusion to a signal;
+// conclusions not listed (neutral, skipped, stale) are ignored.
 var ciConclusions = map[string]string{
 	"success":         scm.SignalPipelineSucceeded,
 	"failure":         scm.SignalPipelineFailed,
 	"timed_out":       scm.SignalPipelineFailed,
 	"cancelled":       scm.SignalPipelineFailed,
 	"action_required": scm.SignalPipelineFailed,
+	"startup_failure": scm.SignalPipelineFailed,
+}
+
+// passing conclusions let a commit's CI succeed when every run has one.
+var passing = map[string]bool{"success": true, "skipped": true, "neutral": true}
+
+type workflowRun struct {
+	ID         int64  `json:"id"`
+	Name       string `json:"name"`
+	HeadBranch string `json:"head_branch"`
+	HeadSHA    string `json:"head_sha"`
+	Status     string `json:"status"`
+	Conclusion string `json:"conclusion"`
+	HTMLURL    string `json:"html_url"`
+}
+
+type workflowRunHook struct {
+	Action      string      `json:"action"`
+	WorkflowRun workflowRun `json:"workflow_run"`
+	Repository  struct {
+		FullName string `json:"full_name"`
+	} `json:"repository"`
+}
+
+// workflowRunEvent decides the commit's CI when one of its workflow runs
+// completes (ADR 0035): a failed run fails it at once; otherwise it
+// succeeds once every counted run on the commit has completed and passed,
+// and until then the event is ignored.
+func (p *Provider) workflowRunEvent(ctx context.Context, body []byte) (scm.InboundEvent, error) {
+	var h workflowRunHook
+	if err := json.Unmarshal(body, &h); err != nil {
+		return scm.InboundEvent{}, fmt.Errorf("scm github: decode workflow_run: %w", err)
+	}
+	run := h.WorkflowRun
+	if h.Action != "completed" || run.HeadSHA == "" || !p.counts(run.Name) {
+		return scm.InboundEvent{}, scm.ErrIgnoredEvent
+	}
+	if ciConclusions[run.Conclusion] == scm.SignalPipelineFailed {
+		return ciEvent(scm.SignalPipelineFailed, run), nil
+	}
+	if !passing[run.Conclusion] {
+		return scm.InboundEvent{}, scm.ErrIgnoredEvent
+	}
+	repo, err := parseRepo(h.Repository.FullName)
+	if err != nil {
+		return scm.InboundEvent{}, err
+	}
+	var list struct {
+		WorkflowRuns []workflowRun `json:"workflow_runs"`
+	}
+	q := url.Values{"head_sha": {run.HeadSHA}, "per_page": {"100"}}
+	if err := p.call(ctx, repo, http.MethodGet, "/actions/runs", q, nil, &list); err != nil {
+		return scm.InboundEvent{}, fmt.Errorf("scm github: list workflow runs of %s: %w", run.HeadSHA, err)
+	}
+	for _, other := range list.WorkflowRuns {
+		if other.ID == run.ID || other.HeadSHA != run.HeadSHA || !p.counts(other.Name) {
+			continue
+		}
+		// Still running, or failed (its own completion reported it).
+		if other.Status != "completed" || !passing[other.Conclusion] {
+			return scm.InboundEvent{}, scm.ErrIgnoredEvent
+		}
+	}
+	return ciEvent(scm.SignalPipelineSucceeded, run), nil
+}
+
+// counts reports whether a workflow's runs decide CI.
+func (p *Provider) counts(workflow string) bool {
+	return len(p.ciWorkflows) == 0 || slices.Contains(p.ciWorkflows, workflow)
+}
+
+func ciEvent(signal string, run workflowRun) scm.InboundEvent {
+	return scm.InboundEvent{Signal: signal, Branch: run.HeadBranch, Payload: map[string]any{
+		"ref": run.HeadBranch, "sha": run.HeadSHA, "pipelineId": run.ID, "status": run.Conclusion,
+		"name": run.Name, "url": run.HTMLURL}}
 }
 
 type checkSuiteHook struct {

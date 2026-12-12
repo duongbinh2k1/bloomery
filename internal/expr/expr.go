@@ -46,7 +46,7 @@ const (
 // Vars are the values an expression is evaluated against.
 type Vars struct {
 	Inputs map[string]any
-	// Run holds id, branch, triggeredBy.
+	// Run holds id, branch, triggeredBy and commit (the run branch head, ADR 0035).
 	Run map[string]any
 	// Nodes maps a node key to {outputs, artifacts, status} of its latest visit.
 	Nodes map[string]any

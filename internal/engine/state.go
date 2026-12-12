@@ -194,18 +194,19 @@ func taskFromRow(t db.Task) (Task, error) {
 	if err != nil {
 		return Task{}, fmt.Errorf("decode task error: %w", err)
 	}
-	var outputs map[string]any
+	var res struct {
+		Outputs map[string]any `json:"outputs"`
+		Commit  string         `json:"commit"`
+		Branch  string         `json:"branch"`
+	}
 	if len(t.Result) > 0 {
-		var res struct {
-			Outputs map[string]any `json:"outputs"`
-		}
 		if err := json.Unmarshal(t.Result, &res); err != nil {
 			return Task{}, fmt.Errorf("decode task result: %w", err)
 		}
-		outputs = res.Outputs
 	}
 	return Task{ID: idString(t.ID), NodeID: idString(t.NodeID), Kind: t.Kind, Status: TaskStatus(t.Status),
-		Attempt: int(t.Attempt), Outputs: outputs, Error: terr}, nil
+		Attempt: int(t.Attempt), Outputs: res.Outputs, Error: terr,
+		Commit: res.Commit, Branch: res.Branch, FinishedAt: t.FinishedAt.Time}, nil
 }
 
 // isNoRows reports a missing row.

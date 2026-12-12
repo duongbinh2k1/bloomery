@@ -50,10 +50,19 @@ and may change between minor versions.
 - Runner setting `providerKey: {env, baseURL}`: the provider key agents use
   with the `passthrough` gateway, which DESIGN §16.1 described but the
   runner could not be given.
+- CI results for the run's own commit (ADR 0035): the engine tracks the
+  run branch's head (`run.commit`), and a `ci.*` signal for another commit
+  no longer satisfies a `wait`. New `failOn` on `wait` nodes fails the
+  node on a signal such as `ci.pipeline.failed` instead of waiting for the
+  timeout. GitHub Actions results now come from `workflow_run` events,
+  taken together per commit (`ciWorkflows` narrows them).
 
 ### Changed
 - `Pack.spec.workflows` holds inline workflows (`{name, spec}`) instead of
   file references, which nothing read (ADR 0031).
+- The `github` provider needs the **Actions: read** App permission and
+  the **Workflow runs** webhook event instead of **Check suites** when
+  GitHub Actions is the CI (ADR 0035).
 
 ### Fixed
 - The runner retries a call the server reset by restarting. connect-go

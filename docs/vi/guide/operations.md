@@ -48,13 +48,14 @@ repository trong một giờ, không làm được gì khác.
 
 1. Tạo GitHub App (cài đặt organization → Developer settings → GitHub
    Apps) với các quyền repository: **Contents** đọc và ghi, **Pull
-   requests** đọc và ghi, **Issues** đọc và ghi, **Checks** đọc. Để
+   requests** đọc và ghi, **Issues** đọc và ghi, **Actions** đọc,
+   **Checks** đọc. Để
    webhook của chính App ở
    trạng thái tắt.
 2. Tạo private key và cài App lên các repository Bloomery sẽ làm việc.
 3. Trong mỗi repository, thêm webhook (Settings → Webhooks) tới
    `https://<bloomery>/hooks/github/<project>`, content type JSON, dùng
-   chung một secret ngẫu nhiên, cho các sự kiện **Check suites**, **Pull
+   chung một secret ngẫu nhiên, cho các sự kiện **Workflow runs**, **Pull
    requests**, **Issues** và **Issue comments**. URL cho biết sự kiện thuộc project Bloomery nào.
 4. Cấu hình server và đặt secret trong môi trường của nó:
 
@@ -78,10 +79,13 @@ repository trong một giờ, không làm được gì khác.
 quyền thay cho App: `scm: {github: {}}` và `GITHUB_TOKEN`. Khi đó runner
 nhận chính token này, nên với môi trường dùng chung hãy dùng App.
 
-Check suite đã hoàn tất của GitHub Actions (`ciApp`) thành
-`ci.pipeline.succeeded` hoặc `ci.pipeline.failed`, với payload giống
-pipeline của GitLab, nên node `wait` chạy được với cả hai. Đặt `ciApp` là
-slug của app khác nếu CI khác báo check.
+Kết quả GitHub Actions thành `ci.pipeline.succeeded` hoặc
+`ci.pipeline.failed`, với payload giống pipeline của GitLab, nên node
+`wait` chạy được với cả hai. Các workflow run của một commit được xét
+chung: run hỏng đầu tiên làm commit hỏng, và commit thành công khi mọi run
+trên nó đều qua (ADR 0035). `ciWorkflows: [test, lint]` chỉ tính các
+workflow đó. Nếu CI khác báo check, đặt `ciApp` là slug của app đó và đăng
+ký webhook cho **Check suites** thay vào.
 
 ### Chạy run từ issue
 

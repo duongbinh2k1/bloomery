@@ -274,8 +274,11 @@ func (b *builder) stepWait(n Node, spec api.Node) error {
 	default:
 		return nil
 	}
+	head := b.headCommit()
 	for _, sig := range b.st.Signals {
-		if sig.Consumed || b.consumed[sig.ID] || sig.Name != spec.Signal || !b.signalMatches(n, spec, sig) {
+		failing := slices.Contains(spec.FailOn, sig.Name)
+		if sig.Consumed || b.consumed[sig.ID] || (sig.Name != spec.Signal && !failing) ||
+			!forCommit(sig, head) || !b.signalMatches(n, spec, sig) {
 			continue
 		}
 		if b.consumed == nil {
@@ -283,6 +286,10 @@ func (b *builder) stepWait(n Node, spec api.Node) error {
 		}
 		b.consumed[sig.ID] = true
 		b.d.ConsumeSignals = append(b.d.ConsumeSignals, SignalConsumption{SignalID: sig.ID, NodeID: n.ID})
+		if failing {
+			b.failNode(n, &Error{Code: ErrCodeSignalFailed, Message: signalFailure(sig)})
+			return nil
+		}
 		b.succeed(n, map[string]any{"signal": map[string]any{"name": sig.Name, "payload": orEmpty(sig.Payload)}}, false)
 		return b.next(n, spec)
 	}
@@ -295,6 +302,45 @@ func (b *builder) stepWait(n Node, spec api.Node) error {
 		b.wakeAt(deadline)
 	}
 	return nil
+}
+
+// headCommit is the run branch's head: the commit of the task that pushed
+// it last, or the base commit before any did (ADR 0035).
+func (b *builder) headCommit() string {
+	var last Task
+	for _, t := range b.st.Tasks {
+		if t.Status == TaskSucceeded && t.Commit != "" && t.Branch == b.st.Run.Branch && t.FinishedAt.After(last.FinishedAt) {
+			last = t
+		}
+	}
+	if last.Commit != "" {
+		return last.Commit
+	}
+	return b.snap.BaseCommit
+}
+
+// forCommit reports whether sig may count for a run whose head is head: a
+// CI result (a ci.* signal naming a sha) counts only for that commit, so a
+// result for an earlier push is never taken for the current one (ADR
+// 0035). Signals without a sha, such as one a person sent, always count.
+func forCommit(sig Signal, head string) bool {
+	if !strings.HasPrefix(sig.Name, "ci.") {
+		return true
+	}
+	sha, _ := sig.Payload["sha"].(string)
+	return sha == "" || head == "" || sha == head
+}
+
+// signalFailure describes a failOn signal for the node's error.
+func signalFailure(sig Signal) string {
+	msg := fmt.Sprintf("received %s", sig.Name)
+	if name, _ := sig.Payload["name"].(string); name != "" {
+		msg += fmt.Sprintf(" (%s)", name)
+	}
+	if u, _ := sig.Payload["url"].(string); u != "" {
+		msg += ": " + u
+	}
+	return msg
 }
 
 // signalMatches evaluates the wait's match. An evaluation error (such as a
@@ -529,10 +575,11 @@ func (b *builder) vars(n Node) expr.Vars {
 		item, index = b.item(n), int64(*n.ItemIndex)
 	}
 	return expr.Vars{
-		Item:      item,
-		Index:     index,
-		Inputs:    orEmpty(b.st.Run.Inputs),
-		Run:       map[string]any{"id": b.st.Run.ID, "branch": b.st.Run.Branch, "triggeredBy": b.st.Run.TriggeredBy},
+		Item:   item,
+		Index:  index,
+		Inputs: orEmpty(b.st.Run.Inputs),
+		Run: map[string]any{"id": b.st.Run.ID, "branch": b.st.Run.Branch, "triggeredBy": b.st.Run.TriggeredBy,
+			"commit": b.headCommit()},
 		Nodes:     nodes,
 		Feedback:  n.Feedback,
 		Artifacts: latestArtifact,

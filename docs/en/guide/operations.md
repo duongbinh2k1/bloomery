@@ -51,13 +51,13 @@ else.
 1. Create a GitHub App (organization settings → Developer settings →
    GitHub Apps) with these repository permissions: **Contents** read and
    write, **Pull requests** read and write, **Issues** read and write,
-   **Checks** read. Leave the
+   **Actions** read, **Checks** read. Leave the
    App's own webhook inactive.
 2. Generate a private key and install the App on the repositories
    Bloomery should work on.
 3. In each repository, add a webhook (Settings → Webhooks) to
    `https://<bloomery>/hooks/github/<project>`, content type JSON, with
-   one random secret shared by all of them, for the **Check suites**,
+   one random secret shared by all of them, for the **Workflow runs**,
    **Pull requests**, **Issues** and **Issue comments** events. The URL names the Bloomery project the
    events belong to.
 4. Configure the server and set the secrets in its environment:
@@ -83,10 +83,13 @@ permissions works instead of an App: `scm: {github: {}}` and
 `GITHUB_TOKEN`. The runner then receives that token, so prefer the App for
 anything shared.
 
-A completed check suite of GitHub Actions (`ciApp`) becomes
-`ci.pipeline.succeeded` or `ci.pipeline.failed`, with the same payload as
-GitLab pipelines, so a `wait` node works with either. Set `ciApp` to
-another app's slug if a different CI reports checks.
+GitHub Actions results become `ci.pipeline.succeeded` or
+`ci.pipeline.failed`, with the same payload as GitLab pipelines, so a
+`wait` node works with either. A commit's workflow runs are taken
+together: the first failed run fails the commit, and it succeeds once
+every run on it has passed (ADR 0035). `ciWorkflows: [test, lint]` counts
+only those workflows. If a different CI reports checks, set `ciApp` to its
+app slug and subscribe the webhook to **Check suites** instead.
 
 ### Starting runs from issues
 

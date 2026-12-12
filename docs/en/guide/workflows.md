@@ -43,7 +43,7 @@ anything; `--dry-run` shows what would change.
 | `script` | runs a command in a sandbox (build, test, migration) | `run`, `sandbox`, `dataPlan` |
 | `gate` | evaluates a CEL condition, then goes to `then` or `else` | `when`, `then`, `else`, `maxVisits` |
 | `human` | waits for approvals from a job role | `approvers`, `separationOfDuties`, `onReject`, `form` |
-| `wait` | waits for a signal (CI result, external event), optionally matching it | `signal`, `match`, `timeout` |
+| `wait` | waits for a signal (CI result, external event), optionally matching it | `signal`, `match`, `timeout`, `failOn` |
 | `foreach` | runs `template` once per item, in parallel, then integrates the branches | `items`, `maxParallel`, `template`, `integrate` |
 | `action` | calls a server-side action | `action` (`scm.openMergeRequest`, `scm.comment`), `with` |
 
@@ -55,6 +55,8 @@ it) and `policy` (the Node policy layer, see [Policies](policies.md)).
 `${{ … }}` in strings and `when`/`items`/`match` are CEL. Available:
 
 - `inputs.<name>` — the run's inputs;
+- `run.id`, `run.branch`, `run.triggeredBy`, and `run.commit` — the run
+  branch's head after the last push;
 - `nodes['<key>'].outputs`, `nodes['<key>'].artifacts` — results of
   finished nodes;
 - `feedback` — the reviewer's comment after a rejection, empty otherwise;
@@ -108,6 +110,29 @@ bloomery run cancel <run-id>
 ```
 
 Pass `--idempotency-key` when a script may retry `run start`.
+
+## Waiting for CI
+
+A `wait` node can hold the run until the repository's CI has checked the
+run branch:
+
+```yaml
+ci:
+  type: wait
+  signal: ci.pipeline.succeeded
+  failOn: [ci.pipeline.failed]
+  timeout: 2h
+  next: open-mr
+```
+
+The SCM provider turns CI webhooks into these signals (GitLab pipelines,
+GitHub Actions workflow runs; see [Operations](operations.md)). A CI result
+counts only for the commit the run last pushed: a result for an earlier
+push is kept but never taken for the current one, even when it arrives
+after the wait has started (ADR 0035). A signal in `failOn` fails the node
+at once instead of waiting for `timeout`. Sending
+`bloomery run signal <run-id> ci.pipeline.succeeded` without a payload
+overrides CI by hand.
 
 ## Example
 

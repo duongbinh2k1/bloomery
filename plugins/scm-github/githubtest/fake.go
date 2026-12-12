@@ -30,9 +30,20 @@ import (
 
 // Repo is one fake repository.
 type Repo struct {
-	Branches map[string]string // name → commit sha
-	Pulls    []*Pull
-	Issues   []*Issue
+	Branches     map[string]string // name → commit sha
+	Pulls        []*Pull
+	Issues       []*Issue
+	WorkflowRuns []WorkflowRun
+}
+
+// WorkflowRun is a GitHub Actions workflow run on a commit.
+type WorkflowRun struct {
+	ID         int64
+	Name       string
+	HeadSHA    string
+	HeadBranch string
+	Status     string // queued, in_progress, completed
+	Conclusion string // success, failure, ... once completed
 }
 
 // Issue is a fake issue. Issues and pull requests share one numbering, as
@@ -93,6 +104,7 @@ func New(static string) *Server {
 	mux.HandleFunc("GET /repos/{owner}/{repo}/pulls", s.listPulls)
 	mux.HandleFunc("POST /repos/{owner}/{repo}/pulls", s.createPull)
 	mux.HandleFunc("POST /repos/{owner}/{repo}/issues/{number}/comments", s.comment)
+	mux.HandleFunc("GET /repos/{owner}/{repo}/actions/runs", s.listWorkflowRuns)
 	mux.HandleFunc("GET /repos/{owner}/{repo}/installation", s.installation)
 	mux.HandleFunc("POST /app/installations/{id}/access_tokens", s.accessToken)
 	s.Server = httptest.NewServer(mux)
@@ -131,6 +143,21 @@ func (s *Server) AddIssue(path, title string) int {
 	n := r.next()
 	r.Issues = append(r.Issues, &Issue{Number: n, Title: title})
 	return n
+}
+
+// SetWorkflowRun adds a workflow run to a repository ("owner/name"), or
+// replaces the one with the same id.
+func (s *Server) SetWorkflowRun(path string, run WorkflowRun) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r := s.repos[path]
+	for i, w := range r.WorkflowRuns {
+		if w.ID == run.ID {
+			r.WorkflowRuns[i] = run
+			return
+		}
+	}
+	r.WorkflowRuns = append(r.WorkflowRuns, run)
 }
 
 // SetClock replaces the fake's clock (token expiry, JWT checks).
@@ -186,6 +213,7 @@ const (
 	needContentsRead = "contents:read"
 	needPullsWrite   = "pull_requests:write"
 	needIssuesWrite  = "issues:write"
+	needActionsRead  = "actions:read"
 )
 
 // authorize checks the bearer token may do need on repo and returns the
@@ -279,6 +307,30 @@ func (s *Server) listPulls(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// listWorkflowRuns filters by head_sha, as GitHub does.
+func (s *Server) listWorkflowRuns(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	repo, ok := s.authorize(w, r, needActionsRead)
+	if !ok {
+		return
+	}
+	sha := r.URL.Query().Get("head_sha")
+	runs := []map[string]any{}
+	for _, run := range repo.WorkflowRuns {
+		if sha == "" || run.HeadSHA == sha {
+			var conclusion any
+			if run.Conclusion != "" {
+				conclusion = run.Conclusion
+			}
+			runs = append(runs, map[string]any{"id": run.ID, "name": run.Name, "head_sha": run.HeadSHA,
+				"head_branch": run.HeadBranch, "status": run.Status, "conclusion": conclusion,
+				"html_url": fmt.Sprintf("%s/%s/actions/runs/%d", s.URL, r.PathValue("owner")+"/"+r.PathValue("repo"), run.ID)})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"total_count": len(runs), "workflow_runs": runs})
 }
 
 func (s *Server) createPull(w http.ResponseWriter, r *http.Request) {

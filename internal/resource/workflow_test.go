@@ -151,6 +151,23 @@ func TestValidateWorkflowRejects(t *testing.T) {
 			want:   `spec.nodes.wait-ci.timeout: must be a positive duration such as 2h, got "2 hours"`,
 		},
 		{
+			name: "failOn repeats the awaited signal",
+			mutate: func(s *api.WorkflowSpec) {
+				setNode(s, "wait-ci", func(n *api.Node) { n.FailOn = []string{"ci.pipeline.failed", n.Signal} })
+			},
+			want: `spec.nodes.wait-ci.failOn[1]: "ci.pipeline.succeeded" is the signal the node waits for`,
+		},
+		{
+			name:   "failOn lists a signal twice",
+			mutate: func(s *api.WorkflowSpec) { setNode(s, "wait-ci", func(n *api.Node) { n.FailOn = []string{"x", "x"} }) },
+			want:   `spec.nodes.wait-ci.failOn[1]: "x" is listed twice`,
+		},
+		{
+			name:   "failOn only on a wait",
+			mutate: func(s *api.WorkflowSpec) { setNode(s, "design", func(n *api.Node) { n.FailOn = []string{"x"} }) },
+			want:   "spec.nodes.design.failOn:",
+		},
+		{
 			name: "action argument template",
 			mutate: func(s *api.WorkflowSpec) {
 				setNode(s, "open-mr", func(n *api.Node) { n.With = map[string]any{"title": "${{ nope }}"} })

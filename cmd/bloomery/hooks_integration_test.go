@@ -44,7 +44,7 @@ metadata: {name: deploy, scope: project/shop}
 spec:
   start: deployed
   nodes:
-    deployed: {type: wait, signal: ci.pipeline.succeeded, match: "signal.payload.sha == '__PROD__'"}
+    deployed: {type: wait, signal: ci.pipeline.succeeded, failOn: [ci.pipeline.failed]}
 `
 
 // DESIGN §21: POST /hooks/<provider>/<project> → the gitlab provider checks
@@ -55,11 +55,11 @@ func TestInboundHookSignalsRuns(t *testing.T) {
 	t.Setenv("HOOKS_GITLAB_SECRET", "hook-secret")
 	fake := gitlabtest.New("glpat-test")
 	t.Cleanup(fake.Close)
-	fake.AddProject("acme/shop", map[string]string{"main": strings.Repeat("a", 40)})
-	prodSHA, stagingSHA := strings.Repeat("c", 40), strings.Repeat("d", 40)
+	prodSHA := strings.Repeat("a", 40)
+	fake.AddProject("acme/shop", map[string]string{"main": prodSHA})
 	dir := t.TempDir()
 	fixtures := filepath.Join(dir, "shop.yaml")
-	yaml := strings.NewReplacer("__PROVIDER__", "gitlab", "__REPO__", fake.URL+"/acme/shop.git", "__PROD__", prodSHA).Replace(hookFixtures)
+	yaml := strings.NewReplacer("__PROVIDER__", "gitlab", "__REPO__", fake.URL+"/acme/shop.git").Replace(hookFixtures)
 	require.NoError(t, os.WriteFile(fixtures, []byte(yaml), 0o600))
 
 	url, _ := startServerWith(t, func(sc *serveConfig) {
@@ -107,33 +107,45 @@ func TestInboundHookSignalsRuns(t *testing.T) {
 	require.Equal(t, http.StatusAccepted, post("/hooks/gitlab/shop", "hook-secret", "Push Hook", `{}`), "other events are ignored")
 	require.Equal(t, http.StatusAccepted, post("/hooks/gitlab/shop", "hook-secret", ph, pipeline(started.Branch, prodSHA, "running")), "unfinished pipelines are ignored")
 	require.Equal(t, http.StatusAccepted, post("/hooks/gitlab/shop", "hook-secret", ph, pipeline("other", prodSHA, "success")), "another branch: accepted, no run")
-	code, body := postWith("/hooks/gitlab/shop", "hook-secret", ph, "uuid-1", pipeline(started.Branch, stagingSHA, "success"))
+	code, body := postWith("/hooks/gitlab/shop", "hook-secret", ph, "uuid-1", prod)
 	require.Equal(t, http.StatusAccepted, code)
 	require.Contains(t, body, `"signals":["`, "delivered to the run")
-	code, body = postWith("/hooks/gitlab/shop", "hook-secret", ph, "uuid-1", pipeline(started.Branch, stagingSHA, "success"))
+	code, body = postWith("/hooks/gitlab/shop", "hook-secret", ph, "uuid-1", prod)
 	require.Equal(t, http.StatusAccepted, code)
 	require.JSONEq(t, `{"duplicate":true}`, body, "a replayed delivery id is ignored")
-	time.Sleep(300 * time.Millisecond)
-	require.Contains(t, mustCLI(t, "run", "get", started.ID), "waiting_signal", "another sha does not match the wait node")
-	require.Equal(t, http.StatusAccepted, post("/hooks/gitlab/shop", "hook-secret", ph, prod))
 	require.Eventually(t, func() bool {
 		return strings.Contains(mustCLI(t, "run", "get", started.ID), "SUCCEEDED")
-	}, 20*time.Second, 50*time.Millisecond, "the matching pipeline completes the run")
+	}, 20*time.Second, 50*time.Millisecond, "the pipeline completes the run")
+
+	var failing struct {
+		ID     string `json:"id"`
+		Branch string `json:"branch"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(mustCLI(t, "run", "start", "--project", "shop", "--workflow", "deploy", "-o", "json")), &failing))
+	require.Eventually(t, func() bool {
+		return strings.Contains(mustCLI(t, "run", "get", failing.ID), "waiting_signal")
+	}, 20*time.Second, 50*time.Millisecond)
+	require.Equal(t, http.StatusAccepted, post("/hooks/gitlab/shop", "hook-secret", ph, pipeline(failing.Branch, prodSHA, "failed")))
+	require.Eventually(t, func() bool {
+		out := mustCLI(t, "run", "get", failing.ID)
+		return strings.Contains(out, "FAILED") && strings.Contains(out, "received ci.pipeline.failed")
+	}, 20*time.Second, 50*time.Millisecond, "failOn: a failed pipeline fails the wait at once")
 }
 
-// ADR 0028: the github provider checks X-Hub-Signature-256 and maps a
-// completed check suite of GitHub Actions to the same signal and payload
-// keys as GitLab, so the same workflow waits on either SCM.
+// ADR 0028, 0035: the github provider checks X-Hub-Signature-256 and maps
+// the commit's GitHub Actions workflow runs, taken together, to the same
+// signal and payload keys as GitLab, so the same workflow waits on either
+// SCM.
 func TestInboundGitHubHookSignalsRuns(t *testing.T) {
 	const secret = "gh-hook-secret"
 	t.Setenv("HOOKS_GITHUB_TOKEN", "ghp_test")
 	t.Setenv("HOOKS_GITHUB_SECRET", secret)
 	fake := githubtest.New("ghp_test")
 	t.Cleanup(fake.Close)
-	fake.AddRepo("acme/shop", map[string]string{"main": strings.Repeat("a", 40)})
-	prodSHA := strings.Repeat("c", 40)
+	prodSHA := strings.Repeat("a", 40)
+	fake.AddRepo("acme/shop", map[string]string{"main": prodSHA})
 	fixtures := filepath.Join(t.TempDir(), "shop.yaml")
-	yaml := strings.NewReplacer("__PROVIDER__", "github", "__REPO__", "https://github.com/acme/shop.git", "__PROD__", prodSHA).Replace(hookFixtures)
+	yaml := strings.NewReplacer("__PROVIDER__", "github", "__REPO__", "https://github.com/acme/shop.git").Replace(hookFixtures)
 	require.NoError(t, os.WriteFile(fixtures, []byte(yaml), 0o600))
 
 	url, _ := startServerWith(t, func(sc *serveConfig) {
@@ -163,14 +175,26 @@ func TestInboundGitHubHookSignalsRuns(t *testing.T) {
 		_ = resp.Body.Close()
 		return resp.StatusCode
 	}
-	suite := fmt.Sprintf(`{"action":"completed","check_suite":{"id":9,"head_branch":%q,"head_sha":%q,"conclusion":"success","app":{"slug":"github-actions"}}}`,
-		started.Branch, prodSHA)
-	require.Equal(t, http.StatusUnauthorized, post("wrong", "check_suite", "d-0", suite), "a bad signature is rejected")
+	set := func(id int64, name, status, conclusion string) {
+		fake.SetWorkflowRun("acme/shop", githubtest.WorkflowRun{ID: id, Name: name, HeadSHA: prodSHA, HeadBranch: started.Branch,
+			Status: status, Conclusion: conclusion})
+	}
+	completed := func(id int64, name string) string {
+		return fmt.Sprintf(`{"action":"completed","workflow_run":{"id":%d,"name":%q,"head_branch":%q,"head_sha":%q,"status":"completed",`+
+			`"conclusion":"success"},"repository":{"full_name":"acme/shop"}}`, id, name, started.Branch, prodSHA)
+	}
+	set(1, "test", "completed", "success")
+	set(2, "lint", "in_progress", "")
+	require.Equal(t, http.StatusUnauthorized, post("wrong", "workflow_run", "d-0", completed(1, "test")), "a bad signature is rejected")
 	require.Equal(t, http.StatusAccepted, post(secret, "ping", "d-1", `{"zen":"hi"}`), "ping is acknowledged")
-	require.Equal(t, http.StatusAccepted, post(secret, "check_suite", "d-2", suite))
+	require.Equal(t, http.StatusAccepted, post(secret, "workflow_run", "d-2", completed(1, "test")))
+	time.Sleep(300 * time.Millisecond)
+	require.Contains(t, mustCLI(t, "run", "get", started.ID), "waiting_signal", "lint is still running on the commit")
+	set(2, "lint", "completed", "success")
+	require.Equal(t, http.StatusAccepted, post(secret, "workflow_run", "d-3", completed(2, "lint")))
 	require.Eventually(t, func() bool {
 		return strings.Contains(mustCLI(t, "run", "get", started.ID), "SUCCEEDED")
-	}, 20*time.Second, 50*time.Millisecond, "the check suite completes the run")
+	}, 20*time.Second, 50*time.Millisecond, "every workflow run on the commit passed")
 }
 
 const triageWorkflow = `
@@ -200,7 +224,7 @@ func TestGitHubIssueTriggersStartRuns(t *testing.T) {
 	fake.AddRepo("acme/shop", map[string]string{"main": strings.Repeat("a", 40)})
 	issue := fake.AddIssue("acme/shop", "Add search")
 	fixtures := filepath.Join(t.TempDir(), "shop.yaml")
-	yaml := strings.NewReplacer("__PROVIDER__", "github", "__REPO__", "https://github.com/acme/shop.git", "__PROD__", "x").Replace(hookFixtures + triageWorkflow)
+	yaml := strings.NewReplacer("__PROVIDER__", "github", "__REPO__", "https://github.com/acme/shop.git").Replace(hookFixtures + triageWorkflow)
 	require.NoError(t, os.WriteFile(fixtures, []byte(yaml), 0o600))
 	url, _ := startServerWith(t, func(sc *serveConfig) {
 		sc.SCM = map[string]map[string]any{"local": {}, "github": {"apiURL": fake.URL, "tokenEnv": "HOOKS_GITHUB_TOKEN", "webhookSecretEnv": "HOOKS_GITHUB_SECRET"}}

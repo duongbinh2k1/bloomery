@@ -85,10 +85,13 @@ const (
 
 // Error codes recorded on failed nodes and runs.
 const (
-	ErrCodeMaxVisits    = "max_visits_exceeded"
-	ErrCodeMaxRejects   = "max_rejects_exceeded"
-	ErrCodeRejected     = "rejected"
-	ErrCodeTimeout      = "timeout"
+	ErrCodeMaxVisits  = "max_visits_exceeded"
+	ErrCodeMaxRejects = "max_rejects_exceeded"
+	ErrCodeRejected   = "rejected"
+	ErrCodeTimeout    = "timeout"
+	// ErrCodeSignalFailed marks a wait that received one of its failOn
+	// signals (ADR 0035).
+	ErrCodeSignalFailed = "signal_failed"
 	ErrCodeExpression   = "expression_error"
 	ErrCodeTaskFailed   = "task_failed"
 	ErrCodeNodeFailed   = "node_failed"
@@ -219,6 +222,10 @@ type Task struct {
 	// Outputs are the node outputs reported by a succeeded task.
 	Outputs map[string]any
 	Error   *Error
+	// Commit is the head of Branch after the task pushed (ADR 0035).
+	Commit     string
+	Branch     string
+	FinishedAt time.Time
 }
 
 // Approval is one person's decision on a human node.

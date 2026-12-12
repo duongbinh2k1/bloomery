@@ -160,7 +160,7 @@ spec:
     wait-ci:
       type: wait
       signal: ci.pipeline.succeeded
-      match: "signal.payload.ref == run.branch"
+      failOn: [ci.pipeline.failed]  # results count only for the run branch's head (ADR 0035)
       timeout: 2h
       next: open-mr
 

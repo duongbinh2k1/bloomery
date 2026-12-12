@@ -256,7 +256,7 @@ var nodeFields = map[string][]string{
 	api.NodeScript:  {"run", "sandbox", "dataPlan", "produces", "outputsSchema"},
 	api.NodeGate:    {"when", "then", "else", "maxVisits"},
 	api.NodeHuman:   {"approvers", "separationOfDuties", "onReject", "form"},
-	api.NodeWait:    {"signal", "match", "timeout"},
+	api.NodeWait:    {"signal", "match", "timeout", "failOn"},
 	api.NodeForeach: {"items", "maxParallel", "integrate", "template"},
 	api.NodeAction:  {"action", "with"},
 }
@@ -272,7 +272,7 @@ func setFields(n api.Node) []string {
 		{"when", n.When != ""}, {"then", n.Then != ""}, {"else", n.Else != ""}, {"maxVisits", n.MaxVisits != 0},
 		{"approvers", n.Approvers != nil}, {"separationOfDuties", n.SeparationOfDuties},
 		{"onReject", n.OnReject != nil}, {"form", n.Form != nil},
-		{"signal", n.Signal != ""}, {"match", n.Match != ""}, {"timeout", n.Timeout != ""},
+		{"signal", n.Signal != ""}, {"match", n.Match != ""}, {"timeout", n.Timeout != ""}, {"failOn", len(n.FailOn) > 0},
 		{"items", n.Items != ""}, {"maxParallel", n.MaxParallel != 0}, {"integrate", n.Integrate != nil},
 		{"template", n.Template != nil}, {"action", n.Action != ""}, {"with", n.With != nil},
 	}
@@ -330,6 +330,16 @@ func (v *wfValidator) checkNode(path string, n api.Node, env *expr.Env) {
 		if n.Timeout != "" {
 			if d, err := time.ParseDuration(n.Timeout); err != nil || d <= 0 {
 				v.addf(path+".timeout", "must be a positive duration such as 2h, got %q", n.Timeout)
+			}
+		}
+		for i, name := range n.FailOn {
+			switch {
+			case name == "":
+				v.addf(fmt.Sprintf("%s.failOn[%d]", path, i), "must name a signal")
+			case name == n.Signal:
+				v.addf(fmt.Sprintf("%s.failOn[%d]", path, i), "%q is the signal the node waits for", name)
+			case slices.Contains(n.FailOn[:i], name):
+				v.addf(fmt.Sprintf("%s.failOn[%d]", path, i), "%q is listed twice", name)
 			}
 		}
 	case api.NodeForeach:

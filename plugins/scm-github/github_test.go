@@ -4,6 +4,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -40,6 +41,7 @@ func appProvider(t *testing.T) (*Provider, *githubtest.Server) {
 	t.Helper()
 	key, pub := githubtest.AppKey()
 	t.Setenv("T_GITHUB_APP_KEY", key)
+	t.Setenv("GITHUB_WEBHOOK_SECRET", testSecret)
 	fake := githubtest.New("") // no static token: everything goes through the App
 	t.Cleanup(fake.Close)
 	fake.EnableApp(testApp, pub)
@@ -155,7 +157,8 @@ func TestAppModeTokens(t *testing.T) {
 	grants := fake.Grants()
 	require.Len(t, grants, 1, "the provider's API token is cached")
 	require.Equal(t, []string{testRepo}, grants[0].Repositories, "limited to the repository even though the App has more")
-	require.Equal(t, map[string]string{"contents": "read", "pull_requests": "write", "issues": "write"}, grants[0].Permissions)
+	require.Equal(t, map[string]string{"contents": "read", "pull_requests": "write", "issues": "write", "actions": "read"},
+		grants[0].Permissions)
 
 	push, err := p.IssueToken(ctx, ref(fake), scm.TokenScope{PushPrefix: "bloomery/run-1"})
 	require.NoError(t, err)
@@ -213,6 +216,7 @@ func sign(body string) string {
 
 func TestVerifyInboundWebhook(t *testing.T) {
 	p, _ := tokenProvider(t)
+	p.ciApp = "circleci-checks" // check suites decide alone for CI apps other than GitHub Actions
 	hook := func(sig, event, body string) (scm.InboundEvent, error) {
 		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/hooks/github/x", strings.NewReader(body))
 		r.Header.Set("X-Hub-Signature-256", sig)
@@ -224,28 +228,32 @@ func TestVerifyInboundWebhook(t *testing.T) {
 		return `{"action":"completed","check_suite":{"id":42,"head_branch":"bloomery/run-1","head_sha":"abc","conclusion":"` +
 			conclusion + `","app":{"slug":"` + app + `"}}}`
 	}
-	body := suite("github-actions", "success")
+	body := suite("circleci-checks", "success")
 	ev, err := hook(sign(body), "check_suite", body)
 	require.NoError(t, err)
 	require.Equal(t, scm.InboundEvent{Signal: scm.SignalPipelineSucceeded, Branch: "bloomery/run-1", DeliveryID: "d-1",
 		Payload: map[string]any{"ref": "bloomery/run-1", "sha": "abc", "pipelineId": int64(42), "status": "success"}}, ev,
 		"the same payload keys as GitLab")
 	for _, c := range []string{"failure", "timed_out", "cancelled", "action_required"} {
-		body := suite("github-actions", c)
+		body := suite("circleci-checks", c)
 		ev, err := hook(sign(body), "check_suite", body)
 		require.NoError(t, err, c)
 		require.Equal(t, scm.SignalPipelineFailed, ev.Signal, c)
 	}
 	for name, body := range map[string]string{
-		"neutral":   suite("github-actions", "neutral"),
-		"other app": suite("dependabot", "success"),
-		"requested": `{"action":"requested","check_suite":{"conclusion":"success","app":{"slug":"github-actions"}}}`,
-		"open PR":   `{"action":"opened","pull_request":{"number":3}}`,
-		"closed":    `{"action":"closed","pull_request":{"number":3,"merged":false}}`,
+		"neutral":                 suite("circleci-checks", "neutral"),
+		"other app":               suite("dependabot", "success"),
+		"requested":               `{"action":"requested","check_suite":{"conclusion":"success","app":{"slug":"circleci-checks"}}}`,
+		"workflow run of Actions": `{"action":"completed","workflow_run":{"id":1,"head_sha":"abc","conclusion":"success"}}`,
+		"open PR":                 `{"action":"opened","pull_request":{"number":3}}`,
+		"closed":                  `{"action":"closed","pull_request":{"number":3,"merged":false}}`,
 	} {
 		event := "check_suite"
 		if strings.Contains(body, "pull_request") {
 			event = "pull_request"
+		}
+		if strings.Contains(body, "workflow_run") {
+			event = "workflow_run"
 		}
 		_, err := hook(sign(body), event, body)
 		require.ErrorIs(t, err, scm.ErrIgnoredEvent, name)
@@ -332,4 +340,83 @@ func TestRealGitHub(t *testing.T) {
 	require.Len(t, head, 40)
 	_, err = p.GetBranchHead(t.Context(), r, "bloomery-no-such-branch")
 	require.ErrorIs(t, err, scm.ErrBranchNotFound)
+}
+
+// ADR 0035: with GitHub Actions, the commit's workflow runs decide CI
+// together.
+func TestWorkflowRunEvents(t *testing.T) {
+	p, fake := tokenProvider(t)
+	hook := func(event, body string) (scm.InboundEvent, error) {
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/hooks/github/x", strings.NewReader(body))
+		r.Header.Set("X-Hub-Signature-256", sign(body))
+		r.Header.Set("X-GitHub-Event", event)
+		r.Header.Set("X-GitHub-Delivery", "d-7")
+		return p.VerifyInboundWebhook(r)
+	}
+	set := func(id int64, name, status, conclusion string) {
+		fake.SetWorkflowRun(testRepo, githubtest.WorkflowRun{ID: id, Name: name, HeadSHA: "abc", HeadBranch: "bloomery/run-1",
+			Status: status, Conclusion: conclusion})
+	}
+	done := func(id int64, name, conclusion string) string {
+		return fmt.Sprintf(`{"action":"completed","workflow_run":{"id":%d,"name":%q,"head_branch":"bloomery/run-1","head_sha":"abc",`+
+			`"status":"completed","conclusion":%q,"html_url":"https://github.com/acme/app/actions/runs/%d"},"repository":{"full_name":%q}}`,
+			id, name, conclusion, id, testRepo)
+	}
+	set(1, "test", "completed", "success")
+	set(2, "lint", "in_progress", "")
+	set(3, "other-commit", "in_progress", "")
+	fake.SetWorkflowRun(testRepo, githubtest.WorkflowRun{ID: 3, Name: "test", HeadSHA: "old", Status: "in_progress"})
+
+	_, err := hook("workflow_run", done(1, "test", "success"))
+	require.ErrorIs(t, err, scm.ErrIgnoredEvent, "lint is still running on the commit")
+
+	set(2, "lint", "completed", "skipped")
+	ev, err := hook("workflow_run", done(2, "lint", "skipped"))
+	require.NoError(t, err)
+	require.Equal(t, scm.InboundEvent{Signal: scm.SignalPipelineSucceeded, Branch: "bloomery/run-1", DeliveryID: "d-7",
+		Payload: map[string]any{"ref": "bloomery/run-1", "sha": "abc", "pipelineId": int64(2), "status": "skipped",
+			"name": "lint", "url": "https://github.com/acme/app/actions/runs/2"}}, ev,
+		"every run on the commit has passed; runs on other commits do not count")
+
+	set(4, "deploy-preview", "completed", "failure")
+	ev, err = hook("workflow_run", done(4, "deploy-preview", "failure"))
+	require.NoError(t, err)
+	require.Equal(t, scm.SignalPipelineFailed, ev.Signal, "a failed run fails the commit at once")
+	require.Equal(t, "deploy-preview", ev.Payload["name"])
+	_, err = hook("workflow_run", done(1, "test", "success"))
+	require.ErrorIs(t, err, scm.ErrIgnoredEvent, "a failure on the commit was already reported")
+
+	p.ciWorkflows = []string{"test", "lint"}
+	ev, err = hook("workflow_run", done(1, "test", "success"))
+	require.NoError(t, err)
+	require.Equal(t, scm.SignalPipelineSucceeded, ev.Signal, "ciWorkflows: deploy-preview does not count")
+	_, err = hook("workflow_run", done(4, "deploy-preview", "failure"))
+	require.ErrorIs(t, err, scm.ErrIgnoredEvent)
+
+	for name, body := range map[string]string{
+		"requested":   `{"action":"requested","workflow_run":{"id":1,"name":"test","head_sha":"abc"}}`,
+		"in progress": `{"action":"in_progress","workflow_run":{"id":1,"name":"test","head_sha":"abc"}}`,
+		"check suite": `{"action":"completed","check_suite":{"id":42,"conclusion":"success","app":{"slug":"github-actions"}}}`,
+	} {
+		event := "workflow_run"
+		if strings.Contains(body, "check_suite") {
+			event = "check_suite"
+		}
+		_, err := hook(event, body)
+		require.ErrorIs(t, err, scm.ErrIgnoredEvent, name)
+	}
+}
+
+func TestWorkflowRunsNeedActionsRead(t *testing.T) {
+	p, fake := appProvider(t)
+	fake.SetWorkflowRun(testRepo, githubtest.WorkflowRun{ID: 1, Name: "test", HeadSHA: "abc", Status: "completed", Conclusion: "success"})
+	body := fmt.Sprintf(`{"action":"completed","workflow_run":{"id":1,"name":"test","head_branch":"b","head_sha":"abc","conclusion":"success"},`+
+		`"repository":{"full_name":%q}}`, testRepo)
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/hooks/github/x", strings.NewReader(body))
+	r.Header.Set("X-Hub-Signature-256", sign(body))
+	r.Header.Set("X-GitHub-Event", "workflow_run")
+	ev, err := p.VerifyInboundWebhook(r)
+	require.NoError(t, err)
+	require.Equal(t, scm.SignalPipelineSucceeded, ev.Signal)
+	require.Equal(t, "read", fake.Grants()[0].Permissions["actions"])
 }
