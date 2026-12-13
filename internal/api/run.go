@@ -238,6 +238,12 @@ func toRunRow(r db.Run) *bloomeryv1.Run {
 		TriggeredBy: r.TriggeredBy, Branch: r.Branch, CreatedAt: timestamppb.New(r.CreatedAt.Time),
 		CancelRequested: r.CancelRequestedBy.Valid,
 	}
+	if f, err := r.CostUsd.Float64Value(); err == nil && f.Valid {
+		out.CostUsd = f.Float64
+	}
+	if f, err := r.BudgetUsd.Float64Value(); err == nil && f.Valid {
+		out.BudgetUsd = &f.Float64
+	}
 	if r.ParentRunID.Valid {
 		out.ParentRunId, out.ParentNodeId = audit.UUIDString(r.ParentRunID), audit.UUIDString(r.ParentNodeID)
 	}
@@ -270,7 +276,6 @@ func toRunRow(r db.Run) *bloomeryv1.Run {
 
 func toRun(v runs.View) *bloomeryv1.Run {
 	out := toRunRow(v.Row)
-	out.CostUsd, out.BudgetUsd = v.State.Run.CostUSD, v.State.Run.BudgetUSD
 	latest := map[string]engine.Task{} // tasks are in creation order
 	changes := map[string]*bloomeryv1.ChangeSet{}
 	for _, t := range v.State.Tasks {

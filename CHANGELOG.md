@@ -329,6 +329,8 @@ and may change between minor versions.
   GitHub Actions is the CI (ADR 0035).
 
 ### Fixed
+- The runs list (UI and `ListRuns`) shows each run's cost and budget; it
+  showed $0.00 while the run page had the real figure.
 - Checks no longer leak into commits (ADR 0065): files a verify check adds
   or changes in the agent's work tree (`__pycache__`, coverage, build
   output) are put back before the commit.
