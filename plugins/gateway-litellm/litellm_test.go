@@ -96,3 +96,46 @@ func TestErrorsAreReported(t *testing.T) {
 	f.FailNext = 1
 	require.ErrorContains(t, g.RevokeKey(t.Context(), "x"), "HTTP 500")
 }
+
+// TestUsageCountsSpendRecordedAfterRevoke is the race of ADR 0066: LiteLLM
+// records spend in batches, so spend can land after the key is deleted.
+func TestUsageCountsSpendRecordedAfterRevoke(t *testing.T) {
+	f := litellmtest.New("m")
+	t.Cleanup(f.Close)
+	t.Setenv("LLM_KEY", "m")
+	g, err := New(t.Context(), Config{URL: f.URL, MasterKeyEnv: "LLM_KEY"}, plugin.Host{})
+	require.NoError(t, err)
+	k, err := g.IssueKey(t.Context(), gateway.KeyRequest{TaskID: "t"})
+	require.NoError(t, err)
+	require.True(t, f.AddSpend(k.Value, 0.25))
+	f.HoldSpend = true
+	require.True(t, f.AddSpend(k.Value, 0.5))
+
+	u, err := g.Usage(t.Context(), k.ID)
+	require.NoError(t, err)
+	require.InDelta(t, 0.25, u.SpendUSD, 1e-9, "held spend is not recorded yet")
+	require.NoError(t, g.RevokeKey(t.Context(), k.ID))
+	f.Flush()
+
+	u, err = g.Usage(t.Context(), k.ID)
+	require.NoError(t, err)
+	require.InDelta(t, 0.75, u.SpendUSD, 1e-9, "spend recorded after the delete counts")
+	require.Equal(t, int64(20), u.InputTokens)
+	require.Equal(t, int64(10), u.OutputTokens)
+}
+
+func TestUsageDelay(t *testing.T) {
+	f := litellmtest.New("m")
+	t.Cleanup(f.Close)
+	t.Setenv("LLM_KEY", "m")
+	g, err := New(t.Context(), Config{URL: f.URL, MasterKeyEnv: "LLM_KEY"}, plugin.Host{})
+	require.NoError(t, err)
+	require.Equal(t, DefaultUsageDelay, g.Info().UsageDelay)
+	g, err = New(t.Context(), Config{URL: f.URL, MasterKeyEnv: "LLM_KEY", UsageDelay: "5m"}, plugin.Host{})
+	require.NoError(t, err)
+	require.Equal(t, 5*time.Minute, g.Info().UsageDelay)
+	for _, bad := range []string{"soon", "-1s"} {
+		_, err = New(t.Context(), Config{URL: f.URL, MasterKeyEnv: "LLM_KEY", UsageDelay: bad}, plugin.Host{})
+		require.ErrorContains(t, err, "usageDelay", bad)
+	}
+}

@@ -41,7 +41,7 @@ func (s *gatewayServer) Info(context.Context, *pb.Empty) (*pb.GatewayInfo, error
 		return nil, err
 	}
 	i := g.Info()
-	return &pb.GatewayInfo{Name: i.Name, AuthoritativeUsage: i.AuthoritativeUsage}, nil
+	return &pb.GatewayInfo{Name: i.Name, AuthoritativeUsage: i.AuthoritativeUsage, UsageDelayMs: i.UsageDelay.Milliseconds()}, nil
 }
 
 func (s *gatewayServer) IssueKey(ctx context.Context, req *pb.IssueKeyRequest) (*pb.GatewayKey, error) {
@@ -94,7 +94,8 @@ func (c *gatewayClient) init(ctx context.Context, cfg []byte) error {
 	if err != nil {
 		return fromStatus(err)
 	}
-	c.info = gateway.Info{Name: i.GetName(), AuthoritativeUsage: i.GetAuthoritativeUsage()}
+	c.info = gateway.Info{Name: i.GetName(), AuthoritativeUsage: i.GetAuthoritativeUsage(),
+		UsageDelay: time.Duration(i.GetUsageDelayMs()) * time.Millisecond}
 	return nil
 }
 

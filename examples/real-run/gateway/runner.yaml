@@ -1,0 +1,30 @@
+# Runner for the real-run example behind LiteLLM: as ../runner.yaml, but
+# with no provider key. Each lease carries a LiteLLM virtual key capped at
+# the task's budget, and the sandbox reaches the proxy, nothing else.
+# Paths are relative to the repository root; run from there.
+server: "http://127.0.0.1:8080"
+name: real-run-gw
+joinTokenFile: .bloomery/real-run/gw/join-token
+credentialFile: .bloomery/real-run/gw/runner/credential
+keyFile: .bloomery/real-run/gw/runner/runner.key
+workDir: .bloomery/real-run/gw/runner/work
+cacheDir: .bloomery/real-run/gw/runner/cache
+capacity: 1
+sandbox:
+  plugin: docker
+  config:
+    defaultImage: localhost/bloomery-agent:dev
+    # A linux build of bloomery runs the egress proxy sidecar (ADR 0016):
+    #   GOOS=linux CGO_ENABLED=0 go build -o .bloomery/real-run/bloomery-linux ./cmd/bloomery
+    egressProxyBinary: .bloomery/real-run/bloomery-linux
+    egressImage: docker.io/library/busybox:1.37
+harnesses: [claude-code]
+harnessConfig:
+  claude-code:
+    env:
+      # Claude Code's background calls use these names; DeepSeek serves
+      # them all with deepseek-flash.
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: deepseek-flash
+      ANTHROPIC_DEFAULT_SONNET_MODEL: deepseek-flash
+      ANTHROPIC_DEFAULT_OPUS_MODEL: deepseek-flash
+      CLAUDE_CODE_SUBAGENT_MODEL: deepseek-flash

@@ -32,6 +32,16 @@ const DefaultMasterKeyEnv = "LITELLM_MASTER_KEY"
 
 const defaultTimeout = 15 * time.Second
 
+// DefaultUsageDelay is Config.UsageDelay's default (ADR 0066).
+const DefaultUsageDelay = 2 * time.Minute
+
+// maxBody bounds an admin answer; maxSpendLogsBody a key's spend logs,
+// one entry per model call.
+const (
+	maxBody          = 1 << 20
+	maxSpendLogsBody = 64 << 20
+)
+
 func init() {
 	gateway.Builtins.Register(Name, func(ctx context.Context, cfg plugin.Config, host plugin.Host) (gateway.Gateway, error) {
 		var c Config
@@ -52,6 +62,11 @@ type Config struct {
 	MasterKeyEnv string `json:"masterKeyEnv,omitempty"`
 	// Timeout bounds each admin call; default 15s.
 	Timeout string `json:"timeout,omitempty"`
+	// UsageDelay is how long after a request its spend may still be
+	// unrecorded (ADR 0066); default 2m, above LiteLLM's own 90-second
+	// bound on its batched spend writes. Raise it with
+	// proxy_batch_write_at.
+	UsageDelay string `json:"usageDelay,omitempty"`
 }
 
 // Gateway talks to one LiteLLM proxy.
@@ -59,6 +74,7 @@ type Gateway struct {
 	base, public string
 	master       plugin.SecretVar
 	http         *http.Client
+	usageDelay   time.Duration
 }
 
 // New checks c and that the master key is set.
@@ -81,16 +97,24 @@ func New(ctx context.Context, c Config, host plugin.Host) (*Gateway, error) {
 			return nil, fmt.Errorf("litellm: timeout %q is not a positive duration", c.Timeout)
 		}
 	}
+	usageDelay := DefaultUsageDelay
+	if c.UsageDelay != "" {
+		if usageDelay, err = time.ParseDuration(c.UsageDelay); err != nil || usageDelay < 0 {
+			return nil, fmt.Errorf("litellm: usageDelay %q is not a duration of zero or more", c.UsageDelay)
+		}
+	}
 	public := c.PublicURL
 	if public == "" {
 		public = c.URL
 	}
 	return &Gateway{base: strings.TrimRight(c.URL, "/"), public: strings.TrimRight(public, "/"),
-		master: master, http: &http.Client{Timeout: timeout}}, nil
+		master: master, http: &http.Client{Timeout: timeout}, usageDelay: usageDelay}, nil
 }
 
 // Info implements gateway.Gateway.
-func (g *Gateway) Info() gateway.Info { return gateway.Info{Name: Name, AuthoritativeUsage: true} }
+func (g *Gateway) Info() gateway.Info {
+	return gateway.Info{Name: Name, AuthoritativeUsage: true, UsageDelay: g.usageDelay}
+}
 
 type generateRequest struct {
 	Models    []string          `json:"models,omitempty"`
@@ -168,19 +192,32 @@ func (g *Gateway) providers(ctx context.Context, model string) ([]string, error)
 	return slices.Compact(ps), nil
 }
 
-type infoResponse struct {
-	Info struct {
-		Spend float64 `json:"spend"`
-	} `json:"info"`
+// spendLog is one request in LiteLLM's spend logs; the fields Usage sums.
+type spendLog struct {
+	Spend            float64 `json:"spend"`
+	PromptTokens     int64   `json:"prompt_tokens"`
+	CompletionTokens int64   `json:"completion_tokens"`
 }
 
-// Usage reads the key's spend.
+// Usage sums the key's spend logs. /key/info's spend is not used: once a
+// key is deleted it answers with the spend as of the deletion, and spend
+// recorded later is missing (ADR 0066). /key/info still tells a key that
+// never existed (404) from one that spent nothing.
 func (g *Gateway) Usage(ctx context.Context, keyID string) (gateway.Usage, error) {
-	var out infoResponse
-	if err := g.call(ctx, http.MethodGet, "/key/info?key="+url.QueryEscape(keyID), nil, &out); err != nil {
+	if err := g.call(ctx, http.MethodGet, "/key/info?key="+url.QueryEscape(keyID), nil, nil); err != nil {
 		return gateway.Usage{}, fmt.Errorf("litellm: key info: %w", err)
 	}
-	return gateway.Usage{SpendUSD: out.Info.Spend}, nil
+	var logs []spendLog
+	if err := g.do(ctx, http.MethodGet, "/spend/logs?api_key="+url.QueryEscape(keyID), nil, &logs, maxSpendLogsBody); err != nil {
+		return gateway.Usage{}, fmt.Errorf("litellm: spend logs: %w", err)
+	}
+	var u gateway.Usage
+	for _, l := range logs {
+		u.SpendUSD += l.Spend
+		u.InputTokens += l.PromptTokens
+		u.OutputTokens += l.CompletionTokens
+	}
+	return u, nil
 }
 
 // RevokeKey deletes the key; an unknown key counts as revoked.
@@ -193,6 +230,11 @@ func (g *Gateway) RevokeKey(ctx context.Context, keyID string) error {
 }
 
 func (g *Gateway) call(ctx context.Context, method, path string, in, out any) error {
+	return g.do(ctx, method, path, in, out, maxBody)
+}
+
+// do makes one admin call, reading at most limit bytes of the answer.
+func (g *Gateway) do(ctx context.Context, method, path string, in, out any, limit int64) error {
 	var body io.Reader
 	if in != nil {
 		raw, err := json.Marshal(in)
@@ -218,9 +260,12 @@ func (g *Gateway) call(ctx context.Context, method, path string, in, out any) er
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
 		return err
+	}
+	if int64(len(raw)) > limit {
+		return fmt.Errorf("%s %s: answer over %d bytes", method, strings.SplitN(path, "?", 2)[0], limit)
 	}
 	switch {
 	case resp.StatusCode == http.StatusNotFound:

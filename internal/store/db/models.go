@@ -447,6 +447,7 @@ type Task struct {
 	CompleteKey    pgtype.Text
 	GatewayKeyID   pgtype.Text
 	ReqLabels      []string
+	UsageSettlesAt pgtype.Timestamptz
 }
 
 type TaskLog struct {

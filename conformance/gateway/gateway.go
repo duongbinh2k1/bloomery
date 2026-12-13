@@ -25,6 +25,7 @@ func Run(t *testing.T, g gateway.Gateway, spend Spender, providers []string) {
 	ctx := t.Context()
 	info := g.Info()
 	require.NotEmpty(t, info.Name)
+	require.GreaterOrEqual(t, info.UsageDelay, time.Duration(0))
 
 	k, err := g.IssueKey(ctx, gateway.KeyRequest{TaskID: "t1", RunID: "r1", MaxBudgetUSD: 1.5,
 		Models: []string{ConformanceModel}, TTL: time.Hour})
@@ -32,6 +33,7 @@ func Run(t *testing.T, g gateway.Gateway, spend Spender, providers []string) {
 	if k.ID == "" {
 		require.Empty(t, k.Value, "a key without an id has no secret either")
 		require.False(t, info.AuthoritativeUsage, "a gateway that issues no keys cannot report usage")
+		require.Zero(t, info.UsageDelay, "nothing to settle without keys")
 		require.NoError(t, g.RevokeKey(ctx, "anything"))
 		return
 	}
@@ -58,7 +60,12 @@ func Run(t *testing.T, g gateway.Gateway, spend Spender, providers []string) {
 
 	require.NoError(t, g.RevokeKey(ctx, k.ID))
 	require.NoError(t, g.RevokeKey(ctx, k.ID), "revoking twice succeeds")
-	_, err = g.Usage(ctx, k.ID)
-	require.True(t, errors.Is(err, gateway.ErrUnknownKey), "a revoked key is unknown: %v", err)
+	u, err = g.Usage(ctx, k.ID)
+	require.NoError(t, err, "a revoked key's usage stays readable (ADR 0066)")
+	if spend != nil {
+		require.InDelta(t, 0.25, u.SpendUSD, 1e-9, "revoking keeps what the key spent")
+	}
 	require.NoError(t, g.RevokeKey(ctx, k2.ID))
+	_, err = g.Usage(ctx, "never-issued")
+	require.True(t, errors.Is(err, gateway.ErrUnknownKey), "a key never issued is unknown: %v", err)
 }

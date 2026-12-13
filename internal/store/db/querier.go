@@ -52,6 +52,10 @@ type Querier interface {
 	// A merge request whose run has a run attestation and whose verification
 	// result is not commented yet; locked so replicas comment each once.
 	ClaimUncommentedMergeRequest(ctx context.Context) (MergeRequest, error)
+	// Claims tasks whose gateway usage is due to be read again (ADR 0066) by
+	// moving their next read to retry_at, so a replica that dies mid-read
+	// leaves them to be retried.
+	ClaimUnsettledTasks(ctx context.Context, arg ClaimUnsettledTasksParams) ([]ClaimUnsettledTasksRow, error)
 	ClaimWakeups(ctx context.Context, arg ClaimWakeupsParams) ([]RunWakeup, error)
 	CompleteTask(ctx context.Context, arg CompleteTaskParams) (Task, error)
 	ConsumeSignal(ctx context.Context, arg ConsumeSignalParams) (int64, error)
@@ -135,6 +139,7 @@ type Querier interface {
 	GetTask(ctx context.Context, id pgtype.UUID) (Task, error)
 	GetTaskForUpdate(ctx context.Context, id pgtype.UUID) (Task, error)
 	GetTrackerIssue(ctx context.Context, runID pgtype.UUID) (TrackerIssue, error)
+	GetUnsettledTaskForUpdate(ctx context.Context, id pgtype.UUID) (Task, error)
 	// Extends a live lease; returns no row if the lease is gone.
 	HeartbeatTask(ctx context.Context, arg HeartbeatTaskParams) (Task, error)
 	IdentitiesOfUsers(ctx context.Context, arg IdentitiesOfUsersParams) ([]IdentitiesOfUsersRow, error)
@@ -318,7 +323,10 @@ type Querier interface {
 	SetTaskGatewayKey(ctx context.Context, arg SetTaskGatewayKeyParams) error
 	// Replaces the due time of a wakeup the caller holds locked.
 	SetWakeup(ctx context.Context, arg SetWakeupParams) error
+	// Returns the settled cost minus the provisional one, to roll up.
+	SettleTaskUsage(ctx context.Context, arg SettleTaskUsageParams) (pgtype.Numeric, error)
 	SoftDeleteResource(ctx context.Context, arg SoftDeleteResourceParams) (Resource, error)
+	StopSettlingTaskUsage(ctx context.Context, id pgtype.UUID) error
 	// Uses a code up, but only when the login that posted it is the one it
 	// was made for.
 	TakeLinkCode(ctx context.Context, arg TakeLinkCodeParams) (ScmLinkCode, error)

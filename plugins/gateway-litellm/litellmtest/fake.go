@@ -1,6 +1,7 @@
 // Package litellmtest is an in-memory stand-in for the LiteLLM admin API
-// (/key/generate, /key/info, /key/delete, /model_group/info), for tests
-// without a proxy.
+// (/key/generate, /key/info, /key/delete, /spend/logs, /model_group/info),
+// for tests without a proxy. Like LiteLLM it keeps deleted keys and their
+// spend logs, and can hold spend back as LiteLLM's batched writes do.
 package litellmtest
 
 import (
@@ -22,7 +23,14 @@ type Key struct {
 	MaxBudget *float64
 	Duration  string
 	Metadata  map[string]string
-	Spend     float64
+	// Spend is the recorded spend; /key/info stops counting it once the
+	// key is deleted, as LiteLLM does.
+	Spend   float64
+	Deleted bool
+	// spendAtDelete is what /key/info reports for a deleted key.
+	spendAtDelete float64
+	logs          []float64
+	held          []float64
 }
 
 // Fake is a fake LiteLLM proxy.
@@ -36,6 +44,9 @@ type Fake struct {
 	// Providers are the providers of each model group, for
 	// /model_group/info.
 	Providers map[string][]string
+	// HoldSpend keeps AddSpend's spend unrecorded until Flush, as
+	// LiteLLM's batched spend writes do.
+	HoldSpend bool
 }
 
 // New starts a fake that accepts master as the admin key.
@@ -45,34 +56,59 @@ func New(master string) *Fake {
 	mux.HandleFunc("POST /key/generate", f.generate)
 	mux.HandleFunc("GET /key/info", f.info)
 	mux.HandleFunc("POST /key/delete", f.delete)
+	mux.HandleFunc("GET /spend/logs", f.spendLogs)
 	mux.HandleFunc("GET /model_group/info", f.modelGroup)
 	f.Server = httptest.NewServer(f.auth(mux))
 	return f
 }
 
-// Keys returns copies of the live keys.
+// Keys returns copies of the live (not deleted) keys.
 func (f *Fake) Keys() []Key {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	out := make([]Key, 0, len(f.keys))
 	for _, k := range f.keys {
-		out = append(out, *k)
+		if !k.Deleted {
+			out = append(out, *k)
+		}
 	}
 	return out
 }
 
-// AddSpend records spend on the key with the given secret value, as the
-// proxy would after a model call.
+// AddSpend records one model call's spend on the live key with the given
+// secret value, or holds it until Flush when HoldSpend is set.
 func (f *Fake) AddSpend(value string, usd float64) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, k := range f.keys {
-		if k.Value == value {
-			k.Spend += usd
+		if k.Value == value && !k.Deleted {
+			if f.HoldSpend {
+				k.held = append(k.held, usd)
+			} else {
+				k.record(usd)
+			}
 			return true
 		}
 	}
 	return false
+}
+
+// Flush records the held spend of every key, deleted ones too, as
+// LiteLLM's next batch write would.
+func (f *Fake) Flush() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, k := range f.keys {
+		for _, usd := range k.held {
+			k.record(usd)
+		}
+		k.held = nil
+	}
+}
+
+func (k *Key) record(usd float64) {
+	k.Spend += usd
+	k.logs = append(k.logs, usd)
 }
 
 func (f *Fake) auth(next http.Handler) http.Handler {
@@ -138,7 +174,10 @@ func (f *Fake) info(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	k, ok := f.keys[r.URL.Query().Get("key")]
 	var spend float64
-	if ok {
+	switch {
+	case ok && k.Deleted:
+		spend = k.spendAtDelete
+	case ok:
 		spend = k.Spend
 	}
 	f.mu.Unlock()
@@ -160,8 +199,8 @@ func (f *Fake) delete(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	var deleted []string
 	for _, t := range req.Keys {
-		if _, ok := f.keys[t]; ok {
-			delete(f.keys, t)
+		if k, ok := f.keys[t]; ok && !k.Deleted {
+			k.Deleted, k.spendAtDelete = true, k.Spend
 			deleted = append(deleted, t)
 		}
 	}
@@ -171,6 +210,20 @@ func (f *Fake) delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]any{"deleted_keys": deleted})
+}
+
+// spendLogs lists a key's recorded requests, deleted key or not; an
+// unknown key has none.
+func (f *Fake) spendLogs(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	out := []map[string]any{}
+	if k, ok := f.keys[r.URL.Query().Get("api_key")]; ok {
+		for _, usd := range k.logs {
+			out = append(out, map[string]any{"api_key": k.Token, "spend": usd, "prompt_tokens": 10, "completion_tokens": 5})
+		}
+	}
+	f.mu.Unlock()
+	writeJSON(w, out)
 }
 
 func writeJSON(w http.ResponseWriter, v any) {

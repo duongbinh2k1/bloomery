@@ -1,0 +1,16 @@
+# Server for the real-run example behind LiteLLM. Run from the repository
+# root with BLOOMERY_DATABASE_URL and LITELLM_MASTER_KEY in the
+# environment (see ../README.md).
+listen: "127.0.0.1:8080"
+publicURL: "http://127.0.0.1:8080"
+auth:
+  usersFile: .bloomery/real-run/gw/users.yaml
+  tokenLogin: true
+artifactStore: {plugin: fs, config: {dir: .bloomery/real-run/gw/artifacts}}
+signer: {plugin: file, config: {path: .bloomery/real-run/gw/server-key.pem, create: true}}
+gateway:
+  plugin: litellm
+  config:
+    url: "http://127.0.0.1:4000"
+    # The sandbox containers reach the proxy through the host.
+    publicUrl: "http://host.containers.internal:4000"

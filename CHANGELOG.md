@@ -329,6 +329,15 @@ and may change between minor versions.
   GitHub Actions is the CI (ADR 0035).
 
 ### Fixed
+- Gateway costs are no longer undercounted (ADR 0066): LiteLLM records
+  spend in batches, so the figure read when a task completed missed the
+  last calls (a real DeepSeek run was recorded 23% under). Completion now
+  records it as provisional and a settler reads it again once the
+  gateway's `UsageDelay` has passed (LiteLLM `usageDelay`, default 2m),
+  rolling the difference up with audit `task.usage_settled`. The LiteLLM
+  plugin sums the key's spend logs, which survive the key's deletion; the
+  gateway contract now requires a revoked key's usage to stay readable,
+  and `GatewayInfo` gets `usage_delay_ms`.
 - The runs list (UI and `ListRuns`) shows each run's cost and budget; it
   showed $0.00 while the run page had the real figure.
 - Checks no longer leak into commits (ADR 0065): files a verify check adds

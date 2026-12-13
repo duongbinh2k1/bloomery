@@ -395,20 +395,26 @@ func (s *Service) record(ctx context.Context, q *db.Queries, r *Runner, t db.Tas
 		result["changes"] = res.Changes
 	}
 	costUSD := res.Usage.CostUSD
+	var settlesAt pgtype.Timestamptz
 	if gwUsage != nil {
 		result["gatewayUsage"] = gwUsage
 		costUSD = gwUsage.SpendUSD
+		// The figure is provisional until the gateway's late spend has
+		// landed; the settler reads it again then (ADR 0066).
+		if d := s.opts.Gateway.Info().UsageDelay; d > 0 {
+			settlesAt = ts(now.Add(d))
+		}
 	}
 	resJSON, err := json.Marshal(result)
 	if err != nil {
 		return "", fmt.Errorf("encode result: %w", err)
 	}
-	var cost pgtype.Numeric
-	if err := cost.Scan(fmt.Sprintf("%.6f", max(costUSD, 0))); err != nil {
-		return "", fmt.Errorf("encode cost: %w", err)
+	cost, err := usd(costUSD)
+	if err != nil {
+		return "", err
 	}
 	row, err := q.CompleteTask(ctx, db.CompleteTaskParams{Status: status, Result: resJSON, Error: errJSON, CostUsd: cost,
-		CompleteKey: pgtype.Text{String: key, Valid: true}, Now: ts(now), ID: t.ID, LeaseID: t.LeaseID})
+		CompleteKey: pgtype.Text{String: key, Valid: true}, Now: ts(now), UsageSettlesAt: settlesAt, ID: t.ID, LeaseID: t.LeaseID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrLeaseLost
 	}
@@ -468,6 +474,15 @@ func (s *Service) record(ctx context.Context, q *db.Queries, r *Runner, t db.Tas
 		}
 	}
 	return status, engine.Wake(ctx, q, row.RunID, now)
+}
+
+// usd encodes a cost in dollars, to the micro-dollar; negative is zero.
+func usd(v float64) (pgtype.Numeric, error) {
+	var n pgtype.Numeric
+	if err := n.Scan(fmt.Sprintf("%.6f", max(v, 0))); err != nil {
+		return n, fmt.Errorf("encode cost: %w", err)
+	}
+	return n, nil
 }
 
 // rollUpCost adds a task's charge to its node, its run, and every parent

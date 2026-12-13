@@ -25,8 +25,11 @@ type GatewayInfo struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	Name               string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	AuthoritativeUsage bool                   `protobuf:"varint,2,opt,name=authoritative_usage,json=authoritativeUsage,proto3" json:"authoritative_usage,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// How long after a request a key's usage may still change; 0 means
+	// final at once (ADR 0066).
+	UsageDelayMs  int64 `protobuf:"varint,3,opt,name=usage_delay_ms,json=usageDelayMs,proto3" json:"usage_delay_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GatewayInfo) Reset() {
@@ -71,6 +74,13 @@ func (x *GatewayInfo) GetAuthoritativeUsage() bool {
 		return x.AuthoritativeUsage
 	}
 	return false
+}
+
+func (x *GatewayInfo) GetUsageDelayMs() int64 {
+	if x != nil {
+		return x.UsageDelayMs
+	}
+	return 0
 }
 
 type IssueKeyRequest struct {
@@ -334,10 +344,11 @@ var File_bloomery_plugin_v1alpha1_gateway_proto protoreflect.FileDescriptor
 
 const file_bloomery_plugin_v1alpha1_gateway_proto_rawDesc = "" +
 	"\n" +
-	"&bloomery/plugin/v1alpha1/gateway.proto\x12\x18bloomery.plugin.v1alpha1\x1a%bloomery/plugin/v1alpha1/plugin.proto\"R\n" +
+	"&bloomery/plugin/v1alpha1/gateway.proto\x12\x18bloomery.plugin.v1alpha1\x1a%bloomery/plugin/v1alpha1/plugin.proto\"x\n" +
 	"\vGatewayInfo\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12/\n" +
-	"\x13authoritative_usage\x18\x02 \x01(\bR\x12authoritativeUsage\"\x96\x01\n" +
+	"\x13authoritative_usage\x18\x02 \x01(\bR\x12authoritativeUsage\x12$\n" +
+	"\x0eusage_delay_ms\x18\x03 \x01(\x03R\fusageDelayMs\"\x96\x01\n" +
 	"\x0fIssueKeyRequest\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x15\n" +
 	"\x06run_id\x18\x02 \x01(\tR\x05runId\x12$\n" +

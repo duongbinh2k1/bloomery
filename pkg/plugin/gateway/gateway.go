@@ -1,7 +1,8 @@
 // Package gateway defines the model Gateway plugin interface (DESIGN §16.1).
 //
 // The server issues one virtual key per task lease, capped at the budget the
-// node still has, and reads the key's usage back when the task completes.
+// node still has, reads the key's usage back when the task completes, and
+// again once the gateway's UsageDelay has passed (ADR 0066).
 package gateway
 
 import (
@@ -18,6 +19,10 @@ type Info struct {
 	// AuthoritativeUsage is true when Usage reports what the model provider
 	// billed; the server then prefers it over the harness's own figure.
 	AuthoritativeUsage bool `json:"authoritativeUsage"`
+	// UsageDelay is how long after a request a key's Usage may still
+	// change, for gateways that record spend in batches; zero means Usage
+	// is final at once (ADR 0066).
+	UsageDelay time.Duration `json:"usageDelay,omitempty"`
 }
 
 // KeyRequest asks for a virtual key for one task lease.
@@ -53,14 +58,16 @@ type Usage struct {
 	OutputTokens int64   `json:"outputTokens"`
 }
 
-// ErrUnknownKey is returned by Usage and RevokeKey for a key the gateway
-// does not know (never issued, or already deleted).
+// ErrUnknownKey is returned by Usage for a key the gateway never issued,
+// and may be by RevokeKey for one it no longer holds.
 var ErrUnknownKey = errors.New("gateway: unknown key")
 
 // Gateway issues and accounts virtual keys.
 type Gateway interface {
 	Info() Info
 	IssueKey(ctx context.Context, req KeyRequest) (Key, error)
+	// Usage reports what the key spent, after it was revoked too: spend
+	// can arrive up to Info().UsageDelay late (ADR 0066).
 	Usage(ctx context.Context, keyID string) (Usage, error)
 	// RevokeKey is idempotent: revoking a revoked key succeeds.
 	RevokeKey(ctx context.Context, keyID string) error

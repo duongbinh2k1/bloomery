@@ -62,7 +62,7 @@ RETURNING *;
 -- name: CompleteTask :one
 UPDATE tasks SET status = sqlc.arg(status), result = sqlc.arg(result), error = sqlc.arg(error),
     cost_usd = sqlc.arg(cost_usd), complete_key = sqlc.arg(complete_key), finished_at = sqlc.arg(now),
-    lease_expires_at = NULL, version = version + 1
+    usage_settles_at = sqlc.narg(usage_settles_at), lease_expires_at = NULL, version = version + 1
 WHERE id = sqlc.arg(id) AND lease_id = sqlc.arg(lease_id) AND status IN ('leased', 'running')
 RETURNING *;
 
@@ -94,6 +94,33 @@ SELECT * FROM artifacts WHERE task_id = $1 ORDER BY created_at, id;
 -- name: SetTaskGatewayKey :exec
 UPDATE tasks SET gateway_key_id = sqlc.narg(key_id)
 WHERE id = sqlc.arg(id) AND lease_id = sqlc.arg(lease_id);
+
+-- name: ClaimUnsettledTasks :many
+-- Claims tasks whose gateway usage is due to be read again (ADR 0066) by
+-- moving their next read to retry_at, so a replica that dies mid-read
+-- leaves them to be retried.
+UPDATE tasks SET usage_settles_at = sqlc.arg(retry_at)
+WHERE id IN (
+    SELECT due.id FROM tasks due
+    WHERE due.usage_settles_at <= sqlc.arg(now)
+    ORDER BY due.usage_settles_at
+    LIMIT sqlc.arg(max_tasks)
+    FOR UPDATE SKIP LOCKED)
+RETURNING id, run_id, gateway_key_id, finished_at;
+
+-- name: GetUnsettledTaskForUpdate :one
+SELECT * FROM tasks WHERE id = $1 AND usage_settles_at IS NOT NULL FOR UPDATE;
+
+-- name: SettleTaskUsage :one
+-- Returns the settled cost minus the provisional one, to roll up.
+UPDATE tasks t SET cost_usd = sqlc.arg(cost_usd), usage_settles_at = NULL,
+    result = jsonb_set(coalesce(t.result, '{}'), '{gatewayUsage}', sqlc.arg(usage)::jsonb)
+FROM tasks old
+WHERE t.id = sqlc.arg(id) AND old.id = t.id
+RETURNING (t.cost_usd - old.cost_usd)::numeric AS diff;
+
+-- name: StopSettlingTaskUsage :exec
+UPDATE tasks SET usage_settles_at = NULL WHERE id = $1;
 
 -- name: AddNodeCost :exec
 UPDATE node_instances SET cost_usd = cost_usd + sqlc.arg(cost_usd)::numeric WHERE id = sqlc.arg(id);

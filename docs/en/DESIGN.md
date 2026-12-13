@@ -822,9 +822,9 @@ The agent is instructed (via a system prompt added by Bloomery) to write `.bloom
 ```go
 // pkg/plugin/gateway
 type Gateway interface {
-    Info() Info                                                 // name, authoritativeUsage
+    Info() Info                                                 // name, authoritativeUsage, usageDelay
     IssueKey(ctx context.Context, req KeyRequest) (Key, error)  // per task: maxBudgetUsd, allowedModels, ttl; Key.Providers
-    Usage(ctx context.Context, keyID string) (Usage, error)
+    Usage(ctx context.Context, keyID string) (Usage, error)     // a revoked key's too
     RevokeKey(ctx context.Context, keyID string) error
 }
 ```
@@ -833,13 +833,14 @@ type Gateway interface {
 - `litellm` (v0.1): uses LiteLLM's admin API to create virtual keys with a budget ceiling and model list. Usage from the gateway is the **authoritative cost source**.
 - As built (M6): the server issues the key when a runner leases an agent task, never in the JobSpec: it travels in the lease's `Credentials` (`gatewayUrl`, `gatewayKey`), outside the signed digest. The cap is the JobSpec's `budget.maxUsd` and the model list the agent's model. The task stores only the key's id (`tasks.gateway_key_id`, LiteLLM's hashed token); a new lease revokes the previous lease's key. At `CompleteTask`, when `Info().AuthoritativeUsage` is true, the key's spend replaces the harness's cost (both are kept in the task result) and the key is revoked afterwards. The runner gives the URL and key to the harness and resolves the egress name `gateway` to the URL's host when `egressNames` does not name it. The LiteLLM master key comes from an environment variable (`masterKeyEnv`, default `LITELLM_MASTER_KEY`).
 - As built (ADR 0049): a key for one model names the providers the gateway routes it to (`Key.Providers`, sorted; LiteLLM reads them from `GET /model_group/info`, passthrough reports none). The lease carries them (`Lease.model_providers`) and the runner signs them into the task attestation as `modelProviders`. A failed lookup fails the key issue, so the lease is retried rather than attested without them.
+- As built (ADR 0066): gateways that record spend in batches report it late, so a key's usage read at completion can miss the last calls (LiteLLM writes spend every `proxy_batch_write_at`, 10 s by default, plus jitter). `Info().UsageDelay` says how late; when it is above zero, completion records the figure as provisional (`tasks.usage_settles_at` = completion + delay). A settler on every replica (every 15 s, claims with `FOR UPDATE SKIP LOCKED`) reads `Usage` again once due, sets the task's cost, rolls the difference up into node, run and parents, wakes the run, and writes audit `task.usage_settled` and event `dev.bloomery.task.usage_settled` (`provisionalUsd`, `settledUsd`) in one transaction. A failed read is retried a delay later; after 24 hours the task keeps its provisional cost (`task.usage_unsettled`). `Usage` works on revoked keys (`ErrUnknownKey` only for a key never issued), so keys are still revoked at completion. LiteLLM sums the key's spend logs (`GET /spend/logs?api_key=`), because `/key/info` freezes a deleted key's spend at deletion; `usageDelay` in its config defaults to 2m, above LiteLLM's own 90-second bound on a spend write.
 
 ### 16.2 Budget
 
 - Ceilings at two levels: run (`budget.runUsdMax`) and node (`budget.nodeUsdMax`). A project may set values below the ceiling.
 - Before enqueuing a task: `remaining = min(nodeCap − nodeCost, runCap − runCost)`. If `remaining ≤ 0`, the node goes to `blocked(budget)` and emits a `budget.exceeded` event.
 - The task's virtual key is created with `maxBudgetUsd = remaining`, so the **gateway enforces a hard stop** even if the agent overruns.
-- After each task: add the cost (gateway figures preferred) to the node, then roll up to the run and parent run.
+- After each task: add the cost (gateway figures preferred) to the node, then roll up to the run and parent run; a late gateway figure settles the difference (ADR 0066).
 - Unblocking: a project owner raises the node or run budget, still ≤ the `mandatory` ceiling. This is recorded in audit and the inbox. The node returns to `ready`.
 - As built (M6): `nodeCost` sums every visit of the node key, so a node sent back by a gate or a rejection keeps its spending; `runCost` includes child runs. Only agent tasks are budgeted; the remaining amount goes into the JobSpec as `budget.maxUsd` and caps the gateway key. A blocked node has status `blocked` with error code `budget_exceeded`, keeps the run `running`, and appears in the project owners' inbox (`kind: budget`). `InboxService.RaiseBudget` (`bloomery inbox raise-budget RUN --usd N [--node KEY]`) sets `node_instances.budget_usd` or `runs.budget_usd`, which replaces the policy value for later visits too. A value above the `mandatory` ceiling (run layers plus the node's own layer) is **refused, not clamped** (§10), as is one that leaves nothing to spend; repeating the same value is a no-op. The raise is audited (`run.budget.raise`), emits `dev.bloomery.budget.raised`, and returns blocked nodes to `ready`; the reconciler blocks them again if another ceiling is still exhausted.
 

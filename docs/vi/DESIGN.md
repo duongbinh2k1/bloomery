@@ -822,9 +822,9 @@ Agent được hướng dẫn (qua prompt hệ thống do Bloomery thêm) ghi `.
 ```go
 // pkg/plugin/gateway
 type Gateway interface {
-    Info() Info                                                 // name, authoritativeUsage
+    Info() Info                                                 // name, authoritativeUsage, usageDelay
     IssueKey(ctx context.Context, req KeyRequest) (Key, error)  // theo task: maxBudgetUsd, allowedModels, ttl; Key.Providers
-    Usage(ctx context.Context, keyID string) (Usage, error)
+    Usage(ctx context.Context, keyID string) (Usage, error)     // a revoked key's too
     RevokeKey(ctx context.Context, keyID string) error
 }
 ```
@@ -833,13 +833,14 @@ type Gateway interface {
 - `litellm` (v0.1): dùng admin API của LiteLLM để tạo virtual key có trần ngân sách và danh sách model. Usage lấy từ gateway là **nguồn chi phí chính thức**.
 - Cách hiện thực (M6): server cấp key khi runner lease một task agent, không bao giờ nằm trong JobSpec: key đi trong `Credentials` của lease (`gatewayUrl`, `gatewayKey`), ngoài digest được ký. Trần là `budget.maxUsd` của JobSpec, danh sách model là model của agent. Task chỉ lưu id của key (`tasks.gateway_key_id`, token đã băm của LiteLLM); lease mới thu hồi key của lease trước. Lúc `CompleteTask`, nếu `Info().AuthoritativeUsage` là true, số tiền key đã tiêu thay cho chi phí harness báo (cả hai được giữ trong kết quả task) và key bị thu hồi sau đó. Runner đưa URL và key cho harness, và phân giải tên egress `gateway` thành host của URL nếu `egressNames` không khai báo. Master key của LiteLLM lấy từ biến môi trường (`masterKeyEnv`, mặc định `LITELLM_MASTER_KEY`).
 - Cách hiện thực (ADR 0049): key cấp cho một model nêu các nhà cung cấp (provider) mà gateway định tuyến model đó tới (`Key.Providers`, đã sắp xếp; LiteLLM đọc từ `GET /model_group/info`, passthrough không nêu gì). Lease mang danh sách này (`Lease.model_providers`) và runner ký nó vào attestation của task dưới tên `modelProviders`. Tra cứu thất bại thì việc cấp key thất bại, lease được thử lại, thay vì ký attestation thiếu thông tin.
+- Cách hiện thực (ADR 0066): gateway ghi spend theo lô thì báo spend trễ, nên usage đọc lúc task hoàn tất có thể thiếu các lần gọi cuối (LiteLLM ghi spend mỗi `proxy_batch_write_at`, mặc định 10 giây, cộng độ lệch ngẫu nhiên). `Info().UsageDelay` cho biết trễ tối đa bao lâu; nếu lớn hơn 0, lúc hoàn tất con số chỉ là tạm tính (`tasks.usage_settles_at` = thời điểm hoàn tất + delay). Một settler chạy trên mọi replica (15 giây một lần, nhận việc bằng `FOR UPDATE SKIP LOCKED`) đến hạn thì đọc lại `Usage`, đặt chi phí của task, cộng phần chênh lệch lên node, run và run cha, đánh thức run, và ghi audit `task.usage_settled` cùng event `dev.bloomery.task.usage_settled` (`provisionalUsd`, `settledUsd`) trong một transaction. Đọc thất bại thì thử lại sau một khoảng delay; quá 24 giờ thì task giữ chi phí tạm tính (`task.usage_unsettled`). `Usage` đọc được cả key đã thu hồi (`ErrUnknownKey` chỉ dành cho key chưa từng cấp), nên key vẫn bị thu hồi lúc hoàn tất. LiteLLM cộng spend log của key (`GET /spend/logs?api_key=`), vì `/key/info` đóng băng spend của key đã xóa tại thời điểm xóa; `usageDelay` trong config mặc định 2m, trên giới hạn 90 giây mà chính LiteLLM đặt cho một lần ghi spend.
 
 ### 16.2 Ngân sách
 
 - Trần ở hai cấp: run (`budget.runUsdMax`) và node (`budget.nodeUsdMax`). Project có thể đặt thấp hơn trần.
 - Trước khi enqueue task: `remaining = min(nodeCap − nodeCost, runCap − runCost)`. Nếu `remaining ≤ 0` thì node chuyển `blocked(budget)` và phát event `budget.exceeded`.
 - Virtual key của task được tạo với `maxBudgetUsd = remaining`, nên **gateway chặn cứng** ngay cả khi agent chạy vượt.
-- Sau mỗi task: cộng chi phí (ưu tiên số của gateway) vào node, rồi cộng dồn lên run và run cha.
+- Sau mỗi task: cộng chi phí (ưu tiên số của gateway) vào node, rồi cộng dồn lên run và run cha; số của gateway đến trễ thì cộng phần chênh lệch sau (ADR 0066).
 - Gỡ chặn: project owner tăng ngân sách node hoặc run, nhưng vẫn ≤ trần `mandatory`. Hành động này được ghi audit và inbox. Node trở về `ready`.
 - Cách hiện thực (M6): `nodeCost` cộng mọi lượt (visit) của cùng node key, nên node bị gate hoặc lần từ chối gửi quay lại vẫn giữ số đã tiêu; `runCost` gồm cả run con. Chỉ task agent bị tính ngân sách; phần còn lại đi vào JobSpec dưới dạng `budget.maxUsd` và là trần của key gateway. Node bị chặn có trạng thái `blocked` với mã lỗi `budget_exceeded`, run vẫn `running`, và node xuất hiện trong inbox của project owner (`kind: budget`). `InboxService.RaiseBudget` (`bloomery inbox raise-budget RUN --usd N [--node KEY]`) đặt `node_instances.budget_usd` hoặc `runs.budget_usd`, giá trị này thay cho giá trị policy, kể cả ở các lượt sau. Giá trị vượt trần `mandatory` (các tầng của run cộng tầng riêng của node) bị **từ chối, không kẹp** (§10), giá trị không còn gì để tiêu cũng vậy; gọi lại với cùng giá trị thì không làm gì. Việc nâng trần được ghi audit (`run.budget.raise`), phát `dev.bloomery.budget.raised`, và đưa node bị chặn về `ready`; reconciler chặn lại nếu một trần khác vẫn cạn.
 

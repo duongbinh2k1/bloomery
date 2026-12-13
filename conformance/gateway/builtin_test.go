@@ -34,9 +34,11 @@ func TestBuiltinGateways(t *testing.T) {
 			require.NoError(t, err)
 			Run(t, g, spenders[name], providers[name])
 			t.Run("over grpc", func(t *testing.T) {
-				Run(t, grpcadapter.Connect(t, func(ctx context.Context, c plugin.Config, host plugin.Host) (gateway.Gateway, error) {
+				remote := grpcadapter.Connect(t, func(ctx context.Context, c plugin.Config, host plugin.Host) (gateway.Gateway, error) {
 					return gateway.Builtins.New(ctx, name, c, host)
-				}, cfg), spenders[name], providers[name])
+				}, cfg)
+				require.Equal(t, g.Info(), remote.Info(), "Info crosses the process boundary whole")
+				Run(t, remote, spenders[name], providers[name])
 			})
 		})
 	}

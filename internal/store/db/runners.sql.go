@@ -148,23 +148,76 @@ func (q *Queries) ClaimUncommentedMergeRequest(ctx context.Context) (MergeReques
 	return i, err
 }
 
+const claimUnsettledTasks = `-- name: ClaimUnsettledTasks :many
+UPDATE tasks SET usage_settles_at = $1
+WHERE id IN (
+    SELECT due.id FROM tasks due
+    WHERE due.usage_settles_at <= $2
+    ORDER BY due.usage_settles_at
+    LIMIT $3
+    FOR UPDATE SKIP LOCKED)
+RETURNING id, run_id, gateway_key_id, finished_at
+`
+
+type ClaimUnsettledTasksParams struct {
+	RetryAt  pgtype.Timestamptz
+	Now      pgtype.Timestamptz
+	MaxTasks int32
+}
+
+type ClaimUnsettledTasksRow struct {
+	ID           pgtype.UUID
+	RunID        pgtype.UUID
+	GatewayKeyID pgtype.Text
+	FinishedAt   pgtype.Timestamptz
+}
+
+// Claims tasks whose gateway usage is due to be read again (ADR 0066) by
+// moving their next read to retry_at, so a replica that dies mid-read
+// leaves them to be retried.
+func (q *Queries) ClaimUnsettledTasks(ctx context.Context, arg ClaimUnsettledTasksParams) ([]ClaimUnsettledTasksRow, error) {
+	rows, err := q.db.Query(ctx, claimUnsettledTasks, arg.RetryAt, arg.Now, arg.MaxTasks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ClaimUnsettledTasksRow{}
+	for rows.Next() {
+		var i ClaimUnsettledTasksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RunID,
+			&i.GatewayKeyID,
+			&i.FinishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const completeTask = `-- name: CompleteTask :one
 UPDATE tasks SET status = $1, result = $2, error = $3,
     cost_usd = $4, complete_key = $5, finished_at = $6,
-    lease_expires_at = NULL, version = version + 1
-WHERE id = $7 AND lease_id = $8 AND status IN ('leased', 'running')
-RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id, req_labels
+    usage_settles_at = $7, lease_expires_at = NULL, version = version + 1
+WHERE id = $8 AND lease_id = $9 AND status IN ('leased', 'running')
+RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id, req_labels, usage_settles_at
 `
 
 type CompleteTaskParams struct {
-	Status      string
-	Result      []byte
-	Error       []byte
-	CostUsd     pgtype.Numeric
-	CompleteKey pgtype.Text
-	Now         pgtype.Timestamptz
-	ID          pgtype.UUID
-	LeaseID     pgtype.UUID
+	Status         string
+	Result         []byte
+	Error          []byte
+	CostUsd        pgtype.Numeric
+	CompleteKey    pgtype.Text
+	Now            pgtype.Timestamptz
+	UsageSettlesAt pgtype.Timestamptz
+	ID             pgtype.UUID
+	LeaseID        pgtype.UUID
 }
 
 func (q *Queries) CompleteTask(ctx context.Context, arg CompleteTaskParams) (Task, error) {
@@ -175,6 +228,7 @@ func (q *Queries) CompleteTask(ctx context.Context, arg CompleteTaskParams) (Tas
 		arg.CostUsd,
 		arg.CompleteKey,
 		arg.Now,
+		arg.UsageSettlesAt,
 		arg.ID,
 		arg.LeaseID,
 	)
@@ -206,6 +260,7 @@ func (q *Queries) CompleteTask(ctx context.Context, arg CompleteTaskParams) (Tas
 		&i.CompleteKey,
 		&i.GatewayKeyID,
 		&i.ReqLabels,
+		&i.UsageSettlesAt,
 	)
 	return i, err
 }
@@ -276,11 +331,50 @@ func (q *Queries) GetRunnerByCredential(ctx context.Context, credentialHash []by
 	return i, err
 }
 
+const getUnsettledTaskForUpdate = `-- name: GetUnsettledTaskForUpdate :one
+SELECT id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id, req_labels, usage_settles_at FROM tasks WHERE id = $1 AND usage_settles_at IS NOT NULL FOR UPDATE
+`
+
+func (q *Queries) GetUnsettledTaskForUpdate(ctx context.Context, id pgtype.UUID) (Task, error) {
+	row := q.db.QueryRow(ctx, getUnsettledTaskForUpdate, id)
+	var i Task
+	err := row.Scan(
+		&i.ID,
+		&i.NodeID,
+		&i.RunID,
+		&i.Kind,
+		&i.Status,
+		&i.Jobspec,
+		&i.JobspecDigest,
+		&i.RunnerID,
+		&i.LeaseExpiresAt,
+		&i.LeaseCount,
+		&i.Attempt,
+		&i.IdempotencyKey,
+		&i.Result,
+		&i.Error,
+		&i.CostUsd,
+		&i.CreatedAt,
+		&i.StartedAt,
+		&i.FinishedAt,
+		&i.Version,
+		&i.Pool,
+		&i.ReqHarness,
+		&i.ReqIsolation,
+		&i.LeaseID,
+		&i.CompleteKey,
+		&i.GatewayKeyID,
+		&i.ReqLabels,
+		&i.UsageSettlesAt,
+	)
+	return i, err
+}
+
 const heartbeatTask = `-- name: HeartbeatTask :one
 UPDATE tasks SET lease_expires_at = $1, status = 'running', version = version + 1
 WHERE id = $2 AND lease_id = $3 AND status IN ('leased', 'running')
   AND lease_expires_at > $4
-RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id, req_labels
+RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id, req_labels, usage_settles_at
 `
 
 type HeartbeatTaskParams struct {
@@ -326,6 +420,7 @@ func (q *Queries) HeartbeatTask(ctx context.Context, arg HeartbeatTaskParams) (T
 		&i.CompleteKey,
 		&i.GatewayKeyID,
 		&i.ReqLabels,
+		&i.UsageSettlesAt,
 	)
 	return i, err
 }
@@ -513,7 +608,7 @@ UPDATE tasks SET status = 'leased', runner_id = $1, lease_id = $2,
     lease_expires_at = $3, started_at = COALESCE(started_at, $4),
     version = version + 1
 WHERE id = $5 AND status = 'queued'
-RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id, req_labels
+RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id, req_labels, usage_settles_at
 `
 
 type LeaseTaskParams struct {
@@ -560,6 +655,7 @@ func (q *Queries) LeaseTask(ctx context.Context, arg LeaseTaskParams) (Task, err
 		&i.CompleteKey,
 		&i.GatewayKeyID,
 		&i.ReqLabels,
+		&i.UsageSettlesAt,
 	)
 	return i, err
 }
@@ -817,6 +913,37 @@ type SetTaskGatewayKeyParams struct {
 
 func (q *Queries) SetTaskGatewayKey(ctx context.Context, arg SetTaskGatewayKeyParams) error {
 	_, err := q.db.Exec(ctx, setTaskGatewayKey, arg.KeyID, arg.ID, arg.LeaseID)
+	return err
+}
+
+const settleTaskUsage = `-- name: SettleTaskUsage :one
+UPDATE tasks t SET cost_usd = $1, usage_settles_at = NULL,
+    result = jsonb_set(coalesce(t.result, '{}'), '{gatewayUsage}', $2::jsonb)
+FROM tasks old
+WHERE t.id = $3 AND old.id = t.id
+RETURNING (t.cost_usd - old.cost_usd)::numeric AS diff
+`
+
+type SettleTaskUsageParams struct {
+	CostUsd pgtype.Numeric
+	Usage   []byte
+	ID      pgtype.UUID
+}
+
+// Returns the settled cost minus the provisional one, to roll up.
+func (q *Queries) SettleTaskUsage(ctx context.Context, arg SettleTaskUsageParams) (pgtype.Numeric, error) {
+	row := q.db.QueryRow(ctx, settleTaskUsage, arg.CostUsd, arg.Usage, arg.ID)
+	var diff pgtype.Numeric
+	err := row.Scan(&diff)
+	return diff, err
+}
+
+const stopSettlingTaskUsage = `-- name: StopSettlingTaskUsage :exec
+UPDATE tasks SET usage_settles_at = NULL WHERE id = $1
+`
+
+func (q *Queries) StopSettlingTaskUsage(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, stopSettlingTaskUsage, id)
 	return err
 }
 

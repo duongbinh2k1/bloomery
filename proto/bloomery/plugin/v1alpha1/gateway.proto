@@ -16,6 +16,9 @@ service Gateway {
 message GatewayInfo {
   string name = 1;
   bool authoritative_usage = 2;
+  // How long after a request a key's usage may still change; 0 means
+  // final at once (ADR 0066).
+  int64 usage_delay_ms = 3;
 }
 
 message IssueKeyRequest {

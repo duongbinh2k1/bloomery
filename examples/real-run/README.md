@@ -16,7 +16,8 @@ egress closed except to the model endpoint. The model is DeepSeek's
 `deepseek-flash` through its Anthropic-format API. The `passthrough`
 gateway uses the runner's own key, so this is for development only:
 nothing caps spend while a task runs, which is why the profiles keep
-`maxTurns` low.
+`maxTurns` low. [Behind LiteLLM](#behind-litellm) each task gets its own
+capped key instead and Bloomery meters what DeepSeek bills.
 
 ## What you need
 
@@ -69,7 +70,7 @@ nothing caps spend while a task runs, which is why the profiles keep
 5. Register and start the runner:
 
    ```bash
-   R=.bloomery/real-run; ./bin/bloomery runner-token create --as admin --users-file $R/dev/users.yaml | awk '{print $1}' > $R/join-token && chmod 600 $R/join-token
+   R=.bloomery/real-run; ./bin/bloomery runner-token create --as admin --users-file $R/dev/users.yaml | head -1 | cut -d' ' -f1 > $R/join-token && chmod 600 $R/join-token
    ```
 
    ```bash
@@ -118,10 +119,88 @@ review (cap request bodies), both fixed by the agent on the next try:
 
 The cost the run reports (about $2.33) is Claude Code's own estimate at
 Claude prices: with `passthrough` nothing else measures it. DeepSeek bills
-far less for the same tokens. Put a LiteLLM gateway in front to have
-Bloomery meter the real price and enforce budgets.
+far less for the same tokens; behind LiteLLM the same workflow cost $0.05
+to $0.08 (below).
 
-The run found three bugs in Bloomery, since fixed: a relative
-`egressProxyBinary` could not be mounted, merge request comments named a
-command that does not exist, and check output (`__pycache__`) was
-committed with the agent's work (ADR 0065).
+The run found two bugs in Bloomery, since fixed: a relative
+`egressProxyBinary` could not be mounted, and merge request comments named
+a command that does not exist. The agent also committed the
+`__pycache__/` its own test runs left; the reviewer caught it. That led to
+ADR 0065, which keeps the runner's checks from adding such files, and to
+the `.gitignore` in `todo-web/`.
+
+## Behind LiteLLM
+
+The same workflow with the `litellm` gateway (DESIGN §16): the server asks
+LiteLLM for one virtual key per agent task, capped at the node's remaining
+budget and limited to `deepseek-flash`, and charges the task what LiteLLM
+recorded. The runner holds no model key. `gateway/litellm.yaml` prices
+`deepseek-flash` at DeepSeek's peak rates (see its header), so the figures
+are an upper bound. LiteLLM records spend in batches, so a task's cost is
+provisional for about two minutes after it ends, then settles to what
+LiteLLM billed (ADR 0066).
+
+Do steps 1 to 3 above first, then:
+
+1. Make the gateway's secrets (random, kept in a file only you read):
+
+   ```bash
+   R=.bloomery/real-run; mkdir -p $R/gw && printf 'LITELLM_MASTER_KEY=sk-%s\nPOSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 16)" > $R/gateway.env && chmod 600 $R/gateway.env
+   ```
+
+2. Start Postgres (one database for Bloomery, one for LiteLLM) and
+   LiteLLM, on a private network, listening on localhost only:
+
+   ```bash
+   podman network create rr-net
+   ```
+
+   ```bash
+   set -a && . ./.bloomery/real-run/gateway.env && set +a && podman run -d --name rr-pg --network rr-net -p 127.0.0.1:55432:5432 -e POSTGRES_USER=bloomery -e POSTGRES_DB=bloomery -e POSTGRES_PASSWORD -v $PWD/deploy/compose/initdb.sql:/docker-entrypoint-initdb.d/initdb.sql:ro docker.io/library/postgres:17-alpine
+   ```
+
+   ```bash
+   set -a && . ./.bloomery/real-run/gateway.env && . ./.bloomery/deepseek.env && set +a && podman run -d --name rr-litellm --network rr-net -p 127.0.0.1:4000:4000 -e LITELLM_MASTER_KEY -e DEEPSEEK_API_KEY -e DATABASE_URL="postgresql://bloomery:$POSTGRES_PASSWORD@rr-pg:5432/litellm" -v $PWD/examples/real-run/gateway/litellm.yaml:/etc/litellm/config.yaml:ro ghcr.io/berriai/litellm:main-stable --config /etc/litellm/config.yaml --port 4000
+   ```
+
+3. Migrate, make the users file, and start the server
+   (`gateway/server.yaml`; the sandbox reaches LiteLLM at
+   `host.containers.internal:4000`):
+
+   ```bash
+   R=.bloomery/real-run; set -a && . $R/gateway.env && set +a && export BLOOMERY_DATABASE_URL="postgres://bloomery:$POSTGRES_PASSWORD@127.0.0.1:55432/bloomery?sslmode=disable" && ./bin/bloomery migrate up && ./bin/bloomery users init --file $R/gw/users.yaml && ./bin/bloomery server --config examples/real-run/gateway/server.yaml
+   ```
+
+4. In another shell, apply the resources and start the runner
+   (`gateway/runner.yaml`, no `providerKey`):
+
+   ```bash
+   R=.bloomery/real-run; ./bin/bloomery apply -f $R/resources.yaml --as admin --users-file $R/gw/users.yaml && ./bin/bloomery runner-token create --as admin --users-file $R/gw/users.yaml | head -1 | cut -d' ' -f1 > $R/gw/join-token && chmod 600 $R/gw/join-token
+   ```
+
+   ```bash
+   ./bin/bloomery runner --config examples/real-run/gateway/runner.yaml
+   ```
+
+Start the run and review it as above, with
+`--users-file .bloomery/real-run/gw/users.yaml`. LiteLLM's own figures,
+to compare with `bloomery run get`, are in its spend logs:
+
+```bash
+set -a && . ./.bloomery/real-run/gateway.env && set +a && curl -s "http://127.0.0.1:4000/spend/logs?api_key=<key-id>" -H "Authorization: Bearer $LITELLM_MASTER_KEY"
+```
+
+where `<key-id>` is a task's `gateway_key_id`. Two runs on 2026-12-13:
+
+| | approvals | Bloomery's cost | LiteLLM's spend logs |
+|---|---|---|---|
+| before ADR 0066 | one rejection | $0.062 | $0.081 |
+| after ADR 0066 | none | $0.052 | $0.052 |
+
+The first run showed the undercount ADR 0066 fixes: costs were read
+before LiteLLM had written the last calls' spend. To stop, remove the
+containers and the network:
+
+```bash
+podman rm -f rr-litellm rr-pg && podman network rm rr-net
+```
