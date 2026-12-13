@@ -53,7 +53,7 @@ func (x *execution) protectedHits(ctx context.Context, globs []string) ([]string
 	}
 	var hit []string
 	for _, p := range changed {
-		if p == knowledgePath || p == lessonsPath { // written for or by the runner, never committed
+		if uncommitted(p) { // the harness's own state, knowledge, lessons: not part of the change
 			continue
 		}
 		for _, g := range globs {

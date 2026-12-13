@@ -20,7 +20,7 @@ apiVersion: bloomery.dev/v1alpha1
 kind: Pack
 metadata: {name: starter-review, scope: org}
 spec:
-  version: 1.0.0
+  version: 1.0.1
   roles: [Reviewer]
   workflows:
     - name: review-mr
@@ -40,10 +40,10 @@ spec:
               defaults:
                 agent: {allowedTools: [Read, Glob, Grep, Write]}
               mandatory:
-                # Not **/*.md: the claude-code harness writes CLAUDE.md
-                # under .bloomery/harness, which the check also sees.
+                # Every path: the review changes no file. The check skips
+                # what is never committed (outputs.json, harness state).
                 verify:
-                  protectedPaths: ["**/*.go", "**/*.py", "**/*.js", "**/*.jsx", "**/*.ts", "**/*.tsx", "**/*.java", "**/*.kt", "**/*.rb", "**/*.rs", "**/*.c", "**/*.h", "**/*.cpp", "**/*.cs", "**/*.php", "**/*.swift", "**/*.scala", "**/*.sh", "**/*.sql", "**/go.mod", "**/go.sum", "**/package.json", "**/*.lock", "**/requirements*.txt", "**/pyproject.toml", "**/Makefile", "**/Dockerfile", "**/.github/**", "**/.gitlab-ci.yml"]
+                  protectedPaths: ["**"]
             prompt: |
               Review merge request !${{ inputs.mergeRequest }}${{ has(inputs.title) && inputs.title != "" ? ": " + inputs.title : "" }}.
               ${{ has(inputs.description) && inputs.description != "" ? "\nIts description:\n" + inputs.description + "\n" : "" }}
@@ -64,8 +64,8 @@ spec:
               what you can point to in the code; say nothing about what is
               fine.
 
-              Do not change any file: you have no shell, and writing a
-              source file fails the review. Write your review to
+              Do not change any file: you have no shell, and writing any
+              file in the repository fails the review. Write your review to
               .bloomery/outputs.json as one JSON object:
               {"verdict": "approve" | "request-changes" | "comment",
                "summary": "two or three sentences",

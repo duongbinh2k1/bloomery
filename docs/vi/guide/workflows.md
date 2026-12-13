@@ -176,7 +176,10 @@ vòng sửa. Mỗi task tốn thêm một lần dựng sandbox, trong cùng
 File trong `verify.protectedPaths` không được thay đổi: mặc định, sửa vào
 đó thì task thất bại. Danh sách này gồm `Project.spec.verify.protectedPaths`
 của project cộng với trường chính sách `verify.protectedPaths`, nên tổ chức
-hay unit có thể bảo vệ những file mà mọi lệnh kiểm dựa vào (ADR 0040):
+hay unit có thể bảo vệ những file mà mọi lệnh kiểm dựa vào (ADR 0040).
+File do runner và harness tự ghi và không bao giờ commit
+(`.bloomery/outputs.json`, state của harness trong `.bloomery/harness/`)
+không tính là thay đổi, nên kể cả `**` cũng chỉ bắt sửa đổi của agent:
 
 ```yaml
 kind: Policy

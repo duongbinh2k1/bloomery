@@ -177,7 +177,10 @@ per task, within the same `task.timeoutMinutes`.
 Files in `verify.protectedPaths` must not change: by default an edit there
 fails the task. The list is the project's `Project.spec.verify.protectedPaths`
 plus policy `verify.protectedPaths`, so an organization or unit can protect
-the files every check depends on (ADR 0040):
+the files every check depends on (ADR 0040). Files the runner and the
+harness write for themselves and never commit (`.bloomery/outputs.json`,
+the harness state under `.bloomery/harness/`) are not changes, so even
+`**` only catches the agent's own edits:
 
 ```yaml
 kind: Policy

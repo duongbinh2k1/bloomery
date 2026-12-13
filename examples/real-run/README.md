@@ -375,7 +375,8 @@ on the first round):
   never checks all-or-none) and its comment was posted on merge request 1.
   A first run failed with `protected_path_modified`: the pack protected
   `**/*.md`, which matches the `CLAUDE.md` the claude-code harness writes
-  under `.bloomery/harness`; the pack no longer protects Markdown.
+  under `.bloomery/harness`. The runner now skips the files it never
+  commits, and `starter-review` 1.0.1 protects `**`.
 
 ### Hitting the budget ceiling
 

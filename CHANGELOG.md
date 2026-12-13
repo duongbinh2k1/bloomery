@@ -386,6 +386,13 @@ and may change between minor versions.
   GitHub Actions is the CI (ADR 0035).
 
 ### Fixed
+- Protected paths no longer match the files the runner and the harness
+  write for themselves and never commit: the harness state directory
+  (`.bloomery/harness/`, where `claude-code` writes its `CLAUDE.md`),
+  `outputs.json`, `knowledge.md` and `lessons.json`. A policy protecting
+  `**/*.md` failed every Claude Code task with `protected_path_modified`.
+  Staging and the check now share one list. `starter-review` 1.0.1
+  protects `**`.
 - A task the model gateway stops because its budget is spent blocks the
   node in `blocked(budget)` instead of failing the run (ADR 0073), so the
   project owner can raise the ceiling and the node runs again as a new

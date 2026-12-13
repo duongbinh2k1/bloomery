@@ -39,7 +39,7 @@ refresh and migration need what `fix-issue` already needs.
 |---|---|---|
 | `starter` 1.1.0 (`starter-pack.yaml`) | `fix-issue`, `upgrade-deps`, `refresh-docs`, `migrate-framework` | `coder` profile, Author and Reviewer, `verify.commands` (test) |
 | `starter-quality` 1.0.0 (`quality-pack.yaml`) | `raise-test-coverage`, `fix-scanner-finding` | the above plus `verify.commands.coverage` and `verify.commands.scan` |
-| `starter-review` 1.0.0 (`review-pack.yaml`) | `review-mr` | `coder` profile, Reviewer, an SCM that takes comments |
+| `starter-review` 1.0.1 (`review-pack.yaml`) | `review-mr` | `coder` profile, Reviewer, an SCM that takes comments |
 
 A project lists the packs whose contract it meets. Adding `starter-quality`
 says "we have a coverage bar and a scanner"; a project without them never
@@ -114,10 +114,12 @@ README and the packs guide).
   has to pass `git diff`, `gh pr diff` or `glab mr diff`. Reviewing a merge
   request whose source branch the sandbox checks out would need runs that
   start from another ref, which the core does not have.
-- Protected-path globs are matched against every changed path, including
-  the harness state directory: `**/*.md` matches the `CLAUDE.md` the
-  `claude-code` harness writes under `.bloomery/harness/` (ADR 0055), so
-  the packs do not protect Markdown. Excluding that directory from the
-  check is a runner change left out of this ADR.
+- Protected-path globs used to be matched against every changed path,
+  including the harness state directory: `**/*.md` matched the `CLAUDE.md`
+  the `claude-code` harness writes under `.bloomery/harness/` (ADR 0055).
+  Since 2026-12-13 the runner skips everything it never commits (the
+  harness state directory, `outputs.json`, `knowledge.md`, `lessons.json`;
+  one list in `runner/workspace.go` serves both staging and the check), so
+  `review-mr` (1.0.1) protects `**`: the review changes no file.
 - The coverage threshold is per project, not per run. A team that wants a
   higher bar for one package writes that into its `coverage` command.

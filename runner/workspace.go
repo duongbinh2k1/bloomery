@@ -321,9 +321,28 @@ func (w *workspace) stage(ctx context.Context) error {
 	return err
 }
 
+// uncommittedPaths are the files and directories the runner and the
+// harness write in the work tree for themselves: never staged, so never
+// part of the agent's change.
+var uncommittedPaths = []string{outputsPath, knowledgePath, lessonsPath, harness.StateDir}
+
 func stageArgs() []string {
-	return []string{"add", "--all", "--", ".", ":(exclude)" + outputsPath, ":(exclude)" + knowledgePath,
-		":(exclude)" + lessonsPath, ":(exclude)" + harness.StateDir}
+	args := []string{"add", "--all", "--", "."}
+	for _, p := range uncommittedPaths {
+		args = append(args, ":(exclude)"+p)
+	}
+	return args
+}
+
+// uncommitted reports whether a work tree path (slash-separated, relative)
+// is one of uncommittedPaths or inside one of them.
+func uncommitted(p string) bool {
+	for _, u := range uncommittedPaths {
+		if p == u || strings.HasPrefix(p, u+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // snapshot returns the tree the work tree would commit now, staged through

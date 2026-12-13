@@ -53,3 +53,31 @@ func TestProtectedChangesInResult(t *testing.T) {
 	res = x.result(outcome{protected: []string{"tests/test_a.py"}}, fail("verify_failed", "no"))
 	require.Empty(t, res.GetProtectedChanges(), "a failed task asks for no review")
 }
+
+func TestProtectedIgnoresWhatIsNeverCommitted(t *testing.T) {
+	// A policy protecting **/*.md must not hit the instructions file the
+	// harness writes in its state dir, nor the runner's own files: none of
+	// them is staged, so none is part of the agent's change.
+	x, _, _ := newExec(t, agentSpec(t, `{"protectedPaths":["**/*.md","**/*.json"],"onProtectedChange":"review","reviewRoles":["SA"]}`))
+	x.changed = func(context.Context) ([]string, error) {
+		return []string{
+			".bloomery/harness/CLAUDE.md", ".bloomery/harness/home/.codex/AGENTS.md",
+			knowledgePath, lessonsPath, outputsPath,
+			"README.md", ".bloomery/harness.md", "docs/a.json",
+		}, nil
+	}
+	hits, err := x.reviewHits(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, []string{"README.md", ".bloomery/harness.md", "docs/a.json"}, hits)
+}
+
+func TestUncommittedMatchesStageExcludes(t *testing.T) {
+	args := stageArgs()
+	for _, p := range uncommittedPaths {
+		require.Contains(t, args, ":(exclude)"+p)
+		require.True(t, uncommitted(p))
+		require.True(t, uncommitted(p+"/x"))
+	}
+	require.False(t, uncommitted(".bloomery/harnessx/CLAUDE.md"), "a prefix is a whole path segment")
+	require.False(t, uncommitted("src/.bloomery/harness/CLAUDE.md"))
+}
