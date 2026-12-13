@@ -1019,6 +1019,7 @@ type Signer interface {
 - **Ticket transitions (ADR 0064):** `Project.spec.tracker.transitions: {started, review, succeeded, failed}` names, per stage, the status a ticket moves to: `started` when the run is created, `review` at its first merge request, `succeeded`, and `failed` (failed or cancelled); a stage left empty moves nothing. They are frozen in the run's `tracker_issues` row when the run starts (migration 0030). The sync loop computes the stage from the run's status and merge requests and calls `Transition` only when the stage is past `shown_stage`, so a ticket moves once per stage and never back. Order: links, transition, final comment. A failed call is retried with the loop's backoff; `ErrNoTransition` (no transition reaches the status, or the tracker refused it) is not, and the sync goes on. Audit `tracker.transition` / `tracker.transition.skipped` with events `dev.bloomery.tracker.transitioned` / `dev.bloomery.tracker.transition_skipped` (run, provider, issue, stage, status, and the reason when skipped). `jira`: reads the status, lists the issue's transitions and takes the first whose `to.name` matches case-insensitively; a 400 on the move is `ErrNoTransition`.
 - `EventSink` plugins: Kafka, NATS, Slack (community).
 - As built (M6): `events.Sink` is `Info()` plus `Deliver(ctx, deliveryID, Event) error`, one attempt per call; wrapping `events.ErrPermanent` stops retries (the webhook sink does so for 4xx other than 408/429). The dispatcher (in every server process) claims outbox rows with `SKIP LOCKED`, inserts one `webhook_deliveries` row per matching sink (`types` are `path.Match` patterns) and marks the row dispatched in the same transaction; due deliveries are claimed with a 2-minute attempt lease, so a crash mid-attempt retries. The n-th failure waits `min(retryBase·2^(n−1), retryMax)` ±20% jitter (defaults 30s, 1h) and the delivery fails once an attempt would start more than `retryFor` (24h) after the event. CloudEvents `id` is the outbox id (stable across retries, for dedupe), `source` defaults to `/bloomery`; headers `Bloomery-Delivery` and `Bloomery-Event` accompany the signature. The webhook secret is named by `secretEnv` and read through the host at each delivery (ADR 0038). `bloomery events deliveries` and `bloomery events redeliver ID` (AdminService, org-admin) inspect and requeue deliveries; a redelivery is audited.
+- As built (ADR 0071), retention: every server process prunes at start and hourly, in batches of 1000 (`FOR UPDATE SKIP LOCKED`, so replicas prune at once), measuring age on the database clock. A delivery is deleted once finished (`succeeded` or `failed`) longer than `retention.events` (default 30 days) ago; a pending one, redelivered ones included, never. An outbox row is deleted once dispatched longer than `retention.events` ago and none of its deliveries remain; an undispatched row never. Idempotency keys go after `retention.idempotencyKeys` (default 7 days, §24). A negative retention keeps those rows forever; a positive one must be at least 24h. Pruning is housekeeping of bookkeeping rows: no audit entry or event. `audit_log` is never pruned (§20).
 - As built (M6), inbound: the webhook id is the **project name**; the project's repository must be on `<provider>`. The provider plugin authenticates the request (no Bloomery token; body ≤ 1 MiB) and maps it to `{signal, branch, payload}`. Every running run of the project on that branch (every running run when no branch is given) gets the signal, sent by `hook/<provider>`, audited and evented like `SendSignal`; the wait node's `match` decides whether it fires. Answers: 202 with the signal ids, 401 when verification fails, 404 for an unknown provider/project or a provider without webhooks, 400 for an event without a signal name. No builtin provider verifies webhooks yet (`local` has none; GitLab in M7).
 - CI results and the run's commit (ADR 0035): the engine takes the run branch's head from task results (the commit of the most recently finished task that pushed the run branch, else `baseCommit`) and exposes it as `run.commit`. A `ci.*` signal whose payload has a `sha` counts for a `wait` only when the sha is that head, so a result for an earlier push never lets the run continue past a later one; a `ci.*` signal without a sha (sent by hand) and a run without a commit (a workflow that never touches the repository) accept any. `failOn` lists signals that fail the wait with code `signal_failed` under the same rules, so a failed CI does not wait for the timeout.
 
@@ -1175,7 +1176,7 @@ Connect RPC, defined in `proto/bloomery/v1/`. Every RPC has a JSON/HTTP equivale
 Conventions:
 - Errors use Connect error codes with `ErrorDetail{reason, field, policyField, layer, message}`, one detail per problem found.
 - Cursor-based pagination.
-- Every state-changing RPC accepts an `Idempotency-Key` header.
+- Every state-changing RPC accepts an `Idempotency-Key` header. Keys are kept for `retention.idempotencyKeys` (default 7 days, ADR 0071); a retry after that is a new request.
 
 ---
 
@@ -1234,6 +1235,7 @@ bloomery/
 │   ├── budget/
 │   ├── audit/
 │   ├── outbox/                # dispatcher, outbound webhooks
+│   ├── retention/             # prunes old outbox rows, deliveries, idempotency keys (ADR 0071)
 │   ├── runnerapi/             # lease, heartbeat, complete
 │   ├── pluginhost/            # (moved to pkg/pluginhost: the runner uses it too)
 │   ├── store/                 # pgx pool, sqlc queries, migrations (goose, embed)
@@ -1304,6 +1306,7 @@ chat:                                    # default: none (ADR 0037); Project spe
 trackers:                                # default: none (ADR 0039); Project spec.tracker.provider names one
   jira: {url: "https://acme.atlassian.net", email: bot@acme.com, tokenEnv: JIRA_TOKEN, webhookSecretEnv: JIRA_WEBHOOK_SECRET}
 events: {retryBase: 30s, retryMax: 1h, retryFor: 24h}   # defaults
+retention: {events: 720h, idempotencyKeys: 168h}   # defaults (ADR 0071); negative keeps forever, positive at least 24h
 telemetry: {otlpEndpoint: "http://otel-collector:4318"}   # default: off (DESIGN §22.1)
 gateway: {plugin: litellm, config: {url: http://litellm.internal:4000, masterKeyEnv: LITELLM_MASTER_KEY}}   # default: passthrough (DESIGN §16)
 engine: {workers: 8, pollInterval: 1s}

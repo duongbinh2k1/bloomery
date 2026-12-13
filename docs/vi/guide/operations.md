@@ -647,6 +647,29 @@ khôi phục bị mất hay bị sửa dòng nào sẽ lộ ra ở mục hỏng 
 tục từ chỗ cũ: các wakeup và timer đang chờ của chúng là các dòng trong
 database, còn lease mà runner giữ lúc sao lưu sẽ hết hạn và được giao lại.
 
+## Thời hạn lưu
+
+Mọi process server xóa các dòng nếu không thì sẽ tăng mãi (ADR 0071), lúc
+khởi động và sau đó mỗi giờ, theo từng lô nhỏ:
+
+- delivery của event đã kết thúc (thành công hoặc bỏ cuộc) lâu hơn
+  `retention.events`, và event đã dispatch không còn delivery nào;
+- idempotency key cũ hơn `retention.idempotencyKeys`; client thử lại với
+  cùng `Idempotency-Key` sau thời hạn đó sẽ tạo run mới.
+
+```yaml
+# server.yaml
+retention:
+  events: 720h            # mặc định 30 ngày
+  idempotencyKeys: 168h   # mặc định 7 ngày
+```
+
+Delivery còn đang chờ và event chưa dispatch không bao giờ bị xóa, và
+audit log không bao giờ bị dọn. Thời hạn âm giữ các dòng đó mãi mãi; thời
+hạn dương phải từ `24h` trở lên. Quá thời hạn, delivery không còn hiện
+trong `bloomery events deliveries` và không gửi lại được. Server ghi log
+số dòng đã xóa ở mức info.
+
 ## Secret store
 
 Cấu hình chỉ nêu tên secret, không chứa giá trị: `tokenEnv: GITHUB_TOKEN`,

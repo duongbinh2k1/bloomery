@@ -124,6 +124,43 @@ func TestResolveConfig(t *testing.T) {
 			wantErr: "auth.scim needs authentication",
 		},
 		{
+			name: "retention unset keeps zero values for the defaults",
+			file: "database: {url: postgres://file}\nauth: {disabled: true}\nretention: {}\n",
+			want: Config{Listen: DefaultListen, Database: DatabaseConfig{URL: "postgres://file"}, Auth: AuthConfig{Disabled: true}},
+		},
+		{
+			name: "retention durations",
+			file: "database: {url: postgres://file}\nauth: {disabled: true}\nretention: {events: 2160h, idempotencyKeys: 24h}\n",
+			want: Config{Listen: DefaultListen, Database: DatabaseConfig{URL: "postgres://file"}, Auth: AuthConfig{Disabled: true},
+				Retention: RetentionConfig{Events: 2160 * time.Hour, IdempotencyKeys: 24 * time.Hour}},
+		},
+		{
+			name: "negative retention keeps forever",
+			file: "database: {url: postgres://file}\nauth: {disabled: true}\nretention: {events: -1s, idempotencyKeys: -1h}\n",
+			want: Config{Listen: DefaultListen, Database: DatabaseConfig{URL: "postgres://file"}, Auth: AuthConfig{Disabled: true},
+				Retention: RetentionConfig{Events: -time.Second, IdempotencyKeys: -time.Hour}},
+		},
+		{
+			name:    "events retention below the minimum",
+			file:    "database: {url: postgres://file}\nauth: {disabled: true}\nretention: {events: 30m}\n",
+			wantErr: "retention.events 30m0s must be at least 24h0m0s",
+		},
+		{
+			name:    "idempotency key retention below the minimum",
+			file:    "database: {url: postgres://file}\nauth: {disabled: true}\nretention: {idempotencyKeys: 23h59m}\n",
+			wantErr: "retention.idempotencyKeys 23h59m0s must be at least 24h0m0s",
+		},
+		{
+			name:    "retention must be a duration",
+			file:    "database: {url: postgres://file}\nauth: {disabled: true}\nretention: {events: 30}\n",
+			wantErr: "parse",
+		},
+		{
+			name:    "unknown retention key is rejected",
+			file:    "database: {url: postgres://file}\nauth: {disabled: true}\nretention: {auditLog: 24h}\n",
+			wantErr: "field auditLog not found",
+		},
+		{
 			name:    "auth file and disabled conflict",
 			env:     map[string]string{EnvDatabaseURL: "postgres://env"},
 			flags:   Overrides{UsersFile: "u.yaml", NoAuth: true},

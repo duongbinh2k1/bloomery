@@ -15,6 +15,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/duongbinh2k1/bloomery/internal/authn"
+	"github.com/duongbinh2k1/bloomery/internal/retention"
 	"github.com/duongbinh2k1/bloomery/internal/scim"
 	"github.com/duongbinh2k1/bloomery/internal/secrets"
 	"github.com/duongbinh2k1/bloomery/pkg/telemetry"
@@ -66,6 +67,8 @@ type Config struct {
 	// EventSinks receive outbox events (DESIGN §21); none by default.
 	EventSinks []EventSinkConfig `yaml:"eventSinks"`
 	Events     EventsConfig      `yaml:"events"`
+	// Retention bounds how long bookkeeping rows are kept (ADR 0071).
+	Retention RetentionConfig `yaml:"retention"`
 	// Telemetry exports traces over OTLP/HTTP (DESIGN §22.1); off by default.
 	Telemetry telemetry.Config `yaml:"telemetry"`
 	// Plugins declares out-of-process plugins by name (DESIGN §23.2); the
@@ -116,6 +119,31 @@ type EventsConfig struct {
 	RetryBase    time.Duration `yaml:"retryBase"`
 	RetryMax     time.Duration `yaml:"retryMax"`
 	RetryFor     time.Duration `yaml:"retryFor"`
+}
+
+// RetentionConfig bounds how long rows that would otherwise grow forever
+// are kept (ADR 0071). Zero takes the default, a negative value keeps the
+// rows forever, and a positive one must be at least retention.Minimum.
+// The audit log is never pruned.
+type RetentionConfig struct {
+	// Events applies to dispatched outbox rows and finished deliveries
+	// (default 720h); pending deliveries are always kept.
+	Events time.Duration `yaml:"events"`
+	// IdempotencyKeys applies to the keys of StartRun and SendSignal
+	// (default 168h).
+	IdempotencyKeys time.Duration `yaml:"idempotencyKeys"`
+}
+
+func (c RetentionConfig) validate() error {
+	for _, f := range []struct {
+		key string
+		d   time.Duration
+	}{{"retention.events", c.Events}, {"retention.idempotencyKeys", c.IdempotencyKeys}} {
+		if f.d > 0 && f.d < retention.Minimum {
+			return fmt.Errorf("%s %s must be at least %s, zero for the default or negative to keep forever", f.key, f.d, retention.Minimum)
+		}
+	}
+	return nil
 }
 
 // KnowledgeConfig holds the knowledge connectors a KnowledgeSource may
@@ -234,6 +262,9 @@ func ResolveConfig(path string, getenv func(string) string, flags Overrides) (Co
 			return Config{}, fmt.Errorf("publicURL %q must be an absolute http(s) URL without query or fragment", cfg.PublicURL)
 		}
 		cfg.PublicURL = strings.TrimSuffix(cfg.PublicURL, "/")
+	}
+	if err := cfg.Retention.validate(); err != nil {
+		return Config{}, err
 	}
 	if cfg.Database.URL == "" {
 		return Config{}, fmt.Errorf("database url is required: set database.url, %s or --database-url", EnvDatabaseURL)

@@ -662,6 +662,29 @@ Runs resume where they were: their pending wakeups and timers are rows in
 the database, and leases held by runners at backup time expire and are
 handed out again.
 
+## Retention
+
+Every server process deletes rows that would otherwise grow forever
+(ADR 0071), at start and then hourly, in small batches:
+
+- event deliveries finished (succeeded or given up) more than
+  `retention.events` ago, and dispatched events with no delivery left;
+- idempotency keys older than `retention.idempotencyKeys`; a client
+  retrying with the same `Idempotency-Key` after that starts a new run.
+
+```yaml
+# server.yaml
+retention:
+  events: 720h            # default 30 days
+  idempotencyKeys: 168h   # default 7 days
+```
+
+Pending deliveries and undispatched events are never deleted, and the
+audit log is never pruned. A negative duration keeps those rows forever;
+a positive one must be at least `24h`. After the retention a delivery no
+longer shows in `bloomery events deliveries` and cannot be redelivered.
+The server logs what it deleted at info level.
+
 ## Secret stores
 
 Settings name secrets rather than hold them: `tokenEnv: GITHUB_TOKEN`,
