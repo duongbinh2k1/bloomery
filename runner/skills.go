@@ -15,6 +15,9 @@ import (
 type skillRef struct {
 	Name   string `json:"name"`
 	Digest string `json:"digest"`
+	// Source is where the server fetched the bundle from, empty for a
+	// pushed bundle (ADR 0076).
+	Source string `json:"source"`
 }
 
 // fetchSkills downloads the task's skill bundles from the server and checks

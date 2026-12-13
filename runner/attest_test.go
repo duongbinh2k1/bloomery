@@ -14,6 +14,7 @@ import (
 
 	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
 	"github.com/duongbinh2k1/bloomery/pkg/evidence"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
 )
 
 type testSigner struct{ key ed25519.PrivateKey }
@@ -32,7 +33,8 @@ func TestTaskAttestation(t *testing.T) {
 	require.NoError(t, err)
 	spec := jobSpec{TaskID: "t1", RunID: "run-1", NodeKey: "implement", Attempt: 2, Kind: kindAgent}
 	spec.Agent = &agentSection{Harness: "mock", Model: "m1",
-		McpServers: []mcpRef{{Name: "jira", Transport: "http", URL: "https://jira.example/mcp", Digest: "sha256:j1"}}}
+		McpServers: []mcpRef{{Name: "jira", Transport: "http", URL: "https://jira.example/mcp", Digest: "sha256:j1"}},
+		Skills:     []skillRef{{Name: "api", Digest: "sha256:s1", Source: "oci://reg.example/skills/api:1"}}}
 	spec.Verify = &verifySpec{ProtectedPaths: []string{"tests/**"}}
 	x, _, _ := newExec(t, spec)
 	sg := testSigner{key: key}
@@ -42,6 +44,7 @@ func TestTaskAttestation(t *testing.T) {
 	x.report = &verifyReport{Result: "passed", FixRounds: 1, FreshSandbox: true}
 	know := []evidence.KnowledgeRef{{Source: "adrs", Scope: "org", Document: "adr/1.md", Version: "b1", Digest: "sha256:aa"}}
 	x.knowledge = know
+	x.skills = []harness.Skill{{Name: "api", Digest: "sha256:s1"}}
 	holdouts := []evidence.HoldoutResult{{Pack: "qa", Digest: "sha256:cc", Passed: true, DurationMs: 7}}
 	x.holdouts = holdouts
 	at := time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)
@@ -67,7 +70,8 @@ func TestTaskAttestation(t *testing.T) {
 	require.NoError(t, json.Unmarshal(st.Predicate, &p))
 	require.Equal(t, evidence.TaskPredicate{RunID: "run-1", NodeKey: "implement", TaskID: "t1", JobSpecDigest: "abcd",
 		RunnerID: "r1", Isolation: "process", Harness: "mock", HarnessVer: p.HarnessVer, Model: "m1",
-		ModelProviders: []string{"anthropic", "bedrock"}, McpServers: []evidence.McpServerRef{{Name: "jira", Digest: "sha256:j1"}},
+		ModelProviders: []string{"anthropic", "bedrock"}, McpServers: []evidence.McpServerRef{{Name: "jira", Digest: "sha256:j1", Source: "https://jira.example/mcp"}},
+		Skills:    []evidence.SkillRef{{Name: "api", Digest: "sha256:s1", Source: "oci://reg.example/skills/api:1"}},
 		Knowledge: know, Holdouts: holdouts, Attempts: 2,
 		Succeeded: true, Verify: &evidence.VerifySummary{Digest: "0102", Passed: true, FixRounds: 1, FreshSandbox: true},
 		Usage: evidence.Usage{InputTokens: 5, CostUSD: 0.5}, StartedAt: at, FinishedAt: at, ProtectedPaths: "passed"}, p)

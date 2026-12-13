@@ -2,9 +2,12 @@ package resource
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/duongbinh2k1/bloomery/internal/policy"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
@@ -19,6 +22,9 @@ const skillsRequiredPath = "skills.required"
 // with that name would replace the one the organization requires.
 func (a *admitter) skill(ctx context.Context) error {
 	if err := a.checkSkillOwners(); err != nil {
+		return err
+	}
+	if err := a.checkSkillSource(ctx); err != nil {
 		return err
 	}
 	layers, err := a.layersAbove(ctx)
@@ -132,6 +138,32 @@ func (a *admitter) checkSkillOwners() error {
 		return err
 	}
 	return a.checkOwners(spec.Owners)
+}
+
+// checkSkillSource accepts a Skill naming a source only when this server
+// fetched the bundle with the Skill's digest from that source (ADR 0076):
+// a Skill cannot claim a provenance the server did not see.
+func (a *admitter) checkSkillSource(ctx context.Context) error {
+	spec, err := api.DecodeSpec[api.SkillSpec](a.obj)
+	if err != nil || spec.Source == nil {
+		return err
+	}
+	ref := a.obj.Ref()
+	if err := spec.Source.Check(); err != nil {
+		return reject(ref, ReasonInvalid, "spec.source", "%v", err)
+	}
+	if spec.Digest == "" {
+		return reject(ref, ReasonInvalid, "spec.digest", "a Skill with a source needs the bundle digest it resolves to")
+	}
+	src := spec.Source.String()
+	_, err = a.l.q.GetSkillBundleSource(ctx, db.GetSkillBundleSourceParams{Digest: spec.Digest, Source: src})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return reject(ref, ReasonInvalid, "spec.source", "bundle %s was not fetched from %s by this server; apply the Skill through the API so the server fetches it", spec.Digest, src)
+	}
+	if err != nil {
+		return fmt.Errorf("load skill bundle source: %w", err)
+	}
+	return nil
 }
 
 // checkOwners rejects owner entries other than a user id, unit:<path> or

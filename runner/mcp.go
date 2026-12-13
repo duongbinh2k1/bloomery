@@ -20,6 +20,15 @@ type mcpRef struct {
 	Digest string `json:"digest"`
 }
 
+// source is what the attestation records the server came from (ADR 0076):
+// the URL of an http server; a stdio command has none.
+func (m mcpRef) source() string {
+	if m.Transport == "http" {
+		return m.URL
+	}
+	return ""
+}
+
 // routeMCP registers the task's http MCP servers with the gateway, with
 // the credentials this runner holds for them. It returns the release func.
 func (x *execution) routeMCP(ctx context.Context) (func(), error) {

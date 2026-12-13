@@ -99,7 +99,7 @@ func inventoryVersion(it *bloomeryv1.InventoryItem) string {
 
 func inventoryTable(w io.Writer, items []*bloomeryv1.InventoryItem) error {
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "PROJECT\tKIND\tNAME\tVERSION/PROVIDERS\tTASKS\tRUNS\tLAST USED\tAPPROVED")
+	_, _ = fmt.Fprintln(tw, "PROJECT\tKIND\tNAME\tVERSION/PROVIDERS\tSOURCE\tTASKS\tRUNS\tLAST USED\tAPPROVED")
 	for _, it := range items {
 		approved := "-"
 		if as := it.GetApprovals(); len(as) > 0 {
@@ -111,8 +111,8 @@ func inventoryTable(w io.Writer, items []*bloomeryv1.InventoryItem) error {
 		} else if k := it.GetKind(); k != "skill" && k != "mcp" {
 			approved = ""
 		}
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%d\t%s\t%s\n", it.GetProject(), it.GetKind(), it.GetName(),
-			orDash(inventoryVersion(it)), it.GetTasks(), it.GetRuns(), it.GetLastUsed().AsTime().Format(time.RFC3339), approved)
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d\t%d\t%s\t%s\n", it.GetProject(), it.GetKind(), it.GetName(),
+			orDash(inventoryVersion(it)), orDash(it.GetSource()), it.GetTasks(), it.GetRuns(), it.GetLastUsed().AsTime().Format(time.RFC3339), approved)
 	}
 	return tw.Flush()
 }
@@ -122,17 +122,17 @@ func inventoryTable(w io.Writer, items []*bloomeryv1.InventoryItem) error {
 func inventoryCSV(w io.Writer, items []*bloomeryv1.InventoryItem) error {
 	cw := csv.NewWriter(w)
 	_ = cw.Write([]string{"project", "kind", "name", "version", "providers", "tasks", "runs", "first_used", "last_used",
-		"approval_scope", "approved_by", "approved_at"})
+		"approval_scope", "approved_by", "approved_at", "source"})
 	for _, it := range items {
 		row := []string{it.GetProject(), it.GetKind(), it.GetName(), it.GetVersion(), strings.Join(it.GetProviders(), ";"),
 			strconv.FormatInt(it.GetTasks(), 10), strconv.FormatInt(it.GetRuns(), 10),
 			it.GetFirstUsed().AsTime().Format(time.RFC3339), it.GetLastUsed().AsTime().Format(time.RFC3339)}
 		if len(it.GetApprovals()) == 0 {
-			_ = cw.Write(append(row, "", "", ""))
+			_ = cw.Write(append(row, "", "", "", it.GetSource()))
 			continue
 		}
 		for _, a := range it.GetApprovals() {
-			_ = cw.Write(append(row[:len(row):len(row)], a.GetScope(), a.GetApprovedBy(), a.GetApprovedAt().AsTime().Format(time.RFC3339)))
+			_ = cw.Write(append(row[:len(row):len(row)], a.GetScope(), a.GetApprovedBy(), a.GetApprovedAt().AsTime().Format(time.RFC3339), it.GetSource()))
 		}
 	}
 	cw.Flush()

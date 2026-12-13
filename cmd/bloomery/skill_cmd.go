@@ -155,6 +155,9 @@ func newSkillListCmd() *cobra.Command {
 			if s.GetSunset() != "" {
 				note = joinNote(note, "sunset "+s.GetSunset())
 			}
+			if src := s.GetSource(); src != "" {
+				note = joinNote(note, "from "+src) // ADR 0076
+			}
 			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", s.GetScope(), s.GetName(), s.GetVersion(),
 				tierNames[s.GetRiskTier()], s.GetState(), s.GetAuthor(), s.GetApprovedBy(), note)
 		}

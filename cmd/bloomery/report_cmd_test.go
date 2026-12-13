@@ -30,15 +30,15 @@ func TestInventoryCSV(t *testing.T) {
 	at := timestamppb.New(time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC))
 	items := []*bloomeryv1.InventoryItem{
 		{Project: "p", Kind: "model", Name: "claude", Providers: []string{"anthropic", "bedrock"}, Tasks: 2, Runs: 1, FirstUsed: at, LastUsed: at},
-		{Project: "p", Kind: "skill", Name: "api", Version: "sha256:s1", Tasks: 2, Runs: 1, FirstUsed: at, LastUsed: at,
+		{Project: "p", Kind: "skill", Name: "api", Version: "sha256:s1", Source: "oci://reg.example/skills/api:1", Tasks: 2, Runs: 1, FirstUsed: at, LastUsed: at,
 			Approvals: []*bloomeryv1.InventoryApproval{{Scope: "org", ApprovedBy: "lea", ApprovedAt: at}, {Scope: "unit/dev", ApprovedBy: "lou", ApprovedAt: at}}},
 	}
 	var b bytes.Buffer
 	require.NoError(t, inventoryCSV(&b, items))
-	require.Equal(t, `project,kind,name,version,providers,tasks,runs,first_used,last_used,approval_scope,approved_by,approved_at
-p,model,claude,,anthropic;bedrock,2,1,2026-11-02T09:00:00Z,2026-11-02T09:00:00Z,,,
-p,skill,api,sha256:s1,,2,1,2026-11-02T09:00:00Z,2026-11-02T09:00:00Z,org,lea,2026-11-02T09:00:00Z
-p,skill,api,sha256:s1,,2,1,2026-11-02T09:00:00Z,2026-11-02T09:00:00Z,unit/dev,lou,2026-11-02T09:00:00Z
+	require.Equal(t, `project,kind,name,version,providers,tasks,runs,first_used,last_used,approval_scope,approved_by,approved_at,source
+p,model,claude,,anthropic;bedrock,2,1,2026-11-02T09:00:00Z,2026-11-02T09:00:00Z,,,,
+p,skill,api,sha256:s1,,2,1,2026-11-02T09:00:00Z,2026-11-02T09:00:00Z,org,lea,2026-11-02T09:00:00Z,oci://reg.example/skills/api:1
+p,skill,api,sha256:s1,,2,1,2026-11-02T09:00:00Z,2026-11-02T09:00:00Z,unit/dev,lou,2026-11-02T09:00:00Z,oci://reg.example/skills/api:1
 `, b.String())
 
 	b.Reset()

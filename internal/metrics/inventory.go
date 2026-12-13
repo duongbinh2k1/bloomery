@@ -28,7 +28,10 @@ type InventoryItem struct {
 	// McpServer spec; empty for models.
 	Version string
 	// Providers serve a model, as the gateway reported them; sorted.
-	Providers           []string
+	Providers []string
+	// Source is where a Skill bundle was fetched from, or an MCP server's
+	// image or URL, as attested; empty when unknown (ADR 0076).
+	Source              string
 	Tasks, Runs         int64
 	FirstUsed, LastUsed time.Time
 	// Approvals of a Skill or MCP digest, oldest first.
@@ -64,7 +67,7 @@ func (s *Service) Inventory(ctx context.Context, actor string, f Filter) ([]Inve
 	var skills, mcps []string
 	items := make([]InventoryItem, 0, len(rows))
 	for _, r := range rows {
-		it := InventoryItem{Project: r.Project, Kind: r.Kind, Name: r.Name, Version: r.Version,
+		it := InventoryItem{Project: r.Project, Kind: r.Kind, Name: r.Name, Version: r.Version, Source: r.Source,
 			Tasks: r.Tasks, Runs: r.Runs, FirstUsed: r.FirstUsed.Time, LastUsed: r.LastUsed.Time}
 		if r.Providers != "" {
 			it.Providers = strings.Split(r.Providers, ",")

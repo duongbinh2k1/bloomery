@@ -228,3 +228,6 @@ catalog (owners, versions, tier, state, where used). A Pack may ship
 - A task failed with `mcp_pin_mismatch` is audited as `mcp.pin_mismatch`
   and emits `dev.bloomery.mcp.pin_mismatch` (task, run, the servers the
   JobSpec named, the runner's message) in the completion transaction.
+- Fetching Skill bundles from git and OCI, and stdio MCP servers as
+  pinned images, are decided in
+  [ADR 0076](0076-skill-sources-and-mcp-images.md).

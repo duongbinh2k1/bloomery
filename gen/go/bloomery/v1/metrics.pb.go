@@ -389,12 +389,16 @@ type InventoryItem struct {
 	// Harness version, or the Skill bundle or McpServer spec digest.
 	Version string `protobuf:"bytes,4,opt,name=version,proto3" json:"version,omitempty"`
 	// Providers serving a model, as the model gateway reported them.
-	Providers     []string               `protobuf:"bytes,5,rep,name=providers,proto3" json:"providers,omitempty"`
-	Tasks         int64                  `protobuf:"varint,6,opt,name=tasks,proto3" json:"tasks,omitempty"`
-	Runs          int64                  `protobuf:"varint,7,opt,name=runs,proto3" json:"runs,omitempty"`
-	FirstUsed     *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=first_used,json=firstUsed,proto3" json:"first_used,omitempty"`
-	LastUsed      *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=last_used,json=lastUsed,proto3" json:"last_used,omitempty"`
-	Approvals     []*InventoryApproval   `protobuf:"bytes,10,rep,name=approvals,proto3" json:"approvals,omitempty"`
+	Providers []string               `protobuf:"bytes,5,rep,name=providers,proto3" json:"providers,omitempty"`
+	Tasks     int64                  `protobuf:"varint,6,opt,name=tasks,proto3" json:"tasks,omitempty"`
+	Runs      int64                  `protobuf:"varint,7,opt,name=runs,proto3" json:"runs,omitempty"`
+	FirstUsed *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=first_used,json=firstUsed,proto3" json:"first_used,omitempty"`
+	LastUsed  *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=last_used,json=lastUsed,proto3" json:"last_used,omitempty"`
+	Approvals []*InventoryApproval   `protobuf:"bytes,10,rep,name=approvals,proto3" json:"approvals,omitempty"`
+	// Where a Skill bundle was fetched from (git+<url>@<commit>//<path> or
+	// oci://<ref>), or an MCP server's image or URL; empty when not attested
+	// (ADR 0076).
+	Source        string `protobuf:"bytes,11,opt,name=source,proto3" json:"source,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -497,6 +501,13 @@ func (x *InventoryItem) GetApprovals() []*InventoryApproval {
 		return x.Approvals
 	}
 	return nil
+}
+
+func (x *InventoryItem) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
 }
 
 type InventoryApproval struct {
@@ -844,7 +855,7 @@ const file_bloomery_v1_metrics_proto_rawDesc = "" +
 	"\x05since\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x120\n" +
 	"\x05until\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\"G\n" +
 	"\x13AIInventoryResponse\x120\n" +
-	"\x05items\x18\x01 \x03(\v2\x1a.bloomery.v1.InventoryItemR\x05items\"\xe5\x02\n" +
+	"\x05items\x18\x01 \x03(\v2\x1a.bloomery.v1.InventoryItemR\x05items\"\xfd\x02\n" +
 	"\rInventoryItem\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x12\n" +
@@ -857,7 +868,8 @@ const file_bloomery_v1_metrics_proto_rawDesc = "" +
 	"first_used\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tfirstUsed\x127\n" +
 	"\tlast_used\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\blastUsed\x12<\n" +
 	"\tapprovals\x18\n" +
-	" \x03(\v2\x1e.bloomery.v1.InventoryApprovalR\tapprovals\"\x87\x01\n" +
+	" \x03(\v2\x1e.bloomery.v1.InventoryApprovalR\tapprovals\x12\x16\n" +
+	"\x06source\x18\v \x01(\tR\x06source\"\x87\x01\n" +
 	"\x11InventoryApproval\x12\x14\n" +
 	"\x05scope\x18\x01 \x01(\tR\x05scope\x12\x1f\n" +
 	"\vapproved_by\x18\x02 \x01(\tR\n" +

@@ -73,6 +73,54 @@ spec:
   mcpServers: [jira]
 ```
 
+### Publishing from git or a registry
+
+Instead of pushing from your machine, a Skill can name where its bundle
+lives, and the server fetches it when the Skill is applied
+([ADR 0076](../../adr/0076-skill-sources-and-mcp-images.md)):
+
+```yaml
+apiVersion: bloomery.dev/v1alpha1
+kind: Skill
+metadata: {name: api-standard, scope: unit/payments}
+spec:
+  source:
+    git: {url: https://git.example.com/skills.git, commit: 3f0c9a7…(40 hex), path: skills/api-standard}
+    # or: oci: registry.example.com/skills/api-standard:1.4.0
+  digest: sha256:…
+  owners: [alice]
+```
+
+- A git source names a full commit id. Branches and tags are refused,
+  because they move.
+- Apply without `digest` first. The server answers with the digest the
+  source resolves to. Read the bundle, then paste the digest in. If the
+  source later resolves to other bytes (a moved tag), the apply is refused.
+  A digest that was already fetched is never fetched again, so a run always
+  gets the bytes that were reviewed.
+- An OCI artifact has one layer: a tar of the skill directory, of media
+  type `application/vnd.bloomery.skill.v1.tar` (or `+gzip`). The generic
+  OCI layer types are accepted too, for example
+  `oras push registry.example.com/skills/api-standard:1.4.0 skill.tar:application/vnd.bloomery.skill.v1.tar`.
+- The fetched bundle goes through the same checks as a push: secret scan,
+  risk tier, and review. Whoever applied the Skill counts as its pusher,
+  so someone else approves it.
+- Fetching is off until an operator lists hosts in server.yaml. Credentials
+  for private repositories and registries are secret names bound to a host
+  there, never in the Skill:
+
+  ```yaml
+  skills:
+    sources:
+      allowedHosts: [git.example.com, registry.example.com]
+      credentials:
+        registry.example.com: {usernameEnv: SKILLS_REGISTRY_USER, passwordEnv: SKILLS_REGISTRY_TOKEN}
+  ```
+
+  Only the server needs to reach these hosts. Runners still get bundles
+  from the server by digest. `bloomery skill list` and the AI inventory
+  (`bloomery report inventory`) show where each bundle came from.
+
 ### Sharing and lifecycle
 
 - `sharedWith: [unit/platform, project/shop]` lets other units or projects
@@ -141,5 +189,4 @@ Setting up the gateway on a runner is covered in the
 
 ## Not yet
 
-- Pulling bundles from OCI registries or Git.
 - stdio MCP servers as pinned images.

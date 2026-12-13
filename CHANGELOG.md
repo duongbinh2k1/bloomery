@@ -8,6 +8,16 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Skill sources (ADR 0076): a Skill may name `spec.source` (`git: {url,
+  commit, path}` with a full commit id, or `oci: registry/repo:tag`), and
+  the server fetches it when the Skill is applied, refuses a bundle whose
+  digest is not `spec.digest`, and records where it came from; admission
+  accepts a source only if the server fetched that digest from it.
+  server.yaml `skills.sources` lists the allowed hosts and binds
+  credentials (secret names) to them. The snapshot, the JobSpec, the task
+  attestation, `bloomery skill list` and the AI inventory (new `source`
+  column, last in the CSV) show the source. See
+  [publishing from git or a registry](docs/en/guide/skills.md#publishing-from-git-or-a-registry).
 - `codex` and `opencode` harnesses (ADR 0074), checked against Codex
   0.177.4 and OpenCode 1.19.6: `allowedTools` enforced (a PreToolUse hook
   in Codex, `permission` rules with Bash command patterns in OpenCode) or

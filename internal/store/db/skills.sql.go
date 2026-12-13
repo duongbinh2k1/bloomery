@@ -76,6 +76,28 @@ func (q *Queries) GetSkillBundle(ctx context.Context, digest string) (SkillBundl
 	return i, err
 }
 
+const getSkillBundleSource = `-- name: GetSkillBundleSource :one
+SELECT digest, source, resolved, fetched_by, fetched_at FROM skill_bundle_sources WHERE digest = $1 AND source = $2
+`
+
+type GetSkillBundleSourceParams struct {
+	Digest string
+	Source string
+}
+
+func (q *Queries) GetSkillBundleSource(ctx context.Context, arg GetSkillBundleSourceParams) (SkillBundleSource, error) {
+	row := q.db.QueryRow(ctx, getSkillBundleSource, arg.Digest, arg.Source)
+	var i SkillBundleSource
+	err := row.Scan(
+		&i.Digest,
+		&i.Source,
+		&i.Resolved,
+		&i.FetchedBy,
+		&i.FetchedAt,
+	)
+	return i, err
+}
+
 const insertMcpServerApproval = `-- name: InsertMcpServerApproval :execrows
 INSERT INTO mcp_server_approvals (scope, name, digest, approved_by, approved_at)
 VALUES ($1, $2, $3, $4, $5)
@@ -158,6 +180,35 @@ func (q *Queries) InsertSkillBundle(ctx context.Context, arg InsertSkillBundlePa
 		arg.Files,
 		arg.PushedBy,
 		arg.PushedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const insertSkillBundleSource = `-- name: InsertSkillBundleSource :execrows
+INSERT INTO skill_bundle_sources (digest, source, resolved, fetched_by, fetched_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (digest, source) DO NOTHING
+`
+
+type InsertSkillBundleSourceParams struct {
+	Digest    string
+	Source    string
+	Resolved  string
+	FetchedBy string
+	FetchedAt pgtype.Timestamptz
+}
+
+// A source a bundle was fetched from by the server (ADR 0076).
+func (q *Queries) InsertSkillBundleSource(ctx context.Context, arg InsertSkillBundleSourceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertSkillBundleSource,
+		arg.Digest,
+		arg.Source,
+		arg.Resolved,
+		arg.FetchedBy,
+		arg.FetchedAt,
 	)
 	if err != nil {
 		return 0, err

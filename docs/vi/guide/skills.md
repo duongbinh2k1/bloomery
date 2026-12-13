@@ -73,6 +73,51 @@ spec:
   mcpServers: [jira]
 ```
 
+### Phát hành từ git hoặc registry
+
+Thay vì push từ máy mình, Skill có thể nêu nơi bundle của nó nằm, và server
+tải về khi Skill được apply
+([ADR 0076](../../adr/0076-skill-sources-and-mcp-images.md)):
+
+```yaml
+apiVersion: bloomery.dev/v1alpha1
+kind: Skill
+metadata: {name: api-standard, scope: unit/payments}
+spec:
+  source:
+    git: {url: https://git.example.com/skills.git, commit: 3f0c9a7…(40 hex), path: skills/api-standard}
+    # hoặc: oci: registry.example.com/skills/api-standard:1.4.0
+  digest: sha256:…
+  owners: [alice]
+```
+
+- Nguồn git nêu commit id đầy đủ. Nhánh và tag bị từ chối vì chúng dời đi.
+- Apply lần đầu không có `digest`. Server trả lời bằng digest mà nguồn cho
+  ra. Đọc bundle, rồi dán digest vào. Nếu sau này nguồn cho ra byte khác
+  (tag bị dời), apply bị từ chối. Digest đã tải rồi thì không tải lại, nên
+  run luôn nhận đúng byte đã được duyệt.
+- Artifact OCI có một layer: tar của thư mục skill, media type
+  `application/vnd.bloomery.skill.v1.tar` (hoặc `+gzip`). Các layer type OCI
+  chung cũng được nhận, ví dụ
+  `oras push registry.example.com/skills/api-standard:1.4.0 skill.tar:application/vnd.bloomery.skill.v1.tar`.
+- Bundle tải về qua đúng các kiểm tra như push: quét secret, mức rủi ro và
+  duyệt. Người apply Skill được tính là người push, nên người khác duyệt.
+- Việc tải bị tắt cho tới khi người vận hành liệt kê host trong server.yaml.
+  Credential cho repository và registry riêng là tên secret gắn với một
+  host ở đó, không bao giờ nằm trong Skill:
+
+  ```yaml
+  skills:
+    sources:
+      allowedHosts: [git.example.com, registry.example.com]
+      credentials:
+        registry.example.com: {usernameEnv: SKILLS_REGISTRY_USER, passwordEnv: SKILLS_REGISTRY_TOKEN}
+  ```
+
+  Chỉ server cần tới được các host này. Runner vẫn lấy bundle từ server theo
+  digest. `bloomery skill list` và báo cáo kiểm kê AI
+  (`bloomery report inventory`) cho biết mỗi bundle đến từ đâu.
+
 ### Chia sẻ và vòng đời
 
 - `sharedWith: [unit/platform, project/shop]` cho unit hay project khác
@@ -140,5 +185,4 @@ Cách bật gateway trên runner nằm trong
 
 ## Chưa có
 
-- Lấy bundle từ OCI registry hoặc Git.
 - MCP server stdio dạng image ghim theo digest.

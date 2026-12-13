@@ -141,6 +141,7 @@ type Querier interface {
 	GetScheduledProject(ctx context.Context, name string) (GetScheduledProjectRow, error)
 	GetSkillApproval(ctx context.Context, arg GetSkillApprovalParams) (SkillApproval, error)
 	GetSkillBundle(ctx context.Context, digest string) (SkillBundle, error)
+	GetSkillBundleSource(ctx context.Context, arg GetSkillBundleSourceParams) (SkillBundleSource, error)
 	GetTask(ctx context.Context, id pgtype.UUID) (Task, error)
 	GetTaskForUpdate(ctx context.Context, id pgtype.UUID) (Task, error)
 	GetTrackerIssue(ctx context.Context, runID pgtype.UUID) (TrackerIssue, error)
@@ -182,6 +183,8 @@ type Querier interface {
 	InsertSkillApproval(ctx context.Context, arg InsertSkillApprovalParams) (int64, error)
 	// The first push of a digest wins; later pushes of the same bytes are no-ops.
 	InsertSkillBundle(ctx context.Context, arg InsertSkillBundleParams) (int64, error)
+	// A source a bundle was fetched from by the server (ADR 0076).
+	InsertSkillBundleSource(ctx context.Context, arg InsertSkillBundleSourceParams) (int64, error)
 	InsertTask(ctx context.Context, arg InsertTaskParams) (Task, error)
 	InsertTaskLog(ctx context.Context, arg InsertTaskLogParams) error
 	InsertTrackerIssue(ctx context.Context, arg InsertTrackerIssueParams) error

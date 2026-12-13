@@ -34,3 +34,12 @@ ON CONFLICT (scope, name, digest) DO NOTHING;
 
 -- name: GetMcpServerApproval :one
 SELECT * FROM mcp_server_approvals WHERE scope = $1 AND name = $2 AND digest = $3;
+
+-- name: InsertSkillBundleSource :execrows
+-- A source a bundle was fetched from by the server (ADR 0076).
+INSERT INTO skill_bundle_sources (digest, source, resolved, fetched_by, fetched_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (digest, source) DO NOTHING;
+
+-- name: GetSkillBundleSource :one
+SELECT * FROM skill_bundle_sources WHERE digest = $1 AND source = $2;

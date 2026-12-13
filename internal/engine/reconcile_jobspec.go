@@ -152,6 +152,9 @@ func (b *builder) skillRefs(names []string) []any {
 		if d := b.snap.Skills[n].Digest; d != "" {
 			ref["digest"] = d
 		}
+		if s := b.snap.Skills[n].Source; s != "" {
+			ref["source"] = s // ADR 0076
+		}
 		out = append(out, ref)
 	}
 	return out
