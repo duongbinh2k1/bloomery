@@ -31,6 +31,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/checkrules"
 	"github.com/duongbinh2k1/bloomery/internal/engine"
 	"github.com/duongbinh2k1/bloomery/internal/resource"
+	"github.com/duongbinh2k1/bloomery/internal/retention"
 	"github.com/duongbinh2k1/bloomery/internal/runnerapi"
 	"github.com/duongbinh2k1/bloomery/internal/runs"
 	"github.com/duongbinh2k1/bloomery/internal/scim"
@@ -89,6 +90,8 @@ type serveConfig struct {
 	EventSinks []server.EventSinkConfig
 	Events     server.EventsConfig
 	Telemetry  telemetry.Config
+	// Retention bounds how long bookkeeping rows are kept (ADR 0071).
+	Retention server.RetentionConfig
 	// RunnerLease overrides the lease duration (tests and demos).
 	RunnerLease time.Duration
 	// ScheduleTick overrides how often schedules are checked (tests).
@@ -192,6 +195,11 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	evDone := make(chan struct{})
 	go func() { disp.Run(evCtx); close(evDone) }()
 	defer func() { stopEvents(); <-evDone }()
+	pruner := retention.New(st, retention.Options{Events: cfg.Retention.Events, IdempotencyKeys: cfg.Retention.IdempotencyKeys, Log: log})
+	pruneCtx, stopPrune := context.WithCancel(ctx)
+	pruneDone := make(chan struct{})
+	go func() { pruner.Run(pruneCtx); close(pruneDone) }()
+	defer func() { stopPrune(); <-pruneDone }()
 	if cfg.SCM == nil {
 		cfg.SCM = map[string]map[string]any{"local": {}}
 	}

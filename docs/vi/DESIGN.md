@@ -1019,6 +1019,7 @@ type Signer interface {
 - **Chuyển trạng thái ticket (ADR 0064):** `Project.spec.tracker.transitions: {started, review, succeeded, failed}` nêu, cho từng giai đoạn, trạng thái mà ticket chuyển tới: `started` khi run được tạo, `review` khi run mở merge request đầu tiên, `succeeded`, và `failed` (thất bại hoặc bị huỷ); giai đoạn để trống thì không chuyển gì. Chúng được đóng băng vào dòng `tracker_issues` của run lúc run bắt đầu (migration 0030). Vòng đồng bộ tính giai đoạn từ trạng thái và các merge request của run, và chỉ gọi `Transition` khi giai đoạn đã vượt `shown_stage`, nên ticket chuyển một lần mỗi giai đoạn và không bao giờ lùi. Thứ tự: link, transition, comment cuối. Lệnh gọi lỗi được thử lại theo backoff của vòng đồng bộ; `ErrNoTransition` (không transition nào tới trạng thái đó, hoặc tracker từ chối) thì không thử lại, và vòng đồng bộ đi tiếp. Audit `tracker.transition` / `tracker.transition.skipped` với event `dev.bloomery.tracker.transitioned` / `dev.bloomery.tracker.transition_skipped` (run, provider, issue, giai đoạn, trạng thái, và lý do khi bỏ qua). `jira`: đọc trạng thái, liệt kê các transition của issue và chọn transition đầu tiên có `to.name` khớp, không phân biệt hoa thường; lỗi 400 khi chuyển là `ErrNoTransition`.
 - `EventSink` plugin: Kafka, NATS, Slack (cộng đồng).
 - Cách hiện thực (M6): `events.Sink` gồm `Info()` và `Deliver(ctx, deliveryID, Event) error`, mỗi lần gọi là một lần thử; bọc `events.ErrPermanent` thì không thử lại (sink webhook làm vậy với 4xx trừ 408/429). Dispatcher (chạy trong mọi process server) lấy dòng outbox bằng `SKIP LOCKED`, chèn một dòng `webhook_deliveries` cho mỗi sink khớp (`types` là pattern kiểu `path.Match`) và đánh dấu dòng đã dispatch trong cùng transaction; delivery đến hạn được nhận kèm lease 2 phút cho mỗi lần thử, nên crash giữa chừng sẽ được thử lại. Lần lỗi thứ n chờ `min(retryBase·2^(n−1), retryMax)` ±20% jitter (mặc định 30s, 1h), và delivery bị đánh dấu failed khi lần thử tiếp theo bắt đầu muộn hơn `retryFor` (24h) tính từ lúc có event. `id` của CloudEvents là id của outbox (giữ nguyên qua các lần thử, để dedupe), `source` mặc định `/bloomery`; header `Bloomery-Delivery` và `Bloomery-Event` đi kèm chữ ký. Secret của webhook được nêu tên bằng `secretEnv` và đọc qua host ở mỗi lần gửi (ADR 0038). `bloomery events deliveries` và `bloomery events redeliver ID` (AdminService, org-admin) để xem và xếp hàng gửi lại; việc gửi lại được ghi audit.
+- Cách hiện thực (ADR 0071), thời hạn lưu: mọi process server dọn lúc khởi động và mỗi giờ, theo lô 1000 dòng (`FOR UPDATE SKIP LOCKED`, nên nhiều replica dọn cùng lúc được), tuổi tính theo đồng hồ của database. Delivery bị xóa khi đã kết thúc (`succeeded` hoặc `failed`) lâu hơn `retention.events` (mặc định 30 ngày); delivery còn `pending`, kể cả delivery được gửi lại, thì không bao giờ. Dòng outbox bị xóa khi đã dispatch lâu hơn `retention.events` và không còn delivery nào của nó; dòng chưa dispatch thì không bao giờ. Idempotency key bị xóa sau `retention.idempotencyKeys` (mặc định 7 ngày, §24). Thời hạn âm giữ các dòng đó mãi mãi; thời hạn dương phải từ 24h trở lên. Việc dọn là dọn dẹp các dòng sổ sách: không ghi audit, không phát event. `audit_log` không bao giờ bị dọn (§20).
 - Cách hiện thực (M6), chiều vào: webhook id là **tên project**; repository của project phải thuộc `<provider>`. Plugin provider xác thực request (không cần token Bloomery; body ≤ 1 MiB) và ánh xạ thành `{signal, branch, payload}`. Mọi run đang chạy của project trên branch đó (mọi run đang chạy nếu không có branch) nhận signal, người gửi là `hook/<provider>`, được ghi audit và phát event như `SendSignal`; `match` của node wait quyết định có kích hoạt hay không. Mã trả về: 202 kèm id các signal, 401 khi xác thực thất bại, 404 khi provider/project không tồn tại hoặc provider không có webhook, 400 khi event không có tên signal. Chưa có provider builtin nào xác thực webhook (`local` không có; GitLab ở M7).
 - Kết quả CI và commit của run (ADR 0035): engine lấy commit đầu nhánh run từ kết quả task (commit của task đẩy nhánh run xong gần nhất, nếu chưa có thì `baseCommit`) và đưa ra biểu thức dưới tên `run.commit`. Signal `ci.*` có `sha` trong payload chỉ được node `wait` tính khi sha đó là commit đầu nhánh, nên kết quả của lần đẩy trước không bao giờ cho run đi tiếp qua lần đẩy sau; signal `ci.*` không có sha (gửi tay) và run không có commit (workflow không đụng tới repository) thì nhận mọi sha. `failOn` liệt kê các signal làm node wait thất bại với mã `signal_failed`, theo cùng quy tắc, nên CI hỏng không phải chờ tới timeout.
 
@@ -1175,7 +1176,7 @@ Connect RPC, định nghĩa trong `proto/bloomery/v1/`. Mọi RPC đều có b�
 Quy ước:
 - Lỗi dùng Connect error code kèm `ErrorDetail{reason, field, policyField, layer, message}`, mỗi vấn đề tìm thấy là một detail.
 - Phân trang bằng cursor.
-- Mọi RPC thay đổi trạng thái nhận header `Idempotency-Key`.
+- Mọi RPC thay đổi trạng thái nhận header `Idempotency-Key`. Key được giữ trong `retention.idempotencyKeys` (mặc định 7 ngày, ADR 0071); thử lại sau đó được coi là request mới.
 
 ---
 
@@ -1234,6 +1235,7 @@ bloomery/
 │   ├── budget/
 │   ├── audit/
 │   ├── outbox/                # dispatcher, webhook out
+│   ├── retention/             # dọn outbox, delivery, idempotency key cũ (ADR 0071)
 │   ├── runnerapi/             # lease, heartbeat, complete
 │   ├── pluginhost/            # (đã chuyển sang pkg/pluginhost: runner cũng dùng)
 │   ├── store/                 # pgx pool, sqlc queries, migrations (goose, embed)
@@ -1304,6 +1306,7 @@ chat:                                    # mặc định: không có (ADR 0037);
 trackers:                                # mặc định: không có (ADR 0039); spec.tracker.provider của Project nêu tên một mục
   jira: {url: "https://acme.atlassian.net", email: bot@acme.com, tokenEnv: JIRA_TOKEN, webhookSecretEnv: JIRA_WEBHOOK_SECRET}
 events: {retryBase: 30s, retryMax: 1h, retryFor: 24h}   # mặc định
+retention: {events: 720h, idempotencyKeys: 168h}   # mặc định (ADR 0071); âm là giữ mãi, dương tối thiểu 24h
 telemetry: {otlpEndpoint: "http://otel-collector:4318"}   # mặc định: tắt (DESIGN §22.1)
 gateway: {plugin: litellm, config: {url: http://litellm.internal:4000, masterKeyEnv: LITELLM_MASTER_KEY}}   # mặc định: passthrough (DESIGN §16)
 engine: {workers: 8, pollInterval: 1s}

@@ -8,6 +8,13 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Retention (ADR 0071): every server process deletes, hourly and in
+  batches, event deliveries finished more than `retention.events` ago
+  (default 30 days), dispatched outbox rows with no delivery left, and
+  idempotency keys older than `retention.idempotencyKeys` (default 7
+  days). Pending deliveries, undispatched events and the audit log are
+  never deleted; a negative duration keeps rows forever. Migration 0036
+  adds the indexes. See [Retention](docs/en/guide/operations.md#retention).
 - Jira transitions (ADR 0064): `Project.spec.tracker.transitions:
   {started, review, succeeded, failed}` moves the ticket a run was started
   from to the named status at each stage, forward only; new

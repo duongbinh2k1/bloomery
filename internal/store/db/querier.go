@@ -301,7 +301,20 @@ type Querier interface {
 	Ping(ctx context.Context) (int32, error)
 	// Raw counts and medians for DESIGN §22.2; ratios are computed by the caller.
 	ProcessMetrics(ctx context.Context, arg ProcessMetricsParams) (ProcessMetricsRow, error)
+	// Retention (ADR 0071). Each query deletes at most max of the oldest rows
+	// past cutoff. FOR UPDATE SKIP LOCKED lets replicas prune concurrently
+	// without waiting on each other or on writers; every replica counts only
+	// the rows it deleted.
+	// Finished deliveries: succeeded or given up. Pending ones, including
+	// those queued again by an operator, are kept.
+	PruneDeliveries(ctx context.Context, arg PruneDeliveriesParams) (int64, error)
+	// Keys older than any retry with them can be: a retry after that is a new
+	// request.
+	PruneIdempotencyKeys(ctx context.Context, arg PruneIdempotencyKeysParams) (int64, error)
 	PruneInboundDeliveries(ctx context.Context, receivedAt pgtype.Timestamptz) error
+	// Dispatched events none of whose deliveries remain: a dispatched row
+	// never gets new deliveries, and an undispatched one is never deleted.
+	PruneOutbox(ctx context.Context, arg PruneOutboxParams) (int64, error)
 	// A NULL next_attempt_at gives up: the delivery is failed.
 	RecordDeliveryFailure(ctx context.Context, arg RecordDeliveryFailureParams) error
 	RecordDeliverySuccess(ctx context.Context, arg RecordDeliverySuccessParams) error

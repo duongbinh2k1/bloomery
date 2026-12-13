@@ -14,7 +14,6 @@ or to an issue.
 | `PauseRun`; `paused` state | DESIGN §7.2, §24 | Not in the M2 work list. `RaiseBudget` and `blocked(budget)` landed in M6, `SubmitForm` in M8. `ResumeRun` exists for runs the engine held (ADR 0067); a user pause could reuse the hold columns with a different reason. |
 | Run input types checked against `spec.inputs[].type` | DESIGN §8.1, M2 | StartRun checks required and unknown inputs only. |
 | `WatchRun` polls every 250 ms | M2 | Could use `LISTEN` on run changes instead. |
-| Idempotency keys never expire | M2 | `idempotency_keys` grows; add a TTL sweep. |
 | Separation of duties uses `triggered_by` of the previous node | DESIGN §11.3, M2 | Agent nodes record who ran them from M3 (`runBy`); revisit then. |
 | Error branches (`onError`) instead of failing the run | M2 | A failed node fails the run in v0.1. |
 | Node policy violation at task creation fails the node | DESIGN §10.3, M2 | DESIGN says `blocked(policy)` until unblocked; not implemented. |
@@ -30,7 +29,6 @@ or to an issue.
 | Task attestations for server-run actions | ADR 0006, M5 | open-mr has none; its merge request is a run-attestation subject. |
 | Deduplicate retried inbound webhooks | DESIGN §21, M6 | A provider retrying a webhook creates a second signal; key signals on the provider's delivery id once a real verifier exists (GitLab, M7). |
 | GenAI span attributes and OTel metrics | DESIGN §22.1, M6 | Traces are done; model/token attributes on harness spans and the metrics list (task counts, lease wait, error rates) are not. Per-approver figures stay out of it: an OTLP backend does not apply Bloomery's authorization (ADR 0059). |
-| Prune dispatched outbox rows and old deliveries | DESIGN §21, M6 | `outbox` and `webhook_deliveries` grow forever; add a retention job. |
 | Run-level budget raise from the CLI inbox list | DESIGN §16.2, M6 | `raise-budget` without `--node` raises the run ceiling, but the inbox only lists nodes blocked on budget, not runs. |
 | Delete foreach child branches after integration | ADR 0020, M7 | Child branches stay in the repository after a successful integrate. |
 | `onBaseMoved: rebase` | DESIGN §18.1, ADR 0020 | Rebase the run branch onto the moved default branch before integrating or opening an MR. |
