@@ -54,6 +54,7 @@ func codexLike(t *testing.T) Profile {
 		},
 		SkillsDir: "agent/skills",
 		MCP:       &MCPConfig{File: "agent/config.toml", Format: codexTOML},
+		Files:     map[string]string{"agent/settings.json": `{"auth":"gateway"}`},
 		Output: Output{
 			Format: formatJSONL, SessionID: []string{"thread_id"},
 			InputTokens: []string{"usage.input_tokens"}, OutputTokens: []string{"usage.output_tokens"},
@@ -90,6 +91,7 @@ func TestRunAndResume(t *testing.T) {
 	}))
 	state := filepath.Join(ws, harness.StateDir)
 	require.Equal(t, "# PDF", read(t, filepath.Join(state, "agent/skills/pdf/SKILL.md")))
+	require.Equal(t, `{"auth":"gateway"}`, read(t, filepath.Join(state, "agent/settings.json")))
 	require.Equal(t, "[mcp_servers.\"docs\"]\nurl = \"http://mcp.invalid/docs\"\n\n", read(t, filepath.Join(state, "agent/config.toml")))
 
 	var stdout bytes.Buffer

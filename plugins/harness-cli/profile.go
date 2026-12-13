@@ -29,6 +29,11 @@ type Profile struct {
 	SkillsDir string `json:"skillsDir,omitempty"`
 	// MCP is where and how MCP servers are written.
 	MCP *MCPConfig `json:"mcp,omitempty"`
+	// Files are written under the state directory before every run: path
+	// (relative, like skillsDir) to content, taken as is (no variables).
+	// They hold settings a CLI reads only from a file, such as the auth
+	// mode it must use with a gateway.
+	Files map[string]string `json:"files,omitempty"`
 	// Output tells how to read the CLI's standard output.
 	Output Output `json:"output"`
 }
@@ -164,6 +169,7 @@ func (p *Profile) validate() error {
 			errs = append(errs, fmt.Errorf("mcp.format %q: want one of %s", p.MCP.Format, strings.Join(mcpFormats, ", ")))
 		}
 	}
+	errs = append(errs, p.checkFiles()...)
 	errs = append(errs, p.Output.validate()...)
 	if len(p.ResumeArgs) > 0 && len(p.Output.SessionID) == 0 {
 		errs = append(errs, errors.New("resumeArgs needs output.sessionID to find the session"))
@@ -205,6 +211,30 @@ func checkEnv(name, value string) []error {
 			errs = append(errs, fmt.Errorf("env %s: ${%s} is only allowed in args", name, v))
 		case slices.Contains(pathVars, v) && (len(vs) > 1 || !strings.HasPrefix(value, "${"+v+"}")):
 			errs = append(errs, fmt.Errorf("env %s: ${%s} must begin the value and be its only variable", name, v))
+		}
+	}
+	return errs
+}
+
+// checkFiles keeps files under the state directory, apart from the MCP
+// file and the skills, and free of variables: a file never carries the
+// gateway key.
+func (p *Profile) checkFiles() []error {
+	var errs []error
+	for name, content := range p.Files {
+		if err := checkRelative(name); err != nil {
+			errs = append(errs, fmt.Errorf("files: %w", err))
+			continue
+		}
+		c := path.Clean(name)
+		if p.MCP != nil && c == path.Clean(p.MCP.File) {
+			errs = append(errs, fmt.Errorf("files: %q is the mcp.file", name))
+		}
+		if p.SkillsDir != "" && (c == path.Clean(p.SkillsDir) || strings.HasPrefix(c, path.Clean(p.SkillsDir)+"/")) {
+			errs = append(errs, fmt.Errorf("files: %q is inside skillsDir", name))
+		}
+		if len(refs(content)) > 0 {
+			errs = append(errs, fmt.Errorf("files: %q: variables are not allowed in file contents", name))
 		}
 	}
 	return errs
