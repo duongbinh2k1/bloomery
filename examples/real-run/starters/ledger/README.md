@@ -17,7 +17,9 @@ chi       -42.00
 - `ledger.go`: `Ledger`, balances per account.
 - `parse.go`: CSV input (`date,account,memo,amount`).
 - `report.go`: the balances table.
-- `cmd/ledger`: the command.
+- `settle.go`: the payments that settle every balance.
+- `cache.go`: balances computed once per account.
+- `cmd/ledger`: the command (`-v` logs what it reads).
 
 ## Dependencies
 

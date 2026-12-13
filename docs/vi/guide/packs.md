@@ -166,19 +166,61 @@ nào của agent từng mount chúng.
 
 ## Starter pack
 
-`examples/starters/starter-pack.yaml` có hai quy trình:
+`examples/starters/` có bảy quy trình cho các việc thường gặp, chia thành ba
+pack theo những gì project phải cung cấp (ADR 0075). Project liệt kê trong
+`spec.packs` các pack mà nó đáp ứng được:
 
-| Workflow | Làm gì |
-|---|---|
-| `fix-issue` | Agent xử lý một issue với vòng tự kiểm, reviewer duyệt, rồi mở pull request. Gắn nhãn `bloomery` cho issue GitHub hoặc GitLab là chạy. Input: `title`, `details`. |
-| `upgrade-deps` | Agent nâng dependency bằng trình quản lý gói của project, sửa chỗ hỏng và liệt kê các bản nâng trong `docs/upgrades.md`; duyệt và mở pull request như trên. Input: `packages` (không bắt buộc). |
+| Pack | Workflow | Project cung cấp |
+|---|---|---|
+| `starter` (`starter-pack.yaml`) | `fix-issue`, `upgrade-deps`, `refresh-docs`, `migrate-framework` | một `AgentProfile` tên `coder`, `roleMapping` cho `Author` và `Reviewer`, `verify.commands` (ít nhất `test`) |
+| `starter-quality` (`quality-pack.yaml`) | `raise-test-coverage`, `fix-scanner-finding` | như trên, thêm `verify.commands.coverage` và `verify.commands.scan` |
+| `starter-review` (`review-pack.yaml`) | `review-mr` | `coder` và ánh xạ `Reviewer`; SCM nhận được comment |
 
-Project dùng pack này cần một `AgentProfile` tên `coder`, ánh xạ `Author`
-và `Reviewer`, và đặt `verify.commands` để thay đổi được test trước khi
-duyệt. `examples/starters/my-project.yaml` làm hai việc đầu và chỉ chỗ đặt
-`verify.commands`; phần
-[Bắt đầu nhanh](quickstart.md#5-dùng-starter-pack-trên-repo-của-bạn) đi qua
-từng bước.
+| Workflow | Làm gì | Input |
+|---|---|---|
+| `fix-issue` | Agent xử lý một issue với vòng tự kiểm, reviewer duyệt, rồi mở pull request. Gắn nhãn `bloomery` cho issue GitHub hoặc GitLab là chạy. | `title`, `details` |
+| `upgrade-deps` | Agent nâng dependency bằng trình quản lý gói của project (kể cả bản major mang module path mới), sửa chỗ hỏng và liệt kê các bản nâng trong `docs/upgrades.md`; duyệt và mở pull request như trên. | `packages` (không bắt buộc) |
+| `refresh-docs` | Agent đối chiếu tài liệu với code và sửa chỗ sai, chỗ thiếu, chỗ không còn tồn tại. File nguồn, test, build, dependency và CI là protected path: sửa một file như vậy thì task fail. Duyệt, pull request. | `scope` (không bắt buộc) |
+| `migrate-framework` | Agent viết `docs/migration-plan.md` (Scope, Steps, Behaviour changes, Risks) và liệt kê các bước làm output, chưa sửa code; reviewer duyệt kế hoạch (hoặc từ chối kèm góp ý); agent làm theo kế hoạch với vòng tự kiểm và đánh dấu từng bước đã xong; duyệt; pull request. | `from`, `to`, `details` |
+| `raise-test-coverage` | Agent thêm test cho tới khi check `coverage` của project pass. Một gate đọc các file task thực sự đã đổi (ADR 0046): chỉ file test thì sang `review`; có file khác thì sang `scope-review`, để reviewer biết code được test đã bị sửa. | `target`, `notes` |
+| `fix-scanner-finding` | Agent sửa một finding cho tới khi check `scan` của project pass, kèm test khi finding liên quan tới hành vi. Cấu hình scanner và danh sách bỏ qua là protected path; prompt cấm comment tắt cảnh báo. Gắn nhãn `bloomery-finding` cho issue là chạy. | `finding` (báo cáo đúng như scanner in ra: text, JSON hoặc SARIF), `title` |
+| `review-mr` | Agent review diff của một merge request so với nhánh đích, chỉ với tool đọc (và Write để ghi output), rồi ghi kết luận, các finding (mức độ, path, dòng, tiêu đề, chi tiết) và một comment Markdown theo `outputsSchema`. Reviewer xác nhận (người yêu cầu và người xác nhận có thể là một), rồi `scm.comment` đăng nó lên merge request. Không push gì. | `mergeRequest` (số), `diff`, `title`, `description` |
+
+Pack bắt buộc những gì, và đặt ở đâu:
+
+- Mọi workflow kết thúc ở bước duyệt của role `Reviewer` có tách nhiệm vụ
+  (trừ bước xác nhận của `review-mr`); từ chối thì agent làm lại với
+  comment là `feedback`, tối đa hai lần.
+- `raise-test-coverage` và `fix-scanner-finding` bắt buộc check của mình
+  qua `verify.requiredChecks` của node. Lệnh (tức ngưỡng coverage và
+  scanner) là của project: lệnh verify đến từ JobSpec, agent không với tới.
+  Project thiếu lệnh thì task agent fail với `check_missing`.
+- Luật cho một workflow nằm ở policy của node, không ở policy của pack:
+  policy của pack áp lên mọi run của project dùng pack. `review-mr` thu hẹp
+  `agent.allowedTools` trong `defaults`, nên danh sách hẹp hơn của
+  organization vẫn thắng.
+- `review-mr` nhận diff làm input: sandbox không có lịch sử git và không có
+  credential của SCM, nên người chạy run truyền `git diff main...branch`,
+  `gh pr diff` hoặc `glab mr diff`. Nó review các merge request nhắm vào
+  nhánh mặc định.
+
+Để dùng, chép `examples/starters/`, đặt `repo.url` và các lệnh verify trong
+`my-project.yaml`, và bỏ các pack bạn không đáp ứng được. Project cần
+protected path khác hoặc prompt khác thì ghi đè workflow bằng một workflow
+cùng tên của mình.
+
+Phần [Bắt đầu nhanh](quickstart.md#5-dùng-starter-pack-trên-repo-của-bạn)
+đi qua từng bước với agent mock. Với agent thật, mỗi workflow đã chạy trên
+các project nhỏ trong `examples/real-run/starters` (Claude Code trên
+DeepSeek sau LiteLLM, 2026-12-13; chi phí theo số LiteLLM đã chốt):
+
+| Workflow | Tình huống | Task agent | Chi phí | Kết quả |
+|---|---|---|---|---|
+| `raise-test-coverage` | `settle.go` của một thư viện Go, ngưỡng 85% | 1 (76 s) | $0.032 | coverage của package 55.7% → 88.6%, chỉ thêm test; một test được skip để ghi lại một bug nó tìm thấy |
+| `fix-scanner-finding` | `go vet` copylocks: mutex bị chép qua receiver giá trị | 1 (47 s) | $0.018 | receiver con trỏ và một test bị treo nếu chưa sửa |
+| `refresh-docs` | `docs/usage.md` có năm chỗ đã cũ | 1 (35 s) | $0.019 | sửa cả năm, không đụng gì khác |
+| `migrate-framework` | `log` → `log/slog` trong một lệnh Go | 2 (137 s + 62 s) | $0.082 | migration ba file kèm test ở mức lệnh; kế hoạch được duyệt ngay lần đầu |
+| `review-mr` | merge request có `add_many` không nguyên tử | 1 (41 s) | $0.019 | lỗi blocker, tham số bị sửa và test còn thiếu, đăng thành comment |
 
 ## Pack consistent-delivery
 

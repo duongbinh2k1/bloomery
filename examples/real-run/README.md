@@ -207,14 +207,23 @@ podman rm -f rr-litellm rr-pg && podman network rm rr-net
 
 ## The starter pack
 
-`starters/` runs the starter pack (`examples/starters/starter-pack.yaml`)
-with a real agent behind LiteLLM, on two small projects:
+`starters/` runs the starter packs (`examples/starters/*-pack.yaml`, ADR
+0075) with a real agent behind LiteLLM, on two small projects:
 
-- `bookings` (Python, standard library) for `fix-issue`. It has two real
-  bugs to file as issues: back-to-back bookings (10:00-11:00, then
-  11:00-12:00) are refused as a conflict, and a title with a comma shifts
-  the CSV columns.
-- `ledger` (Go) for `upgrade-deps`. It depends on two internal modules,
+- `bookings` (Python, standard library) for `fix-issue`, `refresh-docs`
+  and `review-mr`. It has two real bugs to file as issues: back-to-back
+  bookings (10:00-11:00, then 11:00-12:00) are refused as a conflict, and
+  a title with a comma shifts the CSV columns. `docs/usage.md` describes
+  an older API (five statements are wrong), and `starters/mr/add-many.patch`
+  is a merge request to review: `Schedule.add_many` promises all or none
+  but adds bookings one by one, sorts the caller's list, and its test
+  covers only the happy path.
+- `ledger` (Go) for `upgrade-deps`, `raise-test-coverage`,
+  `fix-scanner-finding` and `migrate-framework`. `settle.go` has no tests
+  (the package is at 55.7%; the project's `coverage` check wants 85%),
+  `cache.go` has a `go vet` copylocks finding (the project's `scan` check
+  is `go vet ./...`), and the command logs with the standard `log`
+  package, to move to `log/slog`. It depends on two internal modules,
   `example.com/money` and `example.com/textfmt`, served by a module proxy
   that `starters/goproxy/build.sh` builds as static files. The proxy has
   `money` v1.3.0 (fixes the sign of amounts between -1 and 0, which
@@ -250,10 +259,16 @@ and `gateway.env` there), then:
    set -a && . ./.bloomery/real-run/starters/gateway.env && . ./.bloomery/deepseek.env && set +a && podman run -d --name st-litellm --network st-net -p 127.0.0.1:4002:4000 -e LITELLM_MASTER_KEY -e DEEPSEEK_API_KEY -e DATABASE_URL="postgresql://bloomery:$POSTGRES_PASSWORD@st-pg:5432/litellm" -v $PWD/examples/real-run/gateway/litellm.yaml:/etc/litellm/config.yaml:ro ghcr.io/berriai/litellm:main-stable --config /etc/litellm/config.yaml --port 4000
    ```
 
-3. Make the two repositories (bare copies of `bookings/` and `ledger/`):
+3. Make the two repositories (bare copies of `bookings/` and `ledger/`),
+   with the merge request to review on `bookings` (branch `add-many`,
+   recorded as merge request 1 of the `local` SCM):
 
    ```bash
    S=.bloomery/real-run/starters; for p in bookings ledger; do rm -rf $S/src-$p $S/$p.git && cp -R examples/real-run/starters/$p $S/src-$p && git -C $S/src-$p init -q -b main && git -C $S/src-$p add -A && git -C $S/src-$p commit -qm "Initial $p" && git clone -q --bare $S/src-$p $S/$p.git; done
+   ```
+
+   ```bash
+   S=.bloomery/real-run/starters; git -C $S/src-bookings checkout -q -b add-many && git -C $S/src-bookings apply $PWD/examples/real-run/starters/mr/add-many.patch && git -C $S/src-bookings commit -qam "Add Schedule.add_many for recurring meetings" && git -C $S/src-bookings checkout -q main && git -C $S/src-bookings push -q $PWD/$S/bookings.git add-many && mkdir -p $S/bookings.git/bloomery/merge-requests && printf '{"number":1,"idempotencyKey":"manual-1","sourceBranch":"add-many","targetBranch":"main","title":"Add Schedule.add_many for recurring meetings","createdAt":"2026-12-13T00:00:00Z"}\n' > $S/bookings.git/bloomery/merge-requests/1.json
    ```
 
 4. Migrate, make the users file and start the server
@@ -263,11 +278,11 @@ and `gateway.env` there), then:
    S=.bloomery/real-run/starters; set -a && . $S/gateway.env && set +a && export BLOOMERY_DATABASE_URL="postgres://bloomery:$POSTGRES_PASSWORD@127.0.0.1:55433/bloomery?sslmode=disable" && ./bin/bloomery migrate up && ./bin/bloomery users init --file $S/users.yaml && ./bin/bloomery server --config examples/real-run/starters/server.yaml
    ```
 
-5. In another shell, apply the pack and the projects, and start the
+5. In another shell, apply the packs and the projects, and start the
    runner (`starters/runner.yaml`):
 
    ```bash
-   S=.bloomery/real-run/starters; export BLOOMERY_SERVER=http://127.0.0.1:8082; sed "s|__BOOKINGS__|$PWD/$S/bookings.git|; s|__LEDGER__|$PWD/$S/ledger.git|" examples/real-run/starters/resources.yaml > $S/resources.yaml && ./bin/bloomery apply -f examples/starters/starter-pack.yaml -f $S/resources.yaml --as admin --users-file $S/users.yaml && ./bin/bloomery runner-token create --as admin --users-file $S/users.yaml | head -1 | cut -d' ' -f1 > $S/join-token && chmod 600 $S/join-token
+   S=.bloomery/real-run/starters; export BLOOMERY_SERVER=http://127.0.0.1:8082; sed "s|__BOOKINGS__|$PWD/$S/bookings.git|; s|__LEDGER__|$PWD/$S/ledger.git|" examples/real-run/starters/resources.yaml > $S/resources.yaml && ./bin/bloomery apply -f examples/starters/starter-pack.yaml -f examples/starters/quality-pack.yaml -f examples/starters/review-pack.yaml -f $S/resources.yaml --as admin --users-file $S/users.yaml && ./bin/bloomery runner-token create --as admin --users-file $S/users.yaml | head -1 | cut -d' ' -f1 > $S/join-token && chmod 600 $S/join-token
    ```
 
    ```bash
@@ -282,6 +297,19 @@ File an issue as Dev (alice), then approve as Reviewer (bob):
 
 ```bash
 ./bin/bloomery run start --workflow upgrade-deps --project ledger --as alice --users-file .bloomery/real-run/starters/users.yaml
+```
+
+The other five, each approved by bob the same way (`migrate-framework`
+also waits at `approve-plan`; `review-mr` waits at `confirm` and bob both
+starts and confirms it):
+
+```bash
+U="--users-file .bloomery/real-run/starters/users.yaml"
+./bin/bloomery run start --workflow raise-test-coverage --project ledger --as alice $U --input 'target=settle.go (Settle and Transfer)'
+./bin/bloomery run start --workflow fix-scanner-finding --project ledger --as alice $U --input 'title=Fix copylocks finding in Cache.Balance' --input 'finding=go vet (copylocks), reported by the scan check: {"example.com/ledger": {"copylocks": [{"posn": "cache.go:23:9", "message": "Balance passes lock by value: example.com/ledger.Cache contains sync.Mutex"}]}}'
+./bin/bloomery run start --workflow refresh-docs --project bookings --as alice $U
+./bin/bloomery run start --workflow migrate-framework --project ledger --as alice $U --input 'from=the standard log package' --input 'to=log/slog' --input 'details=Use a text handler on standard error; -v turns on debug records. Keep the exit status and what goes to standard output unchanged.'
+./bin/bloomery run start --workflow review-mr --project bookings --as bob $U --input mergeRequest=1 --input 'title=Add Schedule.add_many for recurring meetings' --input "diff=$(git -C .bloomery/real-run/starters/src-bookings diff main...add-many)"
 ```
 
 What the runs took on 2026-12-13 (costs as LiteLLM settled them; every
@@ -306,6 +334,48 @@ agent task passed the project's checks on its first round):
   `report.go` to the v2 API following its CHANGELOG. Pack 1.0.1 asks for
   majors published under a new name, and found `textfmt/v2` without
   being told.
+
+The new workflows on 2026-12-13 (packs `starter` 1.1.0, `starter-quality`
+and `starter-review` 1.0.0; tokens and cost per agent task from LiteLLM's
+spend logs, most input tokens cached; every agent task passed its checks
+on the first round):
+
+| run | review | agent tasks | tokens in / out | cost |
+|---|---|---|---|---|
+| `raise-test-coverage` | approved | 1 (76 s) | 612k / 15k | $0.032 |
+| `fix-scanner-finding` | approved | 1 (47 s) | 394k / 6k | $0.018 |
+| `refresh-docs` | approved | 1 (35 s) | 401k / 6k | $0.019 |
+| `migrate-framework` (before the prompt fix) | plan approved, one rejection | 3 | 1.64M / 35k | $0.082 |
+| `migrate-framework` | plan and change approved | 2 (137 s + 62 s) | 1.83M / 40k | $0.082 |
+| `review-mr` | confirmed | 1 (41 s) | 172k / 7k | $0.019 |
+
+- `raise-test-coverage` wrote `settle_test.go` only (the gate sent it to
+  `review`): the sample ledger, empty and zero-balance ledgers, both signs
+  of an unbalanced total, ties, largest-first ordering and the n-1 bound.
+  Coverage went from 55.7% to 88.6%. It found that the error message
+  inherits money v1.2.0's sign bug and left a skipped test that shows it,
+  as the prompt asks.
+- `fix-scanner-finding` changed the receiver of `Cache.Balance` to a
+  pointer and added a test that holds the mutex and checks `Balance` waits
+  for it (it hangs, so fails, without the fix).
+- `refresh-docs` fixed all five stale statements in `docs/usage.md`
+  (`add` raises `Conflict`, `minutes` not `duration`, `cancel` not
+  `remove`, `free_slots` arguments and result, no `header` argument) and
+  touched nothing else.
+- `migrate-framework` planned three to five steps (scope by line,
+  behaviour changes on standard error, risks such as exit status), and the
+  build moved `cmd/ledger` to `log/slog` with a test that runs the built
+  command. The first run also fixed the unrelated `go vet` finding in
+  `cache.go`, because the project's AGENTS.md says vet must pass; the
+  reviewer rejected that, and the second task reverted it. The prompt now
+  says to leave problems outside the plan and list them under Risks; the
+  next run did, unprompted.
+- `review-mr` found the three planted problems (a blocker: a conflict
+  mid-batch leaves earlier bookings added; a mutated argument; a test that
+  never checks all-or-none) and its comment was posted on merge request 1.
+  A first run failed with `protected_path_modified`: the pack protected
+  `**/*.md`, which matches the `CLAUDE.md` the claude-code harness writes
+  under `.bloomery/harness`; the pack no longer protects Markdown.
 
 ### Hitting the budget ceiling
 

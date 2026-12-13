@@ -108,8 +108,10 @@ the sandbox; `verify` checks the chain from the run down to each commit.
 
 ## 5. Use the starter pack on your repository
 
-The starter pack (see [Packs](packs.md#the-starter-pack)) gives a project
-two processes: fix an issue, and upgrade dependencies. To try it on a git
+The starter packs (see [Packs](packs.md#the-starter-pack)) give a project
+seven processes: fix an issue, upgrade dependencies, refresh the docs,
+migrate a framework, raise test coverage, fix a scanner finding and review
+a merge request. To try it on a git
 repository of your own, start a fresh installation in an empty directory
 (`bloomery dev` keeps its data in `./.bloomery`, and the demo's organization
 would clash with the example's):

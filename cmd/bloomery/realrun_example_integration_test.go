@@ -59,9 +59,11 @@ func TestRealRunStartersExampleApplies(t *testing.T) {
 	dir := t.TempDir()
 	res := strings.NewReplacer("__BOOKINGS__", e2eRepo(t, ""), "__LEDGER__", e2eRepo(t, "")).Replace(string(raw))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "resources.yaml"), []byte(res), 0o600))
-	pack, err := os.ReadFile("../../examples/starters/starter-pack.yaml")
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "pack.yaml"), pack, 0o600))
+	for _, f := range []string{"starter-pack.yaml", "quality-pack.yaml", "review-pack.yaml"} {
+		pack, err := os.ReadFile(filepath.Join("../../examples/starters", f))
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(filepath.Join(dir, f), pack, 0o600))
+	}
 
 	r.must("admin", "apply", "-f", dir)
 	ledger := r.must("admin", "policy", "explain", "--project", "ledger", "--workflow", "upgrade-deps")
@@ -69,4 +71,23 @@ func TestRealRunStartersExampleApplies(t *testing.T) {
 	bookings := r.must("admin", "policy", "explain", "--project", "bookings", "--workflow", "fix-issue")
 	require.Contains(t, bookings, "deepseek-flash")
 	require.NotContains(t, bookings, "registry")
+	// Every workflow of the packs a project adopts resolves for it; the
+	// node layers carry the checks and protected paths (ADR 0075).
+	for project, workflows := range map[string][]string{
+		"bookings": {"fix-issue", "upgrade-deps", "refresh-docs", "migrate-framework", "review-mr"},
+		"ledger":   {"fix-issue", "upgrade-deps", "refresh-docs", "migrate-framework", "raise-test-coverage", "fix-scanner-finding"},
+	} {
+		for _, wf := range workflows {
+			r.must("admin", "policy", "explain", "--project", project, "--workflow", wf)
+		}
+	}
+	coverage := r.must("admin", "policy", "explain", "--project", "ledger", "--workflow", "raise-test-coverage", "--node", "add-tests")
+	require.Contains(t, coverage, "coverage")
+	scan := r.must("admin", "policy", "explain", "--project", "ledger", "--workflow", "fix-scanner-finding", "--node", "fix")
+	require.Contains(t, scan, ".trivyignore")
+	docs := r.must("admin", "policy", "explain", "--project", "bookings", "--workflow", "refresh-docs", "--node", "refresh")
+	require.Contains(t, docs, "**/*.py")
+	review := r.must("admin", "policy", "explain", "--project", "bookings", "--workflow", "review-mr", "--node", "review")
+	require.Contains(t, review, "Grep")
+	require.NotContains(t, review, "Bash")
 }

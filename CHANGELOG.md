@@ -8,6 +8,14 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Starter pack library (ADR 0075): `starter` 1.1.0 adds `refresh-docs`
+  and `migrate-framework` (plan, approval, build), and two new packs,
+  `starter-quality` (`raise-test-coverage`, `fix-scanner-finding`, which
+  require the project's `coverage` and `scan` checks) and `starter-review`
+  (`review-mr`, findings as structured outputs posted with `scm.comment`
+  after a reviewer confirms). Each ran end to end with a real agent in
+  `examples/real-run/starters` ($0.018 to $0.082 a run). See
+  [The starter pack](docs/en/guide/packs.md#the-starter-pack).
 - `codex` and `opencode` harnesses (ADR 0074), checked against Codex
   0.177.4 and OpenCode 1.19.6: `allowedTools` enforced (a PreToolUse hook
   in Codex, `permission` rules with Bash command patterns in OpenCode) or
