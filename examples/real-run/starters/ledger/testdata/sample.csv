@@ -1,0 +1,7 @@
+date,account,memo,amount
+2026-03-02,ana,team lunch,63.00
+2026-03-02,ben,team lunch,-21.00
+2026-03-02,chi,team lunch,-21.00
+2026-03-05,ben,taxi,20.50
+2026-03-05,ana,taxi,-20.50
+2026-03-09,chi,"coffee beans, 1kg",-21.00
