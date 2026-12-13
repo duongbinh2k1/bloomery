@@ -96,13 +96,15 @@ func TestArgs(t *testing.T) {
 
 func TestFailures(t *testing.T) {
 	cases := map[string]struct {
-		mode    string
-		exit    int
-		wantErr string
+		mode   string
+		exit   int
+		budget bool
 	}{
 		"max turns is a failed run": {mode: "max_turns", exit: 1},
 		"crash without a result":    {mode: "crash", exit: 2},
 		"noise before the result":   {mode: "noise", exit: 0},
+		// ADR 0073: the gateway's refusal of a spent key is reported as such.
+		"the gateway refused a spent key": {mode: "budget", exit: 1, budget: true},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -112,6 +114,7 @@ func TestFailures(t *testing.T) {
 			res, err := h.Run(t.Context(), sb, harness.RunRequest{Prompt: "p"})
 			require.NoError(t, err)
 			require.Equal(t, tc.exit, res.ExitCode)
+			require.Equal(t, tc.budget, res.BudgetExceeded)
 		})
 	}
 }

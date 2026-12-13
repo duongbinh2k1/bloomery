@@ -1,0 +1,16 @@
+# Server for the starter-pack runs: as ../gateway/server.yaml, with its
+# own state directory and LiteLLM on port 4002. Run from the repository
+# root with BLOOMERY_DATABASE_URL and LITELLM_MASTER_KEY in the
+# environment (see ../README.md, "The starter pack").
+listen: "127.0.0.1:8082"
+publicURL: "http://127.0.0.1:8082"
+auth:
+  usersFile: .bloomery/real-run/starters/users.yaml
+  tokenLogin: true
+artifactStore: {plugin: fs, config: {dir: .bloomery/real-run/starters/artifacts}}
+signer: {plugin: file, config: {path: .bloomery/real-run/starters/server-key.pem, create: true}}
+gateway:
+  plugin: litellm
+  config:
+    url: "http://127.0.0.1:4002"
+    publicUrl: "http://host.containers.internal:4002"

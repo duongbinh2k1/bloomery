@@ -17,6 +17,41 @@ Milestone status for `docs/en/IMPLEMENTATION_PLAN.md`. English only.
 
 ---
 
+## After v0.1: starter pack with a real agent, budget stop (2026-12-13)
+
+BACKLOG item "Run the starter pack with a real agent" and ADR 0073.
+
+- `examples/real-run/starters`: `fix-issue` on a Python project and `upgrade-deps` on a Go
+  project with internal modules behind an offline module proxy, claude-code on DeepSeek behind
+  LiteLLM in podman sandboxes. Five real runs, all succeeded after review ($0.012 to $0.043
+  each, numbers in the example's README). The first `upgrade-deps` missed a `/v2` module; the
+  pack's prompt now asks for majors under a new name (pack 1.0.1), and the next run found it
+  unprompted.
+- Budget stop, confirmed with a real run before the fix: a node ceiling of $0.004, LiteLLM
+  refused Claude Code's second call (422 `budget_exceeded`), the CLI exited 1, and the run
+  **failed** with a recorded cost of $0.00 (usage settles later). After ADR 0073 the same run
+  blocked (`budget exhausted (the model gateway refused a call)`), `inbox raise-budget --usd
+  0.30` started attempt 2, and the run succeeded ($0.035 in all).
+- Tests: reconciler table cases (refusal blocks even below the ceiling, recorded exhaustion
+  blocks, budget left or no ceiling or a script still fails, a raise enqueues attempt 2 with
+  key `<run>/<node>/2`); the property test now gives agent tasks costs and refusals, raises
+  ceilings and checks idempotency keys are never reused (it fails when the attempt number is not
+  incremented); `TestBudgetRefusedTaskBlocksAndRaiseRetries` (integration); the runner maps
+  `BudgetExceeded` to `budget_exceeded`; the claude-code fake CLI replays the real refusal;
+  the field crosses the plugin protocol (`TestBudgetRefusalOverGRPC`).
+
+```
+make lint              PASS (0 issues)
+make test              PASS
+make test-integration  PASS
+```
+
+Not run: `make generate-check` and `make site` need the network (buf's remote TypeScript
+plugin, `pnpm install`); the plugin protocol code was regenerated with the local
+`buf.gen.plugin.yaml` template.
+
+---
+
 ## M9 — v0.1 finishing
 
 ### Work items

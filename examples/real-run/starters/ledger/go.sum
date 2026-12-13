@@ -1,0 +1,4 @@
+example.com/money v1.2.0 h1:kKdjFfmUz4Iu2r8cuIIDO0W99adwn7eVNRyeuGzGCYg=
+example.com/money v1.2.0/go.mod h1:SQfTuqIRkzqk2L3c9GX43IFHqCKUivDlC3AhjxA8neM=
+example.com/textfmt v1.0.0 h1:LTaMm3hXOxPOqqfpn4thKU/RpuqLoxslEqA702QqtpA=
+example.com/textfmt v1.0.0/go.mod h1:jBCI2279+5MvMDMJahjkqwiJt+aWqi6aPc6B7O2lc54=

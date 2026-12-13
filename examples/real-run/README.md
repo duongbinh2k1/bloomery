@@ -205,6 +205,135 @@ containers and the network:
 podman rm -f rr-litellm rr-pg && podman network rm rr-net
 ```
 
+## The starter pack
+
+`starters/` runs the starter pack (`examples/starters/starter-pack.yaml`)
+with a real agent behind LiteLLM, on two small projects:
+
+- `bookings` (Python, standard library) for `fix-issue`. It has two real
+  bugs to file as issues: back-to-back bookings (10:00-11:00, then
+  11:00-12:00) are refused as a conflict, and a title with a comma shifts
+  the CSV columns.
+- `ledger` (Go) for `upgrade-deps`. It depends on two internal modules,
+  `example.com/money` and `example.com/textfmt`, served by a module proxy
+  that `starters/goproxy/build.sh` builds as static files. The proxy has
+  `money` v1.3.0 (fixes the sign of amounts between -1 and 0, which
+  `ledger` works around), `textfmt` v1.1.0 and `textfmt/v2` v2.0.0 (an
+  API break; its CHANGELOG explains the migration).
+
+The sandbox reaches the gateway and, for `ledger` only, the module proxy
+(the runner's `registry` egress name); nothing on the internet.
+
+Do steps 1 and 2 of the top section and step 1 of
+[Behind LiteLLM](#behind-litellm) (with `R=.bloomery/real-run/starters`
+and `gateway.env` there), then:
+
+1. Build the sandbox image with Go (`GO_IMAGE` is any image with a Go
+   toolchain in `/usr/local/go`, the official one by default):
+
+   ```bash
+   podman build -t localhost/bloomery-agent-go:dev -f examples/real-run/starters/Containerfile.golang .
+   ```
+
+2. Build and serve the module proxy, and start Postgres and LiteLLM as
+   in Behind LiteLLM, on their own network and ports:
+
+   ```bash
+   S=.bloomery/real-run/starters; sh examples/real-run/starters/goproxy/build.sh $S/goproxy && podman network create st-net && podman run -d --name st-goproxy --network st-net -p 127.0.0.1:3002:8080 -v $PWD/$S/goproxy:/www:ro docker.io/library/busybox:1.37 httpd -f -p 8080 -h /www
+   ```
+
+   ```bash
+   set -a && . ./.bloomery/real-run/starters/gateway.env && set +a && podman run -d --name st-pg --network st-net -p 127.0.0.1:55433:5432 -e POSTGRES_USER=bloomery -e POSTGRES_DB=bloomery -e POSTGRES_PASSWORD -v $PWD/deploy/compose/initdb.sql:/docker-entrypoint-initdb.d/initdb.sql:ro docker.io/library/postgres:17-alpine
+   ```
+
+   ```bash
+   set -a && . ./.bloomery/real-run/starters/gateway.env && . ./.bloomery/deepseek.env && set +a && podman run -d --name st-litellm --network st-net -p 127.0.0.1:4002:4000 -e LITELLM_MASTER_KEY -e DEEPSEEK_API_KEY -e DATABASE_URL="postgresql://bloomery:$POSTGRES_PASSWORD@st-pg:5432/litellm" -v $PWD/examples/real-run/gateway/litellm.yaml:/etc/litellm/config.yaml:ro ghcr.io/berriai/litellm:main-stable --config /etc/litellm/config.yaml --port 4000
+   ```
+
+3. Make the two repositories (bare copies of `bookings/` and `ledger/`):
+
+   ```bash
+   S=.bloomery/real-run/starters; for p in bookings ledger; do rm -rf $S/src-$p $S/$p.git && cp -R examples/real-run/starters/$p $S/src-$p && git -C $S/src-$p init -q -b main && git -C $S/src-$p add -A && git -C $S/src-$p commit -qm "Initial $p" && git clone -q --bare $S/src-$p $S/$p.git; done
+   ```
+
+4. Migrate, make the users file and start the server
+   (`starters/server.yaml`, port 8082):
+
+   ```bash
+   S=.bloomery/real-run/starters; set -a && . $S/gateway.env && set +a && export BLOOMERY_DATABASE_URL="postgres://bloomery:$POSTGRES_PASSWORD@127.0.0.1:55433/bloomery?sslmode=disable" && ./bin/bloomery migrate up && ./bin/bloomery users init --file $S/users.yaml && ./bin/bloomery server --config examples/real-run/starters/server.yaml
+   ```
+
+5. In another shell, apply the pack and the projects, and start the
+   runner (`starters/runner.yaml`):
+
+   ```bash
+   S=.bloomery/real-run/starters; export BLOOMERY_SERVER=http://127.0.0.1:8082; sed "s|__BOOKINGS__|$PWD/$S/bookings.git|; s|__LEDGER__|$PWD/$S/ledger.git|" examples/real-run/starters/resources.yaml > $S/resources.yaml && ./bin/bloomery apply -f examples/starters/starter-pack.yaml -f $S/resources.yaml --as admin --users-file $S/users.yaml && ./bin/bloomery runner-token create --as admin --users-file $S/users.yaml | head -1 | cut -d' ' -f1 > $S/join-token && chmod 600 $S/join-token
+   ```
+
+   ```bash
+   BLOOMERY_SERVER=http://127.0.0.1:8082 ./bin/bloomery runner --config examples/real-run/starters/runner.yaml
+   ```
+
+File an issue as Dev (alice), then approve as Reviewer (bob):
+
+```bash
+./bin/bloomery run start --workflow fix-issue --project bookings --as alice --users-file .bloomery/real-run/starters/users.yaml --input 'title=Back-to-back bookings are refused as a conflict' --input 'details=Oak is booked 10:00-11:00. Booking Oak for 11:00-12:00 raises Conflict, but the room is free from 11:00. Bookings that only touch at their ends should both be accepted; overlapping ones must still be refused.'
+```
+
+```bash
+./bin/bloomery run start --workflow upgrade-deps --project ledger --as alice --users-file .bloomery/real-run/starters/users.yaml
+```
+
+What the runs took on 2026-12-13 (costs as LiteLLM settled them; every
+agent task passed the project's checks on its first round):
+
+| run | review | agent tasks | cost |
+|---|---|---|---|
+| `fix-issue`: back-to-back bookings | approved | 1 | $0.012 |
+| `fix-issue`: comma in a CSV title | one rejection | 2 | $0.026 |
+| `upgrade-deps` (pack 1.0.0) | one rejection | 2 | $0.043 |
+| `upgrade-deps` (pack 1.0.1) | approved | 1 | $0.027 |
+
+- The `<=` in `Booking.overlaps` became `<`, with a test in each test
+  module the issue touched. The CSV export moved to the `csv` module,
+  with tests for commas, quotes and a round trip. The reviewer asked for
+  a title with a line break and a docstring that no longer said "one
+  line per booking"; the second task did both.
+- `upgrade-deps` with pack 1.0.0 upgraded `money` to v1.3.0 (and removed
+  `ledger`'s workaround for the sign bug it fixes) and `textfmt` to
+  v1.1.0, but missed `textfmt/v2`: `go list -m -u` does not report a new
+  module path. After the reviewer pointed at it, the second task migrated
+  `report.go` to the v2 API following its CHANGELOG. Pack 1.0.1 asks for
+  majors published under a new name, and found `textfmt/v2` without
+  being told.
+
+### Hitting the budget ceiling
+
+To see a node run out of budget and carry on once its ceiling is raised
+(ADR 0073), give a project a node ceiling below what one task costs: a
+Policy with `defaults: {budget: {nodeUsdMax: 0.004}}` at the project's
+scope (the unit's `mandatory` $0.50 still bounds a raise). Claude Code's
+first call costs about $0.007 here, so LiteLLM refuses the second and
+the node blocks:
+
+```
+upgrade  1  agent  blocked  budget exhausted (the model gateway refused a call): node spent $0.00 of $0.0040, run spent $0.00
+```
+
+The recorded spend is still $0.00 because LiteLLM's figure settles about
+two minutes later (ADR 0066). The run stays `running` and the project
+owner sees it in `bloomery inbox list`. Raise the ceiling and the node
+runs again as a new attempt:
+
+```bash
+./bin/bloomery inbox raise-budget <run-id> --node upgrade --usd 0.30 --as admin --users-file .bloomery/real-run/starters/users.yaml
+```
+
+On 2026-12-13, attempt 1 was refused after 8 seconds ($0.0075). Attempt 2
+did the whole upgrade, `textfmt/v2` included, in 56 seconds ($0.027), and
+the run succeeded after review. Before ADR 0073 the same run failed with
+`harness exited with 1`.
+
 ## Other agent CLIs
 
 The `cli` harness profiles in `examples/harnesses/` (Codex, Gemini CLI,

@@ -1,0 +1,30 @@
+# Runner for the starter-pack runs behind LiteLLM (../gateway): as
+# ../gateway/runner.yaml, with the Go image (Containerfile.golang) as the
+# default sandbox, since the starter workflows name no sandbox template,
+# and the egress name `registry` resolved to the module proxy.
+# Paths are relative to the repository root; run from there.
+server: "http://127.0.0.1:8082"
+name: real-run-starters
+joinTokenFile: .bloomery/real-run/starters/join-token
+credentialFile: .bloomery/real-run/starters/runner/credential
+keyFile: .bloomery/real-run/starters/runner/runner.key
+workDir: .bloomery/real-run/starters/runner/work
+cacheDir: .bloomery/real-run/starters/runner/cache
+capacity: 1
+egressNames:
+  # The module proxy (busybox httpd serving goproxy/build.sh's output).
+  registry: host.containers.internal:3002
+sandbox:
+  plugin: docker
+  config:
+    defaultImage: localhost/bloomery-agent-go:dev
+    egressProxyBinary: .bloomery/real-run/bloomery-linux
+    egressImage: docker.io/library/busybox:1.37
+harnesses: [claude-code]
+harnessConfig:
+  claude-code:
+    env:
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: deepseek-flash
+      ANTHROPIC_DEFAULT_SONNET_MODEL: deepseek-flash
+      ANTHROPIC_DEFAULT_OPUS_MODEL: deepseek-flash
+      CLAUDE_CODE_SUBAGENT_MODEL: deepseek-flash

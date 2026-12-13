@@ -800,6 +800,7 @@ type RunResult struct {
     Usage        Usage   // inputTokens, outputTokens, costUsd (harness tự báo)
     Outputs      map[string]any // đọc từ .bloomery/outputs.json nếu agent ghi
     TranscriptRef string
+    BudgetExceeded bool // gateway từ chối một lời gọi vì ngân sách của task đã hết (ADR 0073)
 }
 ```
 
@@ -847,6 +848,7 @@ type Gateway interface {
 - Sau mỗi task: cộng chi phí (ưu tiên số của gateway) vào node, rồi cộng dồn lên run và run cha; số của gateway đến trễ thì cộng phần chênh lệch sau (ADR 0066).
 - Gỡ chặn: project owner tăng ngân sách node hoặc run, nhưng vẫn ≤ trần `mandatory`. Hành động này được ghi audit và inbox. Node trở về `ready`.
 - Cách hiện thực (M6): `nodeCost` cộng mọi lượt (visit) của cùng node key, nên node bị gate hoặc lần từ chối gửi quay lại vẫn giữ số đã tiêu; `runCost` gồm cả run con. Chỉ task agent bị tính ngân sách; phần còn lại đi vào JobSpec dưới dạng `budget.maxUsd` và là trần của key gateway. Node bị chặn có trạng thái `blocked` với mã lỗi `budget_exceeded`, run vẫn `running`, và node xuất hiện trong inbox của project owner (`kind: budget`). `InboxService.RaiseBudget` (`bloomery inbox raise-budget RUN --usd N [--node KEY]`) đặt `node_instances.budget_usd` hoặc `runs.budget_usd`, giá trị này thay cho giá trị policy, kể cả ở các lượt sau. Giá trị vượt trần `mandatory` (các tầng của run cộng tầng riêng của node) bị **từ chối, không kẹp** (§10), giá trị không còn gì để tiêu cũng vậy; gọi lại với cùng giá trị thì không làm gì. Việc nâng trần được ghi audit (`run.budget.raise`), phát `dev.bloomery.budget.raised`, và đưa node bị chặn về `ready`; reconciler chặn lại nếu một trần khác vẫn cạn.
+- Cách hiện thực (ADR 0073): task bị gateway chặn giữa chừng cũng làm node bị chặn thay vì làm run fail. CLI agent thoát với lỗi khi gateway từ chối key đã hết ngân sách (Claude Code 2.1 in lỗi `budget_exceeded` của LiteLLM làm kết quả và thoát mã 1); harness báo `RunResult.BudgetExceeded` (`harness.BudgetRefusal` nhận ra lời từ chối; harness `claude-code` đọc từ kết quả của CLI, harness `cli` thì chưa), và runner fail task với mã `budget_exceeded`. Khi task agent fail với mã đó, hoặc fail khi số đã ghi nhận đã chạm trần, và có trần áp dụng, node chuyển `blocked(budget)` kèm `budget.exceeded` (`gatewayRefused: true` khi là lời từ chối). Lời từ chối được tính cả khi số đã ghi nhận vẫn dưới trần, vì usage của gateway chốt sau khi task xong (ADR 0066). Sau khi nâng trần, node nhận task mới: attempt = attempt gần nhất + 1, idempotency key `<run>/<node>/<attempt>`. Lần chạy mới bắt đầu từ nhánh của run; lần đã fail không push gì.
 
 ---
 

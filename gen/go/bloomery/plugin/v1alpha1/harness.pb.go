@@ -490,8 +490,11 @@ type HarnessResult struct {
 	// outputs_json is the agent's outputs object as JSON.
 	OutputsJson   []byte `protobuf:"bytes,6,opt,name=outputs_json,json=outputsJson,proto3" json:"outputs_json,omitempty"`
 	TranscriptRef string `protobuf:"bytes,7,opt,name=transcript_ref,json=transcriptRef,proto3" json:"transcript_ref,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// budget_exceeded: the run stopped because the model gateway refused a
+	// call with the task's budget spent (ADR 0073).
+	BudgetExceeded bool `protobuf:"varint,8,opt,name=budget_exceeded,json=budgetExceeded,proto3" json:"budget_exceeded,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *HarnessResult) Reset() {
@@ -571,6 +574,13 @@ func (x *HarnessResult) GetTranscriptRef() string {
 		return x.TranscriptRef
 	}
 	return ""
+}
+
+func (x *HarnessResult) GetBudgetExceeded() bool {
+	if x != nil {
+		return x.BudgetExceeded
+	}
+	return false
 }
 
 type HarnessOutput struct {
@@ -722,7 +732,7 @@ const file_bloomery_plugin_v1alpha1_harness_proto_rawDesc = "" +
 	"\x03env\x18\a \x03(\v24.bloomery.plugin.v1alpha1.HarnessRunRequest.EnvEntryR\x03env\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xf8\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa1\x02\n" +
 	"\rHarnessResult\x12\x1b\n" +
 	"\texit_code\x18\x01 \x01(\x05R\bexitCode\x12\x1d\n" +
 	"\n" +
@@ -731,7 +741,8 @@ const file_bloomery_plugin_v1alpha1_harness_proto_rawDesc = "" +
 	"\routput_tokens\x18\x04 \x01(\x03R\foutputTokens\x12\x19\n" +
 	"\bcost_usd\x18\x05 \x01(\x01R\acostUsd\x12!\n" +
 	"\foutputs_json\x18\x06 \x01(\fR\voutputsJson\x12%\n" +
-	"\x0etranscript_ref\x18\a \x01(\tR\rtranscriptRef\"\x8d\x01\n" +
+	"\x0etranscript_ref\x18\a \x01(\tR\rtranscriptRef\x12'\n" +
+	"\x0fbudget_exceeded\x18\b \x01(\bR\x0ebudgetExceeded\"\x8d\x01\n" +
 	"\rHarnessOutput\x12\x18\n" +
 	"\x06stdout\x18\x01 \x01(\fH\x00R\x06stdout\x12\x18\n" +
 	"\x06stderr\x18\x02 \x01(\fH\x00R\x06stderr\x12A\n" +

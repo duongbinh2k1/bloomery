@@ -78,6 +78,9 @@ message HarnessResult {
   // outputs_json is the agent's outputs object as JSON.
   bytes outputs_json = 6;
   string transcript_ref = 7;
+  // budget_exceeded: the run stopped because the model gateway refused a
+  // call with the task's budget spent (ADR 0073).
+  bool budget_exceeded = 8;
 }
 
 message HarnessOutput {

@@ -201,6 +201,7 @@ type result struct {
 	Type      string  `json:"type"`
 	Subtype   string  `json:"subtype"`
 	IsError   bool    `json:"is_error"`
+	Result    string  `json:"result"`
 	SessionID string  `json:"session_id"`
 	CostUSD   float64 `json:"total_cost_usd"`
 	NumTurns  int     `json:"num_turns"`
@@ -259,8 +260,9 @@ func (h *Harness) invoke(ctx context.Context, sb sandbox.Sandbox, sessionID stri
 		sid = sessionID
 	}
 	return harness.RunResult{
-		ExitCode:  exit,
-		SessionID: sid,
+		ExitCode:       exit,
+		SessionID:      sid,
+		BudgetExceeded: exit != 0 && harness.BudgetRefusal(out.Result),
 		Usage: harness.Usage{
 			InputTokens:  out.Usage.InputTokens + out.Usage.CacheCreationTokens + out.Usage.CacheReadTokens,
 			OutputTokens: out.Usage.OutputTokens,

@@ -18,6 +18,7 @@ type sim struct {
 	now  time.Time
 	seq  int
 	wake *time.Time
+	keys map[string]bool // idempotency keys of enqueued tasks
 }
 
 func (s *sim) id(prefix string) string { s.seq++; return fmt.Sprintf("%s%d", prefix, s.seq) }
@@ -90,6 +91,15 @@ func (s *sim) apply(t *rapid.T, d Decision) {
 				t.Fatalf("duplicate task for node %s attempt %d", task.NodeID, task.Attempt)
 			}
 		}
+		// The idempotency key is unique in the tasks table: a reused one
+		// would silently enqueue nothing (ADR 0073).
+		if s.keys == nil {
+			s.keys = map[string]bool{}
+		}
+		if s.keys[task.IdempotencyKey] {
+			t.Fatalf("idempotency key %s reused", task.IdempotencyKey)
+		}
+		s.keys[task.IdempotencyKey] = true
 		if n := s.node(task.NodeID); n == nil || n.Status != NodeRunning {
 			t.Fatalf("task enqueued for a node that is not running")
 		}
@@ -176,10 +186,37 @@ func (s *sim) act(t *rapid.T, force bool) {
 			})
 		}
 	}
+	for _, n := range s.st.Nodes {
+		if n.Status == NodeBlocked && n.Error != nil && n.Error.Code == ErrCodeBudget {
+			// The owner raises the node's ceiling: SetNodeBudget makes it ready.
+			options = append(options, func() {
+				p := s.node(n.ID)
+				spent := 0.0
+				for _, x := range s.st.Nodes {
+					if x.Key == p.Key {
+						spent += x.CostUSD
+					}
+				}
+				p.BudgetUSD = ptr(spent + 1)
+				p.Status, p.Error, p.Version = NodeReady, nil, p.Version+1
+			})
+		}
+	}
 	for i := range s.st.Tasks {
 		if s.st.Tasks[i].Status == TaskQueued {
 			options = append(options, func() {
-				s.st.Tasks[i].Status = rapid.SampledFrom([]TaskStatus{TaskSucceeded, TaskSucceeded, TaskSucceeded, TaskFailed, TaskCanceled}).Draw(t, "taskResult")
+				task := &s.st.Tasks[i]
+				task.Status = rapid.SampledFrom([]TaskStatus{TaskSucceeded, TaskSucceeded, TaskSucceeded, TaskFailed, TaskCanceled}).Draw(t, "taskResult")
+				if task.Kind == TaskKindAgent {
+					// An agent task is charged; a failed one may be the
+					// gateway refusing a spent key (ADR 0073).
+					cost := rapid.SampledFrom([]float64{0, 0.25, 0.75}).Draw(t, "cost")
+					s.node(task.NodeID).CostUSD += cost
+					s.st.Run.CostUSD += cost
+					if task.Status == TaskFailed && rapid.Bool().Draw(t, "refused") {
+						task.Error = &Error{Code: ErrCodeBudget, Message: "refused"}
+					}
+				}
 			})
 		}
 	}
@@ -204,6 +241,9 @@ func TestReconcileProperties(t *testing.T) {
 		fan := snap.Spec.Nodes["fan"]
 		fan.Next = "review"
 		withNode("fan", fan)(&snap)
+		if rapid.Bool().Draw(t, "budgeted") {
+			withPolicy(map[string]any{"budget": map[string]any{"nodeUsdMax": 1.0}})(&snap)
+		}
 		s := &sim{now: t0, st: RunState{Run: Run{ID: "r1", Status: RunPending, TriggeredBy: "alice", Branch: "run/r1", Version: 1,
 			Inputs: map[string]any{"title": "x", "size": int64(rapid.IntRange(1, 6).Draw(t, "size")),
 				"stories": stories(rapid.IntRange(0, 4).Draw(t, "stories"))}}}}

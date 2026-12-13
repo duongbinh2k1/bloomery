@@ -106,3 +106,26 @@ func TestBuiltinHarnesses(t *testing.T) {
 		})
 	}
 }
+
+// A run the model gateway stopped with the budget spent says so across
+// the plugin protocol too (ADR 0073).
+func TestBudgetRefusalOverGRPC(t *testing.T) {
+	fake, err := filepath.Abs("../../plugins/harness-claudecode/testdata/fake-claude")
+	require.NoError(t, err)
+	cfg := plugin.Config{"command": []any{fake}, "env": map[string]any{"FAKE_CLAUDE": "budget"}}
+	h := grpcadapter.Connect(t, func(ctx context.Context, c plugin.Config, host plugin.Host) (harness.Harness, error) {
+		return harness.Builtins.New(ctx, "claude-code", c, host)
+	}, cfg)
+	sp, err := sandbox.Builtins.New(t.Context(), "process", nil, plugin.Host{})
+	require.NoError(t, err)
+	sb, err := sp.Create(t.Context(), sandbox.Spec{
+		Workdir: "/workspace", Mounts: []sandbox.Mount{{Source: t.TempDir(), Target: "/workspace"}},
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = sb.Destroy(context.Background()) })
+	require.NoError(t, h.Prepare(t.Context(), sb, harness.Config{}))
+	res, err := h.Run(t.Context(), sb, harness.RunRequest{Prompt: "p"})
+	require.NoError(t, err)
+	require.Equal(t, 1, res.ExitCode)
+	require.True(t, res.BudgetExceeded)
+}

@@ -1,0 +1,77 @@
+# The starter pack (examples/starters/starter-pack.yaml) with a real
+# agent, on two small projects: `bookings` (Python) for fix-issue and
+# `ledger` (Go, internal modules behind a module proxy) for upgrade-deps.
+# See ../README.md, "The starter pack". __BOOKINGS__ and __LEDGER__ are
+# replaced with bare copies of bookings/ and ledger/.
+#
+# Apply it together with the pack:
+#   bloomery apply -f examples/starters/starter-pack.yaml -f <this file>
+apiVersion: bloomery.dev/v1alpha1
+kind: Organization
+metadata: {name: acme}
+spec: {admins: [admin]}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Unit
+metadata: {name: starters, scope: org}
+spec: {}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Policy
+metadata: {name: starters, scope: unit/starters}
+spec:
+  mandatory:
+    # The sandbox reaches the model gateway and, where a project allows
+    # it, the module proxy (the runner's `registry`); nothing else.
+    sandbox: {minIsolation: container, egressAllow: [gateway, registry]}
+    agent: {allowedHarnesses: [claude-code], maxTurns: 40}
+    models: {allowed: [deepseek-flash]}
+    task: {timeoutMinutes: 30}
+    budget: {nodeUsdMax: 0.50}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: AgentProfile
+metadata: {name: coder, scope: unit/starters}
+spec: {harness: claude-code, model: deepseek-flash, maxTurns: 40, allowedTools: [Read, Write, Edit, Glob, Grep, Bash]}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Project
+metadata: {name: bookings, scope: unit/starters}
+spec:
+  repo: {provider: local, url: __BOOKINGS__}
+  defaultBranch: main
+  owners: [admin]
+  members: [alice, bob]
+  jobRoles: {Dev: [alice], Reviewer: [bob]}
+  packs:
+    - name: starter
+      version: ^1.0.0
+      roleMapping: {Author: Dev, Reviewer: Reviewer}
+  verify:
+    commands: {test: "python3 -m unittest discover -s tests -t . -v"}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Policy
+metadata: {name: bookings, scope: project/bookings}
+spec:
+  mandatory:
+    sandbox: {egressAllow: [gateway]}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Project
+metadata: {name: ledger, scope: unit/starters}
+spec:
+  repo: {provider: local, url: __LEDGER__}
+  defaultBranch: main
+  owners: [admin]
+  members: [alice, bob]
+  jobRoles: {Dev: [alice], Reviewer: [bob]}
+  packs:
+    - name: starter
+      version: ^1.0.0
+      roleMapping: {Author: Dev, Reviewer: Reviewer}
+  verify:
+    commands:
+      vet: "go vet ./..."
+      test: "go test ./..."
+      tidy: "go mod tidy -diff"

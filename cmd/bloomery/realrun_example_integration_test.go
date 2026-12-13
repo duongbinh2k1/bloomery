@@ -47,3 +47,26 @@ func TestRealRunCLIExampleApplies(t *testing.T) {
 		require.Contains(t, got, "opencode", wf)
 	}
 }
+
+// examples/real-run/starters (the starter pack on two small projects)
+// passes admission as shipped together with the pack, and the module
+// proxy is reachable from ledger's sandbox only.
+func TestRealRunStartersExampleApplies(t *testing.T) {
+	server, users := startServerWithUsers(t)
+	r := runner{t: t, server: server, users: users}
+	raw, err := os.ReadFile("../../examples/real-run/starters/resources.yaml")
+	require.NoError(t, err)
+	dir := t.TempDir()
+	res := strings.NewReplacer("__BOOKINGS__", e2eRepo(t, ""), "__LEDGER__", e2eRepo(t, "")).Replace(string(raw))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "resources.yaml"), []byte(res), 0o600))
+	pack, err := os.ReadFile("../../examples/starters/starter-pack.yaml")
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "pack.yaml"), pack, 0o600))
+
+	r.must("admin", "apply", "-f", dir)
+	ledger := r.must("admin", "policy", "explain", "--project", "ledger", "--workflow", "upgrade-deps")
+	require.Contains(t, ledger, "registry")
+	bookings := r.must("admin", "policy", "explain", "--project", "bookings", "--workflow", "fix-issue")
+	require.Contains(t, bookings, "deepseek-flash")
+	require.NotContains(t, bookings, "registry")
+}

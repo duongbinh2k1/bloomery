@@ -122,4 +122,6 @@ tâm của người duyệt").
 Ngân sách: khi một node hay run chạm trần USD, nó chuyển sang
 `blocked(budget)`, phát sự kiện `budget.exceeded`, và owner của project có
 thể nâng trần bằng `bloomery inbox raise-budget` (không bao giờ vượt
-`mandatory`).
+`mandatory`). Điều này áp dụng cả cho task agent bị gateway model chặn
+giữa chừng vì key đã hết ngân sách: node bị chặn thay vì làm run fail, và
+sau khi nâng trần nó chạy lại thành một lần thử (attempt) mới (ADR 0073).

@@ -144,6 +144,7 @@ func (s *harnessServer) run(req *pb.HarnessRunRequest, stream grpc.ServerStreami
 	return stream.Send(&pb.HarnessOutput{Msg: &pb.HarnessOutput_Result{Result: &pb.HarnessResult{
 		ExitCode: int32(res.ExitCode), SessionId: res.SessionID, InputTokens: res.Usage.InputTokens, //nolint:gosec // exit codes fit
 		OutputTokens: res.Usage.OutputTokens, CostUsd: res.Usage.CostUSD, OutputsJson: outputs, TranscriptRef: res.TranscriptRef,
+		BudgetExceeded: res.BudgetExceeded,
 	}}})
 }
 
@@ -259,7 +260,8 @@ func (c *harnessClient) run(ctx context.Context, sb sandbox.Sandbox, sessionID s
 		case *pb.HarnessOutput_Result:
 			r := m.Result
 			res := harness.RunResult{ExitCode: int(r.GetExitCode()), SessionID: r.GetSessionId(), TranscriptRef: r.GetTranscriptRef(),
-				Usage: harness.Usage{InputTokens: r.GetInputTokens(), OutputTokens: r.GetOutputTokens(), CostUSD: r.GetCostUsd()}}
+				BudgetExceeded: r.GetBudgetExceeded(),
+				Usage:          harness.Usage{InputTokens: r.GetInputTokens(), OutputTokens: r.GetOutputTokens(), CostUSD: r.GetCostUsd()}}
 			if len(r.GetOutputsJson()) > 0 {
 				if err := json.Unmarshal(r.GetOutputsJson(), &res.Outputs); err != nil {
 					return harness.RunResult{}, fmt.Errorf("plugin outputs: %w", err)

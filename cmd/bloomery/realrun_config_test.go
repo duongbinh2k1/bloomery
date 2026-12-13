@@ -15,7 +15,7 @@ import (
 // runners with unknown fields refused, the gateway variant's server with
 // a LiteLLM gateway the plugin accepts.
 func TestRealRunConfigsLoad(t *testing.T) {
-	for _, p := range []string{"../../examples/real-run/runner.yaml", "../../examples/real-run/gateway/runner.yaml"} {
+	for _, p := range []string{"../../examples/real-run/runner.yaml", "../../examples/real-run/gateway/runner.yaml", "../../examples/real-run/starters/runner.yaml"} {
 		_, err := loadRunnerConfig(p)
 		require.NoError(t, err, p)
 	}
@@ -27,6 +27,9 @@ func TestRealRunConfigsLoad(t *testing.T) {
 	cfg, err := server.ResolveConfig("../../examples/real-run/gateway/server.yaml", func(k string) string { return env[k] }, server.Overrides{})
 	require.NoError(t, err)
 	require.Equal(t, gatewaylitellm.Name, cfg.Gateway.Plugin)
+	st, err := server.ResolveConfig("../../examples/real-run/starters/server.yaml", func(k string) string { return env[k] }, server.Overrides{})
+	require.NoError(t, err)
+	require.Equal(t, gatewaylitellm.Name, st.Gateway.Plugin)
 	t.Setenv(gatewaylitellm.DefaultMasterKeyEnv, "test")
 	_, err = gateway.Builtins.New(t.Context(), cfg.Gateway.Plugin, plugin.Config(cfg.Gateway.Config), plugin.Host{})
 	require.NoError(t, err)

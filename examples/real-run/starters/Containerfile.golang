@@ -1,0 +1,23 @@
+# Sandbox image for the starter-pack runs: the real-run image (Claude Code,
+# Python 3, git) plus a Go toolchain, pointed at the organization's module
+# proxy instead of proxy.golang.org. Build the real-run image first, then:
+#
+#   podman build -t localhost/bloomery-agent-go:dev -f examples/real-run/starters/Containerfile.golang .
+#
+# GO_IMAGE is any image with a Go toolchain in /usr/local/go (the official
+# golang image by default). GOPROXY is the module proxy the sandbox may
+# reach: the runner's `registry` egress name must resolve to its host.
+ARG GO_IMAGE=docker.io/library/golang:1.26-bookworm
+FROM ${GO_IMAGE} AS go
+
+FROM localhost/bloomery-agent:dev
+ARG GOPROXY=http://host.containers.internal:3002
+COPY --from=go /usr/local/go /usr/local/go
+# GOTOOLCHAIN=local: never download another toolchain. The proxy is the
+# organization's own, so no checksum database is asked (go.sum still pins
+# every module the project uses).
+ENV PATH=/usr/local/go/bin:$PATH \
+    GOTOOLCHAIN=local \
+    GOPROXY=${GOPROXY} \
+    GOSUMDB=off \
+    CGO_ENABLED=0
