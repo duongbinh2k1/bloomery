@@ -1,0 +1,125 @@
+# The `cli` harness profiles (examples/harnesses) on the todo-web project:
+# one workflow per CLI, each a single agent task that writes a function
+# and its test and passes the project's tests. See ../README.md, "Other
+# agent CLIs". __REPO__ is replaced with a bare copy of ../todo-web.
+apiVersion: bloomery.dev/v1alpha1
+kind: Organization
+metadata: {name: acme}
+spec: {admins: [admin]}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Unit
+metadata: {name: cli, scope: org}
+spec: {}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Project
+metadata: {name: todo-cli, scope: unit/cli}
+spec:
+  repo: {provider: local, url: __REPO__}
+  defaultBranch: main
+  owners: [admin]
+  verify:
+    commands: {test: "python3 -m unittest discover -s tests -t . -v"}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Policy
+metadata: {name: todo-cli, scope: project/todo-cli}
+spec:
+  mandatory:
+    # The sandbox reaches the gateway and nothing else.
+    sandbox: {minIsolation: container, egressAllow: [gateway]}
+    agent: {allowedHarnesses: [codex, gemini, opencode, aider], maxTurns: 10}
+    models: {allowed: [deepseek-flash-openai]}
+    task: {timeoutMinutes: 10}
+  defaults:
+    verify: {maxFixRounds: 1}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: SandboxTemplate
+metadata: {name: agent-cli, scope: org}
+spec: {image: "localhost/bloomery-agent-cli:dev", isolation: container, memoryMB: 2048}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: AgentProfile
+metadata: {name: codex-dev, scope: unit/cli}
+spec: {harness: codex, model: deepseek-flash-openai}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: AgentProfile
+metadata: {name: gemini-dev, scope: unit/cli}
+spec: {harness: gemini, model: deepseek-flash-openai}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: AgentProfile
+metadata: {name: opencode-dev, scope: unit/cli}
+spec: {harness: opencode, model: deepseek-flash-openai}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: AgentProfile
+metadata: {name: aider-dev, scope: unit/cli}
+spec: {harness: aider, model: deepseek-flash-openai}
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Workflow
+metadata: {name: greet-codex, scope: project/todo-cli}
+spec:
+  start: build
+  nodes:
+    build:
+      type: agent
+      agent: codex-dev
+      sandbox: agent-cli
+      verify: true
+      prompt: |
+        Add app/greeting.py with a function greet(name) that returns
+        "Hello, <name>!", and tests/test_greeting.py with one unittest for
+        it. Do nothing else.
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Workflow
+metadata: {name: greet-gemini, scope: project/todo-cli}
+spec:
+  start: build
+  nodes:
+    build:
+      type: agent
+      agent: gemini-dev
+      sandbox: agent-cli
+      verify: true
+      prompt: |
+        Add app/greeting.py with a function greet(name) that returns
+        "Hello, <name>!", and tests/test_greeting.py with one unittest for
+        it. Do nothing else.
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Workflow
+metadata: {name: greet-opencode, scope: project/todo-cli}
+spec:
+  start: build
+  nodes:
+    build:
+      type: agent
+      agent: opencode-dev
+      sandbox: agent-cli
+      verify: true
+      prompt: |
+        Add app/greeting.py with a function greet(name) that returns
+        "Hello, <name>!", and tests/test_greeting.py with one unittest for
+        it. Do nothing else.
+---
+apiVersion: bloomery.dev/v1alpha1
+kind: Workflow
+metadata: {name: greet-aider, scope: project/todo-cli}
+spec:
+  start: build
+  nodes:
+    build:
+      type: agent
+      agent: aider-dev
+      sandbox: agent-cli
+      verify: true
+      prompt: |
+        Add app/greeting.py with a function greet(name) that returns
+        "Hello, <name>!", and tests/test_greeting.py with one unittest for
+        it. Do nothing else.

@@ -40,12 +40,14 @@ harnessConfig:
   codex:
     command: [codex]
     args:
-      - [exec, --json, --skip-git-repo-check, --sandbox, workspace-write]
+      - [exec, --json, --skip-git-repo-check, --dangerously-bypass-approvals-and-sandbox]
       - [--model, "${model}"]      # left out when the node names no model
+      - [-c, 'openai_base_url="${gatewayURL}/v1"']
     env:
       CODEX_HOME: "${stateDir}/codex"
       CODEX_API_KEY: "${gatewayKey}"
-    output: {format: jsonl, sessionID: [thread_id]}
+    files: {codex/.keep: ""}       # Codex wants CODEX_HOME to exist
+    output: {format: jsonl, sessionID: [thread_id], failure: [type=turn.failed]}
 ```
 
 Then use the name in a workflow (`agent: {harness: codex}`) and allow it
@@ -53,9 +55,10 @@ in policy (`agent.allowedHarnesses`).
 
 - **What you write:** the command and argument groups, the environment,
   where skills and MCP configuration go (`skillsDir`,
-  `mcp: {file, format}`), and how to read the output (`json`, `jsonl` or
-  `text`, with dotted paths to the session id, tokens, cost and failure
-  markers). DESIGN §15.2 lists every key and variable.
+  `mcp: {file, format}`), fixed settings files the CLI reads (`files`,
+  under the state directory, no variables), and how to read the output
+  (`json`, `jsonl` or `text`, with dotted paths to the session id, tokens,
+  cost and failure markers). DESIGN §15.2 lists every key and variable.
 - **What stays enforced:** the agent runs in the same sandbox, its model
   calls go through the gateway with the task's capped key (`${gatewayKey}`
   is only allowed in `env`), and evidence records the harness name and the
@@ -64,9 +67,57 @@ in policy (`agent.allowedHarnesses`).
   servers fails with `harness_failed` on a profile that cannot pass them.
   Tool names differ between agents, so set `allowedTools` only on nodes
   that pin a harness that understands them.
-- **Check the profile:** the example profiles were written from each
-  CLI's documentation. Run one node with the real CLI first, and set
-  `version` when you change a profile.
+- **Check the profile:** set `version` when you change a profile, and run
+  one node with the real CLI after upgrading it. The `realagent` tests in
+  `plugins/harness-cli` run each shipped profile against the installed
+  CLI.
+
+### The shipped profiles
+
+`examples/harnesses/` has profiles for Codex, Gemini CLI, OpenCode and
+Aider, run for real on 2026-12-13 with the versions below
+(`examples/real-run/Containerfile.cli` installs exactly these), DeepSeek
+behind LiteLLM, in podman sandboxes whose egress reached only the
+gateway. `examples/real-run/README.md` shows how to run them (ADR 0072).
+
+| Profile | Version | Gateway API it needs | Resume | Skills / MCP | Usage read |
+|---|---|---|---|---|---|
+| `codex` | 0.177.4 | OpenAI Responses (`/v1/responses`) | yes | yes / yes | tokens |
+| `gemini` | 0.73.0 | Gemini (`/v1beta/models/...`) | yes | yes / no | tokens |
+| `opencode` | 1.19.6 | OpenAI chat completions (`/v1`) | yes | yes / yes | tokens, cost when OpenCode knows the model |
+| `aider` | 0.86.2 | OpenAI chat completions (`/v1`) | no | no / no | none (text output) |
+
+The gateway is the real requirement. Each CLI speaks one API, and the
+model behind the gateway has to work through it:
+
+- **Codex** uses only the Responses API and sends freeform tools. Behind
+  LiteLLM, route the model as `openai/` (LiteLLM translates Responses to
+  chat completions); through LiteLLM's Anthropic route DeepSeek rejects
+  the tools. Codex's own sandbox cannot start in an unprivileged
+  container and `codex exec` rejects every approval, so the profile turns
+  both off; Bloomery's sandbox is the boundary.
+- **Gemini CLI** needs a Gemini-format endpoint: Google AI Studio, or
+  LiteLLM, which serves it for any model. With `GOOGLE_GEMINI_BASE_URL`
+  set, headless mode refuses to start ("Invalid auth method selected"),
+  so the profile's settings file selects the API-key auth. Behind LiteLLM
+  with DeepSeek, the run fails after the first tool call: DeepSeek's
+  thinking mode wants its reasoning back, and LiteLLM's Gemini endpoint
+  neither returns it nor applies the setting that turns thinking off.
+  Use it with a model that has no such requirement.
+- **OpenCode** gets the gateway as a custom provider in
+  `OPENCODE_CONFIG_CONTENT`. It tries `registry.npmjs.org` at start; the
+  sandbox denies it and the run goes on.
+- **Aider** exits 0 even when every model call failed, so let the node's
+  checks or `produces` catch a run that did nothing. It runs with
+  `--no-git` (the sandbox's work tree has no `.git`) and without its repo
+  map, whose cache would land in the commit.
+- **DeepSeek** in thinking mode needs its `reasoning_content` sent back
+  after a tool call, which these CLIs do not do through an OpenAI-format
+  gateway; `examples/real-run/gateway/litellm.yaml` turns thinking off for
+  the model they use.
+- The CLIs also try to reach their vendors (update checks, telemetry,
+  price lists: `chatgpt.com`, `github.com`, `raw.githubusercontent.com`).
+  The egress proxy denies these and the runs succeed.
 
 ## Out-of-process plugins
 

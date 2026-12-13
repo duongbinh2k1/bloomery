@@ -16,9 +16,11 @@ const (
 	mcpServersJSON = "mcpServers"
 	// codexTOML is Codex's config.toml with [mcp_servers.<name>] tables.
 	codexTOML = "codex"
+	// opencodeJSON is OpenCode's opencode.json with an "mcp" object.
+	opencodeJSON = "opencode"
 )
 
-var mcpFormats = []string{mcpServersJSON, codexTOML}
+var mcpFormats = []string{mcpServersJSON, codexTOML, opencodeJSON}
 
 // renderMCP writes the servers in the profile's format.
 func renderMCP(format string, servers []harness.MCPServer) ([]byte, error) {
@@ -35,6 +37,8 @@ func renderMCP(format string, servers []harness.MCPServer) ([]byte, error) {
 		return mcpJSON(servers)
 	case codexTOML:
 		return []byte(mcpTOML(servers)), nil
+	case opencodeJSON:
+		return mcpOpenCode(servers)
 	default:
 		return nil, fmt.Errorf("unknown MCP format %q", format)
 	}
@@ -54,6 +58,24 @@ func mcpJSON(servers []harness.MCPServer) ([]byte, error) {
 		out[s.Name] = e
 	}
 	return json.MarshalIndent(map[string]any{"mcpServers": out}, "", "  ")
+}
+
+// mcpOpenCode is {"mcp": {name: {"type": "local"|"remote", ...}}}; a local
+// server's command is one array.
+func mcpOpenCode(servers []harness.MCPServer) ([]byte, error) {
+	out := map[string]any{}
+	for _, s := range servers {
+		if s.URL != "" {
+			out[s.Name] = map[string]any{"type": "remote", "url": s.URL, "enabled": true}
+			continue
+		}
+		e := map[string]any{"type": "local", "command": s.Command, "enabled": true}
+		if len(s.Env) > 0 {
+			e["environment"] = s.Env
+		}
+		out[s.Name] = e
+	}
+	return json.MarshalIndent(map[string]any{"mcp": out}, "", "  ")
 }
 
 func mcpTOML(servers []harness.MCPServer) string {

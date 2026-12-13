@@ -15,6 +15,13 @@ and may change between minor versions.
   days). Pending deliveries, undispatched events and the audit log are
   never deleted; a negative duration keeps rows forever. Migration 0036
   adds the indexes. See [Retention](docs/en/guide/operations.md#retention).
+- `cli` harness profiles checked against the real CLIs (ADR 0072): Codex
+  0.177.4, Gemini CLI 0.73.0 and Aider 0.86.2 profiles fixed, and a new
+  OpenCode 1.19.6 profile; profile key `files` (fixed settings files under
+  the state directory) and MCP format `opencode`;
+  `examples/real-run/Containerfile.cli` and `examples/real-run/cli/` run
+  them behind LiteLLM; `realagent` tests run each profile against the
+  installed CLI.
 - Jira transitions (ADR 0064): `Project.spec.tracker.transitions:
   {started, review, succeeded, failed}` moves the ticket a run was started
   from to the named status at each stage, forward only; new

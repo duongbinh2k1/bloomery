@@ -31,3 +31,18 @@ func TestRealRunConfigsLoad(t *testing.T) {
 	_, err = gateway.Builtins.New(t.Context(), cfg.Gateway.Plugin, plugin.Config(cfg.Gateway.Config), plugin.Host{})
 	require.NoError(t, err)
 }
+
+// examples/real-run/cli/runner.yaml carries the four example profiles
+// unchanged, so the profiles that were checked are the ones it runs.
+func TestRealRunCLIRunnerMatchesProfiles(t *testing.T) {
+	cfg, err := loadRunnerConfig("../../examples/real-run/cli/runner.yaml")
+	require.NoError(t, err)
+	require.Empty(t, cfg.ProviderKey.Env, "behind LiteLLM the runner holds no model key")
+	require.Equal(t, []string{"codex", "gemini", "opencode", "aider"}, cfg.Harnesses)
+	for _, name := range cfg.Harnesses {
+		profile, err := loadRunnerConfig("../../examples/harnesses/" + name + ".yaml")
+		require.NoError(t, err, name)
+		require.Equal(t, "cli", cfg.HarnessPlugins[name], name)
+		require.Equal(t, profile.HarnessConfig[name], cfg.HarnessConfig[name], name)
+	}
+}

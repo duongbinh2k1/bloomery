@@ -40,6 +40,16 @@ func TestProfileValidation(t *testing.T) {
 		{"skills escape", func(p *Profile) { p.SkillsDir = "../skills" }, "skillsDir"},
 		{"mcp absolute", func(p *Profile) { p.MCP = &MCPConfig{File: "/etc/mcp.json", Format: mcpServersJSON} }, "mcp.file"},
 		{"mcp format", func(p *Profile) { p.MCP = &MCPConfig{File: "mcp.json", Format: "yaml"} }, `mcp.format "yaml"`},
+		{"file escapes", func(p *Profile) { p.Files = map[string]string{"../settings.json": "{}"} }, "files:"},
+		{"file is the mcp file", func(p *Profile) {
+			p.MCP = &MCPConfig{File: "a/mcp.json", Format: mcpServersJSON}
+			p.Files = map[string]string{"a/./mcp.json": "{}"}
+		}, "is the mcp.file"},
+		{"file in skills", func(p *Profile) {
+			p.SkillsDir = "a/skills"
+			p.Files = map[string]string{"a/skills/x/SKILL.md": "x"}
+		}, "is inside skillsDir"},
+		{"variable in file", func(p *Profile) { p.Files = map[string]string{"s.json": `{"key":"${gatewayKey}"}`} }, "variables are not allowed in file contents"},
 		{"output format", func(p *Profile) { p.Output.Format = "" }, `output.format ""`},
 		{"text with fields", func(p *Profile) { p.Output.Format = formatText }, "text output has no fields"},
 		{"bad path", func(p *Profile) { p.Output.CostUSD = []string{"a..b"} }, `invalid path "a..b"`},
@@ -108,6 +118,10 @@ url = "http://mcp.invalid/docs"
 	require.NoError(t, err)
 	require.JSONEq(t, `{"mcpServers":{"fs":{"command":"mcp-fs","args":["--root","C:\\x \"y\""],"env":{"A":"1\n","B":"2"}},
 		"docs":{"type":"http","url":"http://mcp.invalid/docs"}}}`, string(raw))
+	raw, err = renderMCP(opencodeJSON, servers)
+	require.NoError(t, err)
+	require.JSONEq(t, `{"mcp":{"fs":{"type":"local","command":["mcp-fs","--root","C:\\x \"y\""],"environment":{"A":"1\n","B":"2"},"enabled":true},
+		"docs":{"type":"remote","url":"http://mcp.invalid/docs","enabled":true}}}`, string(raw))
 	_, err = renderMCP(codexTOML, []harness.MCPServer{{Name: "a b", URL: "x"}})
 	require.ErrorContains(t, err, "invalid MCP server name")
 	_, err = renderMCP(codexTOML, []harness.MCPServer{{Name: "a"}})

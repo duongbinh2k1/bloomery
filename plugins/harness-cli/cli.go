@@ -3,7 +3,8 @@
 // the runner configuration instead of code. It may only import pkg/.
 //
 // A profile gives the command, argument groups, environment, where skills
-// and MCP configuration go, and how to read the output. Variables
+// and MCP configuration go, fixed files the CLI reads its settings from,
+// and how to read the output. Variables
 // (${model}, ${maxTurns}, ${allowedTools}, ${systemPrompt}, ${prompt},
 // ${session}, ${gatewayURL}, ${gatewayKey}, ${stateDir}, ${mcpConfig},
 // ${skillsDir}) are filled per run. An argument group that uses an empty
@@ -20,7 +21,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -101,6 +104,9 @@ func (h *Harness) Prepare(ctx context.Context, sb sandbox.Sandbox, cfg harness.C
 	}
 	p := prepared{cfg: cfg, at: time.Now()}
 	files := []sandbox.File{{Path: harness.StateDir + "/.keep", Mode: 0o644}}
+	for _, name := range slices.Sorted(maps.Keys(h.p.Files)) {
+		files = append(files, sandbox.File{Path: path.Join(harness.StateDir, name), Mode: 0o644, Data: []byte(h.p.Files[name])})
+	}
 	if len(cfg.Skills) > 0 {
 		p.skillsDir = path.Join(harness.StateDir, h.p.SkillsDir)
 		sf, err := skillFiles(p.skillsDir, cfg.Skills)

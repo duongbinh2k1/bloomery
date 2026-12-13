@@ -1,0 +1,17 @@
+#!/bin/sh
+# A fake agent CLI that replays output recorded from a real one:
+#   replay-agent <recorded-output> [CLI arguments...]
+# It appends its arguments, environment and stdin to
+# .bloomery/harness/replay.log in the working directory, then prints the
+# recording. Values equal to the test's virtual key are logged as <key>.
+set -eu
+out=$1
+shift
+log=.bloomery/harness/replay.log
+mkdir -p .bloomery/harness
+{
+  printf 'args=%s\n' "$*"
+  env | grep -v -e '^PWD=' -e '^SHLVL=' -e '^_=' -e '^PATH=' -e '^HOME=' | sed 's/=sk-virtual$/=<key>/' | sort | sed 's/^/env /'
+  printf 'stdin=%s\n' "$(cat)"
+} >>"$log"
+cat "$out"

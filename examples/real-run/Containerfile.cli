@@ -1,0 +1,23 @@
+# Sandbox image for the `cli` harness profiles (ADR 0030, ADR 0072):
+# Codex, Gemini CLI, OpenCode and Aider, plus Python 3 for the project's
+# checks and git. Build it once:
+#
+#   podman build -t localhost/bloomery-agent-cli:dev -f examples/real-run/Containerfile.cli .
+#
+# Versions are pinned: examples/harnesses/*.yaml were checked against
+# exactly these. Bump them on purpose and re-run the realagent tests.
+FROM docker.io/library/node:22-bookworm-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 python3-venv git ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+RUN npm install -g @openai/codex@0.177.4 @google/gemini-cli@0.73.0 opencode-ai@1.19.6 \
+ && npm cache clean --force
+# Aider is a Python tool; uv installs it into its own environment with the
+# system Python (3.11), and links `aider` into /usr/local/bin.
+RUN python3 -m venv /opt/uv \
+ && /opt/uv/bin/pip install --no-cache-dir uv==0.13.15 \
+ && UV_TOOL_DIR=/opt/uv-tools UV_TOOL_BIN_DIR=/usr/local/bin UV_PYTHON_DOWNLOADS=never \
+    /opt/uv/bin/uv tool install --no-cache --python /usr/bin/python3 aider-chat==0.86.2
+RUN useradd --create-home --uid 10001 agent
+USER agent
+WORKDIR /home/agent

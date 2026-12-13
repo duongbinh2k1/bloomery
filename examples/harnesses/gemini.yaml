@@ -1,29 +1,51 @@
-# Gemini CLI through the `cli` harness (ADR 0030). Merge into runner.yaml.
-# Written from the Gemini CLI headless documentation of 2026-12; not yet run
-# against the real CLI here.
+# Gemini CLI through the `cli` harness (ADR 0030, ADR 0072). Merge into
+# runner.yaml. Checked against Gemini CLI 0.73.0
+# (examples/real-run/Containerfile.cli) behind LiteLLM; see the harness
+# guide for what a real run needs.
 #
 # - The prompt goes on stdin; `-p ""` keeps the CLI in headless mode.
-# - The JSON result reports tokens per model under keys that change with
-#   the model, so usage is left to the gateway (DESIGN §16.1) and no
-#   session id is read: no resume, so a failed check starts a fresh run.
-# - Skills, MCP servers and tool allowlists are not passed yet; nodes that
-#   set them are refused on this harness.
-# - Gemini CLI reads GEMINI.md, not AGENTS.md, unless the sandbox image's
-#   ~/.gemini/settings.json sets context.fileName (ADR 0055).
+# - The gateway must speak Gemini's API (`/v1beta/models/...`): Google AI
+#   Studio, or LiteLLM, which serves it for any model. GOOGLE_GEMINI_BASE_URL
+#   alone selects the CLI's "gateway" auth, which headless mode rejects
+#   ("Invalid auth method selected", exit 41), so a settings file selects
+#   the API-key auth; the base URL still applies.
+# - GEMINI_CLI_HOME puts settings, sessions and skills in the harness state
+#   directory. The settings also make the CLI read AGENTS.md (ADR 0055)
+#   and send no usage statistics.
+# - `--skip-trust`: an untrusted folder turns `--approval-mode yolo` back
+#   to "default", which headless mode cannot answer.
+# - `stream-json` prints the session id first and one result with totals,
+#   so a failed check resumes the session (`--resume <id>`).
+# - MCP servers and tool allowlists are not passed (Gemini reads MCP from
+#   the same settings file); nodes that set them are refused.
 harnesses: [gemini]
 harnessPlugins: {gemini: cli}
 harnessConfig:
   gemini:
-    version: gemini-cli-2026.12
+    version: gemini-cli-0.73.0
     command: [gemini]
     args:
-      - [-p, ""]
-      - [--output-format, json]
-      - [--approval-mode, yolo]
+      - [-p, "", --output-format, stream-json, --approval-mode, yolo, --skip-trust]
       - [--model, "${model}"]
+    resumeArgs:
+      - [-p, "", --output-format, stream-json, --approval-mode, yolo, --skip-trust]
+      - [--model, "${model}"]
+      - [--resume, "${session}"]
     env:
+      GEMINI_CLI_HOME: "${stateDir}/gemini"
       GEMINI_API_KEY: "${gatewayKey}"
       GOOGLE_GEMINI_BASE_URL: "${gatewayURL}"
+    files:
+      gemini/.gemini/settings.json: |
+        {
+          "security": {"auth": {"selectedType": "gemini-api-key"}},
+          "context": {"fileName": ["AGENTS.md", "GEMINI.md"]},
+          "privacy": {"usageStatisticsEnabled": false}
+        }
+    skillsDir: gemini/.gemini/skills
     output:
-      format: json
-      failure: [error]
+      format: jsonl
+      sessionID: [session_id]
+      inputTokens: [stats.input_tokens]
+      outputTokens: [stats.output_tokens]
+      failure: [status=error]
