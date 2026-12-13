@@ -278,17 +278,20 @@ func (x *MCPServer) GetEnv() map[string]string {
 }
 
 type PrepareRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Sandbox       *HarnessSandbox        `protobuf:"bytes,1,opt,name=sandbox,proto3" json:"sandbox,omitempty"`
-	Model         string                 `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
-	MaxTurns      int32                  `protobuf:"varint,3,opt,name=max_turns,json=maxTurns,proto3" json:"max_turns,omitempty"`
-	AllowedTools  []string               `protobuf:"bytes,4,rep,name=allowed_tools,json=allowedTools,proto3" json:"allowed_tools,omitempty"`
-	Skills        []*Skill               `protobuf:"bytes,5,rep,name=skills,proto3" json:"skills,omitempty"`
-	McpServers    []*MCPServer           `protobuf:"bytes,6,rep,name=mcp_servers,json=mcpServers,proto3" json:"mcp_servers,omitempty"`
-	GatewayUrl    string                 `protobuf:"bytes,7,opt,name=gateway_url,json=gatewayUrl,proto3" json:"gateway_url,omitempty"`
-	VirtualKey    string                 `protobuf:"bytes,8,opt,name=virtual_key,json=virtualKey,proto3" json:"virtual_key,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Sandbox      *HarnessSandbox        `protobuf:"bytes,1,opt,name=sandbox,proto3" json:"sandbox,omitempty"`
+	Model        string                 `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
+	MaxTurns     int32                  `protobuf:"varint,3,opt,name=max_turns,json=maxTurns,proto3" json:"max_turns,omitempty"`
+	AllowedTools []string               `protobuf:"bytes,4,rep,name=allowed_tools,json=allowedTools,proto3" json:"allowed_tools,omitempty"`
+	Skills       []*Skill               `protobuf:"bytes,5,rep,name=skills,proto3" json:"skills,omitempty"`
+	McpServers   []*MCPServer           `protobuf:"bytes,6,rep,name=mcp_servers,json=mcpServers,proto3" json:"mcp_servers,omitempty"`
+	GatewayUrl   string                 `protobuf:"bytes,7,opt,name=gateway_url,json=gatewayUrl,proto3" json:"gateway_url,omitempty"`
+	VirtualKey   string                 `protobuf:"bytes,8,opt,name=virtual_key,json=virtualKey,proto3" json:"virtual_key,omitempty"`
+	// outputs_schema_json is the node's outputsSchema as JSON (empty when the
+	// node declares none).
+	OutputsSchemaJson []byte `protobuf:"bytes,9,opt,name=outputs_schema_json,json=outputsSchemaJson,proto3" json:"outputs_schema_json,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *PrepareRequest) Reset() {
@@ -375,6 +378,13 @@ func (x *PrepareRequest) GetVirtualKey() string {
 		return x.VirtualKey
 	}
 	return ""
+}
+
+func (x *PrepareRequest) GetOutputsSchemaJson() []byte {
+	if x != nil {
+		return x.OutputsSchemaJson
+	}
+	return nil
 }
 
 type HarnessRunRequest struct {
@@ -687,7 +697,7 @@ const file_bloomery_plugin_v1alpha1_harness_proto_rawDesc = "" +
 	"\x03env\x18\x04 \x03(\v2,.bloomery.plugin.v1alpha1.MCPServer.EnvEntryR\x03env\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xed\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x9d\x03\n" +
 	"\x0ePrepareRequest\x12B\n" +
 	"\asandbox\x18\x01 \x01(\v2(.bloomery.plugin.v1alpha1.HarnessSandboxR\asandbox\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x1b\n" +
@@ -699,7 +709,8 @@ const file_bloomery_plugin_v1alpha1_harness_proto_rawDesc = "" +
 	"\vgateway_url\x18\a \x01(\tR\n" +
 	"gatewayUrl\x12\x1f\n" +
 	"\vvirtual_key\x18\b \x01(\tR\n" +
-	"virtualKey\"\xe7\x02\n" +
+	"virtualKey\x12.\n" +
+	"\x13outputs_schema_json\x18\t \x01(\fR\x11outputsSchemaJson\"\xe7\x02\n" +
 	"\x11HarnessRunRequest\x12B\n" +
 	"\asandbox\x18\x01 \x01(\v2(.bloomery.plugin.v1alpha1.HarnessSandboxR\asandbox\x12\x1d\n" +
 	"\n" +

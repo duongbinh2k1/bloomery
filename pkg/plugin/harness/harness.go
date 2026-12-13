@@ -49,6 +49,11 @@ type Config struct {
 	// (DESIGN §16); empty for harnesses that call no model.
 	GatewayURL string
 	VirtualKey string
+	// OutputsSchema is the node's outputsSchema (DESIGN §15.3), nil when it
+	// declares none. A harness whose CLI can hold the agent's final answer
+	// to a JSON Schema uses it and returns that answer as RunResult.Outputs;
+	// the others may show it to the agent.
+	OutputsSchema map[string]any
 }
 
 // RunRequest is one agent run.

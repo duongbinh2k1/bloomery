@@ -7,15 +7,11 @@ import (
 	"strings"
 
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness/harnesskit"
 )
 
-const (
-	// maxLine bounds one JSONL event; longer lines (large tool output) are
-	// skipped, never buffered whole.
-	maxLine = 1 << 20
-	// maxTail bounds what is kept of json output: its last object.
-	maxTail = 4 << 20
-)
+// maxTail bounds what is kept of json output: its last object.
+const maxTail = 4 << 20
 
 // parsed is what the harness read from the CLI's output.
 type parsed struct {
@@ -30,58 +26,30 @@ type parsed struct {
 // collector is the CLI's stdout. For jsonl it reads events as they come,
 // so a long session needs no memory; for json it keeps the tail.
 type collector struct {
-	out  Output
-	line bytes.Buffer
-	skip bool
-	res  parsed
+	out   Output
+	tail  bytes.Buffer
+	lines *harnesskit.Lines
+	res   parsed
 }
 
 func (c *collector) Write(p []byte) (int, error) {
 	switch c.out.Format {
 	case formatJSONL:
-		c.lines(p)
+		if c.lines == nil {
+			c.lines = &harnesskit.Lines{Event: c.event}
+		}
+		return c.lines.Write(p)
 	case formatJSON:
-		c.line.Write(p)
-		if extra := c.line.Len() - maxTail; extra > 0 {
-			c.line.Next(extra)
+		c.tail.Write(p)
+		if extra := c.tail.Len() - maxTail; extra > 0 {
+			c.tail.Next(extra)
 		}
 	}
 	return len(p), nil
 }
 
-func (c *collector) lines(p []byte) {
-	for len(p) > 0 {
-		i := bytes.IndexByte(p, '\n')
-		chunk := p
-		if i >= 0 {
-			chunk = p[:i]
-		}
-		if !c.skip {
-			if c.line.Len()+len(chunk) > maxLine {
-				c.skip = true
-				c.line.Reset()
-			} else {
-				c.line.Write(chunk)
-			}
-		}
-		if i < 0 {
-			return
-		}
-		if !c.skip {
-			c.event(c.line.Bytes())
-		}
-		c.line.Reset()
-		c.skip = false
-		p = p[i+1:]
-	}
-}
-
-// event reads one JSONL event; lines that are not objects are ignored.
-func (c *collector) event(b []byte) {
-	var obj map[string]any
-	if json.Unmarshal(bytes.TrimSpace(b), &obj) != nil {
-		return
-	}
+// event reads one JSONL event.
+func (c *collector) event(obj map[string]any) {
 	c.res.objects++
 	if c.res.sessionID == "" {
 		c.res.sessionID = first(obj, c.out.SessionID)
@@ -102,12 +70,11 @@ func (c *collector) add(obj map[string]any) {
 func (c *collector) result() (parsed, error) {
 	switch c.out.Format {
 	case formatJSONL:
-		if !c.skip && c.line.Len() > 0 {
-			c.event(c.line.Bytes())
-			c.line.Reset()
+		if c.lines != nil {
+			c.lines.Flush()
 		}
 	case formatJSON:
-		obj, err := lastObject(c.line.Bytes())
+		obj, err := lastObject(c.tail.Bytes())
 		if err != nil {
 			return c.res, err
 		}
@@ -137,24 +104,9 @@ func lastObject(b []byte) (map[string]any, error) {
 	return nil, fmt.Errorf("unexpected output: no JSON object at the end")
 }
 
-// lookup follows a dotted path through nested objects.
-func lookup(obj map[string]any, p string) (any, bool) {
-	var cur any = obj
-	for _, k := range strings.Split(p, ".") {
-		m, ok := cur.(map[string]any)
-		if !ok {
-			return nil, false
-		}
-		if cur, ok = m[k]; !ok {
-			return nil, false
-		}
-	}
-	return cur, true
-}
-
 func first(obj map[string]any, paths []string) string {
 	for _, p := range paths {
-		if v, ok := lookup(obj, p); ok {
+		if v, ok := harnesskit.Lookup(obj, p); ok {
 			if s, ok := v.(string); ok && s != "" {
 				return s
 			}
@@ -166,7 +118,7 @@ func first(obj map[string]any, paths []string) string {
 func sum(obj map[string]any, paths []string) float64 {
 	var total float64
 	for _, p := range paths {
-		if v, ok := lookup(obj, p); ok {
+		if v, ok := harnesskit.Lookup(obj, p); ok {
 			if n, ok := v.(float64); ok && n > 0 {
 				total += n
 			}
@@ -178,7 +130,7 @@ func sum(obj map[string]any, paths []string) float64 {
 func failed(obj map[string]any, checks []string) bool {
 	for _, c := range checks {
 		p, want, eq := strings.Cut(c, "=")
-		v, ok := lookup(obj, p)
+		v, ok := harnesskit.Lookup(obj, p)
 		if !ok {
 			continue
 		}

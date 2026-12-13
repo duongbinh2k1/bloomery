@@ -16,7 +16,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"path"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,6 +23,7 @@ import (
 
 	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness/harnesskit"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
 )
 
@@ -105,23 +105,14 @@ func (h *Harness) Info() harness.Info {
 // sandbox. The CLAUDE.md imports the repository's AGENTS.md only for a CLI
 // too old to read it itself (ADR 0055).
 func (h *Harness) Prepare(ctx context.Context, sb sandbox.Sandbox, cfg harness.Config) error {
-	var files []sandbox.File
-	for _, sk := range cfg.Skills {
-		if !safeName(sk.Name) {
-			return fmt.Errorf("claude-code: invalid skill name %q", sk.Name)
-		}
-		for _, f := range sk.Files {
-			p := path.Clean(f.Path)
-			if path.IsAbs(p) || p == ".." || strings.HasPrefix(p, "../") {
-				return fmt.Errorf("claude-code: skill %s: file %q escapes the skill directory", sk.Name, f.Path)
-			}
-			files = append(files, sandbox.File{Path: path.Join(configDir, "skills", sk.Name, p), Mode: f.Mode, Data: f.Data})
-		}
+	files, err := harnesskit.SkillFiles(configDir+"/skills", cfg.Skills)
+	if err != nil {
+		return fmt.Errorf("claude-code: %w", err)
 	}
 	if len(cfg.MCPServers) > 0 {
-		raw, err := mcpConfig(cfg.MCPServers)
+		raw, err := harnesskit.MCPServersJSON(cfg.MCPServers)
 		if err != nil {
-			return err
+			return fmt.Errorf("claude-code: %w", err)
 		}
 		files = append(files, sandbox.File{Path: mcpFile, Mode: 0o600, Data: raw})
 	}
@@ -145,45 +136,6 @@ func (h *Harness) Prepare(ctx context.Context, sb sandbox.Sandbox, cfg harness.C
 	}
 	h.prepared[sb.ID()] = prepared{cfg: cfg, withMCP: len(cfg.MCPServers) > 0, agentsNote: agents.note, at: now}
 	return nil
-}
-
-func safeName(s string) bool {
-	if s == "" || s == "." || s == ".." {
-		return false
-	}
-	for _, r := range s {
-		if !nameRune(r) {
-			return false
-		}
-	}
-	return true
-}
-
-func nameRune(r rune) bool {
-	return r == '-' || r == '_' || r == '.' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9'
-}
-
-// mcpConfig renders the --mcp-config file.
-func mcpConfig(servers []harness.MCPServer) ([]byte, error) {
-	out := map[string]any{}
-	for _, s := range servers {
-		if !safeName(s.Name) {
-			return nil, fmt.Errorf("claude-code: invalid MCP server name %q", s.Name)
-		}
-		switch {
-		case s.URL != "":
-			out[s.Name] = map[string]any{"type": "http", "url": s.URL}
-		case len(s.Command) > 0:
-			e := map[string]any{"command": s.Command[0], "args": s.Command[1:]}
-			if len(s.Env) > 0 {
-				e["env"] = s.Env
-			}
-			out[s.Name] = e
-		default:
-			return nil, fmt.Errorf("claude-code: MCP server %s has neither a command nor a URL", s.Name)
-		}
-	}
-	return json.MarshalIndent(map[string]any{"mcpServers": out}, "", "  ")
 }
 
 // Run implements harness.Harness.

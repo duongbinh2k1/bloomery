@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness/harnesskit"
 )
 
 func TestProfileValidation(t *testing.T) {
@@ -93,7 +94,7 @@ func TestOutputParsing(t *testing.T) {
 	// JSONL: events split across writes, an oversized line skipped, the
 	// last line without a newline still read.
 	jl := Output{Format: formatJSONL, SessionID: []string{"id"}, OutputTokens: []string{"n"}, Failure: []string{"ok=no"}}
-	huge := `{"id":"late","n":1000,"pad":"` + strings.Repeat("x", maxLine) + `"}` + "\n"
+	huge := `{"id":"late","n":1000,"pad":"` + strings.Repeat("x", harnesskit.MaxLine) + `"}` + "\n"
 	res = parse(jl, `{"id":"s-1","n":`, "2}\n", huge, `{"n":3,"ok":"no"}`)
 	require.Equal(t, parsed{sessionID: "s-1", usage: harness.Usage{OutputTokens: 5}, failed: true, objects: 2}, res)
 }

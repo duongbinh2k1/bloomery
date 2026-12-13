@@ -179,3 +179,31 @@ func TestMediaType(t *testing.T) {
 		require.Equal(t, want, mediaType(p), p)
 	}
 }
+
+// schemaHarness records what Prepare received and answers with outputs of
+// its own, as a harness that holds the final answer to the schema does.
+type schemaHarness struct {
+	harness.Harness
+	got harness.Config
+}
+
+func (s *schemaHarness) Prepare(ctx context.Context, sb sandbox.Sandbox, cfg harness.Config) error {
+	s.got = cfg
+	return s.Harness.Prepare(ctx, sb, cfg)
+}
+
+func (s *schemaHarness) Run(context.Context, sandbox.Sandbox, harness.RunRequest) (harness.RunResult, error) {
+	return harness.RunResult{Outputs: map[string]any{"summary": "from the harness"}}, nil
+}
+
+func TestOutputsSchemaReachesTheHarness(t *testing.T) {
+	x, sb, _ := newExec(t, spec(t, `{"taskId":"t","nodeKey":"impl","kind":"agent","agent":{"harness":"mock","prompt":"go"},
+		"outputsSchema":{"type":"object","required":["summary"]}}`))
+	h := &schemaHarness{Harness: x.r.harnesses["mock"]}
+	x.r.harnesses["mock"] = h
+	put(t, sb, map[string]string{".bloomery/outputs.json": `{"summary":"from the file"}`})
+	out, err := x.work(t.Context(), sb)
+	require.NoError(t, err)
+	require.Equal(t, map[string]any{"type": "object", "required": []any{"summary"}}, h.got.OutputsSchema)
+	require.Equal(t, map[string]any{"summary": "from the harness"}, out.outputs)
+}

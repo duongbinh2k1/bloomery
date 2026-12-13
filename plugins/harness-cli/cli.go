@@ -31,6 +31,7 @@ import (
 
 	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness/harnesskit"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
 )
 
@@ -109,9 +110,9 @@ func (h *Harness) Prepare(ctx context.Context, sb sandbox.Sandbox, cfg harness.C
 	}
 	if len(cfg.Skills) > 0 {
 		p.skillsDir = path.Join(harness.StateDir, h.p.SkillsDir)
-		sf, err := skillFiles(p.skillsDir, cfg.Skills)
+		sf, err := harnesskit.SkillFiles(p.skillsDir, cfg.Skills)
 		if err != nil {
-			return err
+			return fmt.Errorf("cli: %w", err)
 		}
 		files = append(files, sf...)
 	}
@@ -153,23 +154,6 @@ func (h *Harness) supports(cfg harness.Config) error {
 		return fmt.Errorf("cli: this profile cannot pass %s to the agent", strings.Join(missing, ", "))
 	}
 	return nil
-}
-
-func skillFiles(dir string, skills []harness.Skill) ([]sandbox.File, error) {
-	var files []sandbox.File
-	for _, sk := range skills {
-		if !safeName(sk.Name) {
-			return nil, fmt.Errorf("cli: invalid skill name %q", sk.Name)
-		}
-		for _, f := range sk.Files {
-			p := path.Clean(f.Path)
-			if path.IsAbs(p) || p == ".." || strings.HasPrefix(p, "../") {
-				return nil, fmt.Errorf("cli: skill %s: file %q escapes the skill directory", sk.Name, f.Path)
-			}
-			files = append(files, sandbox.File{Path: path.Join(dir, sk.Name, p), Mode: f.Mode, Data: f.Data})
-		}
-	}
-	return files, nil
 }
 
 // Run implements harness.Harness.

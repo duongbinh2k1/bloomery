@@ -35,6 +35,40 @@ func configs(t *testing.T) map[string]plugin.Config {
 	}
 }
 
+// recorder keeps the Config Prepare received.
+type recorder struct {
+	harness.Harness
+	got *harness.Config
+}
+
+func (r recorder) Prepare(ctx context.Context, sb sandbox.Sandbox, cfg harness.Config) error {
+	*r.got = cfg
+	return r.Harness.Prepare(ctx, sb, cfg)
+}
+
+// Every field of harness.Config reaches an out-of-process harness.
+func TestConfigOverGRPC(t *testing.T) {
+	sp, err := sandbox.Builtins.New(t.Context(), "process", nil, plugin.Host{})
+	require.NoError(t, err)
+	var got harness.Config
+	h := grpcadapter.Connect(t, func(ctx context.Context, c plugin.Config, host plugin.Host) (harness.Harness, error) {
+		inner, err := harness.Builtins.New(ctx, "mock", c, host)
+		return recorder{Harness: inner, got: &got}, err
+	}, nil)
+	sb, err := sp.Create(t.Context(), sandbox.Spec{Workdir: "/workspace", Mounts: []sandbox.Mount{{Source: t.TempDir(), Target: "/workspace"}}})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = sb.Destroy(context.Background()) })
+	want := harness.Config{
+		Model: "m", MaxTurns: 3, AllowedTools: []string{"Read", "Bash(go test *)"},
+		Skills:     []harness.Skill{{Name: "s", Digest: "sha256:1", Files: []sandbox.File{{Path: "SKILL.md", Mode: 0o644, Data: []byte("x")}}}},
+		MCPServers: []harness.MCPServer{{Name: "jira", URL: "http://jira.invalid/mcp"}},
+		GatewayURL: "http://gw.invalid", VirtualKey: "sk-virtual",
+		OutputsSchema: map[string]any{"type": "object", "required": []any{"summary"}},
+	}
+	require.NoError(t, h.Prepare(t.Context(), sb, want))
+	require.Equal(t, want, got)
+}
+
 func TestBuiltinHarnesses(t *testing.T) {
 	sp, err := sandbox.Builtins.New(t.Context(), "process", nil, plugin.Host{})
 	require.NoError(t, err)

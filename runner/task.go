@@ -87,6 +87,9 @@ type jobSpec struct {
 	// ItemIndex is set on a foreach child's task.
 	ItemIndex *int       `json:"itemIndex"`
 	DataPlan  *data.Plan `json:"dataPlan"`
+	// OutputsSchema is the node's outputsSchema, passed to the harness
+	// (DESIGN §15.3).
+	OutputsSchema map[string]any `json:"outputsSchema"`
 	// Trace parents the runner's spans to the server's task span.
 	Trace struct {
 		Traceparent string `json:"traceparent"`
@@ -503,7 +506,7 @@ func (x *execution) prepareAgent(ctx context.Context, sb sandbox.Sandbox) (harne
 		return nil, "", err
 	}
 	if err := h.Prepare(ctx, sb, harness.Config{Model: a.Model, MaxTurns: a.MaxTurns, AllowedTools: a.AllowedTools, Skills: x.skills,
-		MCPServers: x.mcpServers(ctx), GatewayURL: x.modelURL(), VirtualKey: key}); err != nil {
+		MCPServers: x.mcpServers(ctx), GatewayURL: x.modelURL(), VirtualKey: key, OutputsSchema: x.spec.OutputsSchema}); err != nil {
 		return nil, "", fail("harness_failed", "prepare: %v", err)
 	}
 	return h, note, nil

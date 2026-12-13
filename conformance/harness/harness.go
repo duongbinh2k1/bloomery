@@ -20,7 +20,9 @@ func Run(t *testing.T, h harness.Harness, sb sandbox.Sandbox) {
 	require.NotEmpty(t, info.Name)
 	require.NotEmpty(t, info.Version)
 
-	require.NoError(t, h.Prepare(ctx, sb, harness.Config{MaxTurns: 5}))
+	// Every harness accepts a node's outputsSchema; it may use it or not.
+	schema := map[string]any{"type": "object", "properties": map[string]any{"note": map[string]any{"type": "string"}}}
+	require.NoError(t, h.Prepare(ctx, sb, harness.Config{MaxTurns: 5, OutputsSchema: schema}))
 	res, err := h.Run(ctx, sb, harness.RunRequest{Prompt: "Write a short note.", TaskID: "t-1", NodeKey: "note"})
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, res.Usage.CostUSD, 0.0)

@@ -85,6 +85,11 @@ func (s *harnessServer) Prepare(ctx context.Context, req *pb.PrepareRequest) (*p
 	}
 	cfg := harness.Config{Model: req.GetModel(), MaxTurns: int(req.GetMaxTurns()), AllowedTools: req.GetAllowedTools(),
 		GatewayURL: req.GetGatewayUrl(), VirtualKey: req.GetVirtualKey()}
+	if raw := req.GetOutputsSchemaJson(); len(raw) > 0 {
+		if err := json.Unmarshal(raw, &cfg.OutputsSchema); err != nil {
+			return nil, toStatus(fmt.Errorf("outputs schema: %w", err))
+		}
+	}
 	for _, sk := range req.GetSkills() {
 		cfg.Skills = append(cfg.Skills, harness.Skill{Name: sk.GetName(), Digest: sk.GetDigest(), Files: fromPBFiles(sk.GetFiles())})
 	}
@@ -190,6 +195,13 @@ func (c *harnessClient) Prepare(ctx context.Context, sb sandbox.Sandbox, cfg har
 	defer done()
 	req := &pb.PrepareRequest{Sandbox: ref, Model: cfg.Model, MaxTurns: int32(cfg.MaxTurns), AllowedTools: cfg.AllowedTools, //nolint:gosec // turn counts fit
 		GatewayUrl: cfg.GatewayURL, VirtualKey: cfg.VirtualKey}
+	if cfg.OutputsSchema != nil {
+		raw, err := json.Marshal(cfg.OutputsSchema)
+		if err != nil {
+			return fmt.Errorf("harness: outputs schema: %w", err)
+		}
+		req.OutputsSchemaJson = raw
+	}
 	for _, sk := range cfg.Skills {
 		req.Skills = append(req.Skills, &pb.Skill{Name: sk.Name, Digest: sk.Digest, Files: toPBFiles(sk.Files)})
 	}
