@@ -589,10 +589,21 @@ type McpServerSpec struct {
 	Transport string   `json:"transport" jsonschema:"required,enum=stdio,enum=http"`
 	URL       string   `json:"url,omitempty"`
 	Command   []string `json:"command,omitempty"`
+	// Image runs a stdio server as a helper container next to the sandbox,
+	// pinned by digest (<repo>[:tag]@sha256:<hex>); Command then replaces
+	// the image's default arguments. The agent reaches it through the
+	// runner's MCP gateway (ADR 0076).
+	Image string `json:"image,omitempty" jsonschema:"maxLength=512"`
+	// Env are plain, reviewed variables of an image server. Credentials
+	// come from runner.yaml mcpServers.<name>.envFromSecrets, never here.
+	Env map[string]string `json:"env,omitempty"`
+	// Egress is an image server's own host:port allowlist; empty: no
+	// network.
+	Egress []string `json:"egress,omitempty" jsonschema:"uniqueItems=true"`
 	// ToolPins are the reviewed tools: name → hex sha256 of the JCS form of
 	// name, description and input schema (`bloomery mcp pin`). When set, the
 	// runner's MCP gateway refuses other tools and fails the task if the
-	// server's tools change (ADR 0025). http servers only.
+	// server's tools change (ADR 0025). http and image servers only.
 	ToolPins    map[string]string `json:"toolPins,omitempty"`
 	Description string            `json:"description,omitempty" jsonschema:"maxLength=1024"`
 	// Owners may approve the server's spec (not its author). Empty: anyone

@@ -40,6 +40,10 @@ type MCPServerConfig struct {
 	// HeadersFromEnv maps a header name to the environment variable that
 	// holds its value, e.g. Authorization: JIRA_AUTH.
 	HeadersFromEnv map[string]string `yaml:"headersFromEnv"`
+	// EnvFromSecrets maps a variable of a stdio server run as an image to
+	// the secret that holds its value, e.g. GITHUB_TOKEN: GH_MCP_TOKEN. The
+	// value reaches the helper container only (ADR 0076).
+	EnvFromSecrets map[string]string `yaml:"envFromSecrets"`
 }
 
 // Gateway limits.
@@ -70,6 +74,9 @@ type mcpUpstream struct {
 	// Local serves the server inside the runner instead of forwarding to
 	// URL (the builtin bloomery-knowledge server).
 	Local http.Handler
+	// Transport carries requests to a stdio server run as an image (ADR
+	// 0076) instead of the network.
+	Transport http.RoundTripper
 }
 
 // mcpRoute is one task's servers and what the gateway saw.
@@ -193,7 +200,11 @@ func (r *mcpRoute) serve(ctx context.Context, w http.ResponseWriter, req *http.R
 		}
 	}
 	maps.Copy(out.Header, up.Headers) // credentials, never seen by the sandbox
-	resp, err := g.client.Do(out)
+	do := g.client.Do
+	if up.Transport != nil {
+		do = (&http.Client{Transport: up.Transport, Timeout: g.client.Timeout}).Do
+	}
+	resp, err := do(out)
 	if err != nil {
 		g.log.WarnContext(ctx, "mcp upstream failed", "server", name, "error", err)
 		http.Error(w, "MCP server unreachable", http.StatusBadGateway)

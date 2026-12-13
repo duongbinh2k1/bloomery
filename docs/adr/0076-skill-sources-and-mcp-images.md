@@ -165,7 +165,9 @@ interface beside `Attacher`, which keeps its meaning.
 
 `StdioService` has no mounts and no files: a helper never sees a host
 path, so the runner's signing key and workspace cannot reach it. The
-docker provider runs it with `docker run -i`, read-only root, all
+docker provider creates it from an env file that is deleted before the
+container starts, attaches with `docker start -ai`, and runs it with a
+read-only root, all
 capabilities dropped, no-new-privileges, pid and memory limits, a tmpfs
 `/tmp`, and no network, or, with `egress`, its own internal network and
 egress proxy (never the sandbox's network). It is removed with the
@@ -194,8 +196,9 @@ image for an image server, the URL for an http server. The AI inventory
 reports it with the digest and the approvals.
 
 `bloomery mcp pin --image <ref> [-- args]` runs the image locally with
-docker or podman (no network) and prints its tool pins, as `mcp pin <url>`
-does for http servers.
+docker or podman (no network; `--env-from NAME=ENV` passes a variable by
+name, never its value on a command line) and prints its tool pins, as
+`mcp pin <url>` does for http servers.
 
 ## Consequences
 

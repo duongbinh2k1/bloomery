@@ -171,6 +171,9 @@ type execution struct {
 	mcp     *mcpRoute
 	mcpBase string
 	mcpAddr string
+	// helpers are the task's stdio MCP servers run as images, connected
+	// once the sandbox exists (ADR 0076).
+	helpers map[string]*lazyStdio
 	// baked is true when the template's setup is part of the sandbox image.
 	baked bool
 	// agentRan is set once an agent was prepared: an integrate task runs
@@ -266,6 +269,9 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 	}
 	destroy := sync.OnceFunc(func() { x.destroy(ctx, sb) })
 	defer destroy()
+	if err := x.startMCPHelpers(ctx, sb); err != nil {
+		return outcome{}, err
+	}
 	if err := x.provisionData(ctx, sb); err != nil {
 		return outcome{}, err
 	}

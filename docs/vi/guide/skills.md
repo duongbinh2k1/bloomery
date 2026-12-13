@@ -174,15 +174,22 @@ spec:
   khi có gì được push. Server ghi việc này thành một mục audit riêng
   (`mcp.pin_mismatch`) và một event (`dev.bloomery.mcp.pin_mismatch`), để
   webhook báo cho người phụ trách server.
-- **Server stdio** chạy trong sandbox, không có credential và không có
-  mạng.
+- **Server stdio** khai bằng `command` chạy trong sandbox, không có
+  credential và không có mạng.
+- **Server stdio dạng image** ([ADR 0076](../../adr/0076-skill-sources-and-mcp-images.md))
+  chạy cạnh sandbox, không bao giờ chạy bên trong. Runner khởi động image
+  (ghim theo digest) thành một container phụ: root read-only, không
+  capability, không mount, và không có mạng trừ khi McpServer khai `egress`
+  (`host:port`). Agent gọi nó qua cùng gateway, nên tool pin và bộ đếm theo
+  tool vẫn áp dụng. Cấu hình thường đặt trong `env`; credential lấy từ
+  `runner.yaml` `mcpServers.<tên>.envFromSecrets` và chỉ đến container phụ.
+  Việc duyệt bao gồm digest của image, `command`, `env` và `egress`. Ghim
+  tool bằng `bloomery mcp pin --image <ref> -- <tham số>`. Runner có sandbox
+  không chạy được container phụ (chỉ sandbox docker chạy được) làm task fail
+  với mã `unsupported`, không bao giờ âm thầm bỏ server.
 - `mcp.allowedServers` trong policy giới hạn server mà một project được
   dùng.
 - Attestation đếm số lần gọi và số lỗi theo từng server và tool.
 
 Cách bật gateway trên runner nằm trong
 [hướng dẫn vận hành](operations.md#mcp-server).
-
-## Chưa có
-
-- MCP server stdio dạng image ghim theo digest.

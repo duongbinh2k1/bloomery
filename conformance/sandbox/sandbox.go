@@ -41,6 +41,7 @@ func Run(t *testing.T, p sandbox.Provider) {
 	t.Run("optional features", func(t *testing.T) { testOptional(t, p) })
 	t.Run("destroy", func(t *testing.T) { testDestroy(t, p) })
 	t.Run("read-only mount", func(t *testing.T) { testReadOnly(t, p) })
+	t.Run("stdio helpers", func(t *testing.T) { testStdio(t, p) })
 	if tb, ok := p.(sandbox.TemplateBuilder); ok {
 		t.Run("template build", func(t *testing.T) { testTemplate(t, p, tb) })
 	}

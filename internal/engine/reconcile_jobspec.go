@@ -180,6 +180,19 @@ func (b *builder) mcpRefs(names []string) []any {
 			if len(s.Command) > 0 {
 				ref["command"] = toAny(s.Command)
 			}
+			if s.Image != "" { // ADR 0076
+				ref["image"] = s.Image
+				if len(s.Env) > 0 {
+					env := make(map[string]any, len(s.Env))
+					for k, v := range s.Env {
+						env[k] = v
+					}
+					ref["env"] = env
+				}
+				if len(s.Egress) > 0 {
+					ref["egress"] = toAny(s.Egress)
+				}
+			}
 			if len(s.ToolPins) > 0 {
 				pins := make(map[string]any, len(s.ToolPins))
 				for k, v := range s.ToolPins {

@@ -678,7 +678,7 @@ số dòng đã xóa ở mức info.
 
 Cấu hình chỉ nêu tên secret, không chứa giá trị: `tokenEnv: GITHUB_TOKEN`,
 `secretEnv`, `masterKeyEnv`, `clientSecretEnv`, `providerKey.env` của
-runner, `headersFromEnv` của MCP, và danh sách `env:` của plugin ngoài
+runner, `headersFromEnv` và `envFromSecrets` của MCP, và danh sách `env:` của plugin ngoài
 tiến trình. Mặc định mỗi tên là một biến môi trường. Khối `secrets:` trong
 server.yaml hoặc runner.yaml ánh xạ tên sang một store (ADR 0038); tên
 không có trong khối vẫn lấy từ biến môi trường, nên có thể chuyển từng
@@ -992,7 +992,14 @@ và không có egress.
    mcpGateway: {listen: 0.0.0.0:7790, advertise: host.docker.internal:7790}
    mcpServers:
      jira: {headersFromEnv: {Authorization: JIRA_AUTH}}
+     github: {envFromSecrets: {GITHUB_TOKEN: GH_MCP_TOKEN}}   # server stdio chạy từ image
    ```
+
+   McpServer stdio có `image` chạy thành container phụ cạnh sandbox (ADR
+   0076); chỉ sandbox docker chạy được, provider khác làm task fail với mã
+   `unsupported`. `envFromSecrets` cấp credential cho container phụ;
+   credential không bao giờ vào sandbox, và `egress` của nó đi qua egress
+   proxy của runner giống sandbox.
 
 Attestation của task ghi các server agent được dùng (theo digest của spec)
 và số lần gọi theo từng server và tool.

@@ -50,6 +50,7 @@ make generate-check    # fail nếu code sinh ra bị cũ (CI dùng)
 ./bin/bloomery holdout push ./qa/holdout --as admin   # bundle test ẩn của QA; ghim vào `Pack.spec.holdout: {digest, run}`; chạy trên commit của task agent trong sandbox mới sau khi agent xong, chỉ giữ passed/failed (ADR 0058, cần sandbox container)
 ./bin/bloomery skill show api-standard --scope org --file SKILL.md   # liệt kê file trong bundle hoặc in một file để đọc trước khi duyệt
 ./bin/bloomery mcp pin https://mcp.example.com/mcp --header-env Authorization=JIRA_AUTH   # in toolPins cho McpServer; runner chỉ cho gọi tool đã ghim qua MCP gateway
+./bin/bloomery mcp pin --image ghcr.io/acme/mcp@sha256:<hex> --env-from GITHUB_TOKEN=GH_TOKEN -- stdio   # như trên cho server stdio chạy từ image ghim digest (ADR 0076); runner chạy nó thành container phụ cạnh sandbox (chỉ sandbox docker), credential lấy từ runner.yaml mcpServers.<tên>.envFromSecrets
 ./bin/bloomery lesson list --state pending --as alice   # lesson agent đề xuất (node có `lessons`, ADR 0026); `lesson approve|reject <id>` để duyệt hoặc rút; KnowledgeSource `{connector: lessons}` ở scope đó phục vụ lesson đã duyệt
 ./bin/bloomery mcp approve jira --scope org --as alice   # owner khác tác giả duyệt spec hiện tại của McpServer (ADR 0027); run từ chối McpServer chưa duyệt; `mcp list` xem trạng thái
 ./bin/bloomery schedule list --project core-gl --as alice   # lịch chạy trong Project.spec.schedules (ADR 0036): owner, slot kế tiếp, kết quả gần nhất

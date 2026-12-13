@@ -181,7 +181,7 @@ func (p *Provider) Create(ctx context.Context, spec sandbox.Spec) (sandbox.Sandb
 	if err != nil {
 		return nil, err
 	}
-	b := &box{bin: bin, id: id, name: "bloomery-" + id, workdir: spec.Workdir, env: map[string]string{}}
+	b := &box{bin: bin, id: id, name: "bloomery-" + id, workdir: spec.Workdir, env: map[string]string{}, p: p}
 	if b.workdir == "" {
 		b.workdir = "/"
 	}
@@ -362,6 +362,9 @@ type box struct {
 	destroyed bool
 	cleanups  []func(context.Context) // run in reverse after the container is removed
 	services  map[string]string       // service name -> container
+	helpers   map[string]bool         // stdio helper names (ADR 0076)
+	// p is the provider, for the egress proxy of stdio helpers.
+	p *Provider
 }
 
 func (b *box) onDestroy(f func(context.Context)) {
