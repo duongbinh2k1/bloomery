@@ -70,3 +70,14 @@ could spend three budgets.
   0066) and, once, after the migration.
 - A task that ran out of budget across leases fails rather than blocking
   for a raise; the node's next visit is subject to the usual budget check.
+- Known risk, accepted (2026-12-13): a key's cap is checked against
+  LiteLLM's own ledger, which it writes in batches (`proxy_batch_write_at`,
+  10 s by default, plus jitter). A burst of calls inside one flush
+  interval can spend past the cap. The settler still charges that spend
+  to the task, node and run, so the accounting is right; the overspend
+  itself is not prevented. Lowering `proxy_batch_write_at` narrows the
+  window. Preventing it needs a gateway in the request path with its own
+  ledger: before forwarding a call it reserves the call's worst-case cost
+  (prompt tokens plus `max_tokens` at the model's price) against the key,
+  refuses the call if the reservation does not fit, and settles to the
+  real cost afterwards. Tracked in BACKLOG ("Verify loop ignores the budget; gateway cap can be overshot").
