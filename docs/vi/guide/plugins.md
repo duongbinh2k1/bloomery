@@ -10,7 +10,7 @@ tiến trình), ADR 0024 (đóng gói OCI).
 | interface | builtin |
 |---|---|
 | sandbox | `process` (dev/test, độ tin cậy thấp), `docker` (Docker hoặc Podman, có egress proxy) |
-| harness | `mock` (theo kịch bản, cho test và demo), `claude-code`, `cli` (mọi agent CLI, mô tả bằng profile) |
+| harness | `mock` (theo kịch bản, cho test và demo), `claude-code`, `codex`, `opencode`, `cli` (mọi agent CLI, mô tả bằng profile) |
 | scm | `local` (bare repository trên đĩa), `gitlab`, `github` (token hoặc GitHub App), `bitbucket` (Bitbucket Cloud) |
 | gateway | `passthrough`, `litellm` (mỗi task một virtual key có trần) |
 | signer | `file` (khóa Ed25519 trên đĩa) |
@@ -25,6 +25,66 @@ tiến trình), ADR 0024 (đóng gói OCI).
 Chọn chúng trong `server.yaml` (`scm`, `gateway`, `signer`,
 `artifactStore`, `eventSinks`, `chat`, `trackers`, `secrets`) và `runner.yaml` (`sandbox`, `harnesses`).
 Mọi khóa cấu hình xem ở DESIGN §27.
+
+## Codex và OpenCode
+
+Harness `codex` và `opencode` chạy OpenAI Codex CLI và OpenCode kèm những
+gì profile không làm được (ADR 0074): áp dụng `allowedTools` của node,
+dùng `outputsSchema` của node, và báo chi phí. Cả hai đã được kiểm với
+các phiên bản trong `examples/real-run/Containerfile.cli` (Codex 0.177.4,
+OpenCode 1.19.6) qua LiteLLM.
+
+```yaml
+harnesses: [claude-code, codex, opencode]
+harnessConfig:
+  codex:
+    models:                       # model của gateway mà CLI không biết
+      deepseek-flash-openai:
+        contextWindow: 128000     # Codex nén ngữ cảnh ở 90% con số này
+        reasoningEffort: low      # tùy chọn, chỉ cho Codex
+        pricing: {input: 0.30, cachedInput: 0.006, output: 1.20}   # USD trên 1 triệu token
+    # ignoreOutputsSchema: true   # cho model từ chối structured output
+  opencode:
+    models:
+      deepseek-flash-openai:
+        contextWindow: 128000
+        maxOutputTokens: 8192
+        pricing: {input: 0.30, cachedInput: 0.006, output: 1.20}
+```
+
+Cả hai còn nhận `command` (mặc định `codex` / `opencode`) và `env` (không
+chứa secret). Khóa gateway chỉ tới CLI qua biến môi trường; cấu hình,
+session và skill nằm trong thư mục trạng thái của harness, không bao giờ
+được commit. Cả hai tự đọc `AGENTS.md` của repo.
+
+Mỗi harness làm gì với thiết lập của node:
+
+| Thiết lập | `codex` | `opencode` |
+|---|---|---|
+| `allowedTools` | hook PreToolUse chặn mọi tool khác; tool MCP còn bị giới hạn theo từng server (`enabled_tools`) | luật `permission`: cấm tất cả, rồi cho từng tool được phép |
+| pattern `Bash(cmd *)` | bị từ chối: Codex không có allowlist theo lệnh | áp dụng cho từng lệnh, kể cả trong `a && b` |
+| `outputsSchema` | `--output-schema`; câu trả lời cuối thành outputs | đưa cho agent, agent ghi `.bloomery/outputs.json` |
+| `maxTurns` | không áp dụng (ghi log); ngân sách vẫn giới hạn | giới hạn step của agent |
+| system prompt | `developer_instructions` | file `instructions` |
+| chi phí | tính từ `models.<tên>.pricing` | OpenCode tự tính từ cùng bảng giá |
+| skill / MCP / resume | có / có / có | có / có / có |
+
+Policy gọi tên tool theo Claude Code. Với `codex`, `Edit`, `Write` và
+`MultiEdit` cho phép `apply_patch`, `Bash` cho phép shell, `WebSearch`
+cho phép tìm web (không có thì tắt), `TodoWrite` cho phép tool kế hoạch,
+`mcp__jira` hoặc `mcp__jira__search` cho phép tool MCP; `Read`, `Glob`,
+`Grep`, `LS`, `WebFetch` và `Skill` không thêm gì, vì Codex đọc và tìm
+file qua shell (không có `Bash` thì nó không đọc được file). Với
+`opencode`, các tên được ánh xạ sang permission của nó (`Read` → `read`,
+`Edit`/`Write` → `edit`, `Bash(go test *)` → pattern bash, v.v.). Tên nào
+harness không áp dụng được, hoặc không biết, làm task thất bại với
+`harness_failed` trước khi agent chạy, không bao giờ chạy mà không giới hạn.
+
+Dùng `codex` hoặc `opencode` khi node đặt `allowedTools` hay
+`outputsSchema`, hoặc khi không có gateway đo chi phí. Giữ profile `cli`
+cho CLI khác, hoặc để thử phiên bản CLI mới trước khi harness được kiểm
+với nó. Codex vẫn cảnh báo rằng nó không có metadata cho model của
+gateway; context window bạn khai báo mới là thứ quan trọng.
 
 ## Dùng agent CLI khác
 

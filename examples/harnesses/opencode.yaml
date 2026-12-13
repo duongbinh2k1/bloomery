@@ -3,6 +3,10 @@
 # (examples/real-run/Containerfile.cli) behind LiteLLM; see the harness
 # guide for what a real run needs.
 #
+# The builtin `opencode` harness (ADR 0074) runs the same CLI and also
+# enforces allowedTools, uses outputsSchema and reports a cost; prefer it
+# unless you need this profile to try another CLI version.
+#
 # - The prompt goes on stdin (`opencode run` reads it when no message is
 #   given); `--format json` prints one JSON event per line.
 # - The gateway is a custom provider, `bloomery`, using OpenCode's bundled

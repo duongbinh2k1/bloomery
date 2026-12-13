@@ -8,6 +8,15 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- `codex` and `opencode` harnesses (ADR 0074), checked against Codex
+  0.177.4 and OpenCode 1.19.6: `allowedTools` enforced (a PreToolUse hook
+  in Codex, `permission` rules with Bash command patterns in OpenCode) or
+  refused, the node's `outputsSchema` used (`--output-schema` in Codex),
+  gateway models described with context window and prices so the cost is
+  reported, skills, MCP servers and resume. New `harness.Config` field
+  `OutputsSchema` (`outputs_schema_json` over gRPC) and shared helpers in
+  `pkg/plugin/harness/harnesskit`. See
+  [Codex and OpenCode](docs/en/guide/plugins.md#codex-and-opencode).
 - Retention (ADR 0071): every server process deletes, hourly and in
   batches, event deliveries finished more than `retention.events` ago
   (default 30 days), dispatched outbox rows with no delivery left, and

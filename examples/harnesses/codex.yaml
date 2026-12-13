@@ -3,6 +3,10 @@
 # (examples/real-run/Containerfile.cli) behind LiteLLM; see the harness
 # guide for what a real run needs.
 #
+# The builtin `codex` harness (ADR 0074) runs the same CLI and also
+# enforces allowedTools, uses outputsSchema and reports a cost; prefer it
+# unless you need this profile to try another CLI version.
+#
 # - Sessions, skills and MCP configuration live in CODEX_HOME, inside the
 #   harness state directory, so a resume in the same sandbox finds them and
 #   nothing is committed.
