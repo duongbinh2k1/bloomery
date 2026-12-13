@@ -2,8 +2,10 @@ package sandboxdocker
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -121,7 +123,17 @@ type helper struct {
 	stop   func()
 }
 
-func (h *helper) Read(p []byte) (int, error)  { return h.stdout.Read(p) }
+// Read reads the helper's stdout. Once the helper is stopped (Close or the
+// sandbox's Destroy), exec closes the pipe; that is the end of its output,
+// so it reads as io.EOF rather than "file already closed".
+func (h *helper) Read(p []byte) (int, error) {
+	n, err := h.stdout.Read(p)
+	if errors.Is(err, os.ErrClosed) {
+		err = io.EOF
+	}
+	return n, err
+}
+
 func (h *helper) Write(p []byte) (int, error) { return h.stdin.Write(p) }
 
 // Close stops and removes the helper; it is safe to call more than once.

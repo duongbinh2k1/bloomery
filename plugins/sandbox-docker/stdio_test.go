@@ -1,6 +1,8 @@
 package sandboxdocker
 
 import (
+	"io"
+	"os"
 	"strings"
 	"testing"
 
@@ -42,3 +44,20 @@ func TestStdioEgressNeedsNetworker(t *testing.T) {
 		Egress: sandbox.EgressPolicy{Allow: []string{"api.github.com:443"}}})
 	require.ErrorContains(t, err, "no egress proxy")
 }
+
+// A stopped helper's stdout pipe is closed by exec: reading it is the end
+// of the output (io.EOF), not an error (ADR 0076).
+func TestStoppedHelperReadsEOF(t *testing.T) {
+	r, w, err := os.Pipe()
+	require.NoError(t, err)
+	require.NoError(t, w.Close())
+	require.NoError(t, r.Close())
+	h := &helper{stdin: nopWriteCloser{}, stdout: r, stop: func() {}}
+	_, err = io.ReadAll(h)
+	require.NoError(t, err)
+}
+
+type nopWriteCloser struct{}
+
+func (nopWriteCloser) Write(p []byte) (int, error) { return len(p), nil }
+func (nopWriteCloser) Close() error                { return nil }
