@@ -4,10 +4,13 @@ package devenv
 
 import (
 	"context"
+	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
 
+	embeddedpostgres "github.com/fergusstrange/embedded-postgres"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 )
@@ -71,4 +74,38 @@ func TestStartPostgresStopsOrphanAfterOwnerDied(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, pg.Stop()) })
 	execSQL(t, pg.URL(), "SELECT 1")
+}
+
+// A picked free port another process takes before PostgreSQL binds it is
+// replaced; a port the caller chose is not.
+func TestStartPostgresReplacesATakenPickedPort(t *testing.T) {
+	busy, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "localhost:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = busy.Close() })
+	busyPort := busy.Addr().(*net.TCPAddr).Port
+
+	binDir, err := binariesDir("")
+	require.NoError(t, err)
+	dir := t.TempDir()
+	cfg := embeddedpostgres.DefaultConfig().Version(pgVersion).Database(pgDatabase).Username(pgUser).
+		Password("pw").DataPath(filepath.Join(dir, "data")).RuntimePath(filepath.Join(dir, "runtime")).
+		BinariesPath(binDir).Logger(io.Discard).StartTimeout(pgStartTimeout)
+
+	picks := 0
+	pick := func(ctx context.Context) (int, error) {
+		picks++
+		if picks == 1 {
+			return busyPort, nil
+		}
+		return freePort(ctx)
+	}
+	db, port, err := startOnPort(t.Context(), cfg, binDir, 0, pick)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Stop()) })
+	require.Equal(t, 2, picks)
+	require.NotEqual(t, busyPort, port)
+
+	_, _, err = startOnPort(t.Context(), cfg, binDir, busyPort, pick)
+	require.ErrorContains(t, err, "already listening")
+	require.Equal(t, 2, picks, "a port the caller chose is not replaced")
 }

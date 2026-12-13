@@ -94,12 +94,6 @@ func start(ctx context.Context, dir string, opts PostgresOptions) (*Postgres, er
 	if err != nil {
 		return nil, err
 	}
-	port := opts.Port
-	if port == 0 {
-		if port, err = freePort(ctx); err != nil {
-			return nil, err
-		}
-	}
 	binDir, err := binariesDir(opts.BinariesDir)
 	if err != nil {
 		return nil, err
@@ -113,9 +107,8 @@ func start(ctx context.Context, dir string, opts PostgresOptions) (*Postgres, er
 		return nil, fmt.Errorf("open log: %w", err)
 	}
 
-	db := embeddedpostgres.NewDatabase(embeddedpostgres.DefaultConfig().
+	cfg := embeddedpostgres.DefaultConfig().
 		Version(pgVersion).
-		Port(uint32(port)). //nolint:gosec // port comes from freePort or the caller, always in range
 		Database(pgDatabase).
 		Username(pgUser).
 		Password(password).
@@ -123,8 +116,9 @@ func start(ctx context.Context, dir string, opts PostgresOptions) (*Postgres, er
 		RuntimePath(filepath.Join(dir, "runtime")).
 		BinariesPath(binDir).
 		Logger(logFile).
-		StartTimeout(pgStartTimeout))
-	if err := startSerialized(db, binDir); err != nil {
+		StartTimeout(pgStartTimeout)
+	db, port, err := startOnPort(ctx, cfg, binDir, opts.Port, freePort)
+	if err != nil {
 		_ = logFile.Close()
 		return nil, fmt.Errorf("%w (log: %s)", err, logFile.Name())
 	}
@@ -231,6 +225,41 @@ func loadOrCreatePassword(path string) (string, error) {
 		return "", fmt.Errorf("write password: %w", err)
 	}
 	return pw, nil
+}
+
+// portPickAttempts bounds how often a picked free port is replaced when
+// another process takes it before PostgreSQL binds it.
+const portPickAttempts = 5
+
+// startOnPort starts PostgreSQL on port, or on a free port when port is
+// zero. A free port can be taken between picking and binding it (parallel
+// tests start many instances), so a picked port that turns out busy is
+// replaced; a port the caller chose is not.
+func startOnPort(ctx context.Context, cfg embeddedpostgres.Config, binDir string, port int, pickPort func(context.Context) (int, error)) (*embeddedpostgres.EmbeddedPostgres, int, error) {
+	pick := port == 0
+	for attempt := 1; ; attempt++ {
+		if pick {
+			p, err := pickPort(ctx)
+			if err != nil {
+				return nil, 0, err
+			}
+			port = p
+		}
+		db := embeddedpostgres.NewDatabase(cfg.Port(uint32(port))) //nolint:gosec // port comes from freePort or the caller, always in range
+		err := startSerialized(db, binDir)
+		if err == nil {
+			return db, port, nil
+		}
+		if !pick || attempt == portPickAttempts || !portTaken(err) {
+			return nil, 0, err
+		}
+	}
+}
+
+// portTaken reports embedded-postgres's refusal to start on a busy port;
+// it has no sentinel error for it.
+func portTaken(err error) bool {
+	return strings.Contains(err.Error(), "process already listening on port")
 }
 
 func freePort(ctx context.Context) (int, error) {
