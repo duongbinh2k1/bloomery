@@ -152,6 +152,7 @@ type Querier interface {
 	InsertAudit(ctx context.Context, arg InsertAuditParams) (int64, error)
 	InsertAuditCheckpoint(ctx context.Context, arg InsertAuditCheckpointParams) error
 	InsertDelivery(ctx context.Context, arg InsertDeliveryParams) error
+	InsertGatewayKey(ctx context.Context, arg InsertGatewayKeyParams) error
 	InsertIdempotency(ctx context.Context, arg InsertIdempotencyParams) error
 	InsertIdentity(ctx context.Context, arg InsertIdentityParams) (ScmIdentity, error)
 	// Runners and the task lease protocol (DESIGN §12; ADR 0012).
@@ -210,6 +211,9 @@ type Querier interface {
 	ListChildRuns(ctx context.Context, parentRunID pgtype.UUID) ([]ListChildRunsRow, error)
 	ListDeletedKnowledgeSources(ctx context.Context) ([]pgtype.UUID, error)
 	ListDeliveries(ctx context.Context, arg ListDeliveriesParams) ([]ListDeliveriesRow, error)
+	// Unexpired keys not yet revoked whose lease ended: the task no longer
+	// holds that lease (ADR 0068), which never becomes false again.
+	ListEndedLeaseKeys(ctx context.Context, arg ListEndedLeaseKeysParams) ([]ListEndedLeaseKeysRow, error)
 	ListExpiredLeaseIDs(ctx context.Context, arg ListExpiredLeaseIDsParams) ([]ListExpiredLeaseIDsRow, error)
 	// Every link when user_id is empty.
 	ListIdentities(ctx context.Context, userID string) ([]ScmIdentity, error)
@@ -274,6 +278,7 @@ type Querier interface {
 	// deactivation (ADR 0048).
 	LockSCIMShared(ctx context.Context) error
 	MarkChatMessage(ctx context.Context, arg MarkChatMessageParams) error
+	MarkGatewayKeyRevoked(ctx context.Context, arg MarkGatewayKeyRevokedParams) error
 	MarkMergeRequestCheckReported(ctx context.Context, arg MarkMergeRequestCheckReportedParams) error
 	MarkMergeRequestCommented(ctx context.Context, arg MarkMergeRequestCommentedParams) error
 	// Records that a project's merge request was merged; returns the rows changed.

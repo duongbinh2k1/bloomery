@@ -425,6 +425,30 @@ func (q *Queries) HeartbeatTask(ctx context.Context, arg HeartbeatTaskParams) (T
 	return i, err
 }
 
+const insertGatewayKey = `-- name: InsertGatewayKey :exec
+INSERT INTO gateway_keys (key_id, task_id, lease_id, issued_at, expires_at)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertGatewayKeyParams struct {
+	KeyID     string
+	TaskID    pgtype.UUID
+	LeaseID   pgtype.UUID
+	Now       pgtype.Timestamptz
+	ExpiresAt pgtype.Timestamptz
+}
+
+func (q *Queries) InsertGatewayKey(ctx context.Context, arg InsertGatewayKeyParams) error {
+	_, err := q.db.Exec(ctx, insertGatewayKey,
+		arg.KeyID,
+		arg.TaskID,
+		arg.LeaseID,
+		arg.Now,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
 const insertJoinToken = `-- name: InsertJoinToken :one
 
 INSERT INTO join_tokens (id, token_hash, pool, created_by, created_at, expires_at)
@@ -660,6 +684,48 @@ func (q *Queries) LeaseTask(ctx context.Context, arg LeaseTaskParams) (Task, err
 	return i, err
 }
 
+const listEndedLeaseKeys = `-- name: ListEndedLeaseKeys :many
+SELECT k.key_id, k.task_id, t.run_id FROM gateway_keys k
+JOIN tasks t ON t.id = k.task_id
+WHERE k.revoked_at IS NULL AND k.expires_at > $1
+  AND (t.lease_id IS DISTINCT FROM k.lease_id OR t.status NOT IN ('leased', 'running'))
+ORDER BY k.issued_at
+LIMIT $2
+`
+
+type ListEndedLeaseKeysParams struct {
+	Now     pgtype.Timestamptz
+	MaxKeys int32
+}
+
+type ListEndedLeaseKeysRow struct {
+	KeyID  string
+	TaskID pgtype.UUID
+	RunID  pgtype.UUID
+}
+
+// Unexpired keys not yet revoked whose lease ended: the task no longer
+// holds that lease (ADR 0068), which never becomes false again.
+func (q *Queries) ListEndedLeaseKeys(ctx context.Context, arg ListEndedLeaseKeysParams) ([]ListEndedLeaseKeysRow, error) {
+	rows, err := q.db.Query(ctx, listEndedLeaseKeys, arg.Now, arg.MaxKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEndedLeaseKeysRow{}
+	for rows.Next() {
+		var i ListEndedLeaseKeysRow
+		if err := rows.Scan(&i.KeyID, &i.TaskID, &i.RunID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMergeRequests = `-- name: ListMergeRequests :many
 SELECT id, run_id, node_id, task_id, provider, external_id, url, source_branch, target_branch, source_sha, created_at, verification_commented_at, merged_at, check_reported_at, check_attempts, check_retry_at FROM merge_requests WHERE run_id = $1 ORDER BY created_at, id
 `
@@ -811,6 +877,20 @@ func (q *Queries) ListTaskLogs(ctx context.Context, arg ListTaskLogsParams) ([]T
 		return nil, err
 	}
 	return items, nil
+}
+
+const markGatewayKeyRevoked = `-- name: MarkGatewayKeyRevoked :exec
+UPDATE gateway_keys SET revoked_at = $1 WHERE key_id = $2 AND revoked_at IS NULL
+`
+
+type MarkGatewayKeyRevokedParams struct {
+	Now   pgtype.Timestamptz
+	KeyID string
+}
+
+func (q *Queries) MarkGatewayKeyRevoked(ctx context.Context, arg MarkGatewayKeyRevokedParams) error {
+	_, err := q.db.Exec(ctx, markGatewayKeyRevoked, arg.Now, arg.KeyID)
+	return err
 }
 
 const markMergeRequestCheckReported = `-- name: MarkMergeRequestCheckReported :exec

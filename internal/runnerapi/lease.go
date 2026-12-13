@@ -300,9 +300,19 @@ func (s *Service) issueGatewayKey(ctx context.Context, l *Lease, model string, m
 	if k.ID == "" {
 		return nil
 	}
-	if err := s.store.Queries().SetTaskGatewayKey(ctx, db.SetTaskGatewayKeyParams{
-		KeyID: pgtype.Text{String: k.ID, Valid: true}, ID: l.Task.ID, LeaseID: l.Task.LeaseID}); err != nil {
-		_ = gw.RevokeKey(ctx, k.ID)
+	expires := k.ExpiresAt
+	if expires.IsZero() {
+		expires = s.now().Add(req.TTL)
+	}
+	if err := s.store.InTx(ctx, func(q *db.Queries) error {
+		if err := q.InsertGatewayKey(ctx, db.InsertGatewayKeyParams{KeyID: k.ID, TaskID: l.Task.ID,
+			LeaseID: l.Task.LeaseID, Now: ts(s.now()), ExpiresAt: ts(expires)}); err != nil {
+			return err
+		}
+		return q.SetTaskGatewayKey(ctx, db.SetTaskGatewayKeyParams{
+			KeyID: pgtype.Text{String: k.ID, Valid: true}, ID: l.Task.ID, LeaseID: l.Task.LeaseID})
+	}); err != nil {
+		_ = gw.RevokeKey(ctx, k.ID) // untracked: revoke it now
 		return fmt.Errorf("record gateway key: %w", err)
 	}
 	if old := l.Task.GatewayKeyID; old.Valid && old.String != k.ID {
@@ -312,12 +322,13 @@ func (s *Service) issueGatewayKey(ctx context.Context, l *Lease, model string, m
 	return nil
 }
 
-// revokeKey revokes a gateway key, logging a failure: the key expires anyway.
+// revokeKey revokes a gateway key now, logging a failure: the upkeep loop
+// tries again (ADR 0068).
 func (s *Service) revokeKey(ctx context.Context, t db.Task, keyID string) {
 	if s.opts.Gateway == nil || keyID == "" {
 		return
 	}
-	if err := s.opts.Gateway.RevokeKey(ctx, keyID); err != nil {
+	if err := s.revoke(ctx, s.opts.Gateway, keyID); err != nil {
 		s.log.WarnContext(ctx, "revoke gateway key", "task_id", audit.UUIDString(t.ID), "run_id", audit.UUIDString(t.RunID), "error", err)
 	}
 }

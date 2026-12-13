@@ -23,8 +23,8 @@ const (
 )
 
 const (
-	// DefaultSettleInterval is how often the settler looks for tasks due
-	// to settle.
+	// DefaultSettleInterval is how often the gateway upkeep loop settles
+	// usage and revokes keys of ended leases.
 	DefaultSettleInterval = 15 * time.Second
 	// settleGiveUp is how long after completion the settler keeps trying;
 	// past it the task keeps its provisional cost.
@@ -32,31 +32,6 @@ const (
 	// settleBatch bounds the tasks one step claims.
 	settleBatch = 32
 )
-
-// RunSettler settles completed tasks' gateway usage until ctx ends (ADR
-// 0066), every interval (DefaultSettleInterval when zero). Several
-// replicas may run it: a claim moves a task's next read forward, so each
-// read is made by one replica.
-func (s *Service) RunSettler(ctx context.Context, interval time.Duration) {
-	if s.opts.Gateway == nil {
-		return
-	}
-	if interval <= 0 {
-		interval = DefaultSettleInterval
-	}
-	t := time.NewTicker(interval)
-	defer t.Stop()
-	for {
-		if _, err := s.SettleUsage(ctx); err != nil && ctx.Err() == nil {
-			s.log.ErrorContext(ctx, "settle gateway usage", "error", err)
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-	}
-}
 
 // SettleUsage reads the gateway usage of the tasks due to settle again
 // and records it; it returns how many it settled. A failed read leaves

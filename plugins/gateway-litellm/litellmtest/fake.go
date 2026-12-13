@@ -41,6 +41,8 @@ type Fake struct {
 	keys   map[string]*Key // by token
 	// FailNext makes the next n admin calls answer HTTP 500.
 	FailNext int
+	// FailDeletes makes the next n /key/delete calls answer HTTP 500.
+	FailDeletes int
 	// Providers are the providers of each model group, for
 	// /model_group/info.
 	Providers map[string][]string
@@ -197,6 +199,12 @@ func (f *Fake) delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.mu.Lock()
+	if f.FailDeletes > 0 {
+		f.FailDeletes--
+		f.mu.Unlock()
+		http.Error(w, `{"error":"injected"}`, http.StatusInternalServerError)
+		return
+	}
 	var deleted []string
 	for _, t := range req.Keys {
 		if k, ok := f.keys[t]; ok && !k.Deleted {

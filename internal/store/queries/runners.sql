@@ -159,3 +159,20 @@ UPDATE merge_requests SET check_reported_at = @now WHERE id = @id;
 
 -- name: DeferMergeRequestCheck :exec
 UPDATE merge_requests SET check_attempts = check_attempts + 1, check_retry_at = @retry_at WHERE id = @id;
+
+-- name: InsertGatewayKey :exec
+INSERT INTO gateway_keys (key_id, task_id, lease_id, issued_at, expires_at)
+VALUES (sqlc.arg(key_id), sqlc.arg(task_id), sqlc.arg(lease_id), sqlc.arg(now), sqlc.arg(expires_at));
+
+-- name: ListEndedLeaseKeys :many
+-- Unexpired keys not yet revoked whose lease ended: the task no longer
+-- holds that lease (ADR 0068), which never becomes false again.
+SELECT k.key_id, k.task_id, t.run_id FROM gateway_keys k
+JOIN tasks t ON t.id = k.task_id
+WHERE k.revoked_at IS NULL AND k.expires_at > sqlc.arg(now)
+  AND (t.lease_id IS DISTINCT FROM k.lease_id OR t.status NOT IN ('leased', 'running'))
+ORDER BY k.issued_at
+LIMIT sqlc.arg(max_keys);
+
+-- name: MarkGatewayKeyRevoked :exec
+UPDATE gateway_keys SET revoked_at = sqlc.arg(now) WHERE key_id = sqlc.arg(key_id) AND revoked_at IS NULL;

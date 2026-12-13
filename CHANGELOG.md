@@ -329,6 +329,12 @@ and may change between minor versions.
   GitHub Actions is the CI (ADR 0035).
 
 ### Fixed
+- Gateway keys are revoked when their lease ends, not only at
+  `CompleteTask` (ADR 0068). A task requeued after its lease expired, or
+  cancelled with its run, kept a live key until its TTL, so a runner that
+  had lost the lease could keep spending the budget. Every issued key is
+  now recorded in `gateway_keys`, and the gateway upkeep loop (which also
+  settles usage) revokes keys whose lease ended, retrying failures.
 - A run the engine cannot process is held instead of failed or retried
   forever (ADR 0067). A run whose state could not be decoded was claimed
   again every second and starved the runs behind it (with one worker, a

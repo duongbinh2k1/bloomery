@@ -95,6 +95,15 @@ type ChatMessage struct {
 	UpdatedAt     pgtype.Timestamptz
 }
 
+type GatewayKey struct {
+	KeyID     string
+	TaskID    pgtype.UUID
+	LeaseID   pgtype.UUID
+	IssuedAt  pgtype.Timestamptz
+	ExpiresAt pgtype.Timestamptz
+	RevokedAt pgtype.Timestamptz
+}
+
 type IdempotencyKey struct {
 	Actor       string
 	Method      string

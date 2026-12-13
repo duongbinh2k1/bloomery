@@ -30,7 +30,6 @@ or to an issue.
 | Task attestations for server-run actions | ADR 0006, M5 | open-mr has none; its merge request is a run-attestation subject. |
 | Deduplicate retried inbound webhooks | DESIGN §21, M6 | A provider retrying a webhook creates a second signal; key signals on the provider's delivery id once a real verifier exists (GitLab, M7). |
 | GenAI span attributes and OTel metrics | DESIGN §22.1, M6 | Traces are done; model/token attributes on harness spans and the metrics list (task counts, lease wait, error rates) are not. Per-approver figures stay out of it: an OTLP backend does not apply Bloomery's authorization (ADR 0059). |
-| Revoke gateway keys of expired leases | DESIGN §16.1, M6 | Keys are revoked on CompleteTask and on re-lease; a task that is never re-leased (run canceled) keeps its key until its TTL. Revoke from the lease sweeper. |
 | Prune dispatched outbox rows and old deliveries | DESIGN §21, M6 | `outbox` and `webhook_deliveries` grow forever; add a retention job. |
 | Run-level budget raise from the CLI inbox list | DESIGN §16.2, M6 | `raise-budget` without `--node` raises the run ceiling, but the inbox only lists nodes blocked on budget, not runs. |
 | Delete foreach child branches after integration | ADR 0020, M7 | Child branches stay in the repository after a successful integrate. |
