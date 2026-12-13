@@ -354,6 +354,12 @@ bloomery run cancel <run-id>
 
 Pass `--idempotency-key` when a script may retry `run start`.
 
+A run the engine cannot process, because of a bug in Bloomery or state it
+cannot read, is **held** rather than failed: `run get` and the UI show
+`held` and why, and its work so far is kept. After an upgrade or a data
+repair, an org-admin resumes it with `bloomery run resume <run-id>`;
+`run cancel` also works on a held run.
+
 ## Waiting for CI
 
 A `wait` node can hold the run until the repository's CI has checked the

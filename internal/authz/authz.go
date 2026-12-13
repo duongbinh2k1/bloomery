@@ -55,6 +55,10 @@ const (
 	ActionRunDecide      Action = "run.decide"   // approve/reject; the job role is checked by the run service
 	ActionRunBudget      Action = "run.budget"   // raise a node's or run's budget ceiling (DESIGN §16.2)
 	ActionRunnerAdmin    Action = "runner.admin" // join tokens, list and revoke runners (DESIGN §12.1)
+	// ActionRunResume releases a run the engine held (ADR 0067). It is
+	// org-admin only: a hold means Bloomery itself failed, and resuming
+	// is for after an upgrade or a data repair.
+	ActionRunResume Action = "run.resume"
 	// ActionIdentityAdmin lists everyone's SCM identity links and removes
 	// them; nobody can create a link for someone else (ADR 0029).
 	ActionIdentityAdmin Action = "identity.admin"
@@ -204,6 +208,11 @@ func Evaluate(dir Directory, sub Subject, action Action, t Target) Decision {
 			return allow("%s", admin)
 		}
 		return deny("managing runners needs org-admin")
+	case ActionRunResume:
+		if admin == RoleOrgAdmin {
+			return allow("%s", admin)
+		}
+		return deny("resuming a held run needs org-admin")
 	case ActionIdentityAdmin:
 		if admin == RoleOrgAdmin {
 			return allow("%s", admin)

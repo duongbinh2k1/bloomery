@@ -126,6 +126,15 @@ func (h *RunHandler) CancelRun(ctx context.Context, req *connect.Request[bloomer
 	return connect.NewResponse(&bloomeryv1.CancelRunResponse{Run: toRun(v)}), nil
 }
 
+// ResumeRun implements RunService.
+func (h *RunHandler) ResumeRun(ctx context.Context, req *connect.Request[bloomeryv1.ResumeRunRequest]) (*connect.Response[bloomeryv1.ResumeRunResponse], error) {
+	v, err := h.svc.ResumeRun(ctx, actor(ctx), req.Msg.GetId())
+	if err != nil {
+		return nil, h.fail(ctx, err)
+	}
+	return connect.NewResponse(&bloomeryv1.ResumeRunResponse{Run: toRun(v)}), nil
+}
+
 // SendSignal implements RunService.
 func (h *RunHandler) SendSignal(ctx context.Context, req *connect.Request[bloomeryv1.SendSignalRequest]) (*connect.Response[bloomeryv1.SendSignalResponse], error) {
 	id, err := h.svc.SendSignal(ctx, actor(ctx), req.Header().Get(IdempotencyHeader), req.Msg.GetRunId(), req.Msg.GetName(),
@@ -243,6 +252,9 @@ func toRunRow(r db.Run) *bloomeryv1.Run {
 	}
 	if f, err := r.BudgetUsd.Float64Value(); err == nil && f.Valid {
 		out.BudgetUsd = &f.Float64
+	}
+	if r.HeldAt.Valid {
+		out.HeldReason, out.HeldAt = r.HeldReason.String, timestamppb.New(r.HeldAt.Time)
 	}
 	if r.ParentRunID.Valid {
 		out.ParentRunId, out.ParentNodeId = audit.UUIDString(r.ParentRunID), audit.UUIDString(r.ParentNodeID)

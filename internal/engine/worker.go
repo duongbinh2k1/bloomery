@@ -296,13 +296,22 @@ type applied struct {
 
 func (e *Engine) reconcileRun(ctx context.Context, q *db.Queries, id pgtype.UUID, now time.Time) (applied, error) {
 	row, snap, st, err := Load(ctx, q, id)
+	if err != nil && !errors.Is(err, ErrCorruptState) {
+		return applied{}, err // a database error: roll back and retry
+	}
+	if row.HeldAt.Valid || RunStatus(row.Status).Terminal() {
+		// Held runs wait for a resume (ADR 0067); a finished run has
+		// nothing left to do.
+		return applied{}, q.DeleteWakeup(ctx, id)
+	}
 	if err != nil {
-		return applied{}, err
+		e.log.ErrorContext(ctx, "cannot load run; holding it", "run_id", idString(id), "error", err)
+		return applied{}, hold(ctx, q, row, err, now)
 	}
 	d, rerr := e.safeReconcile(snap, st, now)
 	if rerr != nil {
-		e.log.ErrorContext(ctx, "cannot reconcile run; failing it", "run_id", st.Run.ID, "error", rerr)
-		d = e.rec.Abort(snap, st, rerr.Error())
+		e.log.ErrorContext(ctx, "cannot reconcile run; holding it", "run_id", st.Run.ID, "error", rerr)
+		return applied{}, hold(ctx, q, row, rerr, now)
 	}
 	if err := Apply(ctx, q, row, d, now); err != nil {
 		return applied{}, err

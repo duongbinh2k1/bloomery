@@ -80,11 +80,20 @@ func encodeJSON(v any) ([]byte, error) {
 	return json.Marshal(v)
 }
 
+// ErrCorruptState wraps errors decoding a run's stored state: retrying
+// cannot help, so the engine holds the run (ADR 0067).
+var ErrCorruptState = errors.New("corrupt run state")
+
+// corrupt is a decoding error, wrapping ErrCorruptState.
+func corrupt(format string, args ...any) error {
+	return fmt.Errorf("%w: %w", ErrCorruptState, fmt.Errorf(format, args...))
+}
+
 // DecodeSnapshot parses a run's frozen snapshot.
 func DecodeSnapshot(b []byte) (Snapshot, error) {
 	var s Snapshot
 	if err := json.Unmarshal(b, &s); err != nil {
-		return s, fmt.Errorf("decode snapshot: %w", err)
+		return s, corrupt("decode snapshot: %w", err)
 	}
 	return s, nil
 }
@@ -107,7 +116,7 @@ func loadState(ctx context.Context, q *db.Queries, row db.Run) (RunState, error)
 	var st RunState
 	inputs, err := decodeMap(row.Inputs)
 	if err != nil {
-		return st, fmt.Errorf("decode inputs: %w", err)
+		return st, corrupt("decode inputs: %w", err)
 	}
 	st.Run = Run{
 		ID: idString(row.ID), Status: RunStatus(row.Status), Inputs: inputs, TriggeredBy: row.TriggeredBy,
@@ -147,7 +156,7 @@ func loadState(ctx context.Context, q *db.Queries, row db.Run) (RunState, error)
 		ap := Approval{NodeID: idString(a.NodeID), UserID: a.UserID, Decision: a.Decision, Comment: a.Comment, CreatedAt: a.CreatedAt.Time, Role: a.Role}
 		if len(a.Form) > 0 {
 			if err := json.Unmarshal(a.Form, &ap.Form); err != nil {
-				return st, fmt.Errorf("decode approval form: %w", err)
+				return st, corrupt("decode approval form: %w", err)
 			}
 		}
 		st.Approvals = append(st.Approvals, ap)
@@ -159,7 +168,7 @@ func loadState(ctx context.Context, q *db.Queries, row db.Run) (RunState, error)
 	for _, s := range signals {
 		payload, err := decodeMap(s.Payload)
 		if err != nil {
-			return st, fmt.Errorf("decode signal payload: %w", err)
+			return st, corrupt("decode signal payload: %w", err)
 		}
 		st.Signals = append(st.Signals, Signal{ID: idString(s.ID), Name: s.Name, Payload: payload,
 			Consumed: s.ConsumedByNode.Valid, CreatedAt: s.CreatedAt.Time})
@@ -193,11 +202,11 @@ func loadFamily(ctx context.Context, q *db.Queries, row db.Run, st *RunState) er
 	for _, c := range children {
 		outputs, err := decodeMap(c.Outputs)
 		if err != nil {
-			return fmt.Errorf("decode outputs of run %s: %w", idString(c.ID), err)
+			return corrupt("decode outputs of run %s: %w", idString(c.ID), err)
 		}
 		cerr, err := decodeError(c.Error)
 		if err != nil {
-			return fmt.Errorf("decode error of run %s: %w", idString(c.ID), err)
+			return corrupt("decode error of run %s: %w", idString(c.ID), err)
 		}
 		st.Children = append(st.Children, ChildRun{ID: idString(c.ID), NodeID: optID(c.ParentNodeID),
 			Status: RunStatus(c.Status), Outputs: outputs, Error: cerr})
@@ -208,11 +217,11 @@ func loadFamily(ctx context.Context, q *db.Queries, row db.Run, st *RunState) er
 func nodeFromRow(n db.NodeInstance) (Node, error) {
 	outputs, err := decodeMap(n.Outputs)
 	if err != nil {
-		return Node{}, fmt.Errorf("decode outputs of %s: %w", n.NodeKey, err)
+		return Node{}, corrupt("decode outputs of %s: %w", n.NodeKey, err)
 	}
 	nerr, err := decodeError(n.Error)
 	if err != nil {
-		return Node{}, fmt.Errorf("decode error of %s: %w", n.NodeKey, err)
+		return Node{}, corrupt("decode error of %s: %w", n.NodeKey, err)
 	}
 	return Node{
 		ID: idString(n.ID), Key: n.NodeKey, Visit: int(n.Visit), Type: n.Type, Status: NodeStatus(n.Status),
@@ -226,7 +235,7 @@ func nodeFromRow(n db.NodeInstance) (Node, error) {
 func taskFromRow(t db.Task) (Task, error) {
 	terr, err := decodeError(t.Error)
 	if err != nil {
-		return Task{}, fmt.Errorf("decode task error: %w", err)
+		return Task{}, corrupt("decode task error: %w", err)
 	}
 	var res struct {
 		Outputs         map[string]any    `json:"outputs"`
@@ -237,7 +246,7 @@ func taskFromRow(t db.Task) (Task, error) {
 	}
 	if len(t.Result) > 0 {
 		if err := json.Unmarshal(t.Result, &res); err != nil {
-			return Task{}, fmt.Errorf("decode task result: %w", err)
+			return Task{}, corrupt("decode task result: %w", err)
 		}
 	}
 	return Task{ID: idString(t.ID), NodeID: idString(t.NodeID), Kind: t.Kind, Status: TaskStatus(t.Status),

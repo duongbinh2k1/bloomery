@@ -293,3 +293,13 @@ WHERE c.status IN ('succeeded', 'failed', 'canceled') AND n.status = 'running'
   AND p.status IN ('pending', 'running')
   AND NOT EXISTS (SELECT 1 FROM run_wakeups w WHERE w.run_id = p.id AND w.due_at <= sqlc.arg(now))
 LIMIT sqlc.arg(max_rows);
+
+-- name: HoldRun :exec
+-- Holds a run the engine cannot process (ADR 0067).
+UPDATE runs SET held_at = sqlc.arg(now), held_reason = sqlc.arg(reason), version = version + 1
+WHERE id = sqlc.arg(id);
+
+-- name: ReleaseRun :execrows
+-- Clears a hold; zero rows when the run was not held.
+UPDATE runs SET held_at = NULL, held_reason = NULL, version = version + 1
+WHERE id = $1 AND held_at IS NOT NULL;

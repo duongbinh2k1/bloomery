@@ -3,7 +3,7 @@ import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { duration, percent, until, usd } from "./format";
 import { layout } from "./graph";
 import { fields, values } from "./schemaForm";
-import { terminal, tone } from "./status";
+import { runChip, terminal, tone } from "./status";
 
 describe("layout", () => {
   it("layers by longest forward path and marks loops as back edges", () => {
@@ -92,5 +92,15 @@ describe("format", () => {
     expect(tone("unknown")).toBe("idle");
     expect(terminal("canceled")).toBe(true);
     expect(terminal("running")).toBe(false);
+  });
+});
+
+describe("runChip", () => {
+  it("shows held and canceling runs as such", () => {
+    expect(runChip({ status: "running", cancelRequested: false, heldReason: "" })).toEqual({ status: "running" });
+    expect(runChip({ status: "pending", cancelRequested: false, heldReason: "corrupt run state" })).toEqual({ status: "blocked", text: "held" });
+    expect(runChip({ status: "running", cancelRequested: true, heldReason: "x" })).toEqual({ status: "blocked", text: "held" });
+    expect(runChip({ status: "running", cancelRequested: true, heldReason: "" })).toEqual({ status: "running", text: "canceling" });
+    expect(runChip({ status: "canceled", cancelRequested: true, heldReason: "" })).toEqual({ status: "canceled" });
   });
 });

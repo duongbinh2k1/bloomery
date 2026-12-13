@@ -18,7 +18,7 @@ import (
 
 func newRunCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "run", Short: "Start and inspect workflow runs"}
-	cmd.AddCommand(newRunStartCmd(), newRunGetCmd(), newRunListCmd(), newRunWatchCmd(), newRunCancelCmd(), newRunSignalCmd(), newRunArtifactCmd())
+	cmd.AddCommand(newRunStartCmd(), newRunGetCmd(), newRunListCmd(), newRunWatchCmd(), newRunCancelCmd(), newRunResumeCmd(), newRunSignalCmd(), newRunArtifactCmd())
 	return cmd
 }
 
@@ -144,7 +144,11 @@ func newRunListCmd() *cobra.Command {
 		tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
 		_, _ = fmt.Fprintln(tw, "ID\tPROJECT\tWORKFLOW\tSTATUS\tTRIGGERED BY\tCREATED")
 		for _, r := range resp.Msg.GetRuns() {
-			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", r.GetId(), r.GetProject(), r.GetWorkflow(), r.GetStatus(),
+			status := r.GetStatus()
+			if r.GetHeldReason() != "" {
+				status += " (held)"
+			}
+			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", r.GetId(), r.GetProject(), r.GetWorkflow(), status,
 				r.GetTriggeredBy(), r.GetCreatedAt().AsTime().Local().Format(time.DateTime))
 		}
 		return tw.Flush()
@@ -215,6 +219,24 @@ func newRunCancelCmd() *cobra.Command {
 	return cmd
 }
 
+func newRunResumeCmd() *cobra.Command {
+	cmd := &cobra.Command{Use: "resume <run-id>", Short: "Resume a run the engine held (org-admin, ADR 0067)", Args: cobra.ExactArgs(1)}
+	newClients := serverFlag(cmd)
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		c, err := newClients()
+		if err != nil {
+			return err
+		}
+		resp, err := c.runs.ResumeRun(cmd.Context(), connect.NewRequest(&bloomeryv1.ResumeRunRequest{Id: args[0]}))
+		if err != nil {
+			return rpcError("resume run", err)
+		}
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "run %s: resumed (status %s)\n", args[0], resp.Msg.GetRun().GetStatus())
+		return err
+	}
+	return cmd
+}
+
 func newRunSignalCmd() *cobra.Command {
 	var payload, idemKey string
 	cmd := &cobra.Command{Use: "signal <run-id> <name>", Short: "Send a signal to a run's wait nodes", Args: cobra.ExactArgs(2)}
@@ -270,6 +292,10 @@ func printRun(w io.Writer, r *bloomeryv1.Run, output string) error {
 	}
 	if e := r.GetError(); e != nil {
 		_, _ = fmt.Fprintf(w, "Error: [%s] %s (node %s)\n", e.GetCode(), e.GetMessage(), e.GetNode())
+	}
+	if h := r.GetHeldReason(); h != "" {
+		_, _ = fmt.Fprintf(w, "HELD since %s: %s\n  an org-admin can `bloomery run resume %s` once it is fixed\n",
+			r.GetHeldAt().AsTime().Local().Format(time.DateTime), h, r.GetId())
 	}
 	if o := r.GetOutputs(); o != nil {
 		raw, _ := json.Marshal(o.AsMap())
@@ -354,6 +380,9 @@ func runJSON(r *bloomeryv1.Run) map[string]any {
 	}
 	if e := r.GetError(); e != nil {
 		out["error"] = map[string]any{"code": e.GetCode(), "message": e.GetMessage(), "node": e.GetNode()}
+	}
+	if h := r.GetHeldReason(); h != "" {
+		out["heldReason"], out["heldAt"] = h, r.GetHeldAt().AsTime()
 	}
 	return out
 }

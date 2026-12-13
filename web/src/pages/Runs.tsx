@@ -7,6 +7,7 @@ import { PlayIcon, SearchIcon } from "../components/icons";
 import { StartRunDialog } from "../components/StartRun";
 import { Chip, Empty, ErrorNote, PageHead } from "../components/ui";
 import { ago, shortId, span, toDate, usd } from "../lib/format";
+import { runChip } from "../lib/status";
 
 const STATUSES: [string, string][] = [
   ["", "All"],
@@ -110,7 +111,7 @@ export function RunsPage() {
                     <span className="sub">{r.project}</span>
                   </td>
                   <td>
-                    <Chip status={r.cancelRequested && r.status === "running" ? "running" : r.status} text={r.cancelRequested && r.status === "running" ? "canceling" : undefined} />
+                    <Chip {...runChip(r)} />
                   </td>
                   <td>{r.triggeredBy}</td>
                   <td>{ago(r.createdAt)}</td>

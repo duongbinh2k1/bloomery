@@ -350,6 +350,12 @@ bloomery run cancel <run-id>
 
 Dùng `--idempotency-key` khi script có thể gọi lại `run start`.
 
+Run mà engine không xử lý được, do lỗi của Bloomery hoặc state không đọc
+được, sẽ bị **tạm giữ** thay vì thất bại: `run get` và UI hiện `held` kèm lý
+do, và phần việc đã làm vẫn được giữ. Sau khi nâng cấp hoặc sửa dữ liệu,
+org-admin chạy `bloomery run resume <run-id>` để run chạy tiếp; `run cancel`
+cũng dùng được với run đang bị giữ.
+
 ## Chờ CI
 
 Node `wait` có thể giữ run lại cho tới khi CI của repository đã kiểm nhánh

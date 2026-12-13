@@ -296,6 +296,11 @@ func (s *Service) view(ctx context.Context, id pgtype.UUID) (View, error) {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return View{}, notFound("run " + audit.UUIDString(id))
 	}
+	if errors.Is(err, engine.ErrCorruptState) {
+		// Still show the run, and why it is held, without its nodes
+		// (ADR 0067).
+		return View{Row: row}, nil
+	}
 	if err != nil {
 		return View{}, err
 	}
@@ -363,6 +368,10 @@ func lockedRun(ctx context.Context, q *db.Queries, id pgtype.UUID) (db.Run, engi
 	if errors.Is(err, pgx.ErrNoRows) {
 		return row, snap, st, notFound("run " + audit.UUIDString(id))
 	}
+	if errors.Is(err, engine.ErrCorruptState) {
+		return row, snap, st, reject("run/"+audit.UUIDString(id), resource.ReasonConflict, "id",
+			"the run's state cannot be read; it is held until repaired (ADR 0067)")
+	}
 	return row, snap, st, err
 }
 
@@ -392,19 +401,26 @@ func (s *Service) CancelRun(ctx context.Context, actor, id, reason string) (View
 		return View{}, reject("run", resource.ReasonInvalid, "reason", "must be at most %d characters", MaxCommentLength)
 	}
 	err = s.store.InTx(ctx, func(q *db.Queries) error {
-		row, _, _, err := lockedRun(ctx, q, runID)
+		row, err := lockedRow(ctx, q, runID)
 		if err != nil {
 			return err
 		}
 		if err := s.authorize(ctx, actor, authz.ActionRunCancel, row.Project, row.TriggeredBy); err != nil {
 			return err
 		}
-		if engine.RunStatus(row.Status).Terminal() || row.CancelRequestedBy.Valid {
+		if engine.RunStatus(row.Status).Terminal() || (row.CancelRequestedBy.Valid && !row.HeldAt.Valid) {
 			return nil
 		}
-		if _, err := q.RequestRunCancel(ctx, db.RequestRunCancelParams{ID: runID,
-			CancelRequestedBy: pgtype.Text{String: actor, Valid: true}, CancelReason: pgtype.Text{String: reason, Valid: reason != ""}}); err != nil {
-			return fmt.Errorf("request cancel: %w", err)
+		if !row.CancelRequestedBy.Valid {
+			if _, err := q.RequestRunCancel(ctx, db.RequestRunCancelParams{ID: runID,
+				CancelRequestedBy: pgtype.Text{String: actor, Valid: true}, CancelReason: pgtype.Text{String: reason, Valid: reason != ""}}); err != nil {
+				return fmt.Errorf("request cancel: %w", err)
+			}
+		}
+		// A held run is released so the engine can cancel it: the cancel
+		// path runs before any node is stepped (ADR 0067).
+		if _, err := q.ReleaseRun(ctx, runID); err != nil {
+			return fmt.Errorf("release held run: %w", err)
 		}
 		return record(ctx, q, row, actor, "run.cancel", EventRunCancelRequest, map[string]any{"runId": id, "reason": reason}, s.now())
 	})
@@ -412,6 +428,54 @@ func (s *Service) CancelRun(ctx context.Context, actor, id, reason string) (View
 		return View{}, err
 	}
 	return s.view(ctx, runID)
+}
+
+// ResumeRun releases a run the engine held (ADR 0067) and wakes it; the
+// engine holds it again if it still cannot process it. Resuming a run that
+// is not held is a no-op.
+func (s *Service) ResumeRun(ctx context.Context, actor, id string) (View, error) {
+	runID, err := engine.ParseID(id)
+	if err != nil {
+		return View{}, reject("run", resource.ReasonInvalid, "id", "%v", err)
+	}
+	err = s.store.InTx(ctx, func(q *db.Queries) error {
+		row, err := lockedRow(ctx, q, runID)
+		if err != nil {
+			return err
+		}
+		if err := s.authorize(ctx, actor, authz.ActionRunResume, row.Project, row.TriggeredBy); err != nil {
+			return err
+		}
+		released, err := q.ReleaseRun(ctx, runID)
+		if err != nil {
+			return fmt.Errorf("release held run: %w", err)
+		}
+		if released == 0 {
+			return nil
+		}
+		return record(ctx, q, row, actor, "run.resume", engine.EventRunResumed,
+			map[string]any{"runId": id, "heldReason": row.HeldReason.String}, s.now())
+	})
+	if err != nil {
+		return View{}, err
+	}
+	return s.view(ctx, runID)
+}
+
+// lockedRow locks a run and reads its row alone, so a run whose state
+// cannot be decoded can still be cancelled or resumed (ADR 0067).
+func lockedRow(ctx context.Context, q *db.Queries, id pgtype.UUID) (db.Run, error) {
+	if err := q.LockRun(ctx, id); err != nil {
+		return db.Run{}, fmt.Errorf("lock run: %w", err)
+	}
+	row, err := q.GetRun(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return row, notFound("run " + audit.UUIDString(id))
+	}
+	if err != nil {
+		return row, fmt.Errorf("load run: %w", err)
+	}
+	return row, nil
 }
 
 // SendSignal delivers a named event to a run (DESIGN §8.2 wait nodes).

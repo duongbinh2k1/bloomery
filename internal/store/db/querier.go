@@ -142,6 +142,8 @@ type Querier interface {
 	GetUnsettledTaskForUpdate(ctx context.Context, id pgtype.UUID) (Task, error)
 	// Extends a live lease; returns no row if the lease is gone.
 	HeartbeatTask(ctx context.Context, arg HeartbeatTaskParams) (Task, error)
+	// Holds a run the engine cannot process (ADR 0067).
+	HoldRun(ctx context.Context, arg HoldRunParams) error
 	IdentitiesOfUsers(ctx context.Context, arg IdentitiesOfUsersParams) ([]IdentitiesOfUsersRow, error)
 	InsertAPIToken(ctx context.Context, arg InsertAPITokenParams) (ApiToken, error)
 	InsertApproval(ctx context.Context, arg InsertApprovalParams) (Approval, error)
@@ -294,6 +296,8 @@ type Querier interface {
 	RecordInboundDelivery(ctx context.Context, arg RecordInboundDeliveryParams) (int64, error)
 	// Queues a delivery again now; its attempt count is kept.
 	Redeliver(ctx context.Context, arg RedeliverParams) (WebhookDelivery, error)
+	// Clears a hold; zero rows when the run was not held.
+	ReleaseRun(ctx context.Context, id pgtype.UUID) (int64, error)
 	RemoveSCIMGroupMembers(ctx context.Context, arg RemoveSCIMGroupMembersParams) error
 	RemoveSCIMUserMemberships(ctx context.Context, userID pgtype.UUID) error
 	RequestKnowledgeSync(ctx context.Context, arg RequestKnowledgeSyncParams) (int64, error)

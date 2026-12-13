@@ -420,18 +420,65 @@ func TestEngineSweeperRequeuesThenLosesTask(t *testing.T) {
 	require.Zero(t, n, "nothing left to sweep")
 }
 
-func TestEngineFailsPoisonRun(t *testing.T) {
+// A run Reconcile cannot process is held, not failed: it keeps its state
+// and loses its wakeup, so it neither loops nor loses its work (ADR 0067).
+func TestEngineHoldsPoisonRun(t *testing.T) {
 	e := newEnv(t)
 	eng, err := New(e.st, Options{})
 	require.NoError(t, err)
 	snap := approvalWorkflow()
 	snap.Spec.Start = "missing"
 	run := e.createRun(t, snap)
+	did, err := eng.Step(t.Context())
+	require.NoError(t, err)
+	require.True(t, did)
+	row := e.requireHeld(t, run, "not in the workflow snapshot") // in the same step: no wakeup left to claim
+	require.Equal(t, string(RunPending), row.Status, "held where it stood, not failed")
+	require.Equal(t, 1, e.auditCount(t, "run.held"))
+
+	// Waking a held run does not reconcile it, nor hold it again.
+	require.NoError(t, e.signal(t.Context(), run, "go"))
 	drain(t, eng)
+	e.requireHeld(t, run, "not in the workflow snapshot")
+	require.Equal(t, 1, e.auditCount(t, "run.held"))
+}
+
+// A run whose state cannot be decoded is held instead of claimed again
+// every second, which starved the healthy runs behind it (ADR 0067).
+func TestEngineHoldsUnloadableRun(t *testing.T) {
+	e := newEnv(t)
+	bad := e.createRun(t, approvalWorkflow())
+	_, err := e.conn.Exec(t.Context(), `UPDATE runs SET snapshot = '{"spec": 1}' WHERE id = $1`, bad)
+	require.NoError(t, err)
+	good := e.createRun(t, approvalWorkflow())
+	eng, err := New(e.st, Options{Workers: 1})
+	require.NoError(t, err)
+	drain(t, eng)
+	e.requireHeld(t, bad, ErrCorruptState.Error())
+	row, err := e.st.Queries().GetRun(t.Context(), good)
+	require.NoError(t, err)
+	require.Equal(t, string(RunRunning), row.Status, "the healthy run behind it runs")
+}
+
+// requireHeld checks the run is held for a reason containing want, with no
+// wakeup left.
+func (e *env) requireHeld(t *testing.T, run pgtype.UUID, want string) db.Run {
+	t.Helper()
 	row, err := e.st.Queries().GetRun(t.Context(), run)
 	require.NoError(t, err)
-	require.Equal(t, string(RunFailed), row.Status)
-	require.Contains(t, string(row.Error), ErrCodeEngine)
+	require.True(t, row.HeldAt.Valid, "the run is held")
+	require.Contains(t, row.HeldReason.String, want)
+	var wakeups int
+	require.NoError(t, e.conn.QueryRow(t.Context(), `SELECT count(*) FROM run_wakeups WHERE run_id = $1`, run).Scan(&wakeups))
+	require.Zero(t, wakeups, "a held run has no wakeup")
+	return row
+}
+
+func (e *env) auditCount(t *testing.T, action string) int {
+	t.Helper()
+	var n int
+	require.NoError(t, e.conn.QueryRow(t.Context(), `SELECT count(*) FROM audit_log WHERE action = $1`, action).Scan(&n))
+	return n
 }
 
 // TestEngineSkipsBusyRun: a run locked by another writer is postponed, so

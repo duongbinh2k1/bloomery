@@ -62,6 +62,9 @@ func TestEvaluate(t *testing.T) {
 		{"member", ActionRunCancel, Target{Scope: "project/core", Owner: "qa"}, false},
 		{"owner", ActionRunCancel, Target{Scope: "project/core", Owner: "qa"}, true},
 		{"uadmin", ActionRunCancel, Target{Scope: "project/core"}, true},
+		{"root", ActionRunResume, Target{Scope: "project/core"}, true},
+		{"uadmin", ActionRunResume, Target{Scope: "project/core"}, false}, // a hold means Bloomery failed: org-admin only
+		{"owner", ActionRunResume, Target{Scope: "project/core", Owner: "owner"}, false},
 		{"member", ActionRunStart, Target{Scope: "project/ghost"}, false},
 		{"member", Action("run.explode"), Target{Scope: "project/core"}, false},
 	}

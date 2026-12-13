@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/duongbinh2k1/bloomery/internal/engine"
 	"github.com/duongbinh2k1/bloomery/internal/identity"
 	"github.com/duongbinh2k1/bloomery/internal/store/db"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin"
@@ -195,4 +196,32 @@ func TestChatMissingChannel(t *testing.T) {
 	require.True(t, row.Closed)
 	require.Contains(t, row.LastError, "channel_not_found")
 	require.False(t, row.MessageID.Valid)
+}
+
+// A message about a run whose state cannot be read backs off instead of
+// being claimed ahead of every other message (ADR 0067).
+func TestChatSkipsUnreadableRun(t *testing.T) {
+	t.Setenv("T_SLACK_TOKEN", "xoxb-test")
+	t.Setenv("T_SLACK_SECRET", "secret")
+	fake := slacktest.New("xoxb-test", "secret", "C1")
+	t.Cleanup(fake.Close)
+	sp, err := slack.New(t.Context(), slack.Config{APIURL: fake.APIURL(), BotTokenEnv: "T_SLACK_TOKEN", SigningSecretEnv: "T_SLACK_SECRET"}, plugin.Host{})
+	require.NoError(t, err)
+	f := setup(t, WithChat(func(string) (chat.Provider, error) { return sp, nil }))
+	ctx := t.Context()
+	f.chatProject(t, "C1")
+	bad, err := f.svc.StartRun(ctx, "lea", "", "p", "pair", nil)
+	require.NoError(t, err)
+	good, err := f.svc.StartRun(ctx, "lea", "", "p", "pair", nil)
+	require.NoError(t, err)
+	f.settle(t)
+	f.exec(t, `UPDATE runs SET inputs = '"x"' WHERE id = $1`, bad.State.Run.ID)
+
+	notifier := NewChatNotifier(f.svc, 0, slog.New(slog.DiscardHandler))
+	for range 3 {
+		_, err := notifier.Step(ctx)
+		require.NoError(t, err)
+	}
+	require.Contains(t, f.chatRow(t, bad.State.Run.ID).LastError, engine.ErrCorruptState.Error())
+	require.True(t, f.chatRow(t, good.State.Run.ID).MessageID.Valid, "the other run's message is posted")
 }

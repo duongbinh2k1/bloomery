@@ -28,3 +28,12 @@ export function label(status: string): string {
 export function terminal(status: string): boolean {
   return status === "succeeded" || status === "failed" || status === "canceled";
 }
+
+// runChip is how a run's status reads: a held run (ADR 0067) and a run
+// being canceled show that instead of "running".
+export function runChip(r: { status: string; cancelRequested: boolean; heldReason: string }): { status: string; text?: string } {
+  if (terminal(r.status)) return { status: r.status };
+  if (r.heldReason) return { status: "blocked", text: "held" };
+  if (r.cancelRequested) return { status: "running", text: "canceling" };
+  return { status: r.status };
+}

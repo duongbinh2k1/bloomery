@@ -99,6 +99,11 @@ func (c *ChatNotifier) Step(ctx context.Context) (bool, error) {
 		}
 		found = true
 		row, snap, st, err := engine.Load(ctx, q, m.RunID)
+		if errors.Is(err, engine.ErrCorruptState) {
+			// Back off instead of claiming the same message every tick
+			// ahead of the others (ADR 0067).
+			return c.fail(ctx, q, m, err, now)
+		}
 		if err != nil {
 			return fmt.Errorf("load run: %w", err)
 		}

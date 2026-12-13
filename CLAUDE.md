@@ -60,6 +60,7 @@ make generate-check    # fail nếu code sinh ra bị cũ (CI dùng)
 cd deploy/compose && cp .env.example .env && docker compose up -d --build   # profile compose: Postgres, server, runner, LiteLLM, MinIO
 ./bin/bloomery demo    # chạy trọn workflow mẫu §29 (agent → gate → review → foreach 2 story → integrate → test → chờ signal CI → MR) trong thư mục tạm, ~4s
 ./bin/bloomery demo --node-budget 0.01   # thêm kịch bản ngân sách: blocked(budget) → webhook budget.exceeded → owner nâng trần
+./bin/bloomery run resume <run-id> --as admin   # run mà engine không xử lý được thì bị tạm giữ (held) thay vì fail (ADR 0067); org-admin cho chạy tiếp sau khi nâng cấp hoặc sửa dữ liệu
 ./bin/bloomery runner --config runner.yaml                             # runner riêng; lần đầu cần join token (bloomery runner-token create)
 ./bin/bloomery apply -f examples/ --as admin                           # nạp dữ liệu mẫu; --as đọc token từ .bloomery/users.yaml (bloomery dev tự sinh)
 ./bin/bloomery policy explain --project core-gl --workflow feature-delivery --as admin

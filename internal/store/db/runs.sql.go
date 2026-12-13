@@ -284,7 +284,7 @@ func (q *Queries) GetRevision(ctx context.Context, arg GetRevisionParams) (Resou
 }
 
 const getRun = `-- name: GetRun :one
-SELECT id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status, inputs, triggered_by, parent_run_id, depth, branch, budget_usd, cost_usd, error, cancel_requested_by, cancel_reason, created_at, started_at, finished_at, version, parent_node_id, outputs FROM runs WHERE id = $1
+SELECT id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status, inputs, triggered_by, parent_run_id, depth, branch, budget_usd, cost_usd, error, cancel_requested_by, cancel_reason, created_at, started_at, finished_at, version, parent_node_id, outputs, held_at, held_reason FROM runs WHERE id = $1
 `
 
 func (q *Queries) GetRun(ctx context.Context, id pgtype.UUID) (Run, error) {
@@ -315,6 +315,8 @@ func (q *Queries) GetRun(ctx context.Context, id pgtype.UUID) (Run, error) {
 		&i.Version,
 		&i.ParentNodeID,
 		&i.Outputs,
+		&i.HeldAt,
+		&i.HeldReason,
 	)
 	return i, err
 }
@@ -455,6 +457,23 @@ func (q *Queries) GetTaskForUpdate(ctx context.Context, id pgtype.UUID) (Task, e
 		&i.UsageSettlesAt,
 	)
 	return i, err
+}
+
+const holdRun = `-- name: HoldRun :exec
+UPDATE runs SET held_at = $1, held_reason = $2, version = version + 1
+WHERE id = $3
+`
+
+type HoldRunParams struct {
+	Now    pgtype.Timestamptz
+	Reason pgtype.Text
+	ID     pgtype.UUID
+}
+
+// Holds a run the engine cannot process (ADR 0067).
+func (q *Queries) HoldRun(ctx context.Context, arg HoldRunParams) error {
+	_, err := q.db.Exec(ctx, holdRun, arg.Now, arg.Reason, arg.ID)
+	return err
 }
 
 const insertApproval = `-- name: InsertApproval :one
@@ -658,7 +677,7 @@ const insertRun = `-- name: InsertRun :one
 INSERT INTO runs (id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status,
                   inputs, triggered_by, branch, budget_usd, created_at, parent_run_id, parent_node_id, depth)
 VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8, $9, $10, $11, $12, $13, $14, $15)
-RETURNING id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status, inputs, triggered_by, parent_run_id, depth, branch, budget_usd, cost_usd, error, cancel_requested_by, cancel_reason, created_at, started_at, finished_at, version, parent_node_id, outputs
+RETURNING id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status, inputs, triggered_by, parent_run_id, depth, branch, budget_usd, cost_usd, error, cancel_requested_by, cancel_reason, created_at, started_at, finished_at, version, parent_node_id, outputs, held_at, held_reason
 `
 
 type InsertRunParams struct {
@@ -723,6 +742,8 @@ func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) (Run, erro
 		&i.Version,
 		&i.ParentNodeID,
 		&i.Outputs,
+		&i.HeldAt,
+		&i.HeldReason,
 	)
 	return i, err
 }
@@ -1308,7 +1329,7 @@ func (q *Queries) ListRunAttestations(ctx context.Context, runID pgtype.UUID) ([
 }
 
 const listRuns = `-- name: ListRuns :many
-SELECT id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status, inputs, triggered_by, parent_run_id, depth, branch, budget_usd, cost_usd, error, cancel_requested_by, cancel_reason, created_at, started_at, finished_at, version, parent_node_id, outputs FROM runs
+SELECT id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status, inputs, triggered_by, parent_run_id, depth, branch, budget_usd, cost_usd, error, cancel_requested_by, cancel_reason, created_at, started_at, finished_at, version, parent_node_id, outputs, held_at, held_reason FROM runs
 WHERE ($1::text = '' OR project = $1)
   AND ($2::text = '' OR status = $2)
   AND (NOT $3::bool
@@ -1368,6 +1389,8 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]Run, erro
 			&i.Version,
 			&i.ParentNodeID,
 			&i.Outputs,
+			&i.HeldAt,
+			&i.HeldReason,
 		); err != nil {
 			return nil, err
 		}
@@ -1630,11 +1653,25 @@ func (q *Queries) RecordInboundDelivery(ctx context.Context, arg RecordInboundDe
 	return result.RowsAffected(), nil
 }
 
+const releaseRun = `-- name: ReleaseRun :execrows
+UPDATE runs SET held_at = NULL, held_reason = NULL, version = version + 1
+WHERE id = $1 AND held_at IS NOT NULL
+`
+
+// Clears a hold; zero rows when the run was not held.
+func (q *Queries) ReleaseRun(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, releaseRun, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const requestRunCancel = `-- name: RequestRunCancel :one
 UPDATE runs
 SET cancel_requested_by = $2, cancel_reason = $3, version = version + 1
 WHERE id = $1 AND status IN ('pending', 'running') AND cancel_requested_by IS NULL
-RETURNING id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status, inputs, triggered_by, parent_run_id, depth, branch, budget_usd, cost_usd, error, cancel_requested_by, cancel_reason, created_at, started_at, finished_at, version, parent_node_id, outputs
+RETURNING id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status, inputs, triggered_by, parent_run_id, depth, branch, budget_usd, cost_usd, error, cancel_requested_by, cancel_reason, created_at, started_at, finished_at, version, parent_node_id, outputs, held_at, held_reason
 `
 
 type RequestRunCancelParams struct {
@@ -1671,6 +1708,8 @@ func (q *Queries) RequestRunCancel(ctx context.Context, arg RequestRunCancelPara
 		&i.Version,
 		&i.ParentNodeID,
 		&i.Outputs,
+		&i.HeldAt,
+		&i.HeldReason,
 	)
 	return i, err
 }
@@ -1827,7 +1866,7 @@ SET status = $1, error = $2, outputs = COALESCE($3, outputs),
     finished_at = COALESCE(finished_at, $5),
     version = version + 1
 WHERE id = $6 AND version = $7
-RETURNING id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status, inputs, triggered_by, parent_run_id, depth, branch, budget_usd, cost_usd, error, cancel_requested_by, cancel_reason, created_at, started_at, finished_at, version, parent_node_id, outputs
+RETURNING id, org_id, project_id, project, workflow, workflow_rev_id, snapshot, status, inputs, triggered_by, parent_run_id, depth, branch, budget_usd, cost_usd, error, cancel_requested_by, cancel_reason, created_at, started_at, finished_at, version, parent_node_id, outputs, held_at, held_reason
 `
 
 type UpdateRunStateParams struct {
@@ -1877,6 +1916,8 @@ func (q *Queries) UpdateRunState(ctx context.Context, arg UpdateRunStateParams) 
 		&i.Version,
 		&i.ParentNodeID,
 		&i.Outputs,
+		&i.HeldAt,
+		&i.HeldReason,
 	)
 	return i, err
 }

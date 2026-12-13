@@ -39,6 +39,11 @@ service RunService {
   rpc CancelRun(CancelRunRequest) returns (CancelRunResponse) {
     option idempotency_level = IDEMPOTENT;
   }
+  // ResumeRun releases a run the engine held (ADR 0067); org-admin.
+  // Resuming a run that is not held is a no-op.
+  rpc ResumeRun(ResumeRunRequest) returns (ResumeRunResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
   // SendSignal delivers an external event to a run's wait nodes.
   rpc SendSignal(SendSignalRequest) returns (SendSignalResponse);
   // WatchRun streams the run each time it changes, until it finishes.
@@ -118,6 +123,10 @@ message Run {
   string parent_node_id = 21;
   // What the run returned when it succeeded (WorkflowSpec.outputs).
   google.protobuf.Struct outputs = 22;
+  // Set while the engine holds the run: why it could not process it
+  // (ADR 0067). Nodes are empty when the run's state cannot be read.
+  string held_reason = 23;
+  google.protobuf.Timestamp held_at = 24;
 }
 
 // RunGraph is the workflow's node graph.
@@ -275,6 +284,14 @@ message CancelRunRequest {
 }
 
 message CancelRunResponse {
+  Run run = 1;
+}
+
+message ResumeRunRequest {
+  string id = 1;
+}
+
+message ResumeRunResponse {
   Run run = 1;
 }
 

@@ -1,6 +1,6 @@
 # 0010 — Wakeup claim, locking and rescheduling
 
-- Status: Accepted
+- Status: Accepted; poison runs amended by ADR 0067 (held, not failed)
 - Date: 2026-12-10
 
 ## Context

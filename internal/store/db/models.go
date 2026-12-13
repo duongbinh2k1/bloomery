@@ -303,6 +303,8 @@ type Run struct {
 	Version           int64
 	ParentNodeID      pgtype.UUID
 	Outputs           []byte
+	HeldAt            pgtype.Timestamptz
+	HeldReason        pgtype.Text
 }
 
 type RunWakeup struct {

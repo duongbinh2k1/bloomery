@@ -52,6 +52,8 @@ const (
 	RunServiceListRunsProcedure = "/bloomery.v1.RunService/ListRuns"
 	// RunServiceCancelRunProcedure is the fully-qualified name of the RunService's CancelRun RPC.
 	RunServiceCancelRunProcedure = "/bloomery.v1.RunService/CancelRun"
+	// RunServiceResumeRunProcedure is the fully-qualified name of the RunService's ResumeRun RPC.
+	RunServiceResumeRunProcedure = "/bloomery.v1.RunService/ResumeRun"
 	// RunServiceSendSignalProcedure is the fully-qualified name of the RunService's SendSignal RPC.
 	RunServiceSendSignalProcedure = "/bloomery.v1.RunService/SendSignal"
 	// RunServiceWatchRunProcedure is the fully-qualified name of the RunService's WatchRun RPC.
@@ -91,6 +93,9 @@ type RunServiceClient interface {
 	ListRuns(context.Context, *connect.Request[v1.ListRunsRequest]) (*connect.Response[v1.ListRunsResponse], error)
 	// CancelRun asks the engine to cancel a run. Cancelling twice is a no-op.
 	CancelRun(context.Context, *connect.Request[v1.CancelRunRequest]) (*connect.Response[v1.CancelRunResponse], error)
+	// ResumeRun releases a run the engine held (ADR 0067); org-admin.
+	// Resuming a run that is not held is a no-op.
+	ResumeRun(context.Context, *connect.Request[v1.ResumeRunRequest]) (*connect.Response[v1.ResumeRunResponse], error)
 	// SendSignal delivers an external event to a run's wait nodes.
 	SendSignal(context.Context, *connect.Request[v1.SendSignalRequest]) (*connect.Response[v1.SendSignalResponse], error)
 	// WatchRun streams the run each time it changes, until it finishes.
@@ -166,6 +171,13 @@ func NewRunServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithIdempotency(connect.IdempotencyIdempotent),
 			connect.WithClientOptions(opts...),
 		),
+		resumeRun: connect.NewClient[v1.ResumeRunRequest, v1.ResumeRunResponse](
+			httpClient,
+			baseURL+RunServiceResumeRunProcedure,
+			connect.WithSchema(runServiceMethods.ByName("ResumeRun")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
 		sendSignal: connect.NewClient[v1.SendSignalRequest, v1.SendSignalResponse](
 			httpClient,
 			baseURL+RunServiceSendSignalProcedure,
@@ -198,6 +210,7 @@ type runServiceClient struct {
 	getTaskLogs   *connect.Client[v1.GetTaskLogsRequest, v1.GetTaskLogsResponse]
 	listRuns      *connect.Client[v1.ListRunsRequest, v1.ListRunsResponse]
 	cancelRun     *connect.Client[v1.CancelRunRequest, v1.CancelRunResponse]
+	resumeRun     *connect.Client[v1.ResumeRunRequest, v1.ResumeRunResponse]
 	sendSignal    *connect.Client[v1.SendSignalRequest, v1.SendSignalResponse]
 	watchRun      *connect.Client[v1.WatchRunRequest, v1.WatchRunResponse]
 	listSchedules *connect.Client[v1.ListSchedulesRequest, v1.ListSchedulesResponse]
@@ -243,6 +256,11 @@ func (c *runServiceClient) CancelRun(ctx context.Context, req *connect.Request[v
 	return c.cancelRun.CallUnary(ctx, req)
 }
 
+// ResumeRun calls bloomery.v1.RunService.ResumeRun.
+func (c *runServiceClient) ResumeRun(ctx context.Context, req *connect.Request[v1.ResumeRunRequest]) (*connect.Response[v1.ResumeRunResponse], error) {
+	return c.resumeRun.CallUnary(ctx, req)
+}
+
 // SendSignal calls bloomery.v1.RunService.SendSignal.
 func (c *runServiceClient) SendSignal(ctx context.Context, req *connect.Request[v1.SendSignalRequest]) (*connect.Response[v1.SendSignalResponse], error) {
 	return c.sendSignal.CallUnary(ctx, req)
@@ -277,6 +295,9 @@ type RunServiceHandler interface {
 	ListRuns(context.Context, *connect.Request[v1.ListRunsRequest]) (*connect.Response[v1.ListRunsResponse], error)
 	// CancelRun asks the engine to cancel a run. Cancelling twice is a no-op.
 	CancelRun(context.Context, *connect.Request[v1.CancelRunRequest]) (*connect.Response[v1.CancelRunResponse], error)
+	// ResumeRun releases a run the engine held (ADR 0067); org-admin.
+	// Resuming a run that is not held is a no-op.
+	ResumeRun(context.Context, *connect.Request[v1.ResumeRunRequest]) (*connect.Response[v1.ResumeRunResponse], error)
 	// SendSignal delivers an external event to a run's wait nodes.
 	SendSignal(context.Context, *connect.Request[v1.SendSignalRequest]) (*connect.Response[v1.SendSignalResponse], error)
 	// WatchRun streams the run each time it changes, until it finishes.
@@ -348,6 +369,13 @@ func NewRunServiceHandler(svc RunServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithIdempotency(connect.IdempotencyIdempotent),
 		connect.WithHandlerOptions(opts...),
 	)
+	runServiceResumeRunHandler := connect.NewUnaryHandler(
+		RunServiceResumeRunProcedure,
+		svc.ResumeRun,
+		connect.WithSchema(runServiceMethods.ByName("ResumeRun")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
 	runServiceSendSignalHandler := connect.NewUnaryHandler(
 		RunServiceSendSignalProcedure,
 		svc.SendSignal,
@@ -385,6 +413,8 @@ func NewRunServiceHandler(svc RunServiceHandler, opts ...connect.HandlerOption) 
 			runServiceListRunsHandler.ServeHTTP(w, r)
 		case RunServiceCancelRunProcedure:
 			runServiceCancelRunHandler.ServeHTTP(w, r)
+		case RunServiceResumeRunProcedure:
+			runServiceResumeRunHandler.ServeHTTP(w, r)
 		case RunServiceSendSignalProcedure:
 			runServiceSendSignalHandler.ServeHTTP(w, r)
 		case RunServiceWatchRunProcedure:
@@ -430,6 +460,10 @@ func (UnimplementedRunServiceHandler) ListRuns(context.Context, *connect.Request
 
 func (UnimplementedRunServiceHandler) CancelRun(context.Context, *connect.Request[v1.CancelRunRequest]) (*connect.Response[v1.CancelRunResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.RunService.CancelRun is not implemented"))
+}
+
+func (UnimplementedRunServiceHandler) ResumeRun(context.Context, *connect.Request[v1.ResumeRunRequest]) (*connect.Response[v1.ResumeRunResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bloomery.v1.RunService.ResumeRun is not implemented"))
 }
 
 func (UnimplementedRunServiceHandler) SendSignal(context.Context, *connect.Request[v1.SendSignalRequest]) (*connect.Response[v1.SendSignalResponse], error) {

@@ -329,6 +329,18 @@ and may change between minor versions.
   GitHub Actions is the CI (ADR 0035).
 
 ### Fixed
+- A run the engine cannot process is held instead of failed or retried
+  forever (ADR 0067). A run whose state could not be decoded was claimed
+  again every second and starved the runs behind it (with one worker, a
+  healthy run never started); one whose `Reconcile` errored or panicked
+  was failed with `engine_error`, losing its approvals and agent work.
+  Both now get `runs.held_reason`, audit `run.held` and event
+  `dev.bloomery.run.held`, and no wakeup. New `RunService.ResumeRun` /
+  `bloomery run resume` (org-admin) resumes a held run after an upgrade
+  or a data repair; `run cancel` works on held runs; `Run.held_reason`
+  and `held_at` in the API, a `held` chip in the UI. The chat notifier
+  backs off on such a run's message instead of claiming it ahead of the
+  others.
 - Gateway costs are no longer undercounted (ADR 0066): LiteLLM records
   spend in batches, so the figure read when a task completed missed the
   last calls (a real DeepSeek run was recorded 23% under). Completion now

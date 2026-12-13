@@ -7,7 +7,7 @@ import { Graph } from "../components/Graph";
 import { Chip, ErrorNote, PageHead, Tabs } from "../components/ui";
 import { shortId, span, usd, when } from "../lib/format";
 import { type RunTab as Tab, tabOf } from "../lib/runTab";
-import { terminal, tone } from "../lib/status";
+import { runChip, terminal, tone } from "../lib/status";
 import { ArtifactsTab, EvidenceTab, SignalTab, TasksTab } from "./RunTabs";
 
 
@@ -36,6 +36,10 @@ export function RunPage() {
     mutationFn: () => api.runs.cancelRun({ id, reason: "canceled from the UI" }, idem()),
     onSuccess: (res) => qc.setQueryData(["run", id], { run: res.run } as GetRunResponse),
   });
+  const resume = useMutation({
+    mutationFn: () => api.runs.resumeRun({ id }, idem()),
+    onSuccess: (res) => qc.setQueryData(["run", id], { run: res.run } as GetRunResponse),
+  });
 
   if (!r) {
     return (
@@ -57,7 +61,7 @@ export function RunPage() {
           </span>
           <div className="row" style={{ alignItems: "center" }}>
             <h1>{r.workflow}</h1>
-            <Chip status={r.cancelRequested && r.status === "running" ? "running" : r.status} text={r.cancelRequested && r.status === "running" ? "canceling" : undefined} />
+            <Chip {...runChip(r)} />
           </div>
           <dl className="meta">
             <Fact k="by" v={r.triggeredBy} />
@@ -97,8 +101,13 @@ export function RunPage() {
                 <button className="btn" onClick={() => setTab("signal")}>
                   Send signal
                 </button>
-                <button className="btn danger" onClick={() => cancel.mutate()} disabled={cancel.isPending || r.cancelRequested}>
-                  {r.cancelRequested ? "Canceling…" : "Cancel run"}
+                {r.heldReason && (
+                  <button className="btn" onClick={() => resume.mutate()} disabled={resume.isPending}>
+                    Resume
+                  </button>
+                )}
+                <button className="btn danger" onClick={() => cancel.mutate()} disabled={cancel.isPending || (r.cancelRequested && !r.heldReason)}>
+                  {r.cancelRequested && !r.heldReason ? "Canceling…" : "Cancel run"}
                 </button>
               </>
             )}
@@ -106,6 +115,14 @@ export function RunPage() {
         </div>
       </header>
       <ErrorNote error={cancel.error} />
+      <ErrorNote error={resume.error} />
+      {r.heldReason && !terminal(r.status) && (
+        <div className="error" role="status">
+          <strong>Held</strong> since {when(r.heldAt)}: the engine could not process this run, so it stopped here instead of failing it. {r.heldReason}
+          <br />
+          Once the cause is fixed (an upgrade, a data repair), an org-admin resumes it; cancelling also works.
+        </div>
+      )}
       {r.error && (
         <div className="error">
           <strong>{r.error.code}</strong> {r.error.message}
