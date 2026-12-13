@@ -18,7 +18,7 @@ apiVersion: bloomery.dev/v1alpha1
 kind: Pack
 metadata: {name: starter, scope: org}
 spec:
-  version: 1.0.0
+  version: 1.0.1
   roles: [Author, Reviewer]
   policy:
     defaults:
@@ -81,7 +81,10 @@ spec:
               to their latest releases.
 
               Use the project's own package manager and update its lock
-              files. Read the release notes of each major upgrade and fix
+              files. A new major version may be published under a new
+              name that the package manager's update check does not
+              report (Go's /v2 module paths, for example); look for those
+              too. Read the release notes of each major upgrade and fix
               the code that breaks. If an upgrade cannot be made to pass
               the tests, leave that dependency at its current version and
               say why. List every upgrade (old → new) in docs/upgrades.md.
