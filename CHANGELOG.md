@@ -8,6 +8,13 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- The starter pack with a real agent: `examples/real-run/starters` runs
+  `fix-issue` on a small Python project and `upgrade-deps` on a small Go
+  project whose internal modules come from an offline module proxy,
+  behind LiteLLM, with the sandbox reaching only the gateway (and, for
+  the Go project, the proxy). The pack (now 1.0.1) asks `upgrade-deps`
+  to look for major versions published under a new name, such as Go's
+  `/v2` module paths, which the first real run missed.
 - Retention (ADR 0071): every server process deletes, hourly and in
   batches, event deliveries finished more than `retention.events` ago
   (default 30 days), dispatched outbox rows with no delivery left, and
@@ -343,6 +350,16 @@ and may change between minor versions.
   GitHub Actions is the CI (ADR 0035).
 
 ### Fixed
+- A task the model gateway stops because its budget is spent blocks the
+  node in `blocked(budget)` instead of failing the run (ADR 0073), so the
+  project owner can raise the ceiling and the node runs again as a new
+  attempt. Until now, hitting the gateway's key cap mid-task failed the
+  run; a real run with Claude Code behind LiteLLM showed it. `harness.RunResult`
+  gains `BudgetExceeded` (plugin protocol field `budget_exceeded`) and
+  `harness.BudgetRefusal`; the `claude-code` harness sets it from the
+  CLI's error result, and the runner reports such a task with code
+  `budget_exceeded`. Each attempt of a node's task now has its own
+  idempotency key (`<run>/<node>/<attempt>`; attempt 1 is unchanged).
 - SCM tokens are revoked when their lease ends (ADR 0070). A runner that
   had lost its lease, or finished its task, could keep pushing to the run
   branch until its token expired (GitLab project access tokens: the next

@@ -127,6 +127,11 @@ type taskError struct {
 
 func (e *taskError) Error() string { return e.code + ": " + e.msg }
 
+// errBudgetExceeded is the code of a task the model gateway stopped with
+// the budget spent; the engine blocks the node on it instead of failing
+// it (ADR 0073). The engine's ErrCodeBudget has the same value.
+const errBudgetExceeded = "budget_exceeded"
+
 func fail(code, format string, a ...any) *taskError {
 	return &taskError{code: code, msg: fmt.Sprintf(format, a...)}
 }

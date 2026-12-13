@@ -800,6 +800,7 @@ type RunResult struct {
     Usage        Usage   // inputTokens, outputTokens, costUsd (self-reported by the harness)
     Outputs      map[string]any // read from .bloomery/outputs.json if the agent wrote it
     TranscriptRef string
+    BudgetExceeded bool // the gateway refused a call with the task's budget spent (ADR 0073)
 }
 ```
 
@@ -846,6 +847,7 @@ type Gateway interface {
 - After each task: add the cost (gateway figures preferred) to the node, then roll up to the run and parent run; a late gateway figure settles the difference (ADR 0066).
 - Unblocking: a project owner raises the node or run budget, still ≤ the `mandatory` ceiling. This is recorded in audit and the inbox. The node returns to `ready`.
 - As built (M6): `nodeCost` sums every visit of the node key, so a node sent back by a gate or a rejection keeps its spending; `runCost` includes child runs. Only agent tasks are budgeted; the remaining amount goes into the JobSpec as `budget.maxUsd` and caps the gateway key. A blocked node has status `blocked` with error code `budget_exceeded`, keeps the run `running`, and appears in the project owners' inbox (`kind: budget`). `InboxService.RaiseBudget` (`bloomery inbox raise-budget RUN --usd N [--node KEY]`) sets `node_instances.budget_usd` or `runs.budget_usd`, which replaces the policy value for later visits too. A value above the `mandatory` ceiling (run layers plus the node's own layer) is **refused, not clamped** (§10), as is one that leaves nothing to spend; repeating the same value is a no-op. The raise is audited (`run.budget.raise`), emits `dev.bloomery.budget.raised`, and returns blocked nodes to `ready`; the reconciler blocks them again if another ceiling is still exhausted.
+- As built (ADR 0073): a task the gateway stops mid-way also blocks its node instead of failing the run. Agent CLIs exit with an error when the gateway refuses a spent key (Claude Code 2.1 prints LiteLLM's `budget_exceeded` error as its result and exits 1); the harness reports `RunResult.BudgetExceeded` (`harness.BudgetRefusal` recognises the refusal; the `claude-code` harness reads it from the CLI's result, the `cli` harness does not yet), and the runner fails the task with code `budget_exceeded`. When an agent task fails with that code, or fails with a ceiling already reached by the recorded spend, and a ceiling applies, the node goes to `blocked(budget)` with `budget.exceeded` (`gatewayRefused: true` for a refusal). The refusal counts even when the recorded spend is still below the ceiling, since gateway usage settles after the task (ADR 0066). After a raise the node gets a new task: attempt = the latest attempt + 1, idempotency key `<run>/<node>/<attempt>`. The new attempt starts from the run branch; the failed attempt pushed nothing.
 
 ---
 

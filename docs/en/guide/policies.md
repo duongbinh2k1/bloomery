@@ -123,4 +123,6 @@ decided on the Metrics page (operations guide, "Reviewer attention").
 Budgets: when a node or run reaches its USD ceiling it becomes
 `blocked(budget)`, a `budget.exceeded` event is emitted, and a project owner
 can raise the ceiling with `bloomery inbox raise-budget` (never above
-`mandatory`).
+`mandatory`). This includes an agent task the model gateway stops mid-way
+because its key's budget is spent: the node blocks instead of failing the
+run, and after the raise it runs again as a new attempt (ADR 0073).

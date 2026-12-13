@@ -158,6 +158,26 @@ func TestVerifyResumeErrorFailsTask(t *testing.T) {
 	require.Equal(t, "harness_failed", te.code)
 }
 
+func TestBudgetRefusalFailsWithBudgetCode(t *testing.T) {
+	// ADR 0073: the gateway stopped the agent with the budget spent, so the
+	// task fails with the code the engine blocks the node on.
+	x, sb, _ := newExec(t, agentSpec(t, `{"enabled":true,"maxFixRounds":3,"commands":{"test":"exit 0"}}`))
+	x.r.harnesses["mock"] = budgetStop{x.r.harnesses["mock"]}
+	put(t, sb, map[string]string{".bloomery/mock.yaml": mockScript})
+	_, err := x.work(t.Context(), sb)
+	var te *taskError
+	require.ErrorAs(t, err, &te)
+	require.Equal(t, "budget_exceeded", te.code)
+}
+
+type budgetStop struct{ harness.Harness }
+
+func (b budgetStop) Run(ctx context.Context, sb sandbox.Sandbox, req harness.RunRequest) (harness.RunResult, error) {
+	res, err := b.Harness.Run(ctx, sb, req)
+	res.ExitCode, res.BudgetExceeded = 1, true
+	return res, err
+}
+
 type badResume struct{ harness.Harness }
 
 func (badResume) Resume(context.Context, sandbox.Sandbox, string, harness.RunRequest) (harness.RunResult, error) {

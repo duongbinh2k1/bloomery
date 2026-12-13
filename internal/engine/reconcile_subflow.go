@@ -51,7 +51,7 @@ func (b *builder) startSubflow(n Node, spec api.Node) {
 	}
 	bg := b.budgetFor(n, policyView(eff.Values))
 	if bg.exceeded() {
-		b.blockBudget(n, bg)
+		b.blockBudget(n, bg, false)
 		return
 	}
 	inputs := map[string]any{}

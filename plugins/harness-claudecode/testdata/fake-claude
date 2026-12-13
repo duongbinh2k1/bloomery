@@ -5,6 +5,8 @@
 #   max_turns  result with subtype error_max_turns
 #   crash      exit 2 with no result
 #   noise      a non-JSON line before the result
+#   budget     what Claude Code 2.1 printed when LiteLLM refused a spent key
+#              (2026-12-13): is_error with the gateway error as the result, exit 1
 # --version prints FAKE_CLAUDE_VERSION (exit 1 when it is "none") and logs
 # the call to .bloomery/harness/fake-version.log in the working directory.
 # Like Claude Code, a run reads $CLAUDE_CONFIG_DIR/CLAUDE.md and expands an
@@ -51,6 +53,9 @@ log="$CLAUDE_CONFIG_DIR/fake-calls.log"
 case "${FAKE_CLAUDE:-}" in
   crash) echo "fake-claude: boom" >&2; exit 2 ;;
   noise) echo "warming up" ;;
+  budget)
+    printf '%s\n' '{"type":"result","subtype":"success","is_error":true,"num_turns":1,"session_id":"sess-0001","total_cost_usd":0,"result":"API Error: 422 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Budget has been exceeded! Current cost: 0.0071, Max budget: 0.004\",\"litellm_error_type\":\"budget_exceeded\"}}"}'
+    exit 1 ;;
 esac
 mkdir -p notes
 printf '%s\n' "$prompt" >>notes/agent.md

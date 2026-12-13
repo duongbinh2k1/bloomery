@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 
 	"github.com/duongbinh2k1/bloomery/pkg/plugin"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
@@ -79,6 +80,18 @@ type RunResult struct {
 	Usage         Usage
 	Outputs       map[string]any
 	TranscriptRef string
+	// BudgetExceeded reports a failed run that stopped because the model
+	// gateway refused a call: the task's budget is spent (ADR 0073). The
+	// node then waits for its owner to raise the budget instead of failing.
+	BudgetExceeded bool
+}
+
+// BudgetRefusal reports whether text, an agent CLI's error output, carries
+// the model gateway's refusal of a spent key. LiteLLM refuses with error
+// type budget_exceeded and the message "Budget has been exceeded!".
+func BudgetRefusal(text string) bool {
+	t := strings.ToLower(text)
+	return strings.Contains(t, "budget_exceeded") || strings.Contains(t, "budget has been exceeded")
 }
 
 // Harness runs an agent inside a sandbox.

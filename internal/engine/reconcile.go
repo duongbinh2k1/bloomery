@@ -369,19 +369,25 @@ func (b *builder) signalMatches(n Node, spec api.Node, sig Signal) bool {
 func (b *builder) stepTask(n Node, spec api.Node) error {
 	switch n.Status {
 	case NodeReady:
-		j, jerr := b.jobSpec(n, spec, 1)
+		// A node blocked(budget) after its task failed comes back ready
+		// once the budget is raised: it gets a new attempt (ADR 0073).
+		attempt := 1
+		if prev, ok := b.latestTask(n.ID); ok {
+			attempt = prev.Attempt + 1
+		}
+		j, jerr := b.jobSpec(n, spec, attempt)
 		if jerr != nil {
 			b.failNode(n, jerr)
 			return nil
 		}
 		if j.budget.exceeded() {
-			b.blockBudget(n, j.budget)
+			b.blockBudget(n, j.budget, false)
 			return nil
 		}
 		b.transition(NodeTransition{NodeID: n.ID, Version: n.Version, To: NodeRunning, Start: true})
 		b.d.EnqueueTasks = append(b.d.EnqueueTasks, TaskSpec{
-			NodeID: n.ID, Kind: taskKind(spec.Type), Attempt: 1,
-			IdempotencyKey: fmt.Sprintf("%s/%s/1", b.st.Run.ID, n.ID), JobSpec: j.spec,
+			NodeID: n.ID, Kind: taskKind(spec.Type), Attempt: attempt,
+			IdempotencyKey: fmt.Sprintf("%s/%s/%d", b.st.Run.ID, n.ID, attempt), JobSpec: j.spec,
 			ReqHarness: j.reqHarness, ReqIsolation: j.reqIsolation, Pool: j.place.pool, ReqLabels: j.place.labels,
 		})
 		return nil
@@ -408,6 +414,9 @@ func (b *builder) stepTask(n Node, spec api.Node) error {
 		b.succeed(n, orEmpty(t.Outputs), false)
 		return b.next(n, spec)
 	case TaskFailed:
+		if b.budgetStopped(n, spec, t) {
+			return nil
+		}
 		b.failNode(n, taskFailure(t, "task failed"))
 	case TaskCanceled:
 		b.failNode(n, &Error{Code: ErrCodeTaskCanceled, Message: "task was canceled"})

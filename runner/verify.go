@@ -134,6 +134,9 @@ func (x *execution) agentLoop(ctx context.Context, sb sandbox.Sandbox, h harness
 		}
 		usage = addUsage(usage, res.Usage)
 		res.Usage = usage
+		if res.ExitCode != 0 && res.BudgetExceeded { // ADR 0073
+			return res, fail(errBudgetExceeded, "the model gateway refused a call: the task's budget is spent")
+		}
 		if res.ExitCode != 0 {
 			return res, fail("harness_failed", "harness exited with %d", res.ExitCode)
 		}

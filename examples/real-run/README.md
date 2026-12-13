@@ -284,11 +284,55 @@ File an issue as Dev (alice), then approve as Reviewer (bob):
 ./bin/bloomery run start --workflow upgrade-deps --project ledger --as alice --users-file .bloomery/real-run/starters/users.yaml
 ```
 
-The first `fix-issue` run (2026-12-13) took about 30 seconds of agent
-time and $0.012 (the cost Bloomery recorded from LiteLLM). The agent changed `<=` to `<` in
-`Booking.overlaps` and added two tests (one per test module the issue
-touches), and the project's tests passed on the first round. The
-reviewer approved, and a merge request opened.
+What the runs took on 2026-12-13 (costs as LiteLLM settled them; every
+agent task passed the project's checks on its first round):
+
+| run | review | agent tasks | cost |
+|---|---|---|---|
+| `fix-issue`: back-to-back bookings | approved | 1 | $0.012 |
+| `fix-issue`: comma in a CSV title | one rejection | 2 | $0.026 |
+| `upgrade-deps` (pack 1.0.0) | one rejection | 2 | $0.043 |
+| `upgrade-deps` (pack 1.0.1) | approved | 1 | $0.027 |
+
+- The `<=` in `Booking.overlaps` became `<`, with a test in each test
+  module the issue touched. The CSV export moved to the `csv` module,
+  with tests for commas, quotes and a round trip. The reviewer asked for
+  a title with a line break and a docstring that no longer said "one
+  line per booking"; the second task did both.
+- `upgrade-deps` with pack 1.0.0 upgraded `money` to v1.3.0 (and removed
+  `ledger`'s workaround for the sign bug it fixes) and `textfmt` to
+  v1.1.0, but missed `textfmt/v2`: `go list -m -u` does not report a new
+  module path. After the reviewer pointed at it, the second task migrated
+  `report.go` to the v2 API following its CHANGELOG. Pack 1.0.1 asks for
+  majors published under a new name, and found `textfmt/v2` without
+  being told.
+
+### Hitting the budget ceiling
+
+To see a node run out of budget and carry on once its ceiling is raised
+(ADR 0073), give a project a node ceiling below what one task costs: a
+Policy with `defaults: {budget: {nodeUsdMax: 0.004}}` at the project's
+scope (the unit's `mandatory` $0.50 still bounds a raise). Claude Code's
+first call costs about $0.007 here, so LiteLLM refuses the second and
+the node blocks:
+
+```
+upgrade  1  agent  blocked  budget exhausted (the model gateway refused a call): node spent $0.00 of $0.0040, run spent $0.00
+```
+
+The recorded spend is still $0.00 because LiteLLM's figure settles about
+two minutes later (ADR 0066). The run stays `running` and the project
+owner sees it in `bloomery inbox list`. Raise the ceiling and the node
+runs again as a new attempt:
+
+```bash
+./bin/bloomery inbox raise-budget <run-id> --node upgrade --usd 0.30 --as admin --users-file .bloomery/real-run/starters/users.yaml
+```
+
+On 2026-12-13, attempt 1 was refused after 8 seconds ($0.0075). Attempt 2
+did the whole upgrade, `textfmt/v2` included, in 56 seconds ($0.027), and
+the run succeeded after review. Before ADR 0073 the same run failed with
+`harness exited with 1`.
 
 ## Other agent CLIs
 
