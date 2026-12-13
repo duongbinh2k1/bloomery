@@ -182,6 +182,15 @@ func (p *Provider) IssueToken(ctx context.Context, ref scm.RepoRef, scope scm.To
 	return p.creds.pushToken(ctx, repo, ttl)
 }
 
+// RevokeToken implements scm.Provider (ADR 0070): in App mode it revokes
+// an installation token this instance minted; a configured token has no
+// ID. GitHub revokes an installation token only when called with the
+// token, which the server never stores, so another instance's token
+// answers scm.ErrTokenNotHeld.
+func (p *Provider) RevokeToken(ctx context.Context, _ scm.RepoRef, tokenID string) error {
+	return p.creds.revoke(ctx, tokenID)
+}
+
 type pull struct {
 	Number  int    `json:"number"`
 	HTMLURL string `json:"html_url"`

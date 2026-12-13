@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -149,7 +150,70 @@ func TestTokenModeHandsOutTheToken(t *testing.T) {
 	tok, err := p.IssueToken(t.Context(), ref(fake), scm.TokenScope{PushPrefix: "bloomery/run-1", TTL: time.Minute})
 	require.NoError(t, err)
 	require.Equal(t, "ghp_test", tok.Value)
+	require.Empty(t, tok.ID, "the configured token is not revoked")
+	require.NoError(t, p.RevokeToken(t.Context(), ref(fake), tok.ID))
 	require.Empty(t, fake.Grants())
+}
+
+// branchStatus reads a branch with token and returns the HTTP status.
+func branchStatus(t *testing.T, fake *githubtest.Server, token string) int {
+	t.Helper()
+	r, err := http.NewRequestWithContext(t.Context(), http.MethodGet, fake.URL+"/repos/acme/app/branches/main", nil)
+	require.NoError(t, err)
+	r.Header.Set("Authorization", "Bearer "+token)
+	resp, err := http.DefaultClient.Do(r)
+	require.NoError(t, err)
+	_ = resp.Body.Close()
+	return resp.StatusCode
+}
+
+// ADR 0070: an installation token handed to a runner is revoked with the
+// token itself, which only the instance that minted it holds.
+func TestAppModeRevokesPushTokens(t *testing.T) {
+	p, fake := appProvider(t)
+	ctx := t.Context()
+	push, err := p.IssueToken(ctx, ref(fake), scm.TokenScope{PushPrefix: "bloomery/run-1"})
+	require.NoError(t, err)
+	other, err := p.IssueToken(ctx, ref(fake), scm.TokenScope{PushPrefix: "bloomery/run-2"})
+	require.NoError(t, err)
+	require.NotEmpty(t, push.ID)
+	require.NotContains(t, push.ID, push.Value, "the id is not the secret")
+	require.NotEqual(t, push.ID, other.ID)
+	require.Equal(t, http.StatusOK, branchStatus(t, fake, push.Value))
+
+	fake.FailRevokes = 1
+	require.ErrorContains(t, p.RevokeToken(ctx, ref(fake), push.ID), "HTTP 500")
+	require.Equal(t, http.StatusOK, branchStatus(t, fake, push.Value), "a failed revoke leaves the token to a retry")
+
+	require.NoError(t, p.RevokeToken(ctx, ref(fake), push.ID))
+	require.Equal(t, http.StatusUnauthorized, branchStatus(t, fake, push.Value), "a revoked token no longer works")
+	require.Equal(t, http.StatusOK, branchStatus(t, fake, other.Value), "only that token is revoked")
+	require.NoError(t, p.RevokeToken(ctx, ref(fake), push.ID), "revoking again succeeds")
+
+	// Another replica, or this one after a restart, does not hold the token.
+	replica, err := New(ctx, Config{APIURL: fake.URL, AppID: testApp, PrivateKeyEnv: "T_GITHUB_APP_KEY"}, plugin.Host{})
+	require.NoError(t, err)
+	require.ErrorIs(t, replica.RevokeToken(ctx, ref(fake), other.ID), scm.ErrTokenNotHeld)
+	require.Equal(t, http.StatusOK, branchStatus(t, fake, other.Value))
+	expired := strconv.FormatInt(time.Now().Add(-time.Minute).Unix(), 10) + "-00"
+	require.NoError(t, replica.RevokeToken(ctx, ref(fake), expired), "an expired token counts as revoked")
+	require.Error(t, replica.RevokeToken(ctx, ref(fake), "ghs_value"), "not an id this provider issues")
+
+	// GitHub refuses a token revoked elsewhere (or expired) with 401.
+	fakeRevoke(t, fake, other.Value)
+	require.NoError(t, p.RevokeToken(ctx, ref(fake), other.ID), "a token GitHub refuses counts as revoked")
+}
+
+// fakeRevoke revokes a token at the fake directly, as an admin would.
+func fakeRevoke(t *testing.T, fake *githubtest.Server, token string) {
+	t.Helper()
+	r, err := http.NewRequestWithContext(t.Context(), http.MethodDelete, fake.URL+"/installation/token", nil)
+	require.NoError(t, err)
+	r.Header.Set("Authorization", "Bearer "+token)
+	resp, err := http.DefaultClient.Do(r)
+	require.NoError(t, err)
+	_ = resp.Body.Close()
+	require.Equal(t, http.StatusNoContent, resp.StatusCode)
 }
 
 func TestAppModeTokens(t *testing.T) {

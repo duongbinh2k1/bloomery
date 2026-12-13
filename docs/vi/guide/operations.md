@@ -51,7 +51,8 @@ cấp cho nó Docker socket và đặt `sandbox: {plugin: docker}`.
 Bloomery mở pull request, đọc head của branch và nhận kết quả CI qua SCM
 provider `github` (ADR 0028). Nên dùng GitHub App: không dính đến
 credential của người nào, và token runner nhận chỉ push được code vào một
-repository trong một giờ, không làm được gì khác.
+repository trong tối đa một giờ, không làm được gì khác: server thu hồi
+nó khi lease của runner kết thúc (ADR 0070).
 
 1. Tạo GitHub App (cài đặt organization → Developer settings → GitHub
    Apps) với các quyền repository: **Contents** đọc và ghi, **Pull
@@ -148,7 +149,10 @@ cho biết run đến từ đâu.
 
 Provider SCM `gitlab` làm việc với GitLab.com và GitLab tự host, bằng
 token của một service account (`tokenMode: service`) hoặc một project
-access token cho mỗi task (`tokenMode: projectToken`).
+access token cho mỗi task (`tokenMode: projectToken`). GitLab giữ project
+access token đến hết ngày hôm sau, nên server thu hồi nó khi lease của
+runner kết thúc (ADR 0070); token của service account là của chính
+server và không bao giờ bị thu hồi, nên hãy ưu tiên `projectToken`.
 
 1. Cấu hình server, đưa cho nó token và một secret ngẫu nhiên cho
    webhook:

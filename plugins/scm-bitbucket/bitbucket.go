@@ -258,7 +258,8 @@ func (p *Provider) GetBranchHead(ctx context.Context, ref scm.RepoRef, branch st
 
 // IssueToken implements scm.Provider: the configured access token, valid
 // for the lease's TTL as far as Bloomery is concerned, for git as user
-// x-token-auth. Bitbucket offers no API to mint access tokens.
+// x-token-auth. Bitbucket offers no API to mint access tokens, so the
+// token has no ID and is not revoked when the lease ends (ADR 0070).
 func (p *Provider) IssueToken(ctx context.Context, ref scm.RepoRef, scope scm.TokenScope) (scm.Token, error) {
 	if _, err := parseRepo(ref.URL); err != nil {
 		return scm.Token{}, err
@@ -273,6 +274,10 @@ func (p *Provider) IssueToken(ctx context.Context, ref scm.RepoRef, scope scm.To
 	}
 	return scm.Token{Value: token, ExpiresAt: p.now().Add(ttl), GitUser: GitUser}, nil
 }
+
+// RevokeToken implements scm.Provider. The configured access token has no
+// ID and must outlive the lease, so there is nothing to revoke (ADR 0070).
+func (p *Provider) RevokeToken(context.Context, scm.RepoRef, string) error { return nil }
 
 type pullRequest struct {
 	ID          int    `json:"id"`

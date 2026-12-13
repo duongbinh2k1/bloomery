@@ -37,8 +37,14 @@ type TokenScope struct {
 // Token is a short-lived credential for git and the SCM API. Value is empty
 // for providers that need none (local).
 type Token struct {
-	Value     string
+	Value string
+	// ExpiresAt is zero when the token does not expire.
 	ExpiresAt time.Time
+	// ID names the token for RevokeToken (ADR 0070). It is not a secret:
+	// the server stores and logs it. It is empty when there is nothing to
+	// revoke: the provider hands out a configured token (GitLab service
+	// mode, a GitHub token, Bitbucket) or none (local).
+	ID string
 	// GitUser is the user name git sends with Value over HTTPS (HTTP
 	// Basic); empty means DefaultGitUser. Bitbucket Cloud access tokens
 	// need x-token-auth (ADR 0061).
@@ -215,6 +221,11 @@ func (s CommitStatus) Validate() error {
 type Provider interface {
 	Info() Info
 	IssueToken(ctx context.Context, repo RepoRef, scope TokenScope) (Token, error)
+	// RevokeToken revokes a token IssueToken returned with a non-empty ID
+	// (ADR 0070). It is idempotent: a token already revoked, expired or
+	// deleted counts as revoked. ErrTokenNotHeld when only another
+	// instance of the provider can revoke it.
+	RevokeToken(ctx context.Context, repo RepoRef, tokenID string) error
 	OpenMergeRequest(ctx context.Context, req MRRequest) (MR, error)
 	CommentMergeRequest(ctx context.Context, mr MRRef, body string) error
 	// CommentIssue replies on an issue or pull request by number (ADR
@@ -237,6 +248,13 @@ var (
 	ErrBranchNotFound = errors.New("scm: branch not found")
 	ErrNotFound       = errors.New("scm: not found")
 	ErrNotSupported   = errors.New("scm: operation not supported")
+	// ErrTokenNotHeld: RevokeToken needs something only the provider
+	// instance that issued the token holds (GitHub revokes an
+	// installation token with the token itself), and this instance is
+	// another server replica or was restarted since. The token is not
+	// revoked; the server tries again, so the replica that issued it can
+	// (ADR 0070).
+	ErrTokenNotHeld = errors.New("scm: token held by another provider instance")
 	// ErrIgnoredEvent is a verified webhook that maps to no signal (for
 	// example a pipeline that is still running); it is acknowledged.
 	ErrIgnoredEvent = errors.New("scm: event maps to no signal")

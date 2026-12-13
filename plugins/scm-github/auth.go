@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -28,6 +29,8 @@ type credentials interface {
 	apiToken(ctx context.Context, repo repoPath) (string, error)
 	// pushToken is handed to a runner to fetch and push repo.
 	pushToken(ctx context.Context, repo repoPath, ttl time.Duration) (scm.Token, error)
+	// revoke revokes a push token by its scm.Token.ID (ADR 0070).
+	revoke(ctx context.Context, tokenID string) error
 }
 
 // tokenAuth uses one configured token for everything.
@@ -51,6 +54,10 @@ func (a tokenAuth) pushToken(ctx context.Context, repo repoPath, ttl time.Durati
 	}
 	return scm.Token{Value: v, ExpiresAt: a.now().Add(ttl)}, nil
 }
+
+// revoke does nothing: the configured token has no ID and must outlive
+// the lease.
+func (tokenAuth) revoke(context.Context, string) error { return nil }
 
 // Installation token permissions (ADR 0028, 0029, 0035, 0060). The provider
 // reads code and a commit's workflow runs, writes pull requests, replies on
@@ -82,10 +89,15 @@ type appAuth struct {
 	keySum [sha256.Size]byte
 	inst   map[string]int64     // repo → installation id
 	cache  map[string]scm.Token // repo → API token
+	// pushed are the push tokens this instance minted, by ID, until they
+	// expire: GitHub revokes an installation token only when called with
+	// it (ADR 0070). A revoked token keeps its entry, with no value.
+	pushed map[string]string
 }
 
 func newAppAuth(ctx context.Context, api *client, id int64, keyVar plugin.SecretVar, now func() time.Time) (*appAuth, error) {
-	a := &appAuth{api: api, id: id, keyVar: keyVar, now: now, inst: map[string]int64{}, cache: map[string]scm.Token{}}
+	a := &appAuth{api: api, id: id, keyVar: keyVar, now: now, inst: map[string]int64{}, cache: map[string]scm.Token{},
+		pushed: map[string]string{}}
 	if _, err := a.signingKey(ctx); err != nil {
 		return nil, err
 	}
@@ -226,7 +238,69 @@ func (a *appAuth) apiToken(ctx context.Context, repo repoPath) (string, error) {
 }
 
 // pushToken mints a fresh token per lease. GitHub fixes its lifetime at
-// one hour, so ttl is not used.
+// one hour, so ttl is not used. Its ID is not derived from the token: it
+// is the token's expiry and a random part, and this instance remembers
+// which token it names.
 func (a *appAuth) pushToken(ctx context.Context, repo repoPath, _ time.Duration) (scm.Token, error) {
-	return a.mint(ctx, repo, pushPermissions)
+	t, err := a.mint(ctx, repo, pushPermissions)
+	if err != nil {
+		return scm.Token{}, err
+	}
+	var nonce [16]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		return scm.Token{}, fmt.Errorf("scm github: token id: %w", err)
+	}
+	t.ID = strconv.FormatInt(t.ExpiresAt.Unix(), 10) + "-" + hex.EncodeToString(nonce[:])
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.forgetExpired()
+	a.pushed[t.ID] = t.Value
+	return t, nil
+}
+
+// revoke revokes a push token this instance minted, with the token itself
+// (DELETE /installation/token). GitHub refuses a token revoked or expired
+// with 401, which counts as revoked. A token minted by another instance
+// cannot be revoked here: ErrTokenNotHeld, unless it has expired.
+func (a *appAuth) revoke(ctx context.Context, tokenID string) error {
+	if tokenID == "" {
+		return nil
+	}
+	expiry, _, ok := strings.Cut(tokenID, "-")
+	unix, err := strconv.ParseInt(expiry, 10, 64)
+	if !ok || err != nil {
+		return fmt.Errorf("scm github: token id %q is not one this provider issues", tokenID)
+	}
+	if !a.now().Before(time.Unix(unix, 0)) {
+		return nil
+	}
+	a.mu.Lock()
+	value, held := a.pushed[tokenID]
+	a.mu.Unlock()
+	switch {
+	case !held:
+		return fmt.Errorf("scm github: installation token %s: %w", tokenID, scm.ErrTokenNotHeld)
+	case value == "":
+		return nil
+	}
+	err = a.api.call(ctx, http.MethodDelete, "/installation/token", nil, value, nil, nil)
+	if err != nil && !isStatus(err, http.StatusUnauthorized) {
+		return err
+	}
+	a.mu.Lock()
+	a.pushed[tokenID] = ""
+	a.mu.Unlock()
+	return nil
+}
+
+// forgetExpired drops the push tokens past their expiry. The caller holds
+// a.mu.
+func (a *appAuth) forgetExpired() {
+	now := a.now().Unix()
+	for id := range a.pushed {
+		expiry, _, _ := strings.Cut(id, "-")
+		if unix, err := strconv.ParseInt(expiry, 10, 64); err != nil || unix <= now {
+			delete(a.pushed, id)
+		}
+	}
 }

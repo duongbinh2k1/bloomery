@@ -291,6 +291,7 @@ var errSentinels = []struct {
 	{"SCM_NOT_FOUND", codes.NotFound, scm.ErrNotFound},
 	{"SCM_NOT_SUPPORTED", codes.Unimplemented, scm.ErrNotSupported},
 	{"IGNORED_EVENT", codes.FailedPrecondition, scm.ErrIgnoredEvent},
+	{"TOKEN_NOT_HELD", codes.FailedPrecondition, scm.ErrTokenNotHeld},
 	{"UNKNOWN_KEY", codes.NotFound, gateway.ErrUnknownKey},
 }
 

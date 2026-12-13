@@ -131,6 +131,10 @@ func (p *Provider) IssueToken(_ context.Context, _ scm.RepoRef, scope scm.TokenS
 	return scm.Token{ExpiresAt: time.Now().Add(ttl)}, nil
 }
 
+// RevokeToken implements scm.Provider: local tokens have no ID, so there is
+// nothing to revoke.
+func (p *Provider) RevokeToken(context.Context, scm.RepoRef, string) error { return nil }
+
 // MergeRequest is the record stored for a local merge request.
 type MergeRequest struct {
 	Number         int       `json:"number"`

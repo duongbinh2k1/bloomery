@@ -336,6 +336,20 @@ and may change between minor versions.
   GitHub Actions is the CI (ADR 0035).
 
 ### Fixed
+- SCM tokens are revoked when their lease ends (ADR 0070). A runner that
+  had lost its lease, or finished its task, could keep pushing to the run
+  branch until its token expired (GitLab project access tokens: the next
+  day; GitHub App installation tokens: an hour). `scm.Provider` gains
+  `RevokeToken` and `scm.Token` an `ID` (not a secret; empty when there
+  is nothing to revoke), with `SCMToken.id` and an RPC `RevokeToken` for
+  external plugins (older plugins return no ID and keep working). `gitlab`
+  revokes `projectToken` tokens, `github` the App installation tokens the
+  server process minted; configured tokens (GitLab `service` mode, a
+  GitHub token, Bitbucket) are not revoked. Each revocable token is
+  recorded in `scm_tokens` (never its value) and revoked at
+  `CompleteTask`, on a new lease of the task, or by the lease upkeep loop
+  (`RunLeaseUpkeep`, formerly `RunGatewayUpkeep`, which now also runs
+  without a gateway), retrying failures.
 - Every lease's gateway spend is charged (ADR 0069). Only the key of the
   lease that completed a task was read, so spend under a lease that
   expired, or of a task cancelled with its run, never reached the node

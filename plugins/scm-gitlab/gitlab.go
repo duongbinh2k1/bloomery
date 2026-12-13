@@ -41,7 +41,8 @@ const (
 	// TokenService hands runners the configured token (a service account).
 	TokenService = "service"
 	// TokenProject issues a project access token per lease (write_repository,
-	// Developer, expiring the next day: GitLab expiry is a date).
+	// Developer, expiring the next day: GitLab expiry is a date). The
+	// server revokes it when the lease ends (ADR 0070).
 	TokenProject = "projectToken"
 )
 
@@ -254,12 +255,34 @@ func (p *Provider) IssueToken(ctx context.Context, repo scm.RepoRef, scope scm.T
 	in := map[string]any{"name": fmt.Sprintf("bloomery %s #%d", scope.PushPrefix, n), "scopes": []string{"write_repository"},
 		"access_level": 30, "expires_at": expires.Format(time.DateOnly)}
 	var out struct {
+		ID    int64  `json:"id"`
 		Token string `json:"token"`
 	}
 	if err := p.call(ctx, http.MethodPost, proj+"/access_tokens", nil, in, &out); err != nil {
 		return scm.Token{}, err
 	}
-	return scm.Token{Value: out.Token, ExpiresAt: expires}, nil
+	return scm.Token{Value: out.Token, ExpiresAt: expires, ID: strconv.FormatInt(out.ID, 10)}, nil
+}
+
+// RevokeToken implements scm.Provider: it revokes a project access token
+// (ADR 0070). GitLab answers 404 for a token already revoked or a project
+// deleted since, which counts as revoked. A service-mode token has no ID.
+func (p *Provider) RevokeToken(ctx context.Context, repo scm.RepoRef, tokenID string) error {
+	if tokenID == "" {
+		return nil
+	}
+	if _, err := strconv.ParseInt(tokenID, 10, 64); err != nil {
+		return fmt.Errorf("scm gitlab: token id %q is not a number", tokenID)
+	}
+	proj, err := project(repo)
+	if err != nil {
+		return err
+	}
+	err = p.call(ctx, http.MethodDelete, proj+"/access_tokens/"+tokenID, nil, nil, nil)
+	if isStatus(err, http.StatusNotFound) {
+		return nil
+	}
+	return err
 }
 
 type mergeRequest struct {

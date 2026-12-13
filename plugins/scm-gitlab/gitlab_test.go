@@ -65,6 +65,7 @@ func TestIssueToken(t *testing.T) {
 	tok, err := p.IssueToken(t.Context(), repo(fake), scm.TokenScope{PushPrefix: "run/x", TTL: time.Minute})
 	require.NoError(t, err)
 	require.Equal(t, "glpat-test", tok.Value)
+	require.Empty(t, tok.ID, "the service account's token is not revoked")
 	require.Empty(t, fake.Project("acme/sub/app").Tokens)
 
 	p, fake = fakeProvider(t, TokenProject)
@@ -76,6 +77,49 @@ func TestIssueToken(t *testing.T) {
 	require.Equal(t, []string{"write_repository"}, toks[0].Scopes)
 	require.Equal(t, 30, toks[0].AccessLevel)
 	require.Contains(t, toks[0].Name, "run/x")
+	require.Equal(t, "1", tok.ID, "the project access token's id")
+}
+
+// apiStatus calls the fake's API with token and returns the HTTP status.
+func apiStatus(t *testing.T, fake *gitlabtest.Server, token string) int {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, fake.URL+"/api/v4/projects/acme%2Fsub%2Fapp/repository/branches/main", nil)
+	require.NoError(t, err)
+	req.Header.Set("PRIVATE-TOKEN", token)
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	_ = resp.Body.Close()
+	return resp.StatusCode
+}
+
+// ADR 0070: a project access token stops working once revoked; revoking it
+// again, or a token GitLab no longer knows, succeeds.
+func TestRevokeToken(t *testing.T) {
+	ctx := t.Context()
+	p, fake := fakeProvider(t, TokenProject)
+	tok, err := p.IssueToken(ctx, repo(fake), scm.TokenScope{PushPrefix: "run/x"})
+	require.NoError(t, err)
+	other, err := p.IssueToken(ctx, repo(fake), scm.TokenScope{PushPrefix: "run/y"})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, apiStatus(t, fake, tok.Value))
+
+	fake.FailRevokes = 1
+	require.ErrorContains(t, p.RevokeToken(ctx, repo(fake), tok.ID), "HTTP 500", "a failure is reported, to be retried")
+	require.Equal(t, http.StatusOK, apiStatus(t, fake, tok.Value))
+
+	require.NoError(t, p.RevokeToken(ctx, repo(fake), tok.ID))
+	require.Equal(t, http.StatusUnauthorized, apiStatus(t, fake, tok.Value), "a revoked token no longer works")
+	require.Equal(t, http.StatusOK, apiStatus(t, fake, other.Value), "only that token is revoked")
+	require.NoError(t, p.RevokeToken(ctx, repo(fake), tok.ID), "revoking again succeeds")
+	require.NoError(t, p.RevokeToken(ctx, repo(fake), "999"), "a token GitLab does not know counts as revoked")
+	require.NoError(t, p.RevokeToken(ctx, repo(fake), ""), "no id: nothing to revoke")
+	require.Error(t, p.RevokeToken(ctx, repo(fake), "../1"), "an id is a number")
+
+	service, err := New(ctx, Config{URL: fake.URL, TokenEnv: "T_GITLAB_TOKEN"}, plugin.Host{})
+	require.NoError(t, err)
+	require.NoError(t, service.RevokeToken(ctx, repo(fake), other.ID))
+	require.Equal(t, http.StatusUnauthorized, apiStatus(t, fake, other.Value),
+		"a token issued before the provider moved to service mode is still revoked")
 }
 
 func TestMergeRequestsAndNotes(t *testing.T) {

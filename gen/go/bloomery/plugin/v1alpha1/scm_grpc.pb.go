@@ -28,6 +28,7 @@ const (
 	SCMProvider_CommentIssue_FullMethodName         = "/bloomery.plugin.v1alpha1.SCMProvider/CommentIssue"
 	SCMProvider_VerifyInboundWebhook_FullMethodName = "/bloomery.plugin.v1alpha1.SCMProvider/VerifyInboundWebhook"
 	SCMProvider_SetCommitStatus_FullMethodName      = "/bloomery.plugin.v1alpha1.SCMProvider/SetCommitStatus"
+	SCMProvider_RevokeToken_FullMethodName          = "/bloomery.plugin.v1alpha1.SCMProvider/RevokeToken"
 )
 
 // SCMProviderClient is the client API for SCMProvider service.
@@ -47,6 +48,9 @@ type SCMProviderClient interface {
 	// SetCommitStatus shows a result on a commit (ADR 0060). A plugin built
 	// before it answers Unimplemented, which hosts read as not supported.
 	SetCommitStatus(ctx context.Context, in *SetCommitStatusRequest, opts ...grpc.CallOption) (*Empty, error)
+	// RevokeToken revokes a token IssueToken returned with an id (ADR 0070).
+	// A plugin built before it never returns an id, so hosts do not call it.
+	RevokeToken(ctx context.Context, in *RevokeTokenRequest, opts ...grpc.CallOption) (*Empty, error)
 }
 
 type sCMProviderClient struct {
@@ -147,6 +151,16 @@ func (c *sCMProviderClient) SetCommitStatus(ctx context.Context, in *SetCommitSt
 	return out, nil
 }
 
+func (c *sCMProviderClient) RevokeToken(ctx context.Context, in *RevokeTokenRequest, opts ...grpc.CallOption) (*Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Empty)
+	err := c.cc.Invoke(ctx, SCMProvider_RevokeToken_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // SCMProviderServer is the server API for SCMProvider service.
 // All implementations must embed UnimplementedSCMProviderServer
 // for forward compatibility.
@@ -164,6 +178,9 @@ type SCMProviderServer interface {
 	// SetCommitStatus shows a result on a commit (ADR 0060). A plugin built
 	// before it answers Unimplemented, which hosts read as not supported.
 	SetCommitStatus(context.Context, *SetCommitStatusRequest) (*Empty, error)
+	// RevokeToken revokes a token IssueToken returned with an id (ADR 0070).
+	// A plugin built before it never returns an id, so hosts do not call it.
+	RevokeToken(context.Context, *RevokeTokenRequest) (*Empty, error)
 	mustEmbedUnimplementedSCMProviderServer()
 }
 
@@ -200,6 +217,9 @@ func (UnimplementedSCMProviderServer) VerifyInboundWebhook(context.Context, *Inb
 }
 func (UnimplementedSCMProviderServer) SetCommitStatus(context.Context, *SetCommitStatusRequest) (*Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetCommitStatus not implemented")
+}
+func (UnimplementedSCMProviderServer) RevokeToken(context.Context, *RevokeTokenRequest) (*Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method RevokeToken not implemented")
 }
 func (UnimplementedSCMProviderServer) mustEmbedUnimplementedSCMProviderServer() {}
 func (UnimplementedSCMProviderServer) testEmbeddedByValue()                     {}
@@ -384,6 +404,24 @@ func _SCMProvider_SetCommitStatus_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _SCMProvider_RevokeToken_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RevokeTokenRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SCMProviderServer).RevokeToken(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SCMProvider_RevokeToken_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SCMProviderServer).RevokeToken(ctx, req.(*RevokeTokenRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // SCMProvider_ServiceDesc is the grpc.ServiceDesc for SCMProvider service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -426,6 +464,10 @@ var SCMProvider_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetCommitStatus",
 			Handler:    _SCMProvider_SetCommitStatus_Handler,
+		},
+		{
+			MethodName: "RevokeToken",
+			Handler:    _SCMProvider_RevokeToken_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

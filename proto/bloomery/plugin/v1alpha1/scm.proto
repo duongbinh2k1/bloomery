@@ -17,6 +17,9 @@ service SCMProvider {
   // SetCommitStatus shows a result on a commit (ADR 0060). A plugin built
   // before it answers Unimplemented, which hosts read as not supported.
   rpc SetCommitStatus(SetCommitStatusRequest) returns (Empty);
+  // RevokeToken revokes a token IssueToken returned with an id (ADR 0070).
+  // A plugin built before it never returns an id, so hosts do not call it.
+  rpc RevokeToken(RevokeTokenRequest) returns (Empty);
 }
 
 message SCMInfo {
@@ -42,6 +45,14 @@ message SCMToken {
   // git_user is the user name git sends with the token over HTTPS; empty
   // means oauth2 (ADR 0061).
   string git_user = 3;
+  // id names the token for RevokeToken; empty when there is nothing to
+  // revoke. It is not a secret (ADR 0070).
+  string id = 4;
+}
+
+message RevokeTokenRequest {
+  RepoRef repo = 1;
+  string token_id = 2;
 }
 
 message OpenMergeRequestRequest {

@@ -63,7 +63,7 @@ the pushed commit, which a `wait` node can require.
 |---|---|
 | Short-lived, one-repo token, handed to git without the URL or argv | `plugins/scm-gitlab`: `TestIssueToken` (project access token, `write_repository`, expiry); `runner`: `TestGitTokenAuth` |
 | Push restricted to the run's branch prefix | Note: only where the SCM supports it (`scm.Info.BranchScopedTokens`); GitLab cannot, so protect the default branch. |
-| Revoked when the task finishes | **Gap**: tokens expire (GitLab project tokens: next day) but are not revoked at completion. See below. |
+| Revoked when its lease ends (ADR 0070) | `internal/runnerapi`: `TestCompletedTaskSCMTokenIsRevoked`, `TestExpiredLeaseSCMTokenIsRevoked`, `TestNewLeaseRevokesPreviousSCMToken`, `TestCanceledRunSCMTokenIsRevoked`, `TestSCMTokenHeldByAnotherReplica`, `TestLeaseUpkeepWithoutGateway` *(int)*; `plugins/scm-gitlab`: `TestRevokeToken`; `plugins/scm-github`: `TestAppModeRevokesPushTokens`; `conformance/scm`: `TestRevocableTokenModes`. Note: configured tokens (GitLab `service` mode, a GitHub token, Bitbucket) are the server's own credential and are not revoked; a GitHub App token is revoked only by the server process that minted it. |
 
 ### Runner compromise
 
@@ -143,9 +143,10 @@ the body, so anyone holding it can forge new events. Keep it secret, serve
 
 ## Gaps
 
-1. **SCM tokens are not revoked when the task finishes** (§28 "SCM credential
-   leak"). They expire on their own; GitLab project access tokens have a
-   one-day minimum. Needs `scm.Provider.RevokeToken` (interface change).
+1. *Closed by ADR 0070:* SCM tokens were not revoked when the task
+   finished (§28 "SCM credential leak"). GitLab project access tokens and
+   GitHub App installation tokens are now revoked when their lease ends;
+   configured tokens are not (see the table above).
 2. **Audit checkpoints are not exported to WORM storage** (§20).
 3. **No microVM sandbox provider** ships; container is the strongest
    isolation available.

@@ -65,13 +65,16 @@ type MergeRequest struct {
 	Notes        []string `json:"-"`
 }
 
-// AccessToken is an issued project access token.
+// AccessToken is an issued project access token. A token not revoked
+// authenticates API calls like the server's token.
 type AccessToken struct {
+	ID          int      `json:"id"`
 	Name        string   `json:"name"`
 	Scopes      []string `json:"scopes"`
 	AccessLevel int      `json:"access_level"`
 	ExpiresAt   string   `json:"expires_at"`
 	Token       string   `json:"token"`
+	Revoked     bool     `json:"revoked"`
 }
 
 // Server is a fake GitLab.
@@ -82,6 +85,8 @@ type Server struct {
 	projects map[string]*Project
 	users    map[int64]string // id → username
 	seq      int
+	// FailRevokes makes the next revocations answer 500.
+	FailRevokes int
 }
 
 // New starts a fake GitLab that accepts PRIVATE-TOKEN token.
@@ -142,8 +147,24 @@ func (s *Server) Project(path string) Project {
 	return out
 }
 
+// authenticated reports whether token is the server's token or a project
+// access token that was not revoked.
+func (s *Server) authenticated(token string) bool {
+	if token == s.token {
+		return true
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, p := range s.projects {
+		if slices.ContainsFunc(p.Tokens, func(t AccessToken) bool { return t.Token == token && !t.Revoked }) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
-	if r.Header.Get("PRIVATE-TOKEN") != s.token {
+	if !s.authenticated(r.Header.Get("PRIVATE-TOKEN")) {
 		http.Error(w, `{"message":"401 Unauthorized"}`, http.StatusUnauthorized)
 		return
 	}
@@ -260,9 +281,23 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.seq++
-		in.Token = fmt.Sprintf("glpat-fake-%d", s.seq)
+		in.ID, in.Token, in.Revoked = s.seq, fmt.Sprintf("glpat-fake-%d", s.seq), false
 		p.Tokens = append(p.Tokens, in)
 		writeJSON(w, http.StatusCreated, in)
+	case r.Method == http.MethodDelete && len(parts) == 2 && parts[0] == "access_tokens":
+		if s.FailRevokes > 0 {
+			s.FailRevokes--
+			http.Error(w, `{"message":"500 Internal Server Error"}`, http.StatusInternalServerError)
+			return
+		}
+		id, _ := strconv.Atoi(parts[1])
+		i := slices.IndexFunc(p.Tokens, func(t AccessToken) bool { return t.ID == id && !t.Revoked })
+		if i < 0 { // GitLab answers 404 for a token already revoked too
+			http.Error(w, `{"message":"404 Not Found"}`, http.StatusNotFound)
+			return
+		}
+		p.Tokens[i].Revoked = true
+		w.WriteHeader(http.StatusNoContent)
 	default:
 		http.NotFound(w, r)
 	}

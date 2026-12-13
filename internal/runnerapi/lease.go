@@ -273,13 +273,9 @@ func (s *Service) lease(ctx context.Context, t db.Task) (*Lease, error) {
 		}
 	}
 	if spec.Repo.Provider != "" && s.scm != nil {
-		p, err := s.scm(spec.Repo.Provider)
-		if err != nil {
-			return nil, fmt.Errorf("scm provider %s: %w", spec.Repo.Provider, err)
-		}
-		if l.SCMToken, err = p.IssueToken(ctx, scm.RepoRef{Provider: spec.Repo.Provider, URL: spec.Repo.URL},
-			scm.TokenScope{PushPrefix: spec.Repo.PushRef, TTL: time.Hour}); err != nil {
-			return nil, fmt.Errorf("issue scm token: %w", err)
+		repo := scm.RepoRef{Provider: spec.Repo.Provider, URL: spec.Repo.URL}
+		if l.SCMToken, err = s.issueSCMToken(ctx, t, repo, spec.Repo.PushRef); err != nil {
+			return nil, err
 		}
 	}
 	return l, nil

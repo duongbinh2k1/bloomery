@@ -23,8 +23,9 @@ const (
 )
 
 const (
-	// DefaultSettleInterval is how often the gateway upkeep loop settles
-	// usage and revokes keys of ended leases.
+	// DefaultSettleInterval is how often the lease upkeep loop
+	// (RunLeaseUpkeep) settles usage and revokes the credentials of ended
+	// leases.
 	DefaultSettleInterval = 15 * time.Second
 	// settleGiveUp is how long after its lease ended a key is read; past
 	// it the task keeps what it was charged for the key.

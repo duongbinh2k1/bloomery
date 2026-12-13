@@ -391,6 +391,18 @@ type ScmLinkCode struct {
 	ExpiresAt pgtype.Timestamptz
 }
 
+type ScmToken struct {
+	Provider    string
+	TokenID     string
+	TaskID      pgtype.UUID
+	LeaseID     pgtype.UUID
+	RepoUrl     string
+	IssuedAt    pgtype.Timestamptz
+	ExpiresAt   pgtype.Timestamptz
+	AttemptedAt pgtype.Timestamptz
+	RevokedAt   pgtype.Timestamptz
+}
+
 type ServerKey struct {
 	KeyID     string
 	PublicKey []byte
