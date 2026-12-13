@@ -8,6 +8,25 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Skill sources (ADR 0076): a Skill may name `spec.source` (`git: {url,
+  commit, path}` with a full commit id, or `oci: registry/repo:tag`), and
+  the server fetches it when the Skill is applied, refuses a bundle whose
+  digest is not `spec.digest`, and records where it came from; admission
+  accepts a source only if the server fetched that digest from it.
+  server.yaml `skills.sources` lists the allowed hosts and binds
+  credentials (secret names) to them. The snapshot, the JobSpec, the task
+  attestation, `bloomery skill list` and the AI inventory (new `source`
+  column, last in the CSV) show the source. See
+  [publishing from git or a registry](docs/en/guide/skills.md#publishing-from-git-or-a-registry).
+- stdio MCP servers as images (ADR 0076): a stdio McpServer may name an
+  `image` pinned by digest, with `env` and its own `egress`; the review
+  covers image, command, env and egress, and `toolPins` apply. The runner
+  starts it as a hardened helper container next to the sandbox (docker
+  sandbox; new optional `sandbox.StdioAttacher`), with credentials from
+  runner.yaml `mcpServers.<name>.envFromSecrets`, and the agent reaches it
+  through the MCP gateway. Sandboxes that cannot run helpers fail the task
+  as `unsupported`. `bloomery mcp pin --image <ref> [-- args]` prints its
+  pins; the attestation and AI inventory name the image.
 - `codex` and `opencode` harnesses (ADR 0074), checked against Codex
   0.177.4 and OpenCode 1.19.6: `allowedTools` enforced (a PreToolUse hook
   in Codex, `permission` rules with Bash command patterns in OpenCode) or

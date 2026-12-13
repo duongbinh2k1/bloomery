@@ -252,6 +252,13 @@ func (s *Service) record(ctx context.Context, q *db.Queries, row db.Resource, ac
 	return outbox.Enqueue(ctx, q, outbox.Event{Type: eventType, Subject: ref, Data: data, Time: now})
 }
 
+// AuthorizeApply checks that actor may apply obj, for work the API does
+// before Apply (fetching a Skill's source, ADR 0076); Apply checks again.
+func (s *Service) AuthorizeApply(ctx context.Context, actor string, obj api.Object) error {
+	return s.authorize(ctx, actor, authz.ActionResourceApply, obj.Ref(),
+		authz.Target{Kind: obj.Kind, Scope: obj.Metadata.Scope, Name: obj.Metadata.Name})
+}
+
 func (s *Service) authorize(ctx context.Context, actor string, action authz.Action, ref string, target authz.Target) error {
 	d, err := s.authz.Authorize(ctx, authz.Subject{ID: actor}, action, target)
 	if err != nil {

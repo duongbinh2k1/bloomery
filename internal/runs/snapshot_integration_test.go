@@ -264,8 +264,8 @@ func TestStartRunFreezesMcpServers(t *testing.T) {
 	pin := strings.Repeat("a", 64)
 	for doc, want := range map[string]string{
 		`{"kind":"McpServer","metadata":{"name":"bad","scope":"org"},"spec":{"transport":"http","url":"file:///x"}}`:                               "needs an http(s) URL",
-		`{"kind":"McpServer","metadata":{"name":"bad","scope":"org"},"spec":{"transport":"stdio","url":"https://x"}}`:                              "needs a command and no URL",
-		`{"kind":"McpServer","metadata":{"name":"bad","scope":"org"},"spec":{"transport":"stdio","command":["x"],"toolPins":{"a":"` + pin + `"}}}`: "only fronts http servers",
+		`{"kind":"McpServer","metadata":{"name":"bad","scope":"org"},"spec":{"transport":"stdio","url":"https://x"}}`:                              "a stdio MCP server has no URL",
+		`{"kind":"McpServer","metadata":{"name":"bad","scope":"org"},"spec":{"transport":"stdio","command":["x"],"toolPins":{"a":"` + pin + `"}}}`: "fronts http and image servers",
 		`{"kind":"McpServer","metadata":{"name":"bad","scope":"org"},"spec":{"transport":"http","url":"https://x","toolPins":{"a":"nope"}}}`:       "64 lowercase hex digits",
 	} {
 		var m map[string]any

@@ -2035,7 +2035,10 @@ type SkillReview struct {
 	SizeBytes int64                  `protobuf:"varint,17,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
 	// The caller may approve the current bundle now (owner, separation of
 	// duties); ApproveSkill checks again.
-	CanApprove    bool `protobuf:"varint,18,opt,name=can_approve,json=canApprove,proto3" json:"can_approve,omitempty"`
+	CanApprove bool `protobuf:"varint,18,opt,name=can_approve,json=canApprove,proto3" json:"can_approve,omitempty"`
+	// Where the server fetches the bundle from (spec.source, canonical form);
+	// empty for a pushed bundle (ADR 0076).
+	Source        string `protobuf:"bytes,19,opt,name=source,proto3" json:"source,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2194,6 +2197,13 @@ func (x *SkillReview) GetCanApprove() bool {
 		return x.CanApprove
 	}
 	return false
+}
+
+func (x *SkillReview) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
 }
 
 type ApproveMcpServerRequest struct {
@@ -2797,7 +2807,7 @@ const file_bloomery_v1_resource_proto_rawDesc = "" +
 	"\x11ListSkillsRequest\x12\x14\n" +
 	"\x05scope\x18\x01 \x01(\tR\x05scope\"F\n" +
 	"\x12ListSkillsResponse\x120\n" +
-	"\x06skills\x18\x01 \x03(\v2\x18.bloomery.v1.SkillReviewR\x06skills\"\xb0\x04\n" +
+	"\x06skills\x18\x01 \x03(\v2\x18.bloomery.v1.SkillReviewR\x06skills\"\xc8\x04\n" +
 	"\vSkillReview\x12\x14\n" +
 	"\x05scope\x18\x01 \x01(\tR\x05scope\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
@@ -2823,7 +2833,8 @@ const file_bloomery_v1_resource_proto_rawDesc = "" +
 	"\n" +
 	"size_bytes\x18\x11 \x01(\x03R\tsizeBytes\x12\x1f\n" +
 	"\vcan_approve\x18\x12 \x01(\bR\n" +
-	"canApprove\"C\n" +
+	"canApprove\x12\x16\n" +
+	"\x06source\x18\x13 \x01(\tR\x06source\"C\n" +
 	"\x17ApproveMcpServerRequest\x12\x14\n" +
 	"\x05scope\x18\x01 \x01(\tR\x05scope\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"P\n" +

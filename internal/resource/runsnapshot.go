@@ -216,7 +216,11 @@ func (l *loader) skill(ctx context.Context, project, ref, name string) (api.Froz
 	if spec.Deprecated != "" {
 		warn = fmt.Sprintf("skill %q is deprecated: %s", name, spec.Deprecated)
 	}
-	return api.FrozenSkill{Digest: spec.Digest, RiskTier: int(b.RiskTier)}, warn, nil
+	fs := api.FrozenSkill{Digest: spec.Digest, RiskTier: int(b.RiskTier)}
+	if spec.Source != nil {
+		fs.Source = spec.Source.String()
+	}
+	return fs, warn, nil
 }
 
 // findSkill returns the nearest visible Skill named name, else the one

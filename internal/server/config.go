@@ -18,6 +18,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/retention"
 	"github.com/duongbinh2k1/bloomery/internal/scim"
 	"github.com/duongbinh2k1/bloomery/internal/secrets"
+	"github.com/duongbinh2k1/bloomery/internal/skills"
 	"github.com/duongbinh2k1/bloomery/pkg/telemetry"
 )
 
@@ -54,6 +55,9 @@ type Config struct {
 	// Knowledge configures where KnowledgeSource documents come from
 	// (ADR 0026).
 	Knowledge KnowledgeConfig `yaml:"knowledge"`
+	// Skills configures where the server may fetch Skill bundles from
+	// (ADR 0076).
+	Skills SkillsConfig `yaml:"skills"`
 	// ArtifactStore holds task artifacts. Unset means the fs plugin under
 	// ./.bloomery/artifacts.
 	ArtifactStore PluginConfig `yaml:"artifactStore"`
@@ -144,6 +148,13 @@ func (c RetentionConfig) validate() error {
 		}
 	}
 	return nil
+}
+
+// SkillsConfig is server.yaml skills (ADR 0076).
+type SkillsConfig struct {
+	// Sources bounds the git and OCI sources Skills may name; empty
+	// allowedHosts turns fetching off.
+	Sources skills.SourcesConfig `yaml:"sources"`
 }
 
 // KnowledgeConfig holds the knowledge connectors a KnowledgeSource may
@@ -264,6 +275,9 @@ func ResolveConfig(path string, getenv func(string) string, flags Overrides) (Co
 		cfg.PublicURL = strings.TrimSuffix(cfg.PublicURL, "/")
 	}
 	if err := cfg.Retention.validate(); err != nil {
+		return Config{}, err
+	}
+	if err := cfg.Skills.Sources.Validate(); err != nil {
 		return Config{}, err
 	}
 	if cfg.Database.URL == "" {

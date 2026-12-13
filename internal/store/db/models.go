@@ -446,6 +446,14 @@ type SkillBundle struct {
 	PushedAt  pgtype.Timestamptz
 }
 
+type SkillBundleSource struct {
+	Digest    string
+	Source    string
+	Resolved  string
+	FetchedBy string
+	FetchedAt pgtype.Timestamptz
+}
+
 type Task struct {
 	ID             pgtype.UUID
 	NodeID         pgtype.UUID

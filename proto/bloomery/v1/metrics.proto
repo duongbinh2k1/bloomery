@@ -87,6 +87,10 @@ message InventoryItem {
   google.protobuf.Timestamp first_used = 8;
   google.protobuf.Timestamp last_used = 9;
   repeated InventoryApproval approvals = 10;
+  // Where a Skill bundle was fetched from (git+<url>@<commit>//<path> or
+  // oci://<ref>), or an MCP server's image or URL; empty when not attested
+  // (ADR 0076).
+  string source = 11;
 }
 
 message InventoryApproval {

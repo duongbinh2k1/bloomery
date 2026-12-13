@@ -32,10 +32,11 @@ import (
 // ResourceHandler implements bloomery.v1.ResourceService and the audit part
 // of AdminService (see AdminHandler).
 type ResourceHandler struct {
-	svc    *resource.Service
-	skills *skills.Store
-	rules  *checkrules.Store
-	log    *slog.Logger
+	svc     *resource.Service
+	skills  *skills.Store
+	sources *skills.Fetcher
+	rules   *checkrules.Store
+	log     *slog.Logger
 }
 
 var _ bloomeryv1connect.ResourceServiceHandler = (*ResourceHandler)(nil)
@@ -182,7 +183,7 @@ func skillReviewProto(r resource.SkillReview) *bloomeryv1.SkillReview {
 	p := &bloomeryv1.SkillReview{Scope: r.Scope, Name: r.Name, Digest: r.Digest, Version: r.Version,
 		RiskTier: int32(r.RiskTier), State: r.State, Author: r.Author, ApprovedBy: r.ApprovedBy, //nolint:gosec // -1..2
 		Deprecated: r.Deprecated, Sunset: r.Sunset, Description: r.Description, Owners: r.Owners,
-		PushedBy: r.PushedBy, Files: int32(r.Files), SizeBytes: r.SizeBytes, CanApprove: r.CanApprove} //nolint:gosec // ≤ skill.MaxFiles
+		PushedBy: r.PushedBy, Source: r.Origin, Files: int32(r.Files), SizeBytes: r.SizeBytes, CanApprove: r.CanApprove} //nolint:gosec // ≤ skill.MaxFiles
 	if !r.ApprovedAt.IsZero() {
 		p.ApprovedAt = timestamppb.New(r.ApprovedAt)
 	}
@@ -241,6 +242,9 @@ func (h *ResourceHandler) Apply(ctx context.Context, req *connect.Request[bloome
 	obj, err := fromProto(req.Msg.GetResource())
 	if err != nil {
 		return nil, invalidArgument("resource", err.Error())
+	}
+	if err := h.fetchSkillSource(ctx, obj); err != nil {
+		return nil, err
 	}
 	res, err := h.svc.Apply(ctx, actor(ctx), obj, req.Msg.GetDryRun())
 	if err != nil {

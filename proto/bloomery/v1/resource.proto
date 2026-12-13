@@ -338,6 +338,9 @@ message SkillReview {
   // The caller may approve the current bundle now (owner, separation of
   // duties); ApproveSkill checks again.
   bool can_approve = 18;
+  // Where the server fetches the bundle from (spec.source, canonical form);
+  // empty for a pushed bundle (ADR 0076).
+  string source = 19;
 }
 
 message ApproveMcpServerRequest {

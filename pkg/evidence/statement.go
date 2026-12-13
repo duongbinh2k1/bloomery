@@ -160,6 +160,9 @@ type Changes struct {
 type SkillRef struct {
 	Name   string `json:"name"`
 	Digest string `json:"digest"`
+	// Source is where the server fetched the bundle from (git+<url>@<commit>//<path>
+	// or oci://<ref>), empty for a pushed bundle (ADR 0076).
+	Source string `json:"source,omitempty"`
 }
 
 // McpServerRef names an MCP server by the digest of its spec
@@ -167,6 +170,9 @@ type SkillRef struct {
 type McpServerRef struct {
 	Name   string `json:"name"`
 	Digest string `json:"digest"`
+	// Source is the pinned image of an image server or the URL of an http
+	// server (ADR 0076).
+	Source string `json:"source,omitempty"`
 }
 
 // KnowledgeRef is a document of a knowledge source at the version read.

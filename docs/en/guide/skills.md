@@ -73,6 +73,54 @@ spec:
   mcpServers: [jira]
 ```
 
+### Publishing from git or a registry
+
+Instead of pushing from your machine, a Skill can name where its bundle
+lives, and the server fetches it when the Skill is applied
+([ADR 0076](../../adr/0076-skill-sources-and-mcp-images.md)):
+
+```yaml
+apiVersion: bloomery.dev/v1alpha1
+kind: Skill
+metadata: {name: api-standard, scope: unit/payments}
+spec:
+  source:
+    git: {url: https://git.example.com/skills.git, commit: 3f0c9a7…(40 hex), path: skills/api-standard}
+    # or: oci: registry.example.com/skills/api-standard:1.4.0
+  digest: sha256:…
+  owners: [alice]
+```
+
+- A git source names a full commit id. Branches and tags are refused,
+  because they move.
+- Apply without `digest` first. The server answers with the digest the
+  source resolves to. Read the bundle, then paste the digest in. If the
+  source later resolves to other bytes (a moved tag), the apply is refused.
+  A digest that was already fetched is never fetched again, so a run always
+  gets the bytes that were reviewed.
+- An OCI artifact has one layer: a tar of the skill directory, of media
+  type `application/vnd.bloomery.skill.v1.tar` (or `+gzip`). The generic
+  OCI layer types are accepted too, for example
+  `oras push registry.example.com/skills/api-standard:1.4.0 skill.tar:application/vnd.bloomery.skill.v1.tar`.
+- The fetched bundle goes through the same checks as a push: secret scan,
+  risk tier, and review. Whoever applied the Skill counts as its pusher,
+  so someone else approves it.
+- Fetching is off until an operator lists hosts in server.yaml. Credentials
+  for private repositories and registries are secret names bound to a host
+  there, never in the Skill:
+
+  ```yaml
+  skills:
+    sources:
+      allowedHosts: [git.example.com, registry.example.com]
+      credentials:
+        registry.example.com: {usernameEnv: SKILLS_REGISTRY_USER, passwordEnv: SKILLS_REGISTRY_TOKEN}
+  ```
+
+  Only the server needs to reach these hosts. Runners still get bundles
+  from the server by digest. `bloomery skill list` and the AI inventory
+  (`bloomery report inventory`) show where each bundle came from.
+
 ### Sharing and lifecycle
 
 - `sharedWith: [unit/platform, project/shop]` lets other units or projects
@@ -115,7 +163,7 @@ spec:
   use an McpServer only once its current spec is approved: by an owner (a
   user, `unit:<path>` or `project:<name>`), or with none listed by an admin
   of its scope, and never by whoever wrote the change. A new URL, command or
-  set of pins needs a new review; editing `owners` or `description` does
+  set of pins (or, for an image server, a new image, env or egress) needs a new review; editing `owners` or `description` does
   not. Approve with `bloomery mcp approve jira --scope unit/payments` or in
   the **Inbox**; `bloomery mcp list` shows each server's state.
 
@@ -131,15 +179,21 @@ spec:
   records it as its own audit entry (`mcp.pin_mismatch`) and event
   (`dev.bloomery.mcp.pin_mismatch`), so a webhook can alert whoever owns
   the server.
-- **stdio servers** run inside the sandbox, with no credentials and no
-  network.
+- **stdio servers** given as a `command` run inside the sandbox, with no
+  credentials and no network.
+- **stdio servers as images** ([ADR 0076](../../adr/0076-skill-sources-and-mcp-images.md))
+  run next to the sandbox, never inside it. The runner starts the image,
+  pinned by digest, as a helper container: read-only, no capabilities, no
+  mounts, and no network unless the McpServer lists `egress` (`host:port`).
+  The agent reaches it through the same gateway, so tool pins and the
+  per-tool counts apply. Plain settings go in `env`; credentials come from
+  `runner.yaml` `mcpServers.<name>.envFromSecrets` and reach the helper
+  only. A review covers the image digest, `command`, `env` and `egress`.
+  Pin its tools with `bloomery mcp pin --image <ref> -- <args>`. A runner
+  whose sandbox cannot run helpers (only the docker sandbox can) fails the
+  task as `unsupported` and never drops the server.
 - `mcp.allowedServers` in policy limits which servers a project may use.
 - The attestation counts calls and errors per server and tool.
 
 Setting up the gateway on a runner is covered in the
 [operations guide](operations.md#mcp-servers).
-
-## Not yet
-
-- Pulling bundles from OCI registries or Git.
-- stdio MCP servers as pinned images.

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -34,4 +35,22 @@ func TestMCPPin(t *testing.T) {
 
 	cmd.SetArgs([]string{"pin", srv.URL, "--header-env", "Authorization=TEST_MCP_UNSET"})
 	require.ErrorContains(t, cmd.ExecuteContext(t.Context()), "$TEST_MCP_UNSET is not set")
+}
+
+// ADR 0076: --image takes only a digest-pinned image; --env-from is
+// checked before docker runs.
+func TestMCPPinImageFlags(t *testing.T) {
+	for name, tc := range map[string]struct {
+		args []string
+		want string
+	}{
+		"unpinned image":       {[]string{"pin", "--image", "ghcr.io/acme/mcp:latest"}, "pinned by digest"},
+		"env-from needs image": {[]string{"pin", "https://x.example/mcp", "--env-from", "A=B"}, "needs --image"},
+		"env-from unset":       {[]string{"pin", "--image", "r.example/m@sha256:" + strings.Repeat("a", 64), "--env-from", "A=TEST_MCP_UNSET_X"}, "is not set"},
+	} {
+		cmd := newMCPCmd()
+		cmd.SetOut(&bytes.Buffer{})
+		cmd.SetArgs(tc.args)
+		require.ErrorContains(t, cmd.ExecuteContext(t.Context()), tc.want, name)
+	}
 }

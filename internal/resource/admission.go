@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/Masterminds/semver/v3"
@@ -471,12 +472,27 @@ func (a *admitter) mcpServer() error {
 		if len(spec.Command) > 0 {
 			return reject(ref, ReasonInvalid, "spec.command", "an http MCP server has no command")
 		}
+		if spec.Image != "" || len(spec.Env) > 0 || len(spec.Egress) > 0 {
+			return reject(ref, ReasonInvalid, "spec.image", "image, env and egress are for stdio servers run as images")
+		}
 	case "stdio":
-		if len(spec.Command) == 0 || spec.URL != "" {
-			return reject(ref, ReasonInvalid, "spec.command", "a stdio MCP server needs a command and no URL")
+		if spec.URL != "" {
+			return reject(ref, ReasonInvalid, "spec.url", "a stdio MCP server has no URL")
+		}
+		if spec.Image != "" {
+			if err := checkMcpImage(ref, spec); err != nil {
+				return err
+			}
+			break
+		}
+		if len(spec.Command) == 0 {
+			return reject(ref, ReasonInvalid, "spec.command", "a stdio MCP server needs a command, or an image")
+		}
+		if len(spec.Env) > 0 || len(spec.Egress) > 0 {
+			return reject(ref, ReasonInvalid, "spec.env", "env and egress are for stdio servers run as images; a command runs in the sandbox")
 		}
 		if len(spec.ToolPins) > 0 {
-			return reject(ref, ReasonInvalid, "spec.toolPins", "tool pins are checked by the runner's gateway, which only fronts http servers")
+			return reject(ref, ReasonInvalid, "spec.toolPins", "tool pins are checked by the runner's gateway, which fronts http and image servers, not commands in the sandbox")
 		}
 	}
 	for name, pin := range spec.ToolPins {
@@ -485,6 +501,36 @@ func (a *admitter) mcpServer() error {
 		}
 	}
 	return a.checkOwners(spec.Owners)
+}
+
+var (
+	// mcpImageRe: a repository, an optional tag, and a required sha256
+	// digest, so what runs is what was reviewed (ADR 0076).
+	mcpImageRe  = regexp.MustCompile(`^[a-z0-9][a-z0-9._:/-]*[a-z0-9](:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?@sha256:[a-f0-9]{64}$`)
+	envNameRe   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	hostPortRe  = regexp.MustCompile(`^[A-Za-z0-9.-]+:[0-9]{1,5}$`)
+	mcpEnvLimit = 64
+)
+
+// checkMcpImage validates a stdio server run as an image.
+func checkMcpImage(ref string, spec api.McpServerSpec) error {
+	if !mcpImageRe.MatchString(spec.Image) {
+		return reject(ref, ReasonInvalid, "spec.image", "image %q must be pinned by digest: <repo>[:tag]@sha256:<64 hex>", spec.Image)
+	}
+	if len(spec.Env) > mcpEnvLimit {
+		return reject(ref, ReasonInvalid, "spec.env", "at most %d variables", mcpEnvLimit)
+	}
+	for k, v := range spec.Env {
+		if !envNameRe.MatchString(k) || strings.ContainsAny(v, "\n\r\x00") {
+			return reject(ref, ReasonInvalid, "spec.env", "variable %q: a name of letters, digits and _, and a one-line value", k)
+		}
+	}
+	for _, e := range spec.Egress {
+		if !hostPortRe.MatchString(e) {
+			return reject(ref, ReasonInvalid, "spec.egress", "%q must be host:port", e)
+		}
+	}
+	return nil
 }
 
 // checkSchedules validates a project's schedules (ADR 0036). The workflow

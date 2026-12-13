@@ -101,7 +101,7 @@ func (h *MetricsHandler) AIInventory(ctx context.Context, req *connect.Request[b
 	out := &bloomeryv1.AIInventoryResponse{Items: make([]*bloomeryv1.InventoryItem, 0, len(items))}
 	for _, it := range items {
 		pi := &bloomeryv1.InventoryItem{Project: it.Project, Kind: it.Kind, Name: it.Name, Version: it.Version,
-			Providers: it.Providers, Tasks: it.Tasks, Runs: it.Runs,
+			Providers: it.Providers, Source: it.Source, Tasks: it.Tasks, Runs: it.Runs,
 			FirstUsed: timestamppb.New(it.FirstUsed), LastUsed: timestamppb.New(it.LastUsed)}
 		for _, a := range it.Approvals {
 			pi.Approvals = append(pi.Approvals, &bloomeryv1.InventoryApproval{Scope: a.Scope, ApprovedBy: a.By,

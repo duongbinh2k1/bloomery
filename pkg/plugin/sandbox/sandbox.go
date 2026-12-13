@@ -139,6 +139,34 @@ type Attacher interface {
 	Detach(ctx context.Context, name string) error
 }
 
+// StdioService is a helper container whose stdin and stdout the caller
+// holds, such as a stdio MCP server the runner's gateway fronts (ADR
+// 0076). It has no mounts and no files by design: a helper never sees a
+// host path. It is not on the sandbox's network: the sandbox cannot reach
+// it except through the caller.
+type StdioService struct {
+	// Name is unique among a sandbox's helpers.
+	Name string
+	// Image is pinned by digest (<repo>[:tag]@sha256:<hex>).
+	Image string
+	// Command replaces the image's default arguments; empty keeps them.
+	Command []string
+	// Env may hold credentials; providers must not put it on a command
+	// line or in logs.
+	Env map[string]string
+	// Egress is the helper's own allowlist; empty: no network.
+	Egress EgressPolicy
+}
+
+// StdioAttacher is implemented by sandboxes that can run StdioServices
+// next to them. A provider without it cannot serve MCP servers run as
+// images; the runner fails such tasks as unsupported.
+type StdioAttacher interface {
+	// AttachStdio starts svc and returns its stdin (Write) and stdout
+	// (Read). Close stops it; Destroy of the sandbox stops it too.
+	AttachStdio(ctx context.Context, svc StdioService) (io.ReadWriteCloser, error)
+}
+
 // EgressPolicy is a host:port allowlist. Empty blocks everything.
 type EgressPolicy struct {
 	Allow []string `json:"allow,omitempty"`

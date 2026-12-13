@@ -70,6 +70,8 @@ type serveConfig struct {
 	TrackerPoll time.Duration
 	// Knowledge configures knowledge connectors (ADR 0026).
 	Knowledge server.KnowledgeConfig
+	// SkillSources bounds the git and OCI sources of Skills (ADR 0076).
+	SkillSources skills.SourcesConfig
 	// KnowledgePoll overrides how often due sources are looked for (tests).
 	KnowledgePoll time.Duration
 	// Signer signs attestations; zero means the file signer at
@@ -146,6 +148,12 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 		return err
 	}
 	skillStore := skills.NewStore(arts)
+	var skillFetcher *skills.Fetcher
+	if cfg.SkillSources.Enabled() {
+		if skillFetcher, err = skills.NewFetcher(cfg.SkillSources, host); err != nil {
+			return err
+		}
+	}
 	ruleStore := checkrules.NewStore(arts)
 	connectors, err := server.NewKnowledgeConnectors(ctx, host, cfg.Knowledge.Connectors)
 	if err != nil {
@@ -252,7 +260,7 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	if len(cfg.Chat) > 0 {
 		chatDeps = runs.ChatResolver(chatFor)
 	}
-	srv, err := server.Listen(ctx, cfg.Listen, server.Deps{DB: st, Version: version, Log: log, Resources: svc, Skills: skillStore, CheckRules: ruleStore,
+	srv, err := server.Listen(ctx, cfg.Listen, server.Deps{DB: st, Version: version, Log: log, Resources: svc, Skills: skillStore, SkillSources: skillFetcher, CheckRules: ruleStore,
 		Auth: auth, AuthWeb: authWeb, SCIM: scimHandler, Authorizer: az, Metrics: metrics.New(st, az), UI: webui.Handler(),
 		Runs: runSvc, Runners: runners,
 		Deliveries: deliveries.New(st, az), SCM: runs.SCMResolver(scmFor), Chat: chatDeps, Trackers: trackerDeps, Identity: ids, Knowledge: knowSvc})

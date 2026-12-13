@@ -534,11 +534,15 @@ type RunsOn struct {
 type SkillSpec struct {
 	// Digest names the bundle pushed with `bloomery skill push` (ADR 0025).
 	Digest string `json:"digest,omitempty" jsonschema:"pattern=^sha256:[a-f0-9]{64}$"`
-	// Ref is where the bundle comes from (oci:// or git); informational
-	// until the server can fetch it.
-	Ref         string `json:"ref,omitempty" jsonschema:"description=oci:// or git reference"`
-	Version     string `json:"version,omitempty"`
-	Description string `json:"description,omitempty" jsonschema:"maxLength=1024"`
+	// Ref is a free-form note on where the bundle comes from; Source is
+	// what the server fetches (ADR 0076).
+	Ref string `json:"ref,omitempty" jsonschema:"description=informational; use source to have the server fetch the bundle"`
+	// Source is a git commit or OCI artifact the server fetches the bundle
+	// from when the Skill is applied; Digest is then required and must
+	// match what it fetched (ADR 0076).
+	Source      *SkillSource `json:"source,omitempty"`
+	Version     string       `json:"version,omitempty"`
+	Description string       `json:"description,omitempty" jsonschema:"maxLength=1024"`
 	// Owners may approve the skill's bundles (not the bundle's author). Empty:
 	// anyone who may apply resources at the skill's scope.
 	Owners []string `json:"owners,omitempty"`
@@ -551,10 +555,33 @@ type SkillSpec struct {
 	Sunset string `json:"sunset,omitempty" jsonschema:"pattern=^[0-9]{4}-[0-9]{2}-[0-9]{2}$"`
 }
 
+// SkillSource is where the server fetches a skill bundle from (ADR 0076):
+// exactly one of Git and OCI.
+type SkillSource struct {
+	Git *GitSource `json:"git,omitempty"`
+	// OCI is an artifact reference, registry/repo:tag or
+	// registry/repo@sha256:<hex>, without a scheme.
+	OCI string `json:"oci,omitempty" jsonschema:"maxLength=512"`
+}
+
+// GitSource is a directory of a repository at one commit.
+type GitSource struct {
+	// URL is an https:// repository URL (http:// only for loopback hosts).
+	URL string `json:"url" jsonschema:"required,maxLength=512"`
+	// Commit is a full commit id; branches and tags move, so they are not
+	// accepted.
+	Commit string `json:"commit" jsonschema:"required,pattern=^([a-f0-9]{40}|[a-f0-9]{64})$"`
+	// Path is the skill's directory in the repository; empty is the root.
+	Path string `json:"path,omitempty" jsonschema:"maxLength=512"`
+}
+
 // FrozenSkill is a skill as a run snapshot freezes it (ADR 0025).
 type FrozenSkill struct {
 	Digest   string `json:"digest"`
 	RiskTier int    `json:"riskTier"`
+	// Source is SkillSource.String() of the Skill, empty for a pushed
+	// bundle (ADR 0076).
+	Source string `json:"source,omitempty"`
 }
 
 // McpServerSpec declares an allowed MCP server.
@@ -562,10 +589,21 @@ type McpServerSpec struct {
 	Transport string   `json:"transport" jsonschema:"required,enum=stdio,enum=http"`
 	URL       string   `json:"url,omitempty"`
 	Command   []string `json:"command,omitempty"`
+	// Image runs a stdio server as a helper container next to the sandbox,
+	// pinned by digest (<repo>[:tag]@sha256:<hex>); Command then replaces
+	// the image's default arguments. The agent reaches it through the
+	// runner's MCP gateway (ADR 0076).
+	Image string `json:"image,omitempty" jsonschema:"maxLength=512"`
+	// Env are plain, reviewed variables of an image server. Credentials
+	// come from runner.yaml mcpServers.<name>.envFromSecrets, never here.
+	Env map[string]string `json:"env,omitempty"`
+	// Egress is an image server's own host:port allowlist; empty: no
+	// network.
+	Egress []string `json:"egress,omitempty" jsonschema:"uniqueItems=true"`
 	// ToolPins are the reviewed tools: name → hex sha256 of the JCS form of
 	// name, description and input schema (`bloomery mcp pin`). When set, the
 	// runner's MCP gateway refuses other tools and fails the task if the
-	// server's tools change (ADR 0025). http servers only.
+	// server's tools change (ADR 0025). http and image servers only.
 	ToolPins    map[string]string `json:"toolPins,omitempty"`
 	Description string            `json:"description,omitempty" jsonschema:"maxLength=1024"`
 	// Owners may approve the server's spec (not its author). Empty: anyone

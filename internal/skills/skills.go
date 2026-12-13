@@ -67,7 +67,7 @@ func (s *Store) Admit(ctx context.Context, obj api.Object) error {
 		return err
 	}
 	if spec.Digest == "" {
-		return errors.New("skill: spec.digest is required; push the bundle with `bloomery skill push` (fetching spec.ref is not supported yet)")
+		return errors.New("skill: spec.digest is required; push the bundle with `bloomery skill push`, or name spec.source and the digest it resolves to (ADR 0076)")
 	}
 	if spec.Sunset != "" {
 		if _, err := time.Parse(time.DateOnly, spec.Sunset); err != nil {

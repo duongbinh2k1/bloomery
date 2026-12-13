@@ -41,6 +41,9 @@ type Deps struct {
 	Resources *resource.Service
 	// Skills stores skill bundles (PushSkillBundle); nil disables pushing.
 	Skills *skills.Store
+	// SkillSources fetches the git and OCI sources Skills name (ADR 0076);
+	// nil refuses Skills with a source.
+	SkillSources *skills.Fetcher
 	// CheckRules stores pack check rules (PushCheckRules); nil disables
 	// pushing.
 	CheckRules *checkrules.Store
@@ -98,7 +101,7 @@ func Listen(ctx context.Context, listen string, deps Deps) (*Server, error) {
 	mux := http.NewServeMux()
 	mux.Handle(bloomeryv1connect.NewHealthServiceHandler(api.NewHealthHandler(deps.DB, deps.Version, deps.Log)))
 	if deps.Resources != nil {
-		rh := api.NewResourceHandler(deps.Resources, deps.Log).WithSkills(deps.Skills).WithCheckRules(deps.CheckRules)
+		rh := api.NewResourceHandler(deps.Resources, deps.Log).WithSkills(deps.Skills).WithSkillSources(deps.SkillSources).WithCheckRules(deps.CheckRules)
 		mux.Handle(bloomeryv1connect.NewResourceServiceHandler(rh))
 		mux.Handle(bloomeryv1connect.NewAdminServiceHandler(api.NewAdminHandler(rh, deps.Runners, deps.Deliveries)))
 	}

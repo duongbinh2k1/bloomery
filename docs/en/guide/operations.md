@@ -693,7 +693,7 @@ The server logs what it deleted at info level.
 
 Settings name secrets rather than hold them: `tokenEnv: GITHUB_TOKEN`,
 `secretEnv`, `masterKeyEnv`, `clientSecretEnv`, a runner's
-`providerKey.env`, MCP `headersFromEnv`, and the `env:` list of an
+`providerKey.env`, MCP `headersFromEnv` and `envFromSecrets`, and the `env:` list of an
 out-of-process plugin. By default each name is an environment variable. A
 `secrets:` block in server.yaml or runner.yaml maps names to a store
 instead (ADR 0038); names it does not list still come from the
@@ -1010,7 +1010,14 @@ the sandbox, with no credentials and no egress.
    mcpGateway: {listen: 0.0.0.0:7790, advertise: host.docker.internal:7790}
    mcpServers:
      jira: {headersFromEnv: {Authorization: JIRA_AUTH}}
+     github: {envFromSecrets: {GITHUB_TOKEN: GH_MCP_TOKEN}}   # stdio server run as an image
    ```
+
+   A stdio McpServer with an `image` runs as a helper container next to
+   the sandbox (ADR 0076); only the docker sandbox can run one, other
+   providers fail such tasks as `unsupported`. `envFromSecrets` gives the
+   helper its credentials; they never reach the sandbox, and its own
+   `egress` goes through the runner's egress proxy like a sandbox's.
 
 The task attestation lists the servers the agent was given, by spec
 digest, and its calls per server and tool.

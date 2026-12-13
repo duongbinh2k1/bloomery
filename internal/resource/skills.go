@@ -50,10 +50,13 @@ type SkillReview struct {
 	// From the Skill and its bundle, for reviewers.
 	Description string
 	Owners      []string
-	PushedBy    string
-	PushedAt    time.Time
-	Files       int
-	SizeBytes   int64
+	// Origin is spec.source in canonical form, empty for a pushed bundle
+	// (ADR 0076).
+	Origin    string
+	PushedBy  string
+	PushedAt  time.Time
+	Files     int
+	SizeBytes int64
 	// CanApprove: the caller may approve the current bundle now.
 	CanApprove bool
 }
@@ -61,18 +64,66 @@ type SkillReview struct {
 // RecordSkillBundle stores what the server derived from a pushed bundle,
 // once per digest, and returns its risk tier.
 func (s *Service) RecordSkillBundle(ctx context.Context, actor string, b skill.Bundle) (int, error) {
+	return s.recordSkillBundle(ctx, actor, b, "", "")
+}
+
+// RecordFetchedSkillBundle is RecordSkillBundle for a bundle the server
+// fetched from source (SkillSource.String(); resolved is the commit or
+// manifest digest), and records that source so admission accepts Skills
+// naming it (ADR 0076). The fetching user is the pusher of a new bundle.
+func (s *Service) RecordFetchedSkillBundle(ctx context.Context, actor string, b skill.Bundle, source, resolved string) (int, error) {
+	if source == "" {
+		return 0, errors.New("record fetched skill bundle: no source")
+	}
+	return s.recordSkillBundle(ctx, actor, b, source, resolved)
+}
+
+// HasSkillBundleSource reports whether the bundle with digest was fetched
+// by this server from source.
+func (s *Service) HasSkillBundleSource(ctx context.Context, digest, source string) (bool, error) {
+	var found bool
+	err := s.store.InTx(ctx, func(q *db.Queries) error {
+		_, err := q.GetSkillBundleSource(ctx, db.GetSkillBundleSourceParams{Digest: digest, Source: source})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		found = err == nil
+		return err
+	})
+	if err != nil {
+		return false, fmt.Errorf("load skill bundle source: %w", err)
+	}
+	return found, nil
+}
+
+func (s *Service) recordSkillBundle(ctx context.Context, actor string, b skill.Bundle, source, resolved string) (int, error) {
 	tier := skill.RiskTier(b)
 	now := s.now().UTC().Truncate(time.Microsecond)
+	ts := pgtype.Timestamptz{Time: now, Valid: true}
 	err := s.store.InTx(ctx, func(q *db.Queries) error {
 		n, err := q.InsertSkillBundle(ctx, db.InsertSkillBundleParams{
 			Digest: b.Digest, Name: b.Manifest.Name, RiskTier: int32(tier), //nolint:gosec // 0..2
 			SizeBytes: int64(len(b.Tar)), Files: int32(len(b.Files)), //nolint:gosec // ≤ skill.MaxFiles
-			PushedBy: actor, PushedAt: pgtype.Timestamptz{Time: now, Valid: true},
+			PushedBy: actor, PushedAt: ts,
 		})
-		if err != nil || n == 0 {
+		if err != nil {
 			return err
 		}
+		if source != "" {
+			m, err := q.InsertSkillBundleSource(ctx, db.InsertSkillBundleSourceParams{Digest: b.Digest, Source: source,
+				Resolved: resolved, FetchedBy: actor, FetchedAt: ts})
+			if err != nil {
+				return err
+			}
+			n += m
+		}
+		if n == 0 {
+			return nil
+		}
 		data := map[string]any{"name": b.Manifest.Name, "digest": b.Digest, "riskTier": tier, "files": len(b.Files)}
+		if source != "" {
+			data["source"], data["resolved"] = source, resolved
+		}
 		return s.event(ctx, q, actor, AuditActionSkillPush, TypeSkillPushed, "skill/"+b.Manifest.Name+"@"+b.Digest, data, now)
 	})
 	if err != nil {
@@ -267,6 +318,9 @@ func review(row db.Resource, spec api.SkillSpec, b *db.SkillBundle, author strin
 	r := SkillReview{Scope: row.Scope, Name: row.Name, Digest: spec.Digest, Version: spec.Version, RiskTier: -1,
 		State: SkillPending, Author: author, Deprecated: spec.Deprecated, Sunset: spec.Sunset,
 		Description: spec.Description, Owners: spec.Owners}
+	if spec.Source != nil {
+		r.Origin = spec.Source.String()
+	}
 	if b != nil {
 		r.RiskTier = int(b.RiskTier)
 		r.PushedBy, r.PushedAt, r.Files, r.SizeBytes = b.PushedBy, b.PushedAt.Time, int(b.Files), b.SizeBytes

@@ -70,10 +70,14 @@ func (x *execution) statement(res *bloomeryv1.TaskResult) (evidence.Statement, e
 		p.Harness, p.Model = a.Harness, a.Model
 		p.ModelProviders = x.lease.GetModelProviders()
 		for _, m := range a.McpServers {
-			p.McpServers = append(p.McpServers, evidence.McpServerRef{Name: m.Name, Digest: m.Digest})
+			p.McpServers = append(p.McpServers, evidence.McpServerRef{Name: m.Name, Digest: m.Digest, Source: m.source()})
+		}
+		sources := map[string]string{}
+		for _, ref := range a.Skills {
+			sources[ref.Name] = ref.Source
 		}
 		for _, sk := range x.skills {
-			p.Skills = append(p.Skills, evidence.SkillRef{Name: sk.Name, Digest: sk.Digest})
+			p.Skills = append(p.Skills, evidence.SkillRef{Name: sk.Name, Digest: sk.Digest, Source: sources[sk.Name]})
 		}
 		p.Knowledge = x.knowledgeRead()
 		if x.mcp != nil {
