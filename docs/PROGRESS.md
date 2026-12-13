@@ -17,6 +17,38 @@ Milestone status for `docs/en/IMPLEMENTATION_PLAN.md`. English only.
 
 ---
 
+## After v0.1: starter pack library (2026-12-13)
+
+BACKLOG item "Starter pack library" and ADR 0075.
+
+- Three packs in `examples/starters/`, grouped by what a project supplies: `starter` 1.1.0
+  adds `refresh-docs` (source and build files protected) and `migrate-framework` (plan with
+  steps as outputs, approval, build with verify); `starter-quality` has `raise-test-coverage`
+  (requires the project's `coverage` check; a gate on the attested changes sends non-test
+  edits to `scope-review`) and `fix-scanner-finding` (requires `scan`, scanner settings
+  protected, issue label `bloomery-finding`); `starter-review` has `review-mr` (read tools,
+  findings under an `outputsSchema`, confirmed by a reviewer, posted with `scm.comment`).
+- Real runs on `examples/real-run/starters` (claude-code on DeepSeek behind LiteLLM): each new
+  workflow succeeded after review, $0.018 to $0.082 a run, every agent task green on its first
+  round. Tuned after a run: `review-mr` no longer protects `**/*.md` (it matched the harness's
+  `CLAUDE.md`), and `migrate-framework` leaves problems outside the plan alone (a first run also
+  fixed an unrelated vet finding). Total spend $0.27.
+- Tests: `TestStarterPackEndToEnd` runs all seven workflows with the mock agent through their
+  reviews and checks the merge requests and the review comment;
+  `TestStarterCoverageRoutesNonTestChanges`, `TestStarterCoverageRequiresTheCheck`;
+  `TestRealRunStartersExampleApplies` admits the three packs with the fixture projects and
+  checks the node layers.
+
+```
+gofmt -l cmd internal pkg runner plugins conformance examples   (empty)
+make lint              PASS (0 issues)
+go vet -tags 'integration docker realagent' ./...   PASS
+make test              PASS
+make test-integration  PASS (cmd/bloomery 282 s; a first run under load hit go test's 10-minute timeout)
+make generate-check    PASS
+make site              PASS
+```
+
 ## After v0.1: starter pack with a real agent, budget stop (2026-12-13)
 
 BACKLOG item "Run the starter pack with a real agent" and ADR 0073.

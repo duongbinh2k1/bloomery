@@ -107,8 +107,9 @@ sandbox; `verify` kiểm chuỗi từ run xuống từng commit.
 
 ## 5. Dùng starter pack trên repo của bạn
 
-Starter pack (xem [Pack](packs.md#starter-pack)) cho project hai quy trình:
-sửa một issue và nâng dependency. Để thử trên một repo git của bạn, chạy một
+Các starter pack (xem [Pack](packs.md#starter-pack)) cho project bảy quy
+trình: sửa một issue, nâng dependency, cập nhật tài liệu, chuyển framework,
+tăng coverage của test, sửa một finding của scanner và review merge request. Để thử trên một repo git của bạn, chạy một
 bản cài mới trong thư mục trống (`bloomery dev` giữ dữ liệu ở
 `./.bloomery`, và organization của demo sẽ đụng với organization của ví
 dụ):

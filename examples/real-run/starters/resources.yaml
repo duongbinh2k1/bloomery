@@ -1,11 +1,14 @@
-# The starter pack (examples/starters/starter-pack.yaml) with a real
-# agent, on two small projects: `bookings` (Python) for fix-issue and
-# `ledger` (Go, internal modules behind a module proxy) for upgrade-deps.
-# See ../README.md, "The starter pack". __BOOKINGS__ and __LEDGER__ are
-# replaced with bare copies of bookings/ and ledger/.
+# The starter packs (examples/starters/*-pack.yaml, ADR 0075) with a real
+# agent, on two small projects: `bookings` (Python) for fix-issue,
+# refresh-docs and review-mr, and `ledger` (Go, internal modules behind a
+# module proxy) for upgrade-deps, raise-test-coverage, fix-scanner-finding
+# and migrate-framework. See ../README.md, "The starter pack".
+# __BOOKINGS__ and __LEDGER__ are replaced with bare copies of bookings/
+# and ledger/.
 #
-# Apply it together with the pack:
-#   bloomery apply -f examples/starters/starter-pack.yaml -f <this file>
+# Apply it together with the packs:
+#   bloomery apply -f examples/starters/starter-pack.yaml \
+#     -f examples/starters/quality-pack.yaml -f examples/starters/review-pack.yaml -f <this file>
 apiVersion: bloomery.dev/v1alpha1
 kind: Organization
 metadata: {name: acme}
@@ -45,8 +48,11 @@ spec:
   jobRoles: {Dev: [alice], Reviewer: [bob]}
   packs:
     - name: starter
-      version: ^1.0.0
+      version: ^1.1.0
       roleMapping: {Author: Dev, Reviewer: Reviewer}
+    - name: starter-review
+      version: ^1.0.0
+      roleMapping: {Reviewer: Reviewer}
   verify:
     commands: {test: "python3 -m unittest discover -s tests -t . -v"}
 ---
@@ -68,6 +74,9 @@ spec:
   jobRoles: {Dev: [alice], Reviewer: [bob]}
   packs:
     - name: starter
+      version: ^1.1.0
+      roleMapping: {Author: Dev, Reviewer: Reviewer}
+    - name: starter-quality
       version: ^1.0.0
       roleMapping: {Author: Dev, Reviewer: Reviewer}
   verify:
@@ -75,3 +84,12 @@ spec:
       vet: "go vet ./..."
       test: "go test ./..."
       tidy: "go mod tidy -diff"
+      # The project's scanner for fix-scanner-finding: go vet's analyzers
+      # (the image has no SAST tool and the sandbox no internet).
+      scan: "go vet ./..."
+      # The project's bar for raise-test-coverage: 85% of the library's
+      # statements (the command has no tests of its own).
+      coverage: >-
+        go test -coverprofile=/tmp/cover.out . >/dev/null &&
+        go tool cover -func=/tmp/cover.out |
+        awk '/^total:/ { p = $3 + 0; printf "coverage of example.com/ledger: %.1f%% (the project requires 85%%)\n", p; exit (p < 85) }'

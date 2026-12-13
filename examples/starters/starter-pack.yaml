@@ -1,5 +1,8 @@
-# The starter pack: two ready-made processes a project adopts with one
-# entry in spec.packs (ADR 0031).
+# The starter pack: ready-made processes that change code, which a project
+# adopts with one entry in spec.packs (ADR 0031). Two more packs build on
+# the same project setup (ADR 0075): starter-quality (quality-pack.yaml,
+# test coverage and scanner findings, which need extra checks) and
+# starter-review (review-pack.yaml, reviews a merge request).
 #
 #   fix-issue     an agent resolves an issue on a branch, with the
 #                 self-verification loop; a reviewer approves; a pull request
@@ -7,6 +10,13 @@
 #                 (ADR 0029).
 #   upgrade-deps  an agent upgrades dependencies with the project's own
 #                 package manager and fixes what breaks; same review and PR.
+#   refresh-docs  an agent brings the documentation in line with the code;
+#                 it may not touch source or build files.
+#   migrate-framework
+#                 an agent writes a migration plan (docs/migration-plan.md
+#                 and the steps as outputs), a reviewer approves it, an
+#                 agent carries it out with the self-verification loop;
+#                 review and PR.
 #
 # What a project supplies (see my-project.yaml):
 #   - an AgentProfile named `coder`, visible from the project;
@@ -18,7 +28,7 @@ apiVersion: bloomery.dev/v1alpha1
 kind: Pack
 metadata: {name: starter, scope: org}
 spec:
-  version: 1.0.1
+  version: 1.1.0
   roles: [Author, Reviewer]
   policy:
     defaults:
@@ -102,3 +112,143 @@ spec:
             type: action
             action: scm.openMergeRequest
             with: {title: "Upgrade dependencies"}
+
+    - name: refresh-docs
+      spec:
+        inputs:
+          scope: {type: string}
+        start: refresh
+        nodes:
+          refresh:
+            type: agent
+            runBy: Author
+            agent: coder
+            verify: true
+            # Documentation only: an edit to source, build or dependency
+            # files fails the task (DESIGN §17.1). A project whose docs hold
+            # code (docs/examples/*.py, say) overrides the workflow.
+            policy:
+              mandatory:
+                verify:
+                  protectedPaths: &source ["**/*.go", "**/*.py", "**/*.js", "**/*.jsx", "**/*.ts", "**/*.tsx", "**/*.java", "**/*.kt", "**/*.rb", "**/*.rs", "**/*.c", "**/*.h", "**/*.cpp", "**/*.cs", "**/*.php", "**/*.swift", "**/*.scala", "**/*.sh", "**/*.sql", "**/go.mod", "**/go.sum", "**/package.json", "**/*.lock", "**/requirements*.txt", "**/pyproject.toml", "**/setup.py", "**/setup.cfg", "**/pom.xml", "**/*.gradle", "**/*.gradle.kts", "**/Makefile", "**/Dockerfile", "**/.github/**", "**/.gitlab-ci.yml"]
+            prompt: |
+              Bring the project's documentation in line with the code.
+              ${{ has(inputs.scope) && inputs.scope != "" ? "\nStart from this: " + inputs.scope + "\n" : "" }}
+              Read the code first; it is the truth. Then read the README,
+              the docs directory and any other Markdown, reStructuredText
+              or text documentation, and check each statement, example,
+              function or option name, default and output against the
+              code. Fix what is wrong or out of date, document what is
+              public and missing, and remove what no longer exists. Run
+              the examples you change when you can.
+
+              Change documentation files only. Source code, tests, build
+              and dependency files are protected: editing one fails the
+              task, even to fix a docstring or a comment. Keep each
+              document's structure and voice; do not rewrite what is
+              still correct.
+              ${{ feedback != "" ? "\nThe reviewer asked for changes: " + feedback : "" }}
+            next: review
+          review:
+            type: human
+            approvers: {role: Reviewer, count: 1}
+            separationOfDuties: true
+            onReject: {goto: refresh, maxRejects: 2}
+            next: open-pr
+          open-pr:
+            type: action
+            action: scm.openMergeRequest
+            with: {title: "Refresh documentation"}
+
+    - name: migrate-framework
+      spec:
+        inputs:
+          from: {type: string, required: true}
+          to: {type: string, required: true}
+          details: {type: string}
+        start: plan
+        nodes:
+          plan:
+            type: agent
+            runBy: Author
+            agent: coder
+            # The plan is a document: no code changes before it is approved.
+            policy:
+              mandatory:
+                verify: {protectedPaths: *source}
+            prompt: |
+              Plan a migration of this repository from ${{ inputs.from }}
+              to ${{ inputs.to }}. Do not change any code yet.
+              ${{ has(inputs.details) && inputs.details != "" ? "\n" + inputs.details + "\n" : "" }}
+              Find every place the code depends on ${{ inputs.from }}
+              (imports, calls, configuration, tests, documentation) and
+              read the migration notes of ${{ inputs.to }} if the
+              repository or its dependencies have them.
+
+              Write docs/migration-plan.md with these sections:
+              - Scope: what uses ${{ inputs.from }} today, by file.
+              - Steps: numbered, each small enough to review, each leaving
+                the build and tests passing, in the order to do them.
+              - Behaviour changes: anything a user of the project would
+                notice (output, flags, defaults, errors), or "None".
+              - Risks: what could break and how the tests cover it.
+
+              Also write the steps as outputs: {"steps": [{"title": "...",
+              "detail": "..."}]}, one entry per numbered step.
+              ${{ feedback != "" ? "\nThe reviewer asked for changes to the plan: " + feedback : "" }}
+            produces: [docs/migration-plan.md]
+            outputsSchema:
+              type: object
+              required: [steps]
+              properties:
+                steps:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    required: [title, detail]
+                    properties:
+                      title: {type: string}
+                      detail: {type: string}
+            next: approve-plan
+          approve-plan:
+            type: human
+            approvers: {role: Reviewer, count: 1}
+            separationOfDuties: true
+            onReject: {goto: plan, maxRejects: 2}
+            next: migrate
+          migrate:
+            type: agent
+            runBy: Author
+            agent: coder
+            verify: true
+            prompt: |
+              Migrate this repository from ${{ inputs.from }} to
+              ${{ inputs.to }}, following the approved plan in
+              docs/migration-plan.md: its ${{ size(nodes['plan'].outputs.steps) }}
+              steps, in order. Do not widen the scope beyond the plan; if a
+              step turns out wrong, do the smallest change that works and
+              note it in the plan. Leave problems outside the plan as they
+              are, even where the repository's own instructions ask for a
+              check they already fail before your change: list them under
+              Risks instead.
+
+              Keep the behaviour the plan does not list as changing, and
+              add or update tests for what the migration touches. When you
+              are done, nothing should depend on ${{ inputs.from }}. Mark
+              each step in docs/migration-plan.md as done, with a line on
+              anything you did differently.
+              ${{ feedback != "" ? "\nThe reviewer asked for changes: " + feedback : "" }}
+            policy: {defaults: {task: {timeoutMinutes: 60}}}
+            next: review
+          review:
+            type: human
+            approvers: {role: Reviewer, count: 1}
+            separationOfDuties: true
+            onReject: {goto: migrate, maxRejects: 2}
+            next: open-pr
+          open-pr:
+            type: action
+            action: scm.openMergeRequest
+            with: {title: "Migrate from ${{ inputs.from }} to ${{ inputs.to }}"}

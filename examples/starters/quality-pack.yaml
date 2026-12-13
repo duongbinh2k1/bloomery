@@ -1,0 +1,143 @@
+# The quality starter pack (ADR 0075): two processes that improve code
+# under a check the project defines, on top of the setup the starter pack
+# needs (starter-pack.yaml).
+#
+#   raise-test-coverage  an agent adds tests until the project's `coverage`
+#                        check passes. A change outside test files goes to
+#                        a review that says so instead of the usual one.
+#   fix-scanner-finding  an agent fixes one finding of a security or code
+#                        scanner until the project's `scan` check passes.
+#                        Labelling an issue `bloomery-finding` starts it.
+#
+# Both are reviewed and open a pull request, like the starter pack's.
+#
+# What a project supplies, besides the starter pack's coder profile,
+# roleMapping (Author, Reviewer) and verify.commands.test:
+#   - verify.commands.coverage: fails while coverage is below the
+#     project's bar, and prints the figure (go test -cover plus a
+#     threshold, coverage.py `report --fail-under`, jest
+#     `--coverageThreshold`...);
+#   - verify.commands.scan: the scanner, failing on findings (semgrep
+#     --error, bandit, gosec, go vet, npm audit...).
+# Each workflow requires its check: a project without the command fails
+# the agent task with check_missing. The threshold and the scanner are the
+# project's, outside the agent's reach: verify commands come from the
+# JobSpec, not the repository.
+apiVersion: bloomery.dev/v1alpha1
+kind: Pack
+metadata: {name: starter-quality, scope: org}
+spec:
+  version: 1.0.0
+  roles: [Author, Reviewer]
+  workflows:
+    - name: raise-test-coverage
+      spec:
+        inputs:
+          target: {type: string, required: true}
+          notes: {type: string}
+        start: add-tests
+        nodes:
+          add-tests:
+            type: agent
+            runBy: Author
+            agent: coder
+            verify: true
+            policy:
+              mandatory:
+                verify: {requiredChecks: [coverage]}
+            prompt: |
+              Raise the test coverage of ${{ inputs.target }} by adding
+              tests. The project's coverage check runs after you finish and
+              must pass; it prints the coverage it measured and the bar.
+              ${{ has(inputs.notes) && inputs.notes != "" ? "\n" + inputs.notes + "\n" : "" }}
+              Add or extend test files only: do not change the code under
+              test, its comments or the coverage settings, even where the
+              code looks wrong. If you find a bug, write a test that shows
+              it, mark the test as skipped or expected to fail with the
+              reason, and mention it. Test behaviour through the public
+              API, with the assertions a reviewer would want (exact values,
+              error cases, edge cases such as empty input and ties), not
+              calls that only execute lines. Follow the style of the
+              existing tests.
+              ${{ feedback != "" ? "\nThe reviewer asked for changes: " + feedback : "" }}
+            next: tests-only
+          # What the agent really changed (ADR 0046), read outside the
+          # sandbox: only files that are tests by the usual conventions go
+          # to the normal review. Anything else (or a change too large to
+          # list) goes to scope-review, so a reviewer decides knowingly.
+          tests-only:
+            type: gate
+            when: >-
+              !nodes['add-tests'].changes.truncated &&
+              nodes['add-tests'].changes.files.all(f, f.matches(r'(^|/)(tests?|__tests__|testdata|spec)/|(^|/)test_[^/]*\.py$|_test\.(go|py)$|\.(test|spec)\.[cm]?[jt]sx?$|Tests?\.(java|kt|cs)$|_spec\.rb$'))
+            then: review
+            else: scope-review
+          review:
+            type: human
+            approvers: {role: Reviewer, count: 1}
+            separationOfDuties: true
+            onReject: {goto: add-tests, maxRejects: 2}
+            next: open-pr
+          scope-review:
+            type: human
+            approvers: {role: Reviewer, count: 1}
+            separationOfDuties: true
+            onReject: {goto: add-tests, maxRejects: 2}
+            next: open-pr
+          open-pr:
+            type: action
+            action: scm.openMergeRequest
+            with: {title: "Raise test coverage of ${{ inputs.target }}"}
+
+    - name: fix-scanner-finding
+      spec:
+        inputs:
+          finding: {type: string, required: true}
+          title: {type: string}
+        triggers:
+          issue:
+            label: bloomery-finding
+            inputs:
+              title: "${{ issue.title }}"
+              finding: "${{ issue.title }}\n\n${{ issue.body }}\n\n${{ issue.url }}"
+        start: fix
+        nodes:
+          fix:
+            type: agent
+            runBy: Author
+            agent: coder
+            verify: true
+            policy:
+              mandatory:
+                verify:
+                  requiredChecks: [scan]
+                  # Scanner settings and suppression lists: fixing a
+                  # finding is not configuring it away.
+                  protectedPaths: ["**/.semgrepignore", "**/.semgrep.yml", "**/.bandit", "**/.trivyignore", "**/.snyk", "**/.gosec.json", "**/.golangci.yml", "**/.golangci.yaml", "**/.eslintrc*", "**/eslint.config.*", "**/.gitleaks.toml", "**/.gitleaksignore", "**/dependency-check-suppressions.xml", "**/.github/**", "**/.gitlab-ci.yml"]
+            prompt: |
+              Fix this finding of the project's scanner:
+
+              ${{ inputs.finding }}
+
+              Fix the cause in the code (or, for a vulnerable dependency,
+              upgrade it to a fixed version with the project's package
+              manager), so that the scanner no longer reports it. Do not
+              silence it: no suppression comments (nosec, nolint, noqa,
+              eslint-disable...), no ignore lists, no scanner settings.
+
+              The project's scan check runs after you finish and must
+              pass, with the tests. Add a test that fails without the fix
+              when the finding is about behaviour (an injection, a race, a
+              missing check). Keep the change as small as the fix allows.
+              ${{ feedback != "" ? "\nThe reviewer asked for changes: " + feedback : "" }}
+            next: review
+          review:
+            type: human
+            approvers: {role: Reviewer, count: 1}
+            separationOfDuties: true
+            onReject: {goto: fix, maxRejects: 2}
+            next: open-pr
+          open-pr:
+            type: action
+            action: scm.openMergeRequest
+            with: {title: "${{ has(inputs.title) && inputs.title != '' ? inputs.title : 'Fix a scanner finding' }}"}

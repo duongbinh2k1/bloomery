@@ -1,0 +1,111 @@
+# The review starter pack (ADR 0075): an agent reviews a merge request,
+# a reviewer checks the review, and it is posted as a comment on the
+# merge request. Nothing in the repository changes.
+#
+#   review-mr  inputs: mergeRequest (its number), diff (the change, as
+#              `git diff`, `gh pr diff` or `glab mr diff` print it), and
+#              optionally title and description. The agent reads the
+#              diff against the target branch, which is what the sandbox
+#              checks out, and writes its findings as structured outputs.
+#
+# The sandbox checks out the project's default branch without git
+# history, so the diff is an input: the agent cannot fetch the merge
+# request itself. Run it on merge requests that target the default branch.
+#
+# What a project supplies: the coder profile and a Reviewer job role
+# (roleMapping), as for the starter pack. The agent gets read tools and
+# Write only (for .bloomery/outputs.json); writing a source or build file
+# fails the task.
+apiVersion: bloomery.dev/v1alpha1
+kind: Pack
+metadata: {name: starter-review, scope: org}
+spec:
+  version: 1.0.0
+  roles: [Reviewer]
+  workflows:
+    - name: review-mr
+      spec:
+        inputs:
+          mergeRequest: {type: integer, required: true}
+          diff: {type: string, required: true}
+          title: {type: string}
+          description: {type: string}
+        start: review
+        nodes:
+          review:
+            type: agent
+            runBy: Reviewer
+            agent: coder
+            policy:
+              defaults:
+                agent: {allowedTools: [Read, Glob, Grep, Write]}
+              mandatory:
+                # Not **/*.md: the claude-code harness writes CLAUDE.md
+                # under .bloomery/harness, which the check also sees.
+                verify:
+                  protectedPaths: ["**/*.go", "**/*.py", "**/*.js", "**/*.jsx", "**/*.ts", "**/*.tsx", "**/*.java", "**/*.kt", "**/*.rb", "**/*.rs", "**/*.c", "**/*.h", "**/*.cpp", "**/*.cs", "**/*.php", "**/*.swift", "**/*.scala", "**/*.sh", "**/*.sql", "**/go.mod", "**/go.sum", "**/package.json", "**/*.lock", "**/requirements*.txt", "**/pyproject.toml", "**/Makefile", "**/Dockerfile", "**/.github/**", "**/.gitlab-ci.yml"]
+            prompt: |
+              Review merge request !${{ inputs.mergeRequest }}${{ has(inputs.title) && inputs.title != "" ? ": " + inputs.title : "" }}.
+              ${{ has(inputs.description) && inputs.description != "" ? "\nIts description:\n" + inputs.description + "\n" : "" }}
+              The working directory is the target branch, before the
+              change. The change, as a unified diff:
+
+              ```diff
+              ${{ inputs.diff }}
+              ```
+
+              Read the files the diff touches and the code that calls
+              them, so you judge the change in context. Look for bugs
+              first: behaviour that contradicts the change's own
+              docstrings, comments, description or tests; error paths and
+              edge cases (empty input, duplicates, conflicts, partial
+              failure); state left behind or inputs mutated; missing or
+              weak tests. Then security, then readability. Report only
+              what you can point to in the code; say nothing about what is
+              fine.
+
+              Do not change any file: you have no shell, and writing a
+              source file fails the review. Write your review to
+              .bloomery/outputs.json as one JSON object:
+              {"verdict": "approve" | "request-changes" | "comment",
+               "summary": "two or three sentences",
+               "findings": [{"severity": "blocker" | "major" | "minor" | "nit",
+                             "path": "file", "line": 12,
+                             "title": "one line", "detail": "why, and the fix"}],
+               "comment": "the review as Markdown for the merge request: the summary, then one bullet per finding with its severity, path:line, title and detail"}
+              Use request-changes when there is a blocker or a major
+              finding, approve when there are no findings above minor.
+              ${{ feedback != "" ? "\nThe reviewer who checked your review asked for changes: " + feedback : "" }}
+            outputsSchema:
+              type: object
+              required: [verdict, summary, findings, comment]
+              properties:
+                verdict: {enum: [approve, request-changes, comment]}
+                summary: {type: string, minLength: 1}
+                findings:
+                  type: array
+                  items:
+                    type: object
+                    required: [severity, path, title, detail]
+                    properties:
+                      severity: {enum: [blocker, major, minor, nit]}
+                      path: {type: string}
+                      line: {type: integer}
+                      title: {type: string}
+                      detail: {type: string}
+                comment: {type: string, minLength: 1}
+            next: confirm
+          # A person reads the agent's review before anyone else sees it.
+          # Asking for the review and confirming it may be the same
+          # reviewer; reject to have the agent redo it with your comment.
+          confirm:
+            type: human
+            approvers: {role: Reviewer, count: 1}
+            onReject: {goto: review, maxRejects: 2}
+            next: post
+          post:
+            type: action
+            action: scm.comment
+            with:
+              mergeRequest: "${{ inputs.mergeRequest }}"
+              body: "${{ nodes['review'].outputs.comment }}\n\n---\nVerdict: ${{ nodes['review'].outputs.verdict }}. Drafted by an agent and checked by a reviewer (Bloomery run ${{ run.id }})."

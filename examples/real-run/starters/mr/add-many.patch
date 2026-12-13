@@ -1,0 +1,36 @@
+--- a/bookings/schedule.py
++++ b/bookings/schedule.py
+@@ -26,6 +26,16 @@
+         taken.append(booking)
+         taken.sort(key=lambda b: b.start)
+ 
++    def add_many(self, bookings: list[Booking]) -> None:
++        """Add several bookings at once, all or none.
++
++        Used for recurring meetings: either every booking is made, or
++        Conflict is raised and the schedule is unchanged.
++        """
++        bookings.sort(key=lambda b: (b.room, b.start))
++        for booking in bookings:
++            self.add(booking)
++
+     def cancel(self, booking: Booking) -> None:
+         self._by_room.get(booking.room, []).remove(booking)
+ 
+--- a/tests/test_schedule.py
++++ b/tests/test_schedule.py
+@@ -25,6 +25,14 @@
+         self.s.cancel(standup)
+         self.s.add(Booking.parse("Oak", "09:30", "10:30"))
+ 
++    def test_add_many(self):
++        self.s.add_many([
++            Booking.parse("Ash", "10:30", "11:30", "Sprint review"),
++            Booking.parse("Ash", "09:00", "10:00", "Planning"),
++        ])
++        titles = [b.title for b in self.s.bookings("Ash")]
++        self.assertEqual(titles, ["Planning", "Sprint review"])
++
+     def test_free_slots(self):
+         self.assertEqual(
+             self.s.free_slots("Oak", "08:00", "18:00"),

@@ -1,5 +1,6 @@
-# A project that adopts the starter pack. Edit `repo.url` to point at your
-# repository, then apply both files:
+# A project that adopts the three starter packs (starter, starter-quality,
+# starter-review; ADR 0075). Edit `repo.url` to point at your repository,
+# then apply the directory:
 #
 #   bloomery dev                                       # one terminal
 #   bloomery apply -f examples/starters/ --as admin    # another
@@ -29,10 +30,19 @@ spec:
   jobRoles: {Dev: [alice], Reviewer: [bob]}
   packs:
     - name: starter
+      version: ^1.1.0
+      roleMapping: {Author: Dev, Reviewer: Reviewer}
+    - name: starter-quality          # needs the coverage and scan commands below
       version: ^1.0.0
       roleMapping: {Author: Dev, Reviewer: Reviewer}
+    - name: starter-review
+      version: ^1.0.0
+      roleMapping: {Reviewer: Reviewer}
   # verify:
-  #   commands: {test: "make test"}   # run after every agent change
+  #   commands:
+  #     test: "make test"            # run after every agent change
+  #     coverage: "make coverage"    # raise-test-coverage: fails below your bar
+  #     scan: "semgrep scan --error" # fix-scanner-finding: fails on findings
 ---
 apiVersion: bloomery.dev/v1alpha1
 kind: AgentProfile

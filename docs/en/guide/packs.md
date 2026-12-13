@@ -168,19 +168,63 @@ by then, and no agent's sandbox ever mounts them.
 
 ## The starter pack
 
-`examples/starters/starter-pack.yaml` ships two processes:
+`examples/starters/` ships seven processes for common work, in three packs
+grouped by what a project has to supply (ADR 0075). A project lists the
+packs whose needs it meets in `spec.packs`:
 
-| Workflow | What it does |
-|---|---|
-| `fix-issue` | An agent resolves an issue with the self-verification loop, a reviewer approves, a pull request opens. Labelling a GitHub or GitLab issue `bloomery` starts it. Inputs: `title`, `details`. |
-| `upgrade-deps` | An agent upgrades dependencies with the project's package manager, fixes what breaks and lists the upgrades in `docs/upgrades.md`; same review and pull request. Input: `packages` (optional). |
+| Pack | Workflows | The project supplies |
+|---|---|---|
+| `starter` (`starter-pack.yaml`) | `fix-issue`, `upgrade-deps`, `refresh-docs`, `migrate-framework` | an `AgentProfile` named `coder`, `roleMapping` for `Author` and `Reviewer`, `verify.commands` (at least `test`) |
+| `starter-quality` (`quality-pack.yaml`) | `raise-test-coverage`, `fix-scanner-finding` | the same, plus `verify.commands.coverage` and `verify.commands.scan` |
+| `starter-review` (`review-pack.yaml`) | `review-mr` | `coder` and a `Reviewer` mapping; an SCM that takes comments |
 
-A project adopting it supplies an `AgentProfile` named `coder`, maps
-`Author` and `Reviewer`, and sets `verify.commands` so changes are tested
-before review. `examples/starters/my-project.yaml` does the first two and
-shows where `verify.commands` goes; the
-[Quickstart](quickstart.md#5-use-the-starter-pack-on-your-repository)
-walks through it.
+| Workflow | What it does | Inputs |
+|---|---|---|
+| `fix-issue` | An agent resolves an issue with the self-verification loop, a reviewer approves, a pull request opens. Labelling a GitHub or GitLab issue `bloomery` starts it. | `title`, `details` |
+| `upgrade-deps` | An agent upgrades dependencies with the project's package manager (majors under a new module path included), fixes what breaks and lists the upgrades in `docs/upgrades.md`; same review and pull request. | `packages` (optional) |
+| `refresh-docs` | An agent checks the documentation against the code and fixes what is wrong, missing or gone. Source, test, build, dependency and CI files are protected paths: editing one fails the task. Review, pull request. | `scope` (optional) |
+| `migrate-framework` | An agent writes `docs/migration-plan.md` (Scope, Steps, Behaviour changes, Risks) and the steps as outputs, without touching code; a reviewer approves the plan (or rejects it with comments); an agent carries it out with the self-verification loop and marks each step done; review; pull request. | `from`, `to`, `details` |
+| `raise-test-coverage` | An agent adds tests until the project's `coverage` check passes. A gate reads the files the task really changed (ADR 0046): only test files go to `review`; anything else goes to `scope-review`, so the reviewer knows the code under test moved. | `target`, `notes` |
+| `fix-scanner-finding` | An agent fixes one finding until the project's `scan` check passes, with a test when the finding is about behaviour. Scanner settings and ignore lists are protected paths; suppression comments are forbidden in the prompt. Labelling an issue `bloomery-finding` starts it. | `finding` (the report as the scanner printed it: text, JSON or SARIF), `title` |
+| `review-mr` | An agent reviews a merge request's diff against the target branch, with read tools only (and Write for its outputs), and writes a verdict, findings (severity, path, line, title, detail) and a Markdown comment under an `outputsSchema`. A reviewer confirms (the same person may ask and confirm), then `scm.comment` posts it on the merge request. Nothing is pushed. | `mergeRequest` (number), `diff`, `title`, `description` |
+
+What the packs enforce, and where:
+
+- Every workflow ends at a human review by the `Reviewer` role with
+  separation of duties (except `review-mr`'s confirmation), and a
+  rejection sends the agent back with the comment as `feedback`, twice at
+  most.
+- `raise-test-coverage` and `fix-scanner-finding` require their check
+  through the node's `verify.requiredChecks`. The command, and so the
+  coverage bar and the scanner, is the project's: verify commands come
+  from the JobSpec, out of the agent's reach. A project without the
+  command fails the agent task with `check_missing`.
+- Rules for one workflow sit in its node policy, not in the pack's: a
+  pack's policy layer applies to every run of a project that adopts it.
+  `review-mr` narrows `agent.allowedTools` under `defaults`, so a
+  narrower organization list still wins.
+- `review-mr` takes the diff as an input: the sandbox has no git history
+  and no SCM credentials, so whoever starts the run passes `git diff
+  main...branch`, `gh pr diff` or `glab mr diff`. It reviews merge
+  requests that target the default branch.
+
+To adopt them, copy `examples/starters/`, set `repo.url` and the verify
+commands in `my-project.yaml`, and drop the packs you cannot supply. A
+project that needs different protected paths or another prompt overrides
+the workflow with its own of the same name.
+
+The [Quickstart](quickstart.md#5-use-the-starter-pack-on-your-repository)
+walks through it with the mock agent. With a real agent, each workflow ran
+on the small projects in `examples/real-run/starters` (Claude Code on
+DeepSeek behind LiteLLM, 2026-12-13; costs as LiteLLM settled them):
+
+| Workflow | Case | Agent tasks | Cost | Result |
+|---|---|---|---|---|
+| `raise-test-coverage` | `settle.go` of a Go library, bar 85% | 1 (76 s) | $0.032 | package coverage 55.7% → 88.6%, tests only; one test skipped to document a bug it found |
+| `fix-scanner-finding` | `go vet` copylocks: a mutex copied by a value receiver | 1 (47 s) | $0.018 | pointer receiver and a test that hangs without the fix |
+| `refresh-docs` | `docs/usage.md` with five stale statements | 1 (35 s) | $0.019 | all five fixed, nothing else touched |
+| `migrate-framework` | `log` → `log/slog` in a Go command | 2 (137 s + 62 s) | $0.082 | three-file migration with a command-level test; plan approved first time |
+| `review-mr` | a merge request with a non-atomic `add_many` | 1 (41 s) | $0.019 | the blocker, a mutated argument and the missing test, posted as a comment |
 
 ## The consistent-delivery pack
 
