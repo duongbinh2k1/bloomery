@@ -28,3 +28,22 @@ func TestRealRunExampleApplies(t *testing.T) {
 	got := r.must("admin", "policy", "explain", "--project", "todo-web", "--workflow", "build-feature")
 	require.Contains(t, got, "deepseek-flash")
 }
+
+// examples/real-run/cli (one workflow per `cli` profile) passes admission
+// as shipped, and its policy allows the four harnesses.
+func TestRealRunCLIExampleApplies(t *testing.T) {
+	server, users := startServerWithUsers(t)
+	r := runner{t: t, server: server, users: users}
+	raw, err := os.ReadFile("../../examples/real-run/cli/resources.yaml")
+	require.NoError(t, err)
+	dir := t.TempDir()
+	res := strings.ReplaceAll(string(raw), "__REPO__", e2eRepo(t, ""))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "resources.yaml"), []byte(res), 0o600))
+
+	r.must("admin", "apply", "-f", dir)
+	for _, wf := range []string{"greet-codex", "greet-gemini", "greet-opencode", "greet-aider"} {
+		got := r.must("admin", "policy", "explain", "--project", "todo-cli", "--workflow", wf)
+		require.Contains(t, got, "deepseek-flash-openai", wf)
+		require.Contains(t, got, "opencode", wf)
+	}
+}

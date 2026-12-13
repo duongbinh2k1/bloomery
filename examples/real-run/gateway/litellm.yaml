@@ -20,5 +20,24 @@ model_list:
       cache_read_input_token_cost: 0.000000006
       cache_creation_input_token_cost: 0.0000003
       output_cost_per_token: 0.0000012
+  # The same model for the `cli` harness profiles (examples/harnesses),
+  # whose CLIs speak OpenAI's or Gemini's API: LiteLLM translates both to
+  # DeepSeek's OpenAI-format endpoint (Codex's /v1/responses included).
+  # Through the Anthropic route above, LiteLLM sends their tools as
+  # `type: custom`, which DeepSeek refuses. Thinking is off: these CLIs do
+  # not send DeepSeek's reasoning_content back after a tool call, which
+  # DeepSeek requires in thinking mode. (LiteLLM's Gemini endpoint ignores
+  # extra_body, so Gemini CLI still fails after its first tool call; see
+  # the harness guide.)
+  - model_name: deepseek-flash-openai
+    litellm_params:
+      model: openai/deepseek-flash
+      api_base: https://api.deepseek.com/v1
+      api_key: os.environ/DEEPSEEK_API_KEY
+      extra_body: {thinking: {type: disabled}}
+    model_info:
+      input_cost_per_token: 0.0000003
+      cache_read_input_token_cost: 0.000000006
+      output_cost_per_token: 0.0000012
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY

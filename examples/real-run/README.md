@@ -204,3 +204,59 @@ containers and the network:
 ```bash
 podman rm -f rr-litellm rr-pg && podman network rm rr-net
 ```
+
+## Other agent CLIs
+
+The `cli` harness profiles in `examples/harnesses/` (Codex, Gemini CLI,
+OpenCode, Aider; ADR 0030, ADR 0072) run behind the same LiteLLM gateway.
+`cli/resources.yaml` has one workflow per CLI, each a single agent task
+on `todo-web` (write `app/greeting.py` and its test, pass the project's
+tests), and `cli/runner.yaml` the four profiles. These CLIs speak OpenAI's
+or Gemini's API, so they use `deepseek-flash-openai`, the OpenAI-route
+model in `gateway/litellm.yaml` (see its comment for why).
+
+Set up [Behind LiteLLM](#behind-litellm) first (steps 1 to 3 of the top
+section, then its steps 1 to 3), then:
+
+1. Build the sandbox image with the four CLIs, at the versions the
+   profiles were checked against:
+
+   ```bash
+   podman build -t localhost/bloomery-agent-cli:dev -f examples/real-run/Containerfile.cli .
+   ```
+
+2. Apply the resources and start the runner (it reuses the join token of
+   the LiteLLM runner):
+
+   ```bash
+   R=.bloomery/real-run; sed "s|__REPO__|$PWD/$R/todo-web.git|" examples/real-run/cli/resources.yaml > $R/cli-resources.yaml && ./bin/bloomery apply -f $R/cli-resources.yaml --as admin --users-file $R/gw/users.yaml
+   ```
+
+   ```bash
+   ./bin/bloomery runner --config examples/real-run/cli/runner.yaml
+   ```
+
+3. Run one CLI (`greet-codex`, `greet-gemini`, `greet-opencode` or
+   `greet-aider`) and look at the commit on its run branch:
+
+   ```bash
+   ./bin/bloomery run start --workflow greet-opencode --project todo-cli --as admin --users-file .bloomery/real-run/gw/users.yaml
+   ```
+
+What the runs took on 2026-12-13 (one task each, checks passed on the
+first round, costs as LiteLLM settled them):
+
+| CLI | tokens in / out | cost | result |
+|---|---|---|---|
+| Codex 0.177.4 | 36k-46k / 0.9k-1.3k | $0.002 | commit on the run branch |
+| OpenCode 1.19.6 | 39k-41k / 0.4k | $0.003 | commit on the run branch |
+| Aider 0.86.2 | not reported (text output) | $0.0003 | commit on the run branch |
+| Gemini CLI 0.73.0 | 11k / 0.06k | $0.003 | failed after the first tool call |
+
+Gemini CLI fails here because DeepSeek's thinking mode wants its reasoning
+sent back after a tool call, and LiteLLM's Gemini endpoint neither does
+that nor applies the setting that turns thinking off. With a model that
+has no such requirement (or Google's endpoint) the profile runs; the
+harness guide (Plugins, "The shipped profiles") has each CLI's
+requirements. The egress proxy's log showed each sandbox reaching the
+gateway only; the CLIs' own update checks and telemetry were denied.

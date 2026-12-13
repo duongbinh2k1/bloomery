@@ -1,0 +1,4 @@
+{"type":"init","timestamp":"2026-12-13T06:03:48.728Z","session_id":"ac87fd2e-5493-44b4-aa60-8a9e0752dfda","model":"deepseek-flash-openai"}
+{"type":"message","timestamp":"2026-12-13T06:03:48.729Z","role":"user","content":"Reply with the single word: ok\n"}
+{"type":"message","timestamp":"2026-12-13T06:03:49.407Z","role":"assistant","content":"ok","delta":true}
+{"type":"result","timestamp":"2026-12-13T06:03:49.439Z","status":"success","stats":{"total_tokens":10964,"input_tokens":10962,"output_tokens":2,"cached":0,"input":10962,"duration_ms":711,"tool_calls":0,"models":{"deepseek-flash-openai":{"total_tokens":10964,"input_tokens":10962,"output_tokens":2,"cached":0,"input":10962}}}}

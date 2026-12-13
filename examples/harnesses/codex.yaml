@@ -1,16 +1,23 @@
-# OpenAI Codex CLI through the `cli` harness (ADR 0030). Merge into
-# runner.yaml. Written from the `codex exec` documentation of 2026-12; not
-# yet run against the real CLI here, so check flags with `codex exec --help`
-# for your version and report what differs.
+# OpenAI Codex CLI through the `cli` harness (ADR 0030, ADR 0072). Merge
+# into runner.yaml. Checked against codex-cli 0.177.4
+# (examples/real-run/Containerfile.cli) behind LiteLLM; see the harness
+# guide for what a real run needs.
 #
 # - Sessions, skills and MCP configuration live in CODEX_HOME, inside the
 #   harness state directory, so a resume in the same sandbox finds them and
 #   nothing is committed.
-# - Model calls go through the Bloomery gateway: its URL as
-#   openai_base_url, the task's virtual key as CODEX_API_KEY.
-# - Codex's own sandbox runs inside Bloomery's. If the sandbox provider
-#   blocks Codex's sandboxing (some containers do), use
-#   `--sandbox danger-full-access`: Bloomery's sandbox stays the boundary.
+# - Model calls go to the gateway's OpenAI-compatible `/v1`: its URL as
+#   openai_base_url, the task's virtual key as CODEX_API_KEY. Codex speaks
+#   only the Responses API (`wire_api = "chat"` is gone) and sends freeform
+#   tools, so the gateway must serve `/v1/responses` for the model; LiteLLM
+#   does for an `openai/` model (examples/real-run/gateway/litellm.yaml).
+# - Codex's own sandbox (bubblewrap) cannot start in an unprivileged
+#   container ("Can't mount devpts"), and `codex exec` rejects every
+#   approval, so the agent could not run a command. The profile turns both
+#   off: Bloomery's sandbox is the boundary.
+# - "Reconnecting..." retries print `type: error` events that the run
+#   survives, so only `turn.failed` counts as a failure.
+# - `usage.input_tokens` already includes the cached tokens.
 # - Codex has no tool allowlist, so nodes that set `allowedTools` are
 #   refused on this harness.
 # - Codex reads the repository's AGENTS.md itself (ADR 0055).
@@ -18,20 +25,22 @@ harnesses: [codex]
 harnessPlugins: {codex: cli}
 harnessConfig:
   codex:
-    version: codex-exec-2026.12
+    version: codex-cli-0.177.4
     command: [codex]
     args:
-      - [exec, --json, --skip-git-repo-check, --sandbox, workspace-write]
+      - [exec, --json, --skip-git-repo-check, --dangerously-bypass-approvals-and-sandbox]
       - [--model, "${model}"]
-      - [-c, 'openai_base_url="${gatewayURL}"']
+      - [-c, 'openai_base_url="${gatewayURL}/v1"']
     resumeArgs:
-      - [exec, --json, --skip-git-repo-check, --sandbox, workspace-write]
+      - [exec, --json, --skip-git-repo-check, --dangerously-bypass-approvals-and-sandbox]
       - [--model, "${model}"]
-      - [-c, 'openai_base_url="${gatewayURL}"']
+      - [-c, 'openai_base_url="${gatewayURL}/v1"']
       - [resume, "${session}"]
     env:
       CODEX_HOME: "${stateDir}/codex"
       CODEX_API_KEY: "${gatewayKey}"
+    # Codex refuses a CODEX_HOME that does not exist; this file makes it.
+    files: {codex/.keep: ""}
     skillsDir: codex/skills
     mcp: {file: codex/config.toml, format: codex}
     output:
@@ -39,4 +48,4 @@ harnessConfig:
       sessionID: [thread_id]
       inputTokens: [usage.input_tokens]
       outputTokens: [usage.output_tokens]
-      failure: [type=turn.failed, type=error]
+      failure: [type=turn.failed]

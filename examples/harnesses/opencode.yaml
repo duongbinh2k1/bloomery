@@ -1,0 +1,53 @@
+# OpenCode through the `cli` harness (ADR 0030, ADR 0072). Merge into
+# runner.yaml. Checked against opencode 1.19.6
+# (examples/real-run/Containerfile.cli) behind LiteLLM; see the harness
+# guide for what a real run needs.
+#
+# - The prompt goes on stdin (`opencode run` reads it when no message is
+#   given); `--format json` prints one JSON event per line.
+# - The gateway is a custom provider, `bloomery`, using OpenCode's bundled
+#   OpenAI-compatible client against the gateway's `/v1`. The config is
+#   passed inline (OPENCODE_CONFIG_CONTENT) and reads the key from the
+#   environment ({env:...}), so no file holds it.
+# - XDG_* put OpenCode's config, sessions and caches in the harness state
+#   directory. Model metadata, updates, LSP downloads and the default
+#   plugins (fetched from npm) are turned off:
+#   the sandbox reaches the gateway only.
+# - Tokens: `input` excludes the cache, so cache reads and writes are
+#   added. OpenCode prices only models it knows; cost comes from the
+#   gateway.
+# - OpenCode reads the repository's AGENTS.md itself (ADR 0055). It has no
+#   tool allowlist flag, so nodes that set `allowedTools` are refused.
+harnesses: [opencode]
+harnessPlugins: {opencode: cli}
+harnessConfig:
+  opencode:
+    version: opencode-1.19.6
+    command: [opencode]
+    args:
+      - [run, --format, json]
+      - [--model, "bloomery/${model}"]
+    resumeArgs:
+      - [run, --format, json]
+      - [--model, "bloomery/${model}"]
+      - [--session, "${session}"]
+    env:
+      XDG_CONFIG_HOME: "${stateDir}/opencode/config"
+      XDG_DATA_HOME: "${stateDir}/opencode/data"
+      XDG_STATE_HOME: "${stateDir}/opencode/state"
+      XDG_CACHE_HOME: "${stateDir}/opencode/cache"
+      OPENCODE_DISABLE_MODELS_FETCH: "true"
+      OPENCODE_DISABLE_AUTOUPDATE: "true"
+      OPENCODE_DISABLE_LSP_DOWNLOAD: "true"
+      OPENCODE_DISABLE_DEFAULT_PLUGINS: "true"
+      OPENCODE_GATEWAY_KEY: "${gatewayKey}"
+      OPENCODE_CONFIG_CONTENT: '{"autoupdate":false,"share":"disabled","provider":{"bloomery":{"npm":"@ai-sdk/openai-compatible","name":"Bloomery gateway","options":{"baseURL":"${gatewayURL}/v1","apiKey":"{env:OPENCODE_GATEWAY_KEY}"},"models":{"${model}":{}}}}}'
+    skillsDir: opencode/config/opencode/skills
+    mcp: {file: opencode/config/opencode/opencode.json, format: opencode}
+    output:
+      format: jsonl
+      sessionID: [sessionID]
+      inputTokens: [part.tokens.input, part.tokens.cache.read, part.tokens.cache.write]
+      outputTokens: [part.tokens.output, part.tokens.reasoning]
+      costUSD: [part.cost]
+      failure: [type=error]

@@ -1,20 +1,42 @@
-# Aider through the `cli` harness (ADR 0030). Merge into runner.yaml.
-# Aider prints text, so nothing is read from its output: no session, no
-# usage (left to the gateway). It must not commit by itself: the runner
-# commits the workspace. Aider reads no instruction file by itself; add
-# `- [--read, AGENTS.md]` to args for repositories that have one (ADR 0055).
+# Aider through the `cli` harness (ADR 0030, ADR 0072). Merge into
+# runner.yaml. Checked against aider 0.86.2
+# (examples/real-run/Containerfile.cli) behind LiteLLM; see the harness
+# guide for what a real run needs.
+#
+# - Aider prints text, so nothing is read from its output: no session, no
+#   usage (left to the gateway). It exits 0 even when every model call
+#   failed, so the node's checks or `produces` must catch a run that did
+#   nothing.
+# - The model goes through LiteLLM's OpenAI-compatible client: `openai/`
+#   before the model name, the gateway's `/v1` as OPENAI_API_BASE.
+#   LITELLM_LOCAL_MODEL_COST_MAP keeps it from fetching prices from GitHub
+#   at start (the sandbox reaches the gateway only).
+# - The sandbox's work tree has no `.git` (the runner keeps it outside).
+#   Without `--no-git`, `--yes-always` answers yes to "create a git repo?",
+#   and Aider makes one and adds `.aider*` to .gitignore, which the runner
+#   then commits. The runner commits the work, not Aider.
+# - Its history files go to the state directory. Its repo map writes
+#   `.aider.tags.cache.v4/` into the work tree, which would be committed,
+#   so it is off (`--map-tokens 0`); repositories that ignore `.aider*`
+#   can drop it.
+# - Aider reads no instruction file by itself; add `- [--read, AGENTS.md]`
+#   to args for repositories that have one (ADR 0055).
 harnesses: [aider]
 harnessPlugins: {aider: cli}
 harnessConfig:
   aider:
-    version: aider-2026.12
+    version: aider-0.86.2
     command: [aider]
     args:
-      - [--yes-always, --no-auto-commits, --no-check-update, --no-pretty]
-      - [--model, "${model}"]
+      - [--yes-always, --no-git, --no-check-update]
+      - [--no-pretty, --no-stream, --no-show-model-warnings, --analytics-disable, --map-tokens, "0"]
+      - [--input-history-file, "${stateDir}/aider.input.history"]
+      - [--chat-history-file, "${stateDir}/aider.chat.history.md"]
+      - [--model, "openai/${model}"]
       - [--message, "${prompt}"]
     env:
-      OPENAI_API_BASE: "${gatewayURL}"
+      OPENAI_API_BASE: "${gatewayURL}/v1"
       OPENAI_API_KEY: "${gatewayKey}"
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"
     output:
       format: text

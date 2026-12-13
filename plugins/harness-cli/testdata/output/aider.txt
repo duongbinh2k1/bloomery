@@ -1,0 +1,13 @@
+Aider v0.86.2
+Model: openai/deepseek-flash-openai with whole edit format
+Git repo: .git with 0 files
+Repo-map: disabled
+
+hello.py
+```
+def hello():
+    return "hi"
+```
+Tokens: 612 sent, 384 cache hit, 14 received.
+
+Applied edit to hello.py

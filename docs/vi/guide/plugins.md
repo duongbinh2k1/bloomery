@@ -40,22 +40,25 @@ harnessConfig:
   codex:
     command: [codex]
     args:
-      - [exec, --json, --skip-git-repo-check, --sandbox, workspace-write]
+      - [exec, --json, --skip-git-repo-check, --dangerously-bypass-approvals-and-sandbox]
       - [--model, "${model}"]      # bị bỏ khi node không chỉ định model
+      - [-c, 'openai_base_url="${gatewayURL}/v1"']
     env:
       CODEX_HOME: "${stateDir}/codex"
       CODEX_API_KEY: "${gatewayKey}"
-    output: {format: jsonl, sessionID: [thread_id]}
+    files: {codex/.keep: ""}       # Codex đòi CODEX_HOME phải tồn tại
+    output: {format: jsonl, sessionID: [thread_id], failure: [type=turn.failed]}
 ```
 
 Sau đó dùng tên này trong workflow (`agent: {harness: codex}`) và cho phép
 nó trong policy (`agent.allowedHarnesses`).
 
 - **Bạn khai báo:** lệnh và các nhóm tham số, biến môi trường, nơi đặt
-  skill và cấu hình MCP (`skillsDir`, `mcp: {file, format}`), và cách đọc
-  output (`json`, `jsonl` hoặc `text`, với đường dẫn có dấu chấm tới
-  session id, token, chi phí và dấu hiệu lỗi). DESIGN §15.2 liệt kê mọi
-  khóa và biến.
+  skill và cấu hình MCP (`skillsDir`, `mcp: {file, format}`), các file cấu
+  hình cố định mà CLI đọc (`files`, nằm dưới thư mục state, không dùng
+  biến), và cách đọc output (`json`, `jsonl` hoặc `text`, với đường dẫn có
+  dấu chấm tới session id, token, chi phí và dấu hiệu lỗi). DESIGN §15.2
+  liệt kê mọi khóa và biến.
 - **Vẫn được kiểm soát:** agent chạy trong cùng sandbox, lời gọi model đi
   qua gateway bằng key có trần của task (`${gatewayKey}` chỉ được dùng
   trong `env`), và evidence ghi tên harness cùng `version` của profile.
@@ -63,9 +66,56 @@ nó trong policy (`agent.allowedHarnesses`).
   server sẽ lỗi `harness_failed` nếu profile không truyền được chúng. Tên
   tool mỗi agent một khác, nên chỉ đặt `allowedTools` trên node ghim một
   harness hiểu được các tên đó.
-- **Kiểm tra profile:** các profile mẫu được viết theo tài liệu của từng
-  CLI. Hãy chạy thử một node với CLI thật trước, và đổi `version` mỗi khi
-  sửa profile.
+- **Kiểm tra profile:** đổi `version` mỗi khi sửa profile, và chạy thử một
+  node với CLI thật sau khi nâng cấp CLI. Các test `realagent` trong
+  `plugins/harness-cli` chạy từng profile mẫu với CLI đã cài.
+
+### Các profile mẫu
+
+`examples/harnesses/` có profile cho Codex, Gemini CLI, OpenCode và Aider,
+đã chạy thật ngày 2026-12-13 với các phiên bản dưới đây
+(`examples/real-run/Containerfile.cli` cài đúng các bản này), DeepSeek sau
+LiteLLM, trong sandbox podman chỉ ra ngoài được tới gateway.
+`examples/real-run/README.md` hướng dẫn cách chạy (ADR 0072).
+
+| Profile | Phiên bản | API gateway cần có | Resume | Skill / MCP | Usage đọc được |
+|---|---|---|---|---|---|
+| `codex` | 0.177.4 | OpenAI Responses (`/v1/responses`) | có | có / có | token |
+| `gemini` | 0.73.0 | Gemini (`/v1beta/models/...`) | có | có / không | token |
+| `opencode` | 1.19.6 | OpenAI chat completions (`/v1`) | có | có / có | token, chi phí khi OpenCode biết model |
+| `aider` | 0.86.2 | OpenAI chat completions (`/v1`) | không | không / không | không (output dạng text) |
+
+Yêu cầu thật sự nằm ở gateway. Mỗi CLI nói một API, và model sau gateway
+phải chạy được qua API đó:
+
+- **Codex** chỉ dùng Responses API và gửi tool dạng freeform. Sau
+  LiteLLM, khai model theo route `openai/` (LiteLLM dịch Responses sang
+  chat completions); qua route Anthropic của LiteLLM thì DeepSeek từ chối
+  các tool này. Sandbox riêng của Codex không khởi động được trong
+  container không đặc quyền và `codex exec` từ chối mọi yêu cầu phê duyệt,
+  nên profile tắt cả hai; sandbox của Bloomery là ranh giới.
+- **Gemini CLI** cần endpoint dạng Gemini: Google AI Studio, hoặc LiteLLM
+  (phục vụ endpoint này cho mọi model). Khi đặt `GOOGLE_GEMINI_BASE_URL`,
+  chế độ headless từ chối chạy ("Invalid auth method selected"), nên file
+  settings của profile chọn kiểu xác thực API key. Sau LiteLLM với
+  DeepSeek, run lỗi sau lần gọi tool đầu tiên: chế độ thinking của
+  DeepSeek đòi gửi lại phần suy luận, còn endpoint Gemini của LiteLLM
+  không gửi lại và cũng không áp dụng thiết lập tắt thinking. Hãy dùng
+  với model không có yêu cầu này.
+- **OpenCode** nhận gateway như một provider tự khai trong
+  `OPENCODE_CONFIG_CONTENT`. Lúc khởi động nó thử gọi `registry.npmjs.org`;
+  sandbox chặn và run vẫn chạy tiếp.
+- **Aider** thoát với mã 0 kể cả khi mọi lời gọi model đều lỗi, nên hãy để
+  các check của node hoặc `produces` bắt run không làm gì. Profile chạy
+  Aider với `--no-git` (work tree trong sandbox không có `.git`) và tắt
+  repo map, vì cache của nó sẽ lọt vào commit.
+- **DeepSeek** ở chế độ thinking cần gửi lại `reasoning_content` sau mỗi
+  lần gọi tool, điều các CLI này không làm qua gateway dạng OpenAI;
+  `examples/real-run/gateway/litellm.yaml` tắt thinking cho model mà
+  chúng dùng.
+- Các CLI còn thử gọi về nhà cung cấp (kiểm tra cập nhật, telemetry, bảng
+  giá: `chatgpt.com`, `github.com`, `raw.githubusercontent.com`). Egress
+  proxy chặn các lời gọi này và run vẫn thành công.
 
 ## Plugin chạy ngoài tiến trình
 

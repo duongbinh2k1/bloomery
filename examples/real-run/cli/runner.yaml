@@ -1,0 +1,122 @@
+# Runner for the `cli` harness profiles behind LiteLLM (see ../README.md,
+# "Other agent CLIs"): as ../gateway/runner.yaml, with the agent CLIs'
+# sandbox image and the four profiles from examples/harnesses, copied as
+# they are (a test keeps them equal). Paths are relative to the repository
+# root; run from there.
+server: "http://127.0.0.1:8080"
+name: real-run-cli
+joinTokenFile: .bloomery/real-run/gw/join-token
+credentialFile: .bloomery/real-run/cli/runner/credential
+keyFile: .bloomery/real-run/cli/runner/runner.key
+workDir: .bloomery/real-run/cli/runner/work
+cacheDir: .bloomery/real-run/cli/runner/cache
+capacity: 1
+sandbox:
+  plugin: docker
+  config:
+    # podman build -t localhost/bloomery-agent-cli:dev -f examples/real-run/Containerfile.cli .
+    defaultImage: localhost/bloomery-agent-cli:dev
+    egressProxyBinary: .bloomery/real-run/bloomery-linux
+    egressImage: docker.io/library/busybox:1.37
+harnesses: [codex, gemini, opencode, aider]
+harnessPlugins: {codex: cli, gemini: cli, opencode: cli, aider: cli}
+harnessConfig:
+  codex:
+    version: codex-cli-0.177.4
+    command: [codex]
+    args:
+      - [exec, --json, --skip-git-repo-check, --dangerously-bypass-approvals-and-sandbox]
+      - [--model, "${model}"]
+      - [-c, 'openai_base_url="${gatewayURL}/v1"']
+    resumeArgs:
+      - [exec, --json, --skip-git-repo-check, --dangerously-bypass-approvals-and-sandbox]
+      - [--model, "${model}"]
+      - [-c, 'openai_base_url="${gatewayURL}/v1"']
+      - [resume, "${session}"]
+    env:
+      CODEX_HOME: "${stateDir}/codex"
+      CODEX_API_KEY: "${gatewayKey}"
+    # Codex refuses a CODEX_HOME that does not exist; this file makes it.
+    files: {codex/.keep: ""}
+    skillsDir: codex/skills
+    mcp: {file: codex/config.toml, format: codex}
+    output:
+      format: jsonl
+      sessionID: [thread_id]
+      inputTokens: [usage.input_tokens]
+      outputTokens: [usage.output_tokens]
+      failure: [type=turn.failed]
+  gemini:
+    version: gemini-cli-0.73.0
+    command: [gemini]
+    args:
+      - [-p, "", --output-format, stream-json, --approval-mode, yolo, --skip-trust]
+      - [--model, "${model}"]
+    resumeArgs:
+      - [-p, "", --output-format, stream-json, --approval-mode, yolo, --skip-trust]
+      - [--model, "${model}"]
+      - [--resume, "${session}"]
+    env:
+      GEMINI_CLI_HOME: "${stateDir}/gemini"
+      GEMINI_API_KEY: "${gatewayKey}"
+      GOOGLE_GEMINI_BASE_URL: "${gatewayURL}"
+    files:
+      gemini/.gemini/settings.json: |
+        {
+          "security": {"auth": {"selectedType": "gemini-api-key"}},
+          "context": {"fileName": ["AGENTS.md", "GEMINI.md"]},
+          "privacy": {"usageStatisticsEnabled": false}
+        }
+    skillsDir: gemini/.gemini/skills
+    output:
+      format: jsonl
+      sessionID: [session_id]
+      inputTokens: [stats.input_tokens]
+      outputTokens: [stats.output_tokens]
+      failure: [status=error]
+  opencode:
+    version: opencode-1.19.6
+    command: [opencode]
+    args:
+      - [run, --format, json]
+      - [--model, "bloomery/${model}"]
+    resumeArgs:
+      - [run, --format, json]
+      - [--model, "bloomery/${model}"]
+      - [--session, "${session}"]
+    env:
+      XDG_CONFIG_HOME: "${stateDir}/opencode/config"
+      XDG_DATA_HOME: "${stateDir}/opencode/data"
+      XDG_STATE_HOME: "${stateDir}/opencode/state"
+      XDG_CACHE_HOME: "${stateDir}/opencode/cache"
+      OPENCODE_DISABLE_MODELS_FETCH: "true"
+      OPENCODE_DISABLE_AUTOUPDATE: "true"
+      OPENCODE_DISABLE_LSP_DOWNLOAD: "true"
+      OPENCODE_DISABLE_DEFAULT_PLUGINS: "true"
+      OPENCODE_GATEWAY_KEY: "${gatewayKey}"
+      OPENCODE_CONFIG_CONTENT: '{"autoupdate":false,"share":"disabled","provider":{"bloomery":{"npm":"@ai-sdk/openai-compatible","name":"Bloomery gateway","options":{"baseURL":"${gatewayURL}/v1","apiKey":"{env:OPENCODE_GATEWAY_KEY}"},"models":{"${model}":{}}}}}'
+    skillsDir: opencode/config/opencode/skills
+    mcp: {file: opencode/config/opencode/opencode.json, format: opencode}
+    output:
+      format: jsonl
+      sessionID: [sessionID]
+      inputTokens: [part.tokens.input, part.tokens.cache.read, part.tokens.cache.write]
+      outputTokens: [part.tokens.output, part.tokens.reasoning]
+      costUSD: [part.cost]
+      failure: [type=error]
+  aider:
+    version: aider-0.86.2
+    command: [aider]
+    args:
+      - [--yes-always, --no-git, --no-check-update]
+      - [--no-pretty, --no-stream, --no-show-model-warnings, --analytics-disable, --map-tokens, "0"]
+      - [--input-history-file, "${stateDir}/aider.input.history"]
+      - [--chat-history-file, "${stateDir}/aider.chat.history.md"]
+      - [--model, "openai/${model}"]
+      - [--message, "${prompt}"]
+    env:
+      OPENAI_API_BASE: "${gatewayURL}/v1"
+      OPENAI_API_KEY: "${gatewayKey}"
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"
+    output:
+      format: text
