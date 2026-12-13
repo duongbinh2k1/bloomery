@@ -1,0 +1,12 @@
+{"type":"thread.started","thread_id":"01a26e84-5841-7521-9bc6-c20265c502b8"}
+{"type":"item.completed","item":{"id":"item_0","type":"error","message":"Model metadata for `deepseek-flash-openai` not found. Defaulting to fallback metadata; this can degrade performance and cause issues."}}
+{"type":"turn.started"}
+{"type":"error","message":"Reconnecting... 2/5 (stream disconnected before completion: websocket closed by server before response.completed)"}
+{"type":"error","message":"Reconnecting... 3/5 (stream disconnected before completion: websocket closed by server before response.completed)"}
+{"type":"error","message":"Reconnecting... 4/5 (stream disconnected before completion: websocket closed by server before response.completed)"}
+{"type":"error","message":"Reconnecting... 5/5 (stream disconnected before completion: websocket closed by server before response.completed)"}
+{"type":"item.completed","item":{"id":"item_1","type":"error","message":"Falling back from WebSockets to HTTPS transport. stream disconnected before completion: websocket closed by server before response.completed"}}
+{"type":"item.started","item":{"id":"item_2","type":"command_execution","command":"/bin/sh -lc 'cat calc.py'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_2","type":"command_execution","command":"/bin/sh -lc 'cat calc.py'","aggregated_output":"def add(a, b):\n    return a + b\n","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_3","type":"agent_message","text":"{\"summary\":\"`calc.py` defines a single `add(a, b)` function returning the sum of `a` and `b`.\",\"openQuestions\":[]}","phase":"final_answer"}}
+{"type":"turn.completed","usage":{"input_tokens":16478,"cached_input_tokens":15744,"cache_write_input_tokens":0,"output_tokens":182,"reasoning_output_tokens":48}}

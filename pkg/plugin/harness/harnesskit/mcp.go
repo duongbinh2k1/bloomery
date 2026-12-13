@@ -67,9 +67,10 @@ func OpenCodeMCP(servers []harness.MCPServer) (map[string]any, error) {
 }
 
 // CodexMCPTOML is Codex's config.toml with one [mcp_servers.<name>] table
-// per server. A non-nil tools map restricts each server to the tools it
-// lists (`enabled_tools`; a server it does not list gets none); nil leaves
-// every tool enabled.
+// per server. A nil tools map leaves every tool enabled. Otherwise each
+// server is restricted to the tools the map lists for it (`enabled_tools`):
+// a server the map does not name gets none, and one it names with a nil
+// list keeps all of them.
 func CodexMCPTOML(servers []harness.MCPServer, tools map[string][]string) (string, error) {
 	if err := CheckMCPServers(servers); err != nil {
 		return "", err
@@ -91,8 +92,8 @@ func CodexMCPTOML(servers []harness.MCPServer, tools map[string][]string) (strin
 				fmt.Fprintf(&b, "env = { %s }\n", strings.Join(pairs, ", "))
 			}
 		}
-		if tools != nil {
-			fmt.Fprintf(&b, "enabled_tools = %s\n", TOMLArray(tools[s.Name]))
+		if list, listed := tools[s.Name]; tools != nil && (!listed || list != nil) {
+			fmt.Fprintf(&b, "enabled_tools = %s\n", TOMLArray(list))
 		}
 		b.WriteString("\n")
 	}

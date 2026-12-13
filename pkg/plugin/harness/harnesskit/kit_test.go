@@ -23,8 +23,8 @@ func TestSkillFiles(t *testing.T) {
 }
 
 func TestCodexMCPEnabledTools(t *testing.T) {
-	servers := []harness.MCPServer{{Name: "jira", URL: "http://jira.invalid/mcp"}, {Name: "fs", Command: []string{"mcp-fs"}}}
-	out, err := CodexMCPTOML(servers, map[string][]string{"jira": {"search", "get"}})
+	servers := []harness.MCPServer{{Name: "jira", URL: "http://jira.invalid/mcp"}, {Name: "fs", Command: []string{"mcp-fs"}}, {Name: "docs", URL: "http://docs.invalid"}}
+	out, err := CodexMCPTOML(servers, map[string][]string{"jira": {"search", "get"}, "docs": nil})
 	require.NoError(t, err)
 	require.Equal(t, `[mcp_servers."jira"]
 url = "http://jira.invalid/mcp"
@@ -34,6 +34,9 @@ enabled_tools = ["search", "get"]
 command = "mcp-fs"
 args = []
 enabled_tools = []
+
+[mcp_servers."docs"]
+url = "http://docs.invalid"
 
 `, out)
 }
