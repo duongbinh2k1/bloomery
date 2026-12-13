@@ -127,7 +127,8 @@ tool, with "one command, under five minutes" as the bar.
    comment trigger, which needs its own ADR: it adds a trigger concept to
    the core.
 3. **Declarative `cli` harness** (done, ADR 0030), then Codex and
-   OpenCode, so the first real run uses the agent people already have.
+   OpenCode (done, ADR 0074), so the first real run uses the agent people
+   already have.
 4. **Starter packs** for issue → PR and dependency upgrades, run against a
    real repository in the quickstart (done: workflows in packs, ADR 0031;
    `examples/starters/`).
@@ -136,7 +137,6 @@ tool, with "one command, under five minutes" as the bar.
 | Item | Priority | Notes |
 |---|---|---|
 | Verify the example `cli` profiles against real CLIs | P1 | Codex, Gemini CLI, OpenCode and Aider were run for real behind LiteLLM (ADR 0072). Left: goose and Copilot CLI profiles once their headless output is checked, and Gemini CLI behind LiteLLM with a thinking model (DeepSeek fails after the first tool call; LiteLLM's Gemini endpoint drops the reasoning). |
-| First-class Codex and OpenCode harnesses | P1 | The two largest open agent CLIs; the `cli` profile (ADR 0030) runs them, but structured outputs (`--output-schema`), a tool allowlist mapped from policy, Codex's model metadata for gateway models and cost from the CLI need more than a profile (ADR 0072). A5 lists Codex and goose for v0.2. |
 | One webhook URL for a GitHub App | P2 | Inbound hooks are routed by project (`/hooks/<provider>/<project>`), so each repository needs its own webhook. Routing an App's single webhook by repository URL would remove that step; it belongs with the trigger ADR, which needs the same lookup. |
 | Run the starter pack with a real agent | P1 | `examples/real-run/` ran a BA → SA → developer workflow with claude-code on DeepSeek in podman sandboxes, end to end (2026-12-13; numbers in its README). Behind LiteLLM it is metered at DeepSeek's prices, and Bloomery's figure matched LiteLLM's spend logs once late spend settles (ADR 0066). Left: `fix-issue` and `upgrade-deps` from `examples/starters/` on real repositories, prompt tuning, and a run that hits a budget ceiling with a real model. |
 | Optional sandbox templates in pack workflows | P2 | A pack workflow that names a `SandboxTemplate` makes every adopting project define one (names resolve from the project, ADR 0031), so the starter pack names none and uses the runner's default; a project needing a toolchain image overrides the workflow. Allow a template name that falls back to the default when the project defines none. |

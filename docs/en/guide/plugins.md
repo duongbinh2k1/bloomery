@@ -10,7 +10,7 @@ DESIGN §23, ADR 0023 (out-of-process protocol), ADR 0024 (OCI packaging).
 | interface | builtins |
 |---|---|
 | sandbox | `process` (dev/test, low assurance), `docker` (Docker or Podman, egress proxy) |
-| harness | `mock` (scripted, for tests and demos), `claude-code`, `cli` (any agent CLI from a profile) |
+| harness | `mock` (scripted, for tests and demos), `claude-code`, `codex`, `opencode`, `cli` (any agent CLI from a profile) |
 | scm | `local` (bare repositories on disk), `gitlab`, `github` (token or GitHub App), `bitbucket` (Bitbucket Cloud) |
 | gateway | `passthrough`, `litellm` (one capped virtual key per task) |
 | signer | `file` (Ed25519 key on disk) |
@@ -25,6 +25,67 @@ DESIGN §23, ADR 0023 (out-of-process protocol), ADR 0024 (OCI packaging).
 Pick them in `server.yaml` (`scm`, `gateway`, `signer`, `artifactStore`,
 `eventSinks`, `chat`, `trackers`, `secrets`) and `runner.yaml` (`sandbox`, `harnesses`). See DESIGN §27
 for every key.
+
+## Codex and OpenCode
+
+The `codex` and `opencode` harnesses run the OpenAI Codex CLI and
+OpenCode with what a profile cannot do (ADR 0074): they enforce the
+node's `allowedTools`, use its `outputsSchema`, and report a cost. Both
+were checked against the versions in `examples/real-run/Containerfile.cli`
+(Codex 0.177.4, OpenCode 1.19.6) behind LiteLLM.
+
+```yaml
+harnesses: [claude-code, codex, opencode]
+harnessConfig:
+  codex:
+    models:                       # gateway models the CLI does not know
+      deepseek-flash-openai:
+        contextWindow: 128000     # Codex compacts at 90% of it
+        reasoningEffort: low      # optional, Codex only
+        pricing: {input: 0.30, cachedInput: 0.006, output: 1.20}   # USD per 1M tokens
+    # ignoreOutputsSchema: true   # for a model that refuses structured output
+  opencode:
+    models:
+      deepseek-flash-openai:
+        contextWindow: 128000
+        maxOutputTokens: 8192
+        pricing: {input: 0.30, cachedInput: 0.006, output: 1.20}
+```
+
+Both also take `command` (default `codex` / `opencode`) and `env` (no
+secrets). The gateway key reaches the CLI only in the environment;
+configuration, sessions and skills live in the harness state directory,
+which is never committed. Both read the repository's `AGENTS.md`
+themselves.
+
+What each one does with the node's settings:
+
+| Setting | `codex` | `opencode` |
+|---|---|---|
+| `allowedTools` | a PreToolUse hook blocks every other tool; MCP tools also restricted per server (`enabled_tools`) | `permission` rules: everything denied, then each allowed tool |
+| `Bash(cmd *)` patterns | refused: Codex has no command allowlist | enforced per command, also inside `a && b` |
+| `outputsSchema` | `--output-schema`; the final answer becomes the outputs | shown to the agent, which writes `.bloomery/outputs.json` |
+| `maxTurns` | not enforced (logged); the budget applies | the agent's step limit |
+| system prompt | `developer_instructions` | `instructions` file |
+| cost | computed from `models.<name>.pricing` | priced by OpenCode from the same prices |
+| skills / MCP / resume | yes / yes / yes | yes / yes / yes |
+
+Policies name tools as Claude Code does. On `codex`, `Edit`, `Write` and
+`MultiEdit` allow `apply_patch`, `Bash` allows the shell, `WebSearch`
+web search (off otherwise), `TodoWrite` the plan tool, `mcp__jira` or
+`mcp__jira__search` MCP tools; `Read`, `Glob`, `Grep`, `LS`, `WebFetch`
+and `Skill` add nothing, since Codex reads and searches through its shell
+(without `Bash` it cannot read files). On `opencode`, the names map to
+its permissions (`Read` → `read`, `Edit`/`Write` → `edit`, `Bash(go test
+*)` → a bash pattern, and so on). A name a harness cannot enforce, or
+does not know, fails the task with `harness_failed` before the agent
+starts, never runs unrestricted.
+
+Use `codex` or `opencode` when nodes set `allowedTools` or
+`outputsSchema`, or when no metering gateway reports the cost. Keep the
+`cli` profiles for other CLIs, or to try a new CLI version before the
+harness is checked against it. Codex still warns that it has no metadata
+for a gateway model; the context window you give it is what matters.
 
 ## Using another agent CLI
 

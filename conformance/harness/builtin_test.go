@@ -21,8 +21,17 @@ func configs(t *testing.T) map[string]plugin.Config {
 	require.NoError(t, err)
 	agent, err := filepath.Abs("../../plugins/harness-cli/testdata/fake-agent")
 	require.NoError(t, err)
+	replay, err := filepath.Abs("../../plugins/harness-cli/testdata/replay-agent")
+	require.NoError(t, err)
+	codexOut, err := filepath.Abs("../../plugins/harness-codex/testdata/output/schema.jsonl")
+	require.NoError(t, err)
+	opencodeOut, err := filepath.Abs("../../plugins/harness-opencode/testdata/output/denied.jsonl")
+	require.NoError(t, err)
 	return map[string]plugin.Config{
 		"claude-code": {"command": []any{fake}},
+		// Output recorded from the real CLIs, replayed.
+		"codex":    {"command": []any{replay, codexOut}},
+		"opencode": {"command": []any{replay, opencodeOut}},
 		// A profile shaped like examples/harnesses/codex.yaml.
 		"cli": {
 			"command":    []any{agent},
