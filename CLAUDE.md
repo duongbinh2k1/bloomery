@@ -2,137 +2,137 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Dự án
+## Project
 
-Bloomery là framework mã nguồn mở điều phối quy trình phát triển phần mềm có AI tham gia, dưới sự kiểm soát của tổ chức.
+Bloomery is an open-source framework that orchestrates AI-assisted software delivery under the organization's control.
 
-- Thiết kế: `docs/en/DESIGN.md` (nguồn sự thật về kiến trúc).
-- Kế hoạch: `docs/en/IMPLEMENTATION_PLAN.md` (làm theo milestone, tuần tự, M0 → M9).
-- Quyết định kiến trúc: `docs/adr/` (mẫu: `0000-template.md`; danh sách ADR dự kiến ở DESIGN §31).
+- Design: `docs/en/DESIGN.md` (the source of truth for the architecture).
+- Plan: `docs/en/IMPLEMENTATION_PLAN.md` (milestones, in order, M0 → M9).
+- Architecture decisions: `docs/adr/` (template: `0000-template.md`; planned ADRs listed in DESIGN §31).
 
-**Tài liệu song ngữ:** `docs/en/` là bản gốc, `docs/vi/` là bản dịch tiếng Việt cùng cấu trúc. Sửa DESIGN hoặc IMPLEMENTATION_PLAN thì phải sửa **cả hai bản trong cùng một commit**; nếu hai bản lệch nhau, bản tiếng Anh thắng. ADR và `docs/PROGRESS.md` chỉ viết bằng tiếng Anh, không có bản dịch. Guide, `index.md` và `comparison.md` cũng có hai bản en/vi; trang mới trong guide thì thêm vào sidebar ở `site/.vitepress/config.mts`.
+**Language:** English is the canonical language. Code, comments, commit messages, this file, the README, ADRs, `docs/PROGRESS.md`, `docs/BACKLOG.md` and `CHANGELOG.md` are English only. Vietnamese appears only in `docs/vi/` (a translation of `docs/en/` with the same structure) and the Vietnamese labels of the site in `site/.vitepress/config.mts`. A change to DESIGN or IMPLEMENTATION_PLAN updates **both versions in the same commit**; if they disagree, the English one wins. The guides, `index.md` and `comparison.md` also exist in en and vi; a new guide page is added to the sidebar in `site/.vitepress/config.mts`.
 
-**Trạng thái hiện tại:** xem `docs/PROGRESS.md` (M0–M9 xong: v0.1 đủ tính năng; việc tiếp theo chọn từ BACKLOG). Việc hoãn lại ghi ở `docs/BACKLOG.md`.
+**Current status:** see `docs/PROGRESS.md` (M0–M9 done: v0.1 is feature complete; next work is picked from the BACKLOG). Deferred work is recorded in `docs/BACKLOG.md`.
 
-## Cách làm việc
+## How to work
 
-1. Trước mỗi phiên, đọc mục liên quan trong `docs/en/DESIGN.md` và milestone hiện tại trong `docs/en/IMPLEMENTATION_PLAN.md`. Trạng thái các milestone ghi trong `docs/PROGRESS.md` (tạo file nếu chưa có).
-2. Làm **một milestone một lần**. Chia milestone thành các bước nhỏ, mỗi bước kết thúc ở trạng thái build và test xanh, commit riêng.
-3. Hết milestone: tự kiểm từng mục DoD, ghi kết quả (lệnh đã chạy và output tóm tắt) vào `docs/PROGRESS.md`.
-4. Thiết kế mơ hồ hoặc sai: chọn phương án đơn giản nhất phù hợp nguyên tắc ở §3 của DESIGN, ghi ADR ngắn trong `docs/adr/`, và cập nhật DESIGN nếu đổi hành vi. **Không** âm thầm làm khác thiết kế.
-5. Muốn đổi interface trong `pkg/` thì phải cập nhật DESIGN §23 và conformance test trong cùng commit.
-6. TODO trong code phải có issue hoặc ghi chú trong `docs/BACKLOG.md`.
+1. Before each session, read the relevant section of `docs/en/DESIGN.md` and the current milestone in `docs/en/IMPLEMENTATION_PLAN.md`. Milestone status lives in `docs/PROGRESS.md`.
+2. Do **one milestone at a time**. Split it into small steps; each ends with a green build and tests and gets its own commit.
+3. At the end of a milestone, check every DoD item and record the result (commands run and a summary of their output) in `docs/PROGRESS.md`.
+4. When the design is ambiguous or wrong: choose the simplest option that fits the principles in DESIGN §3, write a short ADR in `docs/adr/`, and update DESIGN if behaviour changes. **Never** silently diverge from the design.
+5. A change to an interface in `pkg/` updates DESIGN §23 and the conformance tests in the same commit.
+6. A TODO in code needs an issue or a note in `docs/BACKLOG.md`.
 
-## Lệnh
+## Commands
 
 ```
-make generate          # buf + sqlc (chạy sau khi sửa proto hoặc SQL); cần mạng cho plugin TS remote
-make site              # trang tài liệu (VitePress, site/) từ docs/ tại chỗ; fail nếu có link hỏng (ADR 0034)
-make web               # build UI (web/, cần Node 22+ và pnpm) vào internal/webui/dist để `make build` nhúng; không build thì binary hiện trang báo chưa có UI
+make generate          # buf + sqlc (run after editing proto or SQL); needs the network for the remote TS plugin
+make site              # documentation site (VitePress, site/) from docs/ in place; fails on broken links (ADR 0034)
+make web               # build the UI (web/, needs Node 22+ and pnpm) into internal/webui/dist for `make build` to embed; without it the binary serves a "no UI built" page
 make build             # build ./bin/bloomery
-make test              # unit test (-race), không cần mạng
-make test-integration  # thêm build tag `integration`: Postgres nhúng
-make test-stress       # crash + concurrency của engine với -count=50 (CI nightly), ~10 phút
-make test-chaos        # SIGKILL server ngẫu nhiên trong e2e, kết quả phải giống lần chạy không kill (BLOOMERY_CHAOS_SEED để tái hiện)
-make perf              # 200 run đồng thời trên một Postgres, in bảng độ trễ (docs/perf.md); PERF_RUNS=N để đổi tải
-make release           # tar.gz cho linux/darwin × amd64/arm64 + SHA256SUMS vào ./dist (tag v*.*.* thì CI ký bằng cosign và đẩy image)
+make test              # unit tests (-race), no network
+make test-integration  # adds build tag `integration`: embedded Postgres
+make test-stress       # engine crash + concurrency tests with -count=50 (nightly CI), ~10 min
+make test-chaos        # random server SIGKILLs during e2e; results must match a run without kills (BLOOMERY_CHAOS_SEED to reproduce)
+make perf              # 200 concurrent runs on one Postgres, prints a latency table (docs/perf.md); PERF_RUNS=N to change the load
+make release           # tar.gz for linux/darwin × amd64/arm64 + SHA256SUMS into ./dist (a v*.*.* tag makes CI sign with cosign and push images)
 make lint              # golangci-lint + buf lint
-make generate-check    # fail nếu code sinh ra bị cũ (CI dùng)
-./bin/bloomery dev     # chạy cục bộ: Postgres nhúng ở ./.bloomery/pg, server ở 127.0.0.1:8080, kèm một runner (đăng ký khi đã có Organization)
-./bin/bloomery dev --demo   # như trên, nạp sẵn project demo để chạy trọn §29 bằng UI (http://127.0.0.1:8080, đăng nhập bằng token trong .bloomery/users.yaml)
-./bin/bloomery users init --file users.yaml   # tạo users file với token ngẫu nhiên (admin là org-admin)
-./bin/bloomery whoami --as alice   # user, cách đăng nhập và các nhóm IdP mà server thấy; `group:<tên>` trong admins/owners/members/jobRoles gán vai trò theo nhóm (ADR 0043)
-./bin/bloomery dev seed --server URL --users-file F --repo-dir D   # nạp project demo vào một server đang chạy (compose dùng)
-./bin/bloomery plugin push oci://REG/REPO:TAG --manifest plugin.yaml --binary linux/amd64=PATH   # đóng gói plugin ngoài (ADR 0024)
-./bin/bloomery skill push ./skills/api-standard --scope org --version 1.0.0 --as admin   # đóng gói thư mục có SKILL.md, tải lên và apply Skill ghim theo digest (ADR 0025)
-./bin/bloomery skill approve api-standard --scope org --as alice   # owner khác người push duyệt bundle hiện tại; `skill list` xem trạng thái và mức rủi ro
-./bin/bloomery check-rules push ./rules/go-service --as admin   # đóng gói file luật (lint, kiến trúc) và in digest để ghim vào `Pack.spec.checkRules`; run mount read-only tại `$BLOOMERY_CHECK_RULES/<pack>` (ADR 0050, cần sandbox container)
-./bin/bloomery holdout push ./qa/holdout --as admin   # bundle test ẩn của QA; ghim vào `Pack.spec.holdout: {digest, run}`; chạy trên commit của task agent trong sandbox mới sau khi agent xong, chỉ giữ passed/failed (ADR 0058, cần sandbox container)
-./bin/bloomery skill show api-standard --scope org --file SKILL.md   # liệt kê file trong bundle hoặc in một file để đọc trước khi duyệt
-./bin/bloomery mcp pin https://mcp.example.com/mcp --header-env Authorization=JIRA_AUTH   # in toolPins cho McpServer; runner chỉ cho gọi tool đã ghim qua MCP gateway
-./bin/bloomery mcp pin --image ghcr.io/acme/mcp@sha256:<hex> --env-from GITHUB_TOKEN=GH_TOKEN -- stdio   # như trên cho server stdio chạy từ image ghim digest (ADR 0076); runner chạy nó thành container phụ cạnh sandbox (chỉ sandbox docker), credential lấy từ runner.yaml mcpServers.<tên>.envFromSecrets
-./bin/bloomery lesson list --state pending --as alice   # lesson agent đề xuất (node có `lessons`, ADR 0026); `lesson approve|reject <id>` để duyệt hoặc rút; KnowledgeSource `{connector: lessons}` ở scope đó phục vụ lesson đã duyệt
-./bin/bloomery mcp approve jira --scope org --as alice   # owner khác tác giả duyệt spec hiện tại của McpServer (ADR 0027); run từ chối McpServer chưa duyệt; `mcp list` xem trạng thái
-./bin/bloomery schedule list --project core-gl --as alice   # lịch chạy trong Project.spec.schedules (ADR 0036): owner, slot kế tiếp, kết quả gần nhất
-./bin/bloomery report inventory --since 2026-01-01 -o csv --as admin   # kiểm kê AI từ attestation đã ký (ADR 0049): harness, model kèm provider, Skill và MCP theo digest kèm người duyệt
-./bin/bloomery identity link github --login octocat --as alice   # mã dùng một lần; comment `/bloomery link <mã>` bằng login đó trên issue để liên kết (ADR 0029), rồi gắn nhãn hoặc `/bloomery run <wf>` để chạy workflow có `triggers.issue`
-./bin/bloomery identity link slack --login U0123ABCD --as bob   # liên kết Slack member id (gửi `/bloomery link <mã>` trong Slack) để duyệt bằng nút trong kênh của `Project.spec.chat` (ADR 0037)
-./bin/bloomery identity link teams --login <entra-object-id> --as bob   # liên kết Microsoft Teams (gửi bot `link <mã>`), duyệt bằng Adaptive Card (ADR 0062)
-cd deploy/compose && cp .env.example .env && docker compose up -d --build   # profile compose: Postgres, server, runner, LiteLLM, MinIO
-./bin/bloomery demo    # chạy trọn workflow mẫu §29 (agent → gate → review → foreach 2 story → integrate → test → chờ signal CI → MR) trong thư mục tạm, ~4s
-./bin/bloomery demo --node-budget 0.01   # thêm kịch bản ngân sách: blocked(budget) → webhook budget.exceeded → owner nâng trần
-./bin/bloomery run resume <run-id> --as admin   # run mà engine không xử lý được thì bị tạm giữ (held) thay vì fail (ADR 0067); org-admin cho chạy tiếp sau khi nâng cấp hoặc sửa dữ liệu
-./bin/bloomery runner --config runner.yaml                             # runner riêng; lần đầu cần join token (bloomery runner-token create)
-./bin/bloomery apply -f examples/ --as admin                           # nạp dữ liệu mẫu; --as đọc token từ .bloomery/users.yaml (bloomery dev tự sinh)
+make generate-check    # fails if generated code is stale (used by CI)
+./bin/bloomery dev     # local run: embedded Postgres in ./.bloomery/pg, server on 127.0.0.1:8080, plus a runner (registers once an Organization exists)
+./bin/bloomery dev --demo   # as above, with a demo project loaded to walk through §29 in the UI (http://127.0.0.1:8080, sign in with a token from .bloomery/users.yaml)
+./bin/bloomery users init --file users.yaml   # create a users file with random tokens (admin is org-admin)
+./bin/bloomery whoami --as alice   # the user, sign-in method and IdP groups the server sees; `group:<name>` in admins/owners/members/jobRoles grants roles by group (ADR 0043)
+./bin/bloomery dev seed --server URL --users-file F --repo-dir D   # load the demo project into a running server (used by compose)
+./bin/bloomery plugin push oci://REG/REPO:TAG --manifest plugin.yaml --binary linux/amd64=PATH   # package an external plugin (ADR 0024)
+./bin/bloomery skill push ./skills/api-standard --scope org --version 1.0.0 --as admin   # package a directory with SKILL.md, upload it and apply a Skill pinned by digest (ADR 0025)
+./bin/bloomery skill approve api-standard --scope org --as alice   # an owner other than the pusher approves the current bundle; `skill list` shows status and risk tier
+./bin/bloomery check-rules push ./rules/go-service --as admin   # package rule files (lint, architecture) and print the digest to pin in `Pack.spec.checkRules`; runs mount them read-only at `$BLOOMERY_CHECK_RULES/<pack>` (ADR 0050, needs a container sandbox)
+./bin/bloomery holdout push ./qa/holdout --as admin   # QA's hidden test bundle; pin in `Pack.spec.holdout: {digest, run}`; runs on the agent task's commit in a fresh sandbox after the agent finishes, keeping only passed/failed (ADR 0058, needs a container sandbox)
+./bin/bloomery skill show api-standard --scope org --file SKILL.md   # list a bundle's files or print one to read before approving
+./bin/bloomery mcp pin https://mcp.example.com/mcp --header-env Authorization=JIRA_AUTH   # print toolPins for an McpServer; the runner only allows pinned tools through the MCP gateway
+./bin/bloomery mcp pin --image ghcr.io/acme/mcp@sha256:<hex> --env-from GITHUB_TOKEN=GH_TOKEN -- stdio   # the same for a stdio server run from a digest-pinned image (ADR 0076); the runner starts it as a sidecar container next to the sandbox (docker sandbox only), credentials from runner.yaml mcpServers.<name>.envFromSecrets
+./bin/bloomery lesson list --state pending --as alice   # lessons agents proposed (nodes with `lessons`, ADR 0026); `lesson approve|reject <id>` to approve or withdraw; a KnowledgeSource `{connector: lessons}` at that scope serves approved lessons
+./bin/bloomery mcp approve jira --scope org --as alice   # an owner other than the author approves an McpServer's current spec (ADR 0027); runs refuse unapproved McpServers; `mcp list` shows status
+./bin/bloomery schedule list --project core-gl --as alice   # schedules in Project.spec.schedules (ADR 0036): owner, next slot, last result
+./bin/bloomery report inventory --since 2026-01-01 -o csv --as admin   # AI inventory from signed attestations (ADR 0049): harness, model with provider, Skills and MCP servers by digest with approvers
+./bin/bloomery identity link github --login octocat --as alice   # one-time code; comment `/bloomery link <code>` as that login on an issue to link (ADR 0029), then label it or comment `/bloomery run <wf>` to start a workflow with `triggers.issue`
+./bin/bloomery identity link slack --login U0123ABCD --as bob   # link a Slack member id (send `/bloomery link <code>` in Slack) to approve with buttons in the `Project.spec.chat` channel (ADR 0037)
+./bin/bloomery identity link teams --login <entra-object-id> --as bob   # link Microsoft Teams (send the bot `link <code>`), approve with Adaptive Cards (ADR 0062)
+cd deploy/compose && cp .env.example .env && docker compose up -d --build   # compose profile: Postgres, server, runner, LiteLLM, MinIO
+./bin/bloomery demo    # runs the full §29 sample workflow (agent → gate → review → foreach over 2 stories → integrate → test → wait for CI signal → MR) in a temp dir, ~4s
+./bin/bloomery demo --node-budget 0.01   # adds the budget scenario: blocked(budget) → budget.exceeded webhook → the owner raises the ceiling
+./bin/bloomery run resume <run-id> --as admin   # a run the engine cannot process is held instead of failed (ADR 0067); an org-admin resumes it after an upgrade or a data fix
+./bin/bloomery runner --config runner.yaml                             # standalone runner; the first start needs a join token (bloomery runner-token create)
+./bin/bloomery apply -f examples/ --as admin                           # load sample data; --as reads the token from .bloomery/users.yaml (generated by bloomery dev)
 ./bin/bloomery policy explain --project core-gl --workflow feature-delivery --as admin
-go test ./internal/policy -run TestMergeGolden -update                 # ghi lại golden file của policy
+go test ./internal/policy -run TestMergeGolden -update                 # rewrite the policy golden files
 ```
 
-Chạy một test đơn lẻ:
+Run a single test:
 
 ```
 go test -race ./internal/server -run 'TestResolveConfig/unknown_key' -v
 go test -race -tags integration ./internal/store -run TestMigrateUpConcurrentReplicas -v
 ```
 
-Build tag: `integration` (Postgres nhúng), `docker` (cần Docker), `realagent` (cần agent thật). Mặc định chỉ chạy unit test.
+Build tags: `integration` (embedded Postgres), `docker` (needs Docker), `realagent` (needs a real agent). Only unit tests run by default.
 
-Công cụ dev (buf, sqlc, protoc-gen-*, golangci-lint v2) được ghim **mỗi tool một module** trong `tools/<tên>/go.mod` (dùng chung một module thì dependency xung đột) và `make` tự cài vào `bin/tools/`. Không cần cài gì lên máy ngoài Go.
+Dev tools (buf, sqlc, protoc-gen-*, golangci-lint v2) are pinned **one module per tool** in `tools/<name>/go.mod` (a shared module makes their dependencies conflict), and `make` installs them into `bin/tools/`. Nothing but Go needs to be installed.
 
-Postgres nhúng (`internal/devenv`, ADR 0009) là binary native, **không dùng container**: tải một lần về `~/.embedded-postgres-go/`, giải nén vào `<user cache>/bloomery/postgres/<version>/`, chạy như process thường trên localhost. Test dùng `pgtest.Start(t)` để có một instance riêng trong thư mục tạm. Code sinh ra (`gen/`, `internal/store/db/`) được commit, không sửa tay.
+Embedded Postgres (`internal/devenv`, ADR 0009) is a native binary, **not a container**: downloaded once to `~/.embedded-postgres-go/`, extracted to `<user cache>/bloomery/postgres/<version>/`, and run as a normal process on localhost. Tests use `pgtest.Start(t)` for their own instance in a temp dir. Generated code (`gen/`, `internal/store/db/`) is committed and never edited by hand.
 
-`bloomery migrate status` và `bloomery server` dùng Postgres ngoài qua `BLOOMERY_DATABASE_URL` hoặc `--database-url`. `server` từ chối chạy nếu schema chưa migrate. Sau PgBouncer ở transaction mode: `database.directUrl` (kết nối trực tiếp) cho LISTEN của engine, và chạy `migrate up` bằng kết nối trực tiếp.
+`bloomery migrate status` and `bloomery server` use an external Postgres via `BLOOMERY_DATABASE_URL` or `--database-url`. `server` refuses to start on an unmigrated schema. Behind PgBouncer in transaction mode: `database.directUrl` (a direct connection) for the engine's LISTEN, and run `migrate up` over a direct connection.
 
-## Kiến trúc tổng quan
+## Architecture overview
 
-Một binary Go `bloomery` gồm server, runner, CLI và `dev`. Ba mặt phẳng với mức tin cậy khác nhau (DESIGN §4):
+One Go binary, `bloomery`, holds the server, the runner, the CLI and `dev`. Three planes with different trust levels (DESIGN §4):
 
-- **Control plane** (`bloomery server`, `internal/`): resource store + admission, engine, policy, authz, budget, evidence, audit, outbox. Trạng thái nằm hoàn toàn trong Postgres.
-- **Runner daemon** (`runner/`): chỉ kết nối **ra** tới server (long-poll `LeaseTask`), giữ khóa ký Ed25519 và credential ngắn hạn, không chạy code agent.
-- **Sandbox** (plugin `SandboxProvider`): không tin cậy; chạy agent harness, build/test. Không có khóa, egress chặn theo allowlist.
+- **Control plane** (`bloomery server`, `internal/`): resource store + admission, engine, policy, authz, budget, evidence, audit, outbox. All state is in Postgres.
+- **Runner daemon** (`runner/`): only connects **out** to the server (long-poll `LeaseTask`), holds the Ed25519 signing key and short-lived credentials, never runs agent code.
+- **Sandbox** (`SandboxProvider` plugin): untrusted; runs the agent harness, builds and tests. No keys; egress blocked except for an allowlist.
 
-Những điểm cần đọc nhiều file mới hiểu:
+Things that take several files to understand:
 
-- **Engine là reconciler, không phải durable function** (§9). `Reconcile(snap, state, now) → Decision` là hàm thuần; `Applier` áp `Decision` trong một transaction (trạng thái + task + outbox + audit). Kích hoạt qua bảng `run_wakeups` (`FOR UPDATE SKIP LOCKED` + advisory lock theo run + `LISTEN/NOTIFY bloomery_wakeup` + poll 1s). Timer chỉ là wakeup có `due_at` tương lai. Wakeup chỉ bị xóa cùng transaction với Apply.
-- **Resource model kiểu Kubernetes** (§6): mọi cấu hình (Workflow, Policy, Pack, Project…) là resource trong bảng `resources`, đổi `spec` thì tăng `generation` và ghi `resource_revisions` bất biến. `bloomery apply -f` đi qua admission pipeline (schema → ngữ nghĩa/CEL → authz → policy → plugin hook).
-- **Snapshot bất biến**: lúc tạo run, workflow + effective policy + pack + skill được đóng băng; sửa cấu hình sau đó không ảnh hưởng run đang chạy.
-- **Chính sách phân tầng** (§10): Organization → Unit → Pack → Project → Workflow → Node. Mỗi trường có toán tử gộp (`ceiling`, `floor`, `subset`, `superset`, `stickyTrue`, `ordered`). `mandatory` chỉ được siết chặt (vi phạm bị từ chối lúc admission, không kẹp âm thầm); `defaults` bị kẹp bởi `mandatory`. Tính lúc tạo run và lúc tạo task (thêm tầng Node), lưu vào snapshot và JobSpec.
-- **JobSpec + bằng chứng** (§12, §19): `jobspec_digest = sha256(JCS(JobSpec bỏ credentials))` đi vào attestation DSSE/in-toto do runner ký ngoài sandbox. Server kiểm lại lease và digest khi `CompleteTask`.
-- **Lõi giữ ngữ nghĩa, plugin giữ tích hợp** (§23): mọi thứ chạm hệ thống ngoài (sandbox, harness, SCM, gateway, signer, artifact, events…) là plugin dưới `plugins/`, interface trong `pkg/plugin/...`, có conformance test trong `conformance/`.
+- **The engine is a reconciler, not a durable function** (§9). `Reconcile(snap, state, now) → Decision` is pure; the `Applier` applies a `Decision` in one transaction (state + tasks + outbox + audit). It is triggered through the `run_wakeups` table (`FOR UPDATE SKIP LOCKED` + a per-run advisory lock + `LISTEN/NOTIFY bloomery_wakeup` + a 1s poll). A timer is just a wakeup with a future `due_at`. A wakeup is only deleted in the same transaction as the Apply.
+- **Kubernetes-style resource model** (§6): all configuration (Workflow, Policy, Pack, Project…) is a resource in the `resources` table; a `spec` change bumps `generation` and writes an immutable `resource_revisions` row. `bloomery apply -f` goes through the admission pipeline (schema → semantics/CEL → authz → policy → plugin hooks).
+- **Immutable snapshot**: when a run is created, the workflow, effective policy, packs and skills are frozen; later configuration changes do not affect running runs.
+- **Layered policy** (§10): Organization → Unit → Pack → Project → Workflow → Node. Every field has a merge operator (`ceiling`, `floor`, `subset`, `superset`, `stickyTrue`, `ordered`). `mandatory` can only tighten (a violation is refused at admission, never silently clamped); `defaults` are clamped by `mandatory`. Computed at run creation and at task creation (adding the Node layer), stored in the snapshot and the JobSpec.
+- **JobSpec + evidence** (§12, §19): `jobspec_digest = sha256(JCS(JobSpec without credentials))` goes into the DSSE/in-toto attestation the runner signs outside the sandbox. The server checks the lease and the digest again on `CompleteTask`.
+- **The core owns semantics, plugins own integrations** (§23): everything that touches an external system (sandbox, harness, SCM, gateway, signer, artifacts, events…) is a plugin under `plugins/`, with its interface in `pkg/plugin/...` and conformance tests in `conformance/`.
 
-## Quy ước code
+## Code conventions
 
-- Go ≥ 1.25. Format bằng `gofmt`. Lint bằng `golangci-lint` với config trong repo.
-- Ranh giới phụ thuộc:
-  - `pkg/` không import `internal/`
-  - `plugins/` chỉ import `pkg/`
-  - `internal/engine/reconcile*.go` không có I/O (không DB, không thời gian thật: nhận `now` qua tham số)
-- `gen/` là code sinh từ proto, không sửa tay.
-- Lỗi: bọc bằng `fmt.Errorf("...: %w", err)`. Lỗi trả ra API dùng Connect code + `ErrorDetail`.
-- Mọi hàm I/O nhận `context.Context` làm tham số đầu.
-- Không dùng biến global có trạng thái, trừ registry plugin builtin.
-- Log bằng `log/slog`, luôn kèm `run_id`/`node_key`/`task_id` khi có.
-- SQL viết trong `internal/store/queries/*.sql`, sinh bằng sqlc. Không ghép chuỗi SQL.
-- Migration (goose, nhúng) chỉ tiến, đánh số tăng dần, không sửa migration đã merge.
-- Mọi thay đổi trạng thái đi kèm outbox event và audit trong **cùng transaction**.
-- Mọi RPC thay đổi trạng thái phải idempotent (`Idempotency-Key`).
-- Proto: chỉ thêm field mới, không đổi số field.
+- Go ≥ 1.25. Format with `gofmt`. Lint with `golangci-lint` using the repo's config.
+- Dependency boundaries:
+  - `pkg/` does not import `internal/`
+  - `plugins/` imports only `pkg/`
+  - `internal/engine/reconcile*.go` does no I/O (no DB, no wall clock: `now` is a parameter)
+- `gen/` is generated from proto; never edit it by hand.
+- Errors: wrap with `fmt.Errorf("...: %w", err)`. API errors use a Connect code + `ErrorDetail`.
+- Every I/O function takes `context.Context` as its first parameter.
+- No stateful global variables, except the builtin plugin registry.
+- Log with `log/slog`, always with `run_id`/`node_key`/`task_id` when known.
+- SQL lives in `internal/store/queries/*.sql`, generated with sqlc. Never build SQL from strings.
+- Migrations (goose, embedded) are forward-only, numbered in order; never edit a merged migration.
+- Every state change writes its outbox event and audit record in the **same transaction**.
+- Every state-changing RPC is idempotent (`Idempotency-Key`).
+- Proto: only add fields; never renumber.
 
-## Kiểm thử
+## Testing
 
-- Hành vi mới bắt buộc có test. Reconciler test theo bảng (kèm property test bằng `pgregory.net/rapid`). Policy dùng golden file trong `testdata/`.
-- Test cần Docker gắn build tag `docker`. Test cần agent thật gắn tag `realagent`. Cả hai không chạy mặc định.
-- Không dùng mạng ngoài trong test mặc định: dùng harness `mock`, scm `local`, fake HTTP server.
-- Test concurrency và crash của engine không được tắt hay skip.
+- New behaviour needs tests. Reconciler tests are table-driven (plus property tests with `pgregory.net/rapid`). Policy uses golden files in `testdata/`.
+- Tests that need Docker carry the `docker` build tag; tests that need a real agent carry `realagent`. Neither runs by default.
+- Default tests never use the external network: use the `mock` harness, the `local` SCM and fake HTTP servers.
+- Engine concurrency and crash tests are never disabled or skipped.
 
-## Bảo mật (bắt buộc)
+## Security (mandatory)
 
-- Không commit secret, khóa hay token. Khóa dev sinh lúc chạy vào `./.bloomery/` (đã gitignore).
-- Khóa ký của runner tuyệt đối không nằm trong đường dẫn mount vào sandbox. Phải có test kiểm tra điều này.
-- Sandbox mặc định chặn egress. Chỉ mở theo allowlist lấy từ JobSpec.
-- Không log credential, prompt đầy đủ hay nội dung file ở mức info. Chỉ ở debug và phải có cờ bật.
+- Never commit secrets, keys or tokens. Dev keys are generated at runtime into `./.bloomery/` (gitignored).
+- The runner's signing key is never under a path mounted into the sandbox. A test must check this.
+- The sandbox blocks egress by default and opens only the allowlist from the JobSpec.
+- Never log credentials, full prompts or file contents at info level; only at debug, behind a flag.
 
-## Commit
+## Commits
 
 - Conventional Commits: `feat(engine): ...`, `fix(policy): ...`, `test: ...`, `docs: ...`.
-- Một commit một ý. Commit tham chiếu milestone khi hợp lý: `feat(runner): lease long-poll (M3)`.
+- One idea per commit. Reference the milestone when it makes sense: `feat(runner): lease long-poll (M3)`.
