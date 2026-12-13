@@ -262,6 +262,16 @@ func (s *Service) lease(ctx context.Context, t db.Task) (*Lease, error) {
 	}
 	l := &Lease{Task: t, LeaseID: audit.UUIDString(t.LeaseID), ExpiresAt: t.LeaseExpiresAt.Time,
 		JobSpec: canon, JobSpecHash: t.JobspecDigest}
+	if spec.Agent != nil {
+		var spent *budgetSpentError
+		err := s.issueGatewayKey(ctx, l, spec.Agent.Model, spec.Budget.MaxUSD)
+		if errors.As(err, &spent) {
+			return nil, s.failSpentTask(ctx, t, spent)
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
 	if spec.Repo.Provider != "" && s.scm != nil {
 		p, err := s.scm(spec.Repo.Provider)
 		if err != nil {
@@ -272,21 +282,27 @@ func (s *Service) lease(ctx context.Context, t db.Task) (*Lease, error) {
 			return nil, fmt.Errorf("issue scm token: %w", err)
 		}
 	}
-	if spec.Agent != nil {
-		if err := s.issueGatewayKey(ctx, l, spec.Agent.Model, spec.Budget.MaxUSD); err != nil {
-			return nil, err
-		}
-	}
 	return l, nil
 }
 
-// issueGatewayKey gives an agent task its own model key, capped at the
-// budget the JobSpec carries, and remembers the key's id on the task. The
-// previous lease's key, if any, is revoked.
+// issueGatewayKey gives an agent task its own model key, capped at what
+// the JobSpec's budget leaves after the task's earlier leases (ADR 0069),
+// and remembers the key's id on the task. The previous lease's key, if
+// any, is revoked. It returns a *budgetSpentError when nothing is left.
 func (s *Service) issueGatewayKey(ctx context.Context, l *Lease, model string, maxUSD float64) error {
 	gw := s.opts.Gateway
 	if gw == nil {
 		return nil
+	}
+	if maxUSD > 0 {
+		spent, err := s.spentByEarlierLeases(ctx, gw, l.Task.ID)
+		if err != nil {
+			return err
+		}
+		if spent >= maxUSD {
+			return &budgetSpentError{SpentUSD: spent, MaxUSD: maxUSD}
+		}
+		maxUSD -= spent
 	}
 	req := gateway.KeyRequest{TaskID: audit.UUIDString(l.Task.ID), RunID: audit.UUIDString(l.Task.RunID),
 		MaxBudgetUSD: maxUSD, TTL: time.Until(l.ExpiresAt) + time.Hour}

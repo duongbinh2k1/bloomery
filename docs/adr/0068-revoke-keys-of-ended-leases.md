@@ -1,6 +1,6 @@
 # 0068 — Gateway keys are revoked when their lease ends
 
-- Status: Accepted
+- Status: Accepted; charging those keys decided in ADR 0069
 - Date: 2026-12-13
 - Amends: DESIGN §16.1 (M6 key lifecycle)
 

@@ -1,6 +1,6 @@
 # 0066 — Gateway usage settles after the task
 
-- Status: Accepted
+- Status: Accepted; settling moved from tasks to keys by ADR 0069
 - Date: 2026-12-13
 - Amends: ADR 0019 (budget, model gateway)
 

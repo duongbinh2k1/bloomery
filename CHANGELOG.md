@@ -329,6 +329,17 @@ and may change between minor versions.
   GitHub Actions is the CI (ADR 0035).
 
 ### Fixed
+- Every lease's gateway spend is charged (ADR 0069). Only the key of the
+  lease that completed a task was read, so spend under a lease that
+  expired, or of a task cancelled with its run, never reached the node
+  and run costs budgets are checked against; and each new lease's key
+  was capped at the whole task budget, so a task leased three times
+  could spend three budgets. Settling now works per gateway key
+  (`gateway_keys.charged_usd`, `settles_at`; `tasks.usage_settles_at` is
+  dropped), `CompleteTask` adds to the task's cost instead of replacing
+  it, and a new lease's key gets what earlier leases left; with nothing
+  left the task fails with `budget_exceeded`. The migration charges spend
+  missed in the last day, which can raise finished runs' costs once.
 - Gateway keys are revoked when their lease ends, not only at
   `CompleteTask` (ADR 0068). A task requeued after its lease expired, or
   cancelled with its run, kept a live key until its TTL, so a runner that

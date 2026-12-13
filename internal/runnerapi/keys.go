@@ -70,12 +70,15 @@ func (s *Service) RevokeEndedLeaseKeys(ctx context.Context) (int, error) {
 }
 
 // revoke revokes a key at the gateway and records it. A key the gateway
-// no longer holds counts as revoked.
+// no longer holds counts as revoked. A key whose lease ended without
+// completing is then due to be charged (ADR 0069).
 func (s *Service) revoke(ctx context.Context, gw gateway.Gateway, keyID string) error {
 	if err := gw.RevokeKey(ctx, keyID); err != nil && !errors.Is(err, gateway.ErrUnknownKey) {
 		return fmt.Errorf("revoke gateway key: %w", err)
 	}
-	if err := s.store.Queries().MarkGatewayKeyRevoked(ctx, db.MarkGatewayKeyRevokedParams{KeyID: keyID, Now: ts(s.now())}); err != nil {
+	now := s.now()
+	if err := s.store.Queries().MarkGatewayKeyRevoked(ctx, db.MarkGatewayKeyRevokedParams{KeyID: keyID, Now: ts(now),
+		SettlesAt: settlesAt(gw, now)}); err != nil {
 		return fmt.Errorf("record revoked gateway key: %w", err)
 	}
 	return nil

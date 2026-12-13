@@ -395,15 +395,9 @@ func (s *Service) record(ctx context.Context, q *db.Queries, r *Runner, t db.Tas
 		result["changes"] = res.Changes
 	}
 	costUSD := res.Usage.CostUSD
-	var settlesAt pgtype.Timestamptz
 	if gwUsage != nil {
 		result["gatewayUsage"] = gwUsage
 		costUSD = gwUsage.SpendUSD
-		// The figure is provisional until the gateway's late spend has
-		// landed; the settler reads it again then (ADR 0066).
-		if d := s.opts.Gateway.Info().UsageDelay; d > 0 {
-			settlesAt = ts(now.Add(d))
-		}
 	}
 	resJSON, err := json.Marshal(result)
 	if err != nil {
@@ -414,7 +408,7 @@ func (s *Service) record(ctx context.Context, q *db.Queries, r *Runner, t db.Tas
 		return "", err
 	}
 	row, err := q.CompleteTask(ctx, db.CompleteTaskParams{Status: status, Result: resJSON, Error: errJSON, CostUsd: cost,
-		CompleteKey: pgtype.Text{String: key, Valid: true}, Now: ts(now), UsageSettlesAt: settlesAt, ID: t.ID, LeaseID: t.LeaseID})
+		CompleteKey: pgtype.Text{String: key, Valid: true}, Now: ts(now), ID: t.ID, LeaseID: t.LeaseID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrLeaseLost
 	}
@@ -423,6 +417,11 @@ func (s *Service) record(ctx context.Context, q *db.Queries, r *Runner, t db.Tas
 	}
 	if err := rollUpCost(ctx, q, row, cost); err != nil {
 		return "", err
+	}
+	if gwUsage != nil {
+		if err := s.chargeKey(ctx, q, row.GatewayKeyID.String, cost, now); err != nil {
+			return "", err
+		}
 	}
 	for _, a := range arts {
 		if _, err := q.InsertArtifact(ctx, db.InsertArtifactParams{RunID: row.RunID, NodeID: row.NodeID, TaskID: row.ID,
@@ -476,10 +475,29 @@ func (s *Service) record(ctx context.Context, q *db.Queries, r *Runner, t db.Tas
 	return status, engine.Wake(ctx, q, row.RunID, now)
 }
 
+// chargeKey records what the completing lease's key was charged. The
+// figure is provisional while the gateway may still record spend; the
+// settler reads the key again then (ADR 0066, ADR 0069).
+func (s *Service) chargeKey(ctx context.Context, q *db.Queries, keyID string, cost pgtype.Numeric, now time.Time) error {
+	var settles pgtype.Timestamptz
+	if d := s.opts.Gateway.Info().UsageDelay; d > 0 {
+		settles = ts(now.Add(d))
+	}
+	if err := q.ChargeGatewayKey(ctx, db.ChargeGatewayKeyParams{ChargedUsd: cost, Now: ts(now), SettlesAt: settles, KeyID: keyID}); err != nil {
+		return fmt.Errorf("charge gateway key: %w", err)
+	}
+	return nil
+}
+
 // usd encodes a cost in dollars, to the micro-dollar; negative is zero.
 func usd(v float64) (pgtype.Numeric, error) {
+	return signedUSD(max(v, 0))
+}
+
+// signedUSD is v as numeric, for a difference that may be negative.
+func signedUSD(v float64) (pgtype.Numeric, error) {
 	var n pgtype.Numeric
-	if err := n.Scan(fmt.Sprintf("%.6f", max(v, 0))); err != nil {
+	if err := n.Scan(fmt.Sprintf("%.6f", v)); err != nil {
 		return n, fmt.Errorf("encode cost: %w", err)
 	}
 	return n, nil

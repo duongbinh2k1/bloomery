@@ -96,12 +96,15 @@ type ChatMessage struct {
 }
 
 type GatewayKey struct {
-	KeyID     string
-	TaskID    pgtype.UUID
-	LeaseID   pgtype.UUID
-	IssuedAt  pgtype.Timestamptz
-	ExpiresAt pgtype.Timestamptz
-	RevokedAt pgtype.Timestamptz
+	KeyID      string
+	TaskID     pgtype.UUID
+	LeaseID    pgtype.UUID
+	IssuedAt   pgtype.Timestamptz
+	ExpiresAt  pgtype.Timestamptz
+	RevokedAt  pgtype.Timestamptz
+	ChargedUsd pgtype.Numeric
+	EndedAt    pgtype.Timestamptz
+	SettlesAt  pgtype.Timestamptz
 }
 
 type IdempotencyKey struct {
@@ -458,7 +461,6 @@ type Task struct {
 	CompleteKey    pgtype.Text
 	GatewayKeyID   pgtype.Text
 	ReqLabels      []string
-	UsageSettlesAt pgtype.Timestamptz
 }
 
 type TaskLog struct {

@@ -72,8 +72,10 @@ func TestGatewayKeyPerLease(t *testing.T) {
 	require.NoError(t, err)
 	require.InDelta(t, 0.42, cost.Float64, 1e-9, "the gateway's figure wins")
 	require.Empty(t, fake.Keys(), "the key is revoked once the task completes")
-	require.True(t, done.UsageSettlesAt.Valid, "the figure is provisional")
-	require.WithinDuration(t, done.FinishedAt.Time.Add(gatewaylitellm.DefaultUsageDelay), done.UsageSettlesAt.Time, time.Second)
+	key := taskKey(t, f, done.ID)
+	require.True(t, key.SettlesAt.Valid, "the figure is provisional")
+	require.WithinDuration(t, done.FinishedAt.Time.Add(gatewaylitellm.DefaultUsageDelay), key.SettlesAt.Time, time.Second)
+	require.InDelta(t, 0.42, float(key.ChargedUsd), 1e-9)
 	requireCosts(t, f, done, 0.42)
 
 	n, err := f.svc.SettleUsage(ctx)
@@ -97,7 +99,7 @@ func TestGatewayKeyPerLease(t *testing.T) {
 	require.Equal(t, 1, n)
 	settled, err := f.st.Queries().GetTask(ctx, l.Task.ID)
 	require.NoError(t, err)
-	require.False(t, settled.UsageSettlesAt.Valid)
+	require.False(t, taskKey(t, f, settled.ID).SettlesAt.Valid)
 	requireCosts(t, f, settled, 0.50)
 	woken, err := f.st.Queries().ClaimWakeups(ctx, db.ClaimWakeupsParams{DueAt: ts(later), Limit: 10})
 	require.NoError(t, err)
@@ -148,11 +150,20 @@ func TestGatewayUsageGivesUp(t *testing.T) {
 	require.Zero(t, n)
 	done, err := f.st.Queries().GetTask(ctx, l.Task.ID)
 	require.NoError(t, err)
-	require.False(t, done.UsageSettlesAt.Valid, "the settler stops trying")
+	require.False(t, taskKey(t, f, done.ID).SettlesAt.Valid, "the settler stops trying")
 	requireCosts(t, f, done, 0.3)
 	entry := auditEntry(t, f, "task.usage_unsettled")
 	require.InDelta(t, 0.3, entry["provisionalUsd"], 1e-9)
 	require.Contains(t, entry["error"], "HTTP 500")
+}
+
+// taskKey is the task's only gateway key.
+func taskKey(t *testing.T, f fx, task pgtype.UUID) db.GatewayKey {
+	t.Helper()
+	keys, err := f.st.Queries().ListTaskGatewayKeys(t.Context(), task)
+	require.NoError(t, err)
+	require.Len(t, keys, 1)
+	return keys[0]
 }
 
 // requireCosts checks the task's cost and its roll-up into node and run.

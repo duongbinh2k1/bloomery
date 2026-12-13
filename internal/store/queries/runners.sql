@@ -61,8 +61,8 @@ RETURNING *;
 
 -- name: CompleteTask :one
 UPDATE tasks SET status = sqlc.arg(status), result = sqlc.arg(result), error = sqlc.arg(error),
-    cost_usd = sqlc.arg(cost_usd), complete_key = sqlc.arg(complete_key), finished_at = sqlc.arg(now),
-    usage_settles_at = sqlc.narg(usage_settles_at), lease_expires_at = NULL, version = version + 1
+    cost_usd = cost_usd + sqlc.arg(cost_usd), complete_key = sqlc.arg(complete_key), finished_at = sqlc.arg(now),
+    lease_expires_at = NULL, version = version + 1
 WHERE id = sqlc.arg(id) AND lease_id = sqlc.arg(lease_id) AND status IN ('leased', 'running')
 RETURNING *;
 
@@ -94,33 +94,6 @@ SELECT * FROM artifacts WHERE task_id = $1 ORDER BY created_at, id;
 -- name: SetTaskGatewayKey :exec
 UPDATE tasks SET gateway_key_id = sqlc.narg(key_id)
 WHERE id = sqlc.arg(id) AND lease_id = sqlc.arg(lease_id);
-
--- name: ClaimUnsettledTasks :many
--- Claims tasks whose gateway usage is due to be read again (ADR 0066) by
--- moving their next read to retry_at, so a replica that dies mid-read
--- leaves them to be retried.
-UPDATE tasks SET usage_settles_at = sqlc.arg(retry_at)
-WHERE id IN (
-    SELECT due.id FROM tasks due
-    WHERE due.usage_settles_at <= sqlc.arg(now)
-    ORDER BY due.usage_settles_at
-    LIMIT sqlc.arg(max_tasks)
-    FOR UPDATE SKIP LOCKED)
-RETURNING id, run_id, gateway_key_id, finished_at;
-
--- name: GetUnsettledTaskForUpdate :one
-SELECT * FROM tasks WHERE id = $1 AND usage_settles_at IS NOT NULL FOR UPDATE;
-
--- name: SettleTaskUsage :one
--- Returns the settled cost minus the provisional one, to roll up.
-UPDATE tasks t SET cost_usd = sqlc.arg(cost_usd), usage_settles_at = NULL,
-    result = jsonb_set(coalesce(t.result, '{}'), '{gatewayUsage}', sqlc.arg(usage)::jsonb)
-FROM tasks old
-WHERE t.id = sqlc.arg(id) AND old.id = t.id
-RETURNING (t.cost_usd - old.cost_usd)::numeric AS diff;
-
--- name: StopSettlingTaskUsage :exec
-UPDATE tasks SET usage_settles_at = NULL WHERE id = $1;
 
 -- name: AddNodeCost :exec
 UPDATE node_instances SET cost_usd = cost_usd + sqlc.arg(cost_usd)::numeric WHERE id = sqlc.arg(id);
@@ -175,4 +148,49 @@ ORDER BY k.issued_at
 LIMIT sqlc.arg(max_keys);
 
 -- name: MarkGatewayKeyRevoked :exec
-UPDATE gateway_keys SET revoked_at = sqlc.arg(now) WHERE key_id = sqlc.arg(key_id) AND revoked_at IS NULL;
+-- A key revoked before its lease was charged (the lease ended without
+-- completing) settles once its usage is final (ADR 0069).
+UPDATE gateway_keys SET revoked_at = sqlc.arg(now),
+    settles_at = CASE WHEN ended_at IS NULL THEN sqlc.narg(settles_at) ELSE settles_at END,
+    ended_at = coalesce(ended_at, sqlc.arg(now))
+WHERE key_id = sqlc.arg(key_id) AND revoked_at IS NULL;
+
+-- name: ChargeGatewayKey :exec
+-- Records what CompleteTask charged for its lease's key.
+UPDATE gateway_keys SET charged_usd = sqlc.arg(charged_usd), ended_at = sqlc.arg(now), settles_at = sqlc.narg(settles_at)
+WHERE key_id = sqlc.arg(key_id);
+
+-- name: ListTaskGatewayKeys :many
+SELECT * FROM gateway_keys WHERE task_id = $1 ORDER BY issued_at;
+
+-- name: ClaimUnsettledKeys :many
+-- Claims keys whose usage is due to be read again by moving their next
+-- read to retry_at, so a replica that dies mid-read leaves them to be
+-- retried (ADR 0069).
+UPDATE gateway_keys k SET settles_at = sqlc.arg(retry_at)
+FROM tasks t
+WHERE t.id = k.task_id AND k.key_id IN (
+    SELECT due.key_id FROM gateway_keys due
+    WHERE due.settles_at <= sqlc.arg(now)
+    ORDER BY due.settles_at
+    LIMIT sqlc.arg(max_keys)
+    FOR UPDATE SKIP LOCKED)
+RETURNING k.key_id, k.task_id, t.run_id, k.ended_at;
+
+-- name: GetUnsettledKeyForUpdate :one
+SELECT * FROM gateway_keys WHERE key_id = $1 AND settles_at IS NOT NULL FOR UPDATE;
+
+-- name: SettleGatewayKey :exec
+UPDATE gateway_keys SET charged_usd = sqlc.arg(charged_usd), settles_at = NULL WHERE key_id = sqlc.arg(key_id);
+
+-- name: StopSettlingGatewayKey :exec
+UPDATE gateway_keys SET settles_at = NULL WHERE key_id = $1;
+
+-- name: AddTaskCost :one
+-- Adds a key's settled difference to its task; the completing lease's
+-- figure also replaces the result's gatewayUsage.
+UPDATE tasks SET cost_usd = cost_usd + sqlc.arg(diff),
+    result = CASE WHEN complete_key IS NOT NULL AND lease_id = sqlc.arg(lease_id)
+        THEN jsonb_set(coalesce(result, '{}'), '{gatewayUsage}', sqlc.arg(usage)::jsonb) ELSE result END
+WHERE id = sqlc.arg(id)
+RETURNING *;

@@ -22,6 +22,9 @@ type Querier interface {
 	AddNodeCost(ctx context.Context, arg AddNodeCostParams) error
 	AddRunCost(ctx context.Context, arg AddRunCostParams) (AddRunCostRow, error)
 	AddSCIMGroupMembers(ctx context.Context, arg AddSCIMGroupMembersParams) error
+	// Adds a key's settled difference to its task; the completing lease's
+	// figure also replaces the result's gatewayUsage.
+	AddTaskCost(ctx context.Context, arg AddTaskCostParams) (Task, error)
 	// Per-approver decisions on the runs matching the filter and their
 	// subflows (ADR 0059); ratios are computed by the caller. A decision is
 	// timed from when its visit started waiting; an approval is in quick
@@ -29,6 +32,8 @@ type Querier interface {
 	// at most @quick_seconds before it.
 	ApproverMetrics(ctx context.Context, arg ApproverMetricsParams) ([]ApproverMetricsRow, error)
 	CancelTask(ctx context.Context, arg CancelTaskParams) (int64, error)
+	// Records what CompleteTask charged for its lease's key.
+	ChargeGatewayKey(ctx context.Context, arg ChargeGatewayKeyParams) error
 	// An open message that is not posted yet or no longer shows its node:
 	// the node stopped waiting, the run stopped, or decisions arrived.
 	ClaimChatMessage(ctx context.Context, now pgtype.Timestamptz) (ChatMessage, error)
@@ -52,10 +57,10 @@ type Querier interface {
 	// A merge request whose run has a run attestation and whose verification
 	// result is not commented yet; locked so replicas comment each once.
 	ClaimUncommentedMergeRequest(ctx context.Context) (MergeRequest, error)
-	// Claims tasks whose gateway usage is due to be read again (ADR 0066) by
-	// moving their next read to retry_at, so a replica that dies mid-read
-	// leaves them to be retried.
-	ClaimUnsettledTasks(ctx context.Context, arg ClaimUnsettledTasksParams) ([]ClaimUnsettledTasksRow, error)
+	// Claims keys whose usage is due to be read again by moving their next
+	// read to retry_at, so a replica that dies mid-read leaves them to be
+	// retried (ADR 0069).
+	ClaimUnsettledKeys(ctx context.Context, arg ClaimUnsettledKeysParams) ([]ClaimUnsettledKeysRow, error)
 	ClaimWakeups(ctx context.Context, arg ClaimWakeupsParams) ([]RunWakeup, error)
 	CompleteTask(ctx context.Context, arg CompleteTaskParams) (Task, error)
 	ConsumeSignal(ctx context.Context, arg ConsumeSignalParams) (int64, error)
@@ -139,7 +144,7 @@ type Querier interface {
 	GetTask(ctx context.Context, id pgtype.UUID) (Task, error)
 	GetTaskForUpdate(ctx context.Context, id pgtype.UUID) (Task, error)
 	GetTrackerIssue(ctx context.Context, runID pgtype.UUID) (TrackerIssue, error)
-	GetUnsettledTaskForUpdate(ctx context.Context, id pgtype.UUID) (Task, error)
+	GetUnsettledKeyForUpdate(ctx context.Context, keyID string) (GatewayKey, error)
 	// Extends a live lease; returns no row if the lease is gone.
 	HeartbeatTask(ctx context.Context, arg HeartbeatTaskParams) (Task, error)
 	// Holds a run the engine cannot process (ADR 0067).
@@ -260,6 +265,7 @@ type Querier interface {
 	// leave them waiting until then.
 	ListStrandedSubflowRuns(ctx context.Context, arg ListStrandedSubflowRunsParams) ([]pgtype.UUID, error)
 	ListTaskArtifacts(ctx context.Context, taskID pgtype.UUID) ([]Artifact, error)
+	ListTaskGatewayKeys(ctx context.Context, taskID pgtype.UUID) ([]GatewayKey, error)
 	ListTaskLogs(ctx context.Context, arg ListTaskLogsParams) ([]TaskLog, error)
 	ListTasks(ctx context.Context, runID pgtype.UUID) ([]Task, error)
 	// Which of ids are live users; the rest are unknown.
@@ -278,6 +284,8 @@ type Querier interface {
 	// deactivation (ADR 0048).
 	LockSCIMShared(ctx context.Context) error
 	MarkChatMessage(ctx context.Context, arg MarkChatMessageParams) error
+	// A key revoked before its lease was charged (the lease ended without
+	// completing) settles once its usage is final (ADR 0069).
 	MarkGatewayKeyRevoked(ctx context.Context, arg MarkGatewayKeyRevokedParams) error
 	MarkMergeRequestCheckReported(ctx context.Context, arg MarkMergeRequestCheckReportedParams) error
 	MarkMergeRequestCommented(ctx context.Context, arg MarkMergeRequestCommentedParams) error
@@ -332,10 +340,9 @@ type Querier interface {
 	SetTaskGatewayKey(ctx context.Context, arg SetTaskGatewayKeyParams) error
 	// Replaces the due time of a wakeup the caller holds locked.
 	SetWakeup(ctx context.Context, arg SetWakeupParams) error
-	// Returns the settled cost minus the provisional one, to roll up.
-	SettleTaskUsage(ctx context.Context, arg SettleTaskUsageParams) (pgtype.Numeric, error)
+	SettleGatewayKey(ctx context.Context, arg SettleGatewayKeyParams) error
 	SoftDeleteResource(ctx context.Context, arg SoftDeleteResourceParams) (Resource, error)
-	StopSettlingTaskUsage(ctx context.Context, id pgtype.UUID) error
+	StopSettlingGatewayKey(ctx context.Context, keyID string) error
 	// Uses a code up, but only when the login that posted it is the one it
 	// was made for.
 	TakeLinkCode(ctx context.Context, arg TakeLinkCodeParams) (ScmLinkCode, error)
