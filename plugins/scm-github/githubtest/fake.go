@@ -104,6 +104,9 @@ type Grant struct {
 	Repositories []string // "owner/name"
 	Permissions  map[string]string
 	ExpiresAt    time.Time
+	// Revoked is set by DELETE /installation/token; the token no longer
+	// works.
+	Revoked bool
 }
 
 type app struct {
@@ -122,6 +125,8 @@ type Server struct {
 	app    *app
 	seq    int
 	now    func() time.Time
+	// FailRevokes makes the next token revocations answer 500.
+	FailRevokes int
 }
 
 // New starts a fake GitHub that accepts the bearer token static ("" for
@@ -140,6 +145,7 @@ func New(static string) *Server {
 	mux.HandleFunc("POST /repos/{owner}/{repo}/statuses/{sha}", s.createStatus)
 	mux.HandleFunc("GET /repos/{owner}/{repo}/installation", s.installation)
 	mux.HandleFunc("POST /app/installations/{id}/access_tokens", s.accessToken)
+	mux.HandleFunc("DELETE /installation/token", s.revokeToken)
 	s.Server = httptest.NewServer(mux)
 	return s
 }
@@ -265,7 +271,7 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request, need string) 
 		return nil, false
 	}
 	if g := s.grants[token]; g != nil {
-		if s.now().After(g.ExpiresAt) {
+		if g.Revoked || s.now().After(g.ExpiresAt) {
 			writeError(w, http.StatusUnauthorized, "Bad credentials")
 			return nil, false
 		}
@@ -638,6 +644,26 @@ func (s *Server) accessToken(w http.ResponseWriter, r *http.Request) {
 	s.grants[g.Token] = g
 	writeJSON(w, http.StatusCreated, map[string]any{"token": g.Token, "expires_at": g.ExpiresAt.Format(time.RFC3339),
 		"permissions": g.Permissions})
+}
+
+// revokeToken revokes the installation token the request is authenticated
+// with, as GitHub does: a token revoked or expired is refused with 401.
+func (s *Server) revokeToken(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.FailRevokes > 0 {
+		s.FailRevokes--
+		writeError(w, http.StatusInternalServerError, "Server Error")
+		return
+	}
+	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	g := s.grants[token]
+	if g == nil || g.Revoked || s.now().After(g.ExpiresAt) {
+		writeError(w, http.StatusUnauthorized, "Bad credentials")
+		return
+	}
+	g.Revoked = true
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // checkJWT verifies an App JWT (RS256, issued by the enabled App, at most

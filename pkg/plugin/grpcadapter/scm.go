@@ -70,7 +70,15 @@ func (s *scmServer) IssueToken(ctx context.Context, req *pb.IssueTokenRequest) (
 	if err != nil {
 		return nil, toStatus(err)
 	}
-	return &pb.SCMToken{Value: t.Value, ExpiresAtUnixMs: unixMs(t.ExpiresAt), GitUser: t.GitUser}, nil
+	return &pb.SCMToken{Value: t.Value, ExpiresAtUnixMs: unixMs(t.ExpiresAt), GitUser: t.GitUser, Id: t.ID}, nil
+}
+
+func (s *scmServer) RevokeToken(ctx context.Context, req *pb.RevokeTokenRequest) (*pb.Empty, error) {
+	p, err := s.gate.get()
+	if err != nil {
+		return nil, err
+	}
+	return &pb.Empty{}, toStatus(p.RevokeToken(ctx, repoFrom(req.GetRepo()), req.GetTokenId()))
 }
 
 func (s *scmServer) OpenMergeRequest(ctx context.Context, req *pb.OpenMergeRequestRequest) (*pb.MergeRequest, error) {
@@ -176,7 +184,18 @@ func (c *scmClient) IssueToken(ctx context.Context, repo scm.RepoRef, scope scm.
 	if err != nil {
 		return scm.Token{}, fromStatus(err)
 	}
-	return scm.Token{Value: t.GetValue(), ExpiresAt: fromUnixMs(t.GetExpiresAtUnixMs()), GitUser: t.GetGitUser()}, nil
+	return scm.Token{Value: t.GetValue(), ExpiresAt: fromUnixMs(t.GetExpiresAtUnixMs()), GitUser: t.GetGitUser(), ID: t.GetId()}, nil
+}
+
+// RevokeToken implements scm.Provider (ADR 0070). A plugin built before it
+// returns no token ids, so it is not asked; if it is, its plain
+// Unimplemented is ErrNotSupported.
+func (c *scmClient) RevokeToken(ctx context.Context, repo scm.RepoRef, tokenID string) error {
+	if tokenID == "" {
+		return nil
+	}
+	_, err := c.c.RevokeToken(ctx, &pb.RevokeTokenRequest{Repo: repoTo(repo), TokenId: tokenID})
+	return unimplementedAsNotSupported(err)
 }
 
 func (c *scmClient) OpenMergeRequest(ctx context.Context, req scm.MRRequest) (scm.MR, error) {
@@ -211,6 +230,13 @@ func (c *scmClient) GetBranchHead(ctx context.Context, repo scm.RepoRef, branch 
 func (c *scmClient) SetCommitStatus(ctx context.Context, repo scm.RepoRef, st scm.CommitStatus) error {
 	_, err := c.c.SetCommitStatus(ctx, &pb.SetCommitStatusRequest{Repo: repoTo(repo), Sha: st.SHA, Ref: st.Ref, Name: st.Name,
 		State: st.State, Title: st.Title, Summary: st.Summary, DetailsUrl: st.DetailsURL, ExternalId: st.ExternalID})
+	return unimplementedAsNotSupported(err)
+}
+
+// unimplementedAsNotSupported reads the plain Unimplemented of a plugin
+// built before a method existed as scm.ErrNotSupported; a sentinel sent
+// with a reason keeps its own meaning.
+func unimplementedAsNotSupported(err error) error {
 	if s, ok := status.FromError(err); ok && s.Code() == codes.Unimplemented && !strings.HasPrefix(s.Message(), reasonPrefix) {
 		return fmt.Errorf("plugin: %s: %w", s.Message(), scm.ErrNotSupported)
 	}

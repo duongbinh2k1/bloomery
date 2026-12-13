@@ -53,14 +53,25 @@ func localFixture(t *testing.T) Fixture {
 
 // gitlabFixture serves the repository from a fake GitLab API.
 func gitlabFixture(t *testing.T) (Fixture, plugin.Config) {
-	t.Setenv("CONFORMANCE_GITLAB_TOKEN", "glpat-test")
-	fake := gitlabtest.New("glpat-test")
-	t.Cleanup(fake.Close)
-	main, feature := strings.Repeat("a", 40), strings.Repeat("b", 40)
-	fake.AddProject("acme/app", map[string]string{"main": main, "feature": feature})
-	issue := strconv.Itoa(fake.AddIssue("acme/app", "Add search"))
-	return Fixture{Repo: scm.RepoRef{Provider: "gitlab", URL: fake.URL + "/acme/app.git"}, MainSHA: main, FeatureSHA: feature, Issue: issue,
-		GitUser: scm.DefaultGitUser}, plugin.Config{"url": fake.URL, "tokenEnv": "CONFORMANCE_GITLAB_TOKEN"}
+	return gitlabFixtureMode("")(t)
+}
+
+// gitlabFixtureMode is gitlabFixture with a token mode (service when empty).
+func gitlabFixtureMode(mode string) func(*testing.T) (Fixture, plugin.Config) {
+	return func(t *testing.T) (Fixture, plugin.Config) {
+		t.Setenv("CONFORMANCE_GITLAB_TOKEN", "glpat-test")
+		fake := gitlabtest.New("glpat-test")
+		t.Cleanup(fake.Close)
+		main, feature := strings.Repeat("a", 40), strings.Repeat("b", 40)
+		fake.AddProject("acme/app", map[string]string{"main": main, "feature": feature})
+		issue := strconv.Itoa(fake.AddIssue("acme/app", "Add search"))
+		cfg := plugin.Config{"url": fake.URL, "tokenEnv": "CONFORMANCE_GITLAB_TOKEN"}
+		if mode != "" {
+			cfg["tokenMode"] = mode
+		}
+		return Fixture{Repo: scm.RepoRef{Provider: "gitlab", URL: fake.URL + "/acme/app.git"}, MainSHA: main, FeatureSHA: feature,
+			Issue: issue, GitUser: scm.DefaultGitUser, RevocableTokens: mode == "projectToken"}, cfg
+	}
 }
 
 // bitbucketFixture serves the repository from a fake Bitbucket Cloud API.
@@ -100,7 +111,7 @@ func githubFixture(app bool) func(*testing.T) (Fixture, plugin.Config) {
 		issue := strconv.Itoa(fake.AddIssue("acme/app", "Add search"))
 		cfg["apiURL"] = fake.URL
 		return Fixture{Repo: scm.RepoRef{Provider: "github", URL: "https://github.com/acme/app.git"}, MainSHA: main, FeatureSHA: feature,
-			Issue: issue, GitUser: scm.DefaultGitUser}, cfg
+			Issue: issue, GitUser: scm.DefaultGitUser, RevocableTokens: app}, cfg
 	}
 }
 
@@ -129,10 +140,28 @@ func TestBuiltinProviders(t *testing.T) {
 	}
 }
 
-// TestGitHubAppMode runs the suite with GitHub App credentials.
-func TestGitHubAppMode(t *testing.T) {
-	f, cfg := githubFixture(true)(t)
-	p, err := scm.Builtins.New(t.Context(), "github", cfg, plugin.Host{})
-	require.NoError(t, err)
-	Run(t, p, f)
+// TestRevocableTokenModes runs the suite with the modes whose tokens are
+// revoked when their lease ends (ADR 0070): GitHub App installation tokens
+// and GitLab project access tokens, in process and over gRPC.
+func TestRevocableTokenModes(t *testing.T) {
+	for name, mode := range map[string]struct {
+		provider string
+		fixture  func(*testing.T) (Fixture, plugin.Config)
+	}{
+		"github app":           {"github", githubFixture(true)},
+		"gitlab project token": {"gitlab", gitlabFixtureMode("projectToken")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, cfg := mode.fixture(t)
+			p, err := scm.Builtins.New(t.Context(), mode.provider, cfg, plugin.Host{})
+			require.NoError(t, err)
+			Run(t, p, f)
+			t.Run("over grpc", func(t *testing.T) {
+				f, cfg := mode.fixture(t)
+				Run(t, grpcadapter.Connect(t, func(ctx context.Context, c plugin.Config, host plugin.Host) (scm.Provider, error) {
+					return scm.Builtins.New(ctx, mode.provider, c, host)
+				}, cfg), f)
+			})
+		})
+	}
 }

@@ -176,6 +176,7 @@ type Querier interface {
 	InsertSCIMGroup(ctx context.Context, arg InsertSCIMGroupParams) (ScimGroup, error)
 	// SCIM 2.0 provisioning (ADR 0048).
 	InsertSCIMUser(ctx context.Context, arg InsertSCIMUserParams) (ScimUser, error)
+	InsertSCMToken(ctx context.Context, arg InsertSCMTokenParams) error
 	InsertSession(ctx context.Context, arg InsertSessionParams) error
 	InsertSignal(ctx context.Context, arg InsertSignalParams) (Signal, error)
 	InsertSkillApproval(ctx context.Context, arg InsertSkillApprovalParams) (int64, error)
@@ -219,6 +220,12 @@ type Querier interface {
 	// Unexpired keys not yet revoked whose lease ended: the task no longer
 	// holds that lease (ADR 0068), which never becomes false again.
 	ListEndedLeaseKeys(ctx context.Context, arg ListEndedLeaseKeysParams) ([]ListEndedLeaseKeysRow, error)
+	// Unexpired tokens not yet revoked whose lease ended: the task no longer
+	// holds that lease (ADR 0070, as ADR 0068 for gateway keys), which never
+	// becomes false again. task_id, when set, limits them to one task. Tokens
+	// never tried come first, then the least recently tried, so tokens that
+	// keep failing do not hold up the others.
+	ListEndedLeaseSCMTokens(ctx context.Context, arg ListEndedLeaseSCMTokensParams) ([]ListEndedLeaseSCMTokensRow, error)
 	ListExpiredLeaseIDs(ctx context.Context, arg ListExpiredLeaseIDsParams) ([]ListExpiredLeaseIDsRow, error)
 	// Every link when user_id is empty.
 	ListIdentities(ctx context.Context, userID string) ([]ScmIdentity, error)
@@ -267,6 +274,7 @@ type Querier interface {
 	ListTaskArtifacts(ctx context.Context, taskID pgtype.UUID) ([]Artifact, error)
 	ListTaskGatewayKeys(ctx context.Context, taskID pgtype.UUID) ([]GatewayKey, error)
 	ListTaskLogs(ctx context.Context, arg ListTaskLogsParams) ([]TaskLog, error)
+	ListTaskSCMTokens(ctx context.Context, taskID pgtype.UUID) ([]ScmToken, error)
 	ListTasks(ctx context.Context, runID pgtype.UUID) ([]Task, error)
 	// Which of ids are live users; the rest are unknown.
 	LiveSCIMUserIDs(ctx context.Context, ids []pgtype.UUID) ([]pgtype.UUID, error)
@@ -292,6 +300,8 @@ type Querier interface {
 	// Records that a project's merge request was merged; returns the rows changed.
 	MarkMergeRequestMerged(ctx context.Context, arg MarkMergeRequestMergedParams) ([]MarkMergeRequestMergedRow, error)
 	MarkOutboxDispatched(ctx context.Context, arg MarkOutboxDispatchedParams) error
+	MarkSCMTokenAttempted(ctx context.Context, arg MarkSCMTokenAttemptedParams) error
+	MarkSCMTokenRevoked(ctx context.Context, arg MarkSCMTokenRevokedParams) error
 	MarkTrackerIssue(ctx context.Context, arg MarkTrackerIssueParams) error
 	// The oldest queued task this runner can take (DESIGN §12.2). Locks the row;
 	// the caller then takes the run lock without waiting and leases it.

@@ -23,6 +23,9 @@ type Fixture struct {
 	// GitUser is the user name git must send with the provider's tokens
 	// (scm.Token.GitUsername).
 	GitUser string
+	// RevocableTokens is true when the provider's tokens carry an ID for
+	// RevokeToken (ADR 0070).
+	RevocableTokens bool
 }
 
 // Run checks p against the provider contract.
@@ -43,6 +46,7 @@ func Run(t *testing.T, p scm.Provider, fx Fixture) {
 	tok, err := p.IssueToken(ctx, fx.Repo, scm.TokenScope{PushPrefix: "bloomery/run-1"})
 	require.NoError(t, err)
 	require.Equal(t, fx.GitUser, tok.GitUsername(), "the user name git sends with the token")
+	revokeToken(t, p, fx, tok)
 
 	req := scm.MRRequest{
 		Repo: fx.Repo, SourceBranch: "feature", TargetBranch: "main",
@@ -73,6 +77,23 @@ func Run(t *testing.T, p scm.Provider, fx Fixture) {
 	require.NoError(t, p.CommentIssue(ctx, fx.Repo, fx.Issue, "Run started"))
 	require.ErrorIs(t, p.CommentIssue(ctx, fx.Repo, "999999", "x"), scm.ErrNotFound)
 	require.ErrorIs(t, p.CommentIssue(ctx, fx.Repo, "../1", "x"), scm.ErrNotFound)
+}
+
+// revokeToken checks RevokeToken (ADR 0070): a token with an ID is revoked
+// and revoking it again succeeds; a token without one needs nothing.
+func revokeToken(t *testing.T, p scm.Provider, fx Fixture, tok scm.Token) {
+	t.Helper()
+	ctx := t.Context()
+	require.NoError(t, p.RevokeToken(ctx, fx.Repo, ""), "no id: nothing to revoke")
+	if fx.RevocableTokens {
+		require.NotEmpty(t, tok.ID, "the fixture's tokens can be revoked")
+	}
+	if tok.ID == "" {
+		return
+	}
+	require.NotContains(t, tok.ID, tok.Value, "the id is stored and logged: it must not hold the token")
+	require.NoError(t, p.RevokeToken(ctx, fx.Repo, tok.ID))
+	require.NoError(t, p.RevokeToken(ctx, fx.Repo, tok.ID), "revoking a revoked token succeeds")
 }
 
 // commitStatus checks SetCommitStatus (ADR 0060): a provider without

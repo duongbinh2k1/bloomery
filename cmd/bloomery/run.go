@@ -285,7 +285,7 @@ func runServer(ctx context.Context, cfg serveConfig, log *slog.Logger, onListeni
 	defer func() { stopSchedules(); <-schedDone }()
 	settleCtx, stopSettle := context.WithCancel(ctx)
 	settleDone := make(chan struct{})
-	go func() { runners.RunGatewayUpkeep(settleCtx, 0); close(settleDone) }()
+	go func() { runners.RunLeaseUpkeep(settleCtx, 0); close(settleDone) }()
 	defer func() { stopSettle(); <-settleDone }()
 	actionsCtx, stopActions := context.WithCancel(ctx)
 	actionsDone := make(chan struct{})

@@ -42,7 +42,6 @@ or to an issue.
 | Runners install plugins from `PluginInstall` resources | ADR 0024, M9 | Runners declare OCI plugins in runner.yaml today. |
 | Reload `PluginInstall` without a server restart | ADR 0024, M9 | Installs are read at start. |
 | Run the compose profile end to end in CI | M9 | CI builds the image and validates the compose file; the stack itself was not started (no container runtime on the development machine). |
-| Revoke SCM tokens when the task finishes | DESIGN §28, M9 | Tokens expire on their own (GitLab: next day). Needs `scm.Provider.RevokeToken`, called on CompleteTask and lease expiry. |
 | Windows binaries | M9 | `sandbox-process` uses Unix process groups (`Setpgid`); release targets linux and darwin only. |
 | Node progress in the runs list | UI redesign | `ListRuns` returns runs without nodes, so the Runs table cannot show per-node progress segments; add a compact node-status summary to the list response. |
 | Server-side metric time series | DESIGN §22.2, UI redesign | Metrics charts (runs per day, lead time, per workflow) are computed in the browser from the latest 500 runs; add a bucketed series to `ProcessMetrics`, plus where lead time goes (agents, people, CI, budget). |

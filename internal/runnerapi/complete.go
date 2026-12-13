@@ -337,6 +337,7 @@ func (s *Service) complete(ctx context.Context, r *Runner, taskID, leaseID, key 
 	if first.GatewayKeyID.Valid {
 		s.revokeKey(ctx, first, first.GatewayKeyID.String)
 	}
+	s.revokeTaskSCMTokens(ctx, first)
 	return status, nil
 }
 

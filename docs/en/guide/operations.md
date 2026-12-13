@@ -52,8 +52,9 @@ container isolation give it the Docker socket and `sandbox: {plugin: docker}`.
 Bloomery opens pull requests, reads branch heads and receives CI results
 through the `github` SCM provider (ADR 0028). A GitHub App is the
 recommended setup: no person's credential is involved, and the token a
-runner gets can push code to one repository for one hour and do nothing
-else.
+runner gets can push code to one repository for at most an hour and do
+nothing else: the server revokes it when the runner's lease ends
+(ADR 0070).
 
 1. Create a GitHub App (organization settings → Developer settings →
    GitHub Apps) with these repository permissions: **Contents** read and
@@ -152,7 +153,10 @@ shows where a run came from.
 
 The `gitlab` SCM provider works with GitLab.com and self-managed GitLab
 through a service account's token (`tokenMode: service`) or a project
-access token per task (`tokenMode: projectToken`).
+access token per task (`tokenMode: projectToken`). GitLab keeps a project
+access token until the next day, so the server revokes it when the
+runner's lease ends (ADR 0070); a service account's token is the server's
+own and is never revoked, so prefer `projectToken`.
 
 1. Configure the server and give it the token and a random webhook
    secret:

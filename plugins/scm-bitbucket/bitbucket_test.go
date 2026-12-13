@@ -91,6 +91,7 @@ func TestBranchHeadAndToken(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, scm.Token{Value: testToken, ExpiresAt: now.Add(time.Minute), GitUser: "x-token-auth"}, tok,
 		"Bitbucket takes access tokens over HTTPS as user x-token-auth")
+	require.NoError(t, p.RevokeToken(t.Context(), ref(), ""), "the configured token has no ID: nothing to revoke")
 	_, err = p.IssueToken(t.Context(), scm.RepoRef{URL: "https://bitbucket.org/app.git"}, scm.TokenScope{})
 	require.Error(t, err)
 }
