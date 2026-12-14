@@ -80,4 +80,4 @@ could spend three budgets.
   ledger: before forwarding a call it reserves the call's worst-case cost
   (prompt tokens plus `max_tokens` at the model's price) against the key,
   refuses the call if the reservation does not fit, and settles to the
-  real cost afterwards. Tracked in BACKLOG ("Verify loop ignores the budget; gateway cap can be overshot").
+  real cost afterwards. Tracked in BACKLOG ("Gateway cap can be overshot").

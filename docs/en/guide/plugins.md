@@ -69,6 +69,7 @@ What each one does with the node's settings:
 | system prompt | `developer_instructions` | `instructions` file |
 | cost | computed from `models.<name>.pricing` | priced by OpenCode from the same prices |
 | skills / MCP / resume | yes / yes / yes | yes / yes / yes |
+| gateway refuses a spent key | the node waits for a raise (`turn.failed`) | the node waits for a raise (`error` event) |
 
 Policies name tools as Claude Code does. On `codex`, `Edit`, `Write` and
 `MultiEdit` allow `apply_patch`, `Bash` allows the shell, `WebSearch`
@@ -141,12 +142,19 @@ Aider, run for real on 2026-12-13 with the versions below
 behind LiteLLM, in podman sandboxes whose egress reached only the
 gateway. `examples/real-run/README.md` shows how to run them (ADR 0072).
 
-| Profile | Version | Gateway API it needs | Resume | Skills / MCP | Usage read |
-|---|---|---|---|---|---|
-| `codex` | 0.177.4 | OpenAI Responses (`/v1/responses`) | yes | yes / yes | tokens |
-| `gemini` | 0.73.0 | Gemini (`/v1beta/models/...`) | yes | yes / no | tokens |
-| `opencode` | 1.19.6 | OpenAI chat completions (`/v1`) | yes | yes / yes | tokens, cost when OpenCode knows the model |
-| `aider` | 0.86.2 | OpenAI chat completions (`/v1`) | no | no / no | none (text output) |
+| Profile | Version | Gateway API it needs | Resume | Skills / MCP | Usage read | Budget refusal seen |
+|---|---|---|---|---|---|---|
+| `codex` | 0.177.4 | OpenAI Responses (`/v1/responses`) | yes | yes / yes | tokens | yes (failure event) |
+| `gemini` | 0.73.0 | Gemini (`/v1beta/models/...`) | yes | yes / no | tokens | yes (stderr) |
+| `opencode` | 1.19.6 | OpenAI chat completions (`/v1`) | yes | yes / yes | tokens, cost when OpenCode knows the model | yes (failure event) |
+| `aider` | 0.86.2 | OpenAI chat completions (`/v1`) | no | no / no | none (text output) | no |
+
+When the gateway refuses a spent key, the `cli` harness looks for the
+refusal in the events the profile's `output.failure` marks as failures
+and in the last 16 KiB of the CLI's stderr; a run that failed with it
+blocks the node until its owner raises the budget, as with the native
+harnesses (ADR 0073). "Budget refusal seen" was checked with a LiteLLM key
+capped at $0, which the gateway refuses before calling any model.
 
 The gateway is the real requirement. Each CLI speaks one API, and the
 model behind the gateway has to work through it:
@@ -168,8 +176,10 @@ model behind the gateway has to work through it:
 - **OpenCode** gets the gateway as a custom provider in
   `OPENCODE_CONFIG_CONTENT`. It tries `registry.npmjs.org` at start; the
   sandbox denies it and the run goes on.
-- **Aider** exits 0 even when every model call failed, so let the node's
-  checks or `produces` catch a run that did nothing. It runs with
+- **Aider** exits 0 even when every model call failed, the gateway's
+  budget refusal included (it prints a Python traceback without the
+  gateway's message), so let the node's checks or `produces` catch a run
+  that did nothing. It runs with
   `--no-git` (the sandbox's work tree has no `.git`) and without its repo
   map, whose cache would land in the commit.
 - **DeepSeek** in thinking mode needs its `reasoning_content` sent back

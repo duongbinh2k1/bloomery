@@ -18,6 +18,9 @@ type parsed struct {
 	sessionID string
 	usage     harness.Usage
 	failed    bool
+	// budgetRefused: an event the profile counts as a failure carries the
+	// model gateway's refusal of a spent key (ADR 0073).
+	budgetRefused bool
 	// objects counts the JSON objects read; zero means the CLI printed no
 	// result.
 	objects int
@@ -63,6 +66,9 @@ func (c *collector) add(obj map[string]any) {
 	c.res.usage.CostUSD += sum(obj, c.out.CostUSD)
 	if failed(obj, c.out.Failure) {
 		c.res.failed = true
+		if b, err := json.Marshal(obj); err == nil && harness.BudgetRefusal(string(b)) {
+			c.res.budgetRefused = true
+		}
 	}
 }
 

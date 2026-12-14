@@ -7,6 +7,9 @@
 #   failed  a turn.failed event (exit 0)
 #   crash   exit 2 with no events
 #   silent  exit 0 with no events
+#   budget  a turn.failed event with the gateway's refusal of a spent key (exit 1)
+#   budget-stderr  the refusal on stderr, exit 1 with no events (as Gemini CLI)
+#   budget-retried the refusal on stderr, then a normal run (exit 0)
 set -eu
 if [ -n "${AGENT_HOME:-}" ]; then
   case "$AGENT_HOME" in /*) ;; *) echo "fake-agent: AGENT_HOME is not absolute" >&2; exit 65 ;; esac
@@ -30,10 +33,16 @@ prompt=$(cat)
 case "${FAKE_AGENT:-}" in
   crash) echo "fake-agent: boom" >&2; exit 2 ;;
   silent) exit 0 ;;
+  budget-stderr) echo 'Error when talking to Gemini API _ApiError: {"error":{"message":"Budget has been exceeded! Max budget: 0.0","type":"budget_exceeded"}}' >&2; exit 1 ;;
 esac
+if [ "${FAKE_AGENT:-}" = budget-retried ]; then echo 'retrying after: Budget has been exceeded!' >&2; fi
 printf '%s\n' "$prompt" >>notes.md
 printf '{"type":"thread.started","thread_id":"%s"}\n' "$session"
 echo "not json"
 echo '{"type":"turn.completed","usage":{"input_tokens":100,"cached_input_tokens":80,"output_tokens":10}}'
 echo '{"type":"turn.completed","usage":{"input_tokens":50,"output_tokens":5}}'
 if [ "${FAKE_AGENT:-}" = failed ]; then echo '{"type":"turn.failed","error":{"message":"rate limited"}}'; fi
+if [ "${FAKE_AGENT:-}" = budget ]; then
+  echo '{"type":"turn.failed","error":{"message":"unexpected status 422 Unprocessable Entity: Budget has been exceeded! Max budget: 0.0"}}'
+  exit 1
+fi

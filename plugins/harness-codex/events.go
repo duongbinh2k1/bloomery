@@ -20,6 +20,10 @@ const maxAnswer = 1 << 20
 //	{"type":"turn.completed","usage":{"input_tokens":..,"cached_input_tokens":..,"output_tokens":..}}
 //	{"type":"turn.failed","error":{"message":"..."}}
 //
+// A gateway that refuses a spent key fails the turn with its message, e.g.
+// "unexpected status 422 Unprocessable Entity: Budget has been exceeded!
+// ..." from LiteLLM (checked with Codex 0.177.4, ADR 0073).
+//
 // `type: error` events are reconnects and warnings the run survives, so
 // only turn.failed fails it (ADR 0072). input_tokens includes the cached
 // ones and output_tokens the reasoning ones.
@@ -30,6 +34,9 @@ type events struct {
 	cached   int64
 	output   int64
 	failed   bool
+	// failure is the message of the turn that failed: why the run
+	// stopped, e.g. the gateway refusing a spent key (ADR 0073).
+	failure string
 	// answer is the last agent message.
 	answer string
 }
@@ -52,6 +59,7 @@ func (e *events) event(obj map[string]any) {
 		e.output += int64(harnesskit.Number(obj, "usage.output_tokens"))
 	case "turn.failed":
 		e.failed = true
+		e.failure = harnesskit.String(obj, "error.message")
 	case "item.completed":
 		if harnesskit.String(obj, "item.type") == "agent_message" {
 			if t := harnesskit.String(obj, "item.text"); len(t) <= maxAnswer {

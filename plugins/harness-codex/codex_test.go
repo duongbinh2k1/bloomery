@@ -299,3 +299,32 @@ func TestHookBlocksWhatIsNotAllowed(t *testing.T) {
 	code, _ = run([]string{"Bash"}, "{\n  \"tool_name\": \"Bash\"\n}")
 	require.Equal(t, 0, code, "pretty-printed events work too")
 }
+
+// ADR 0073: the gateway's refusal of a spent key, as Codex 0.177.4 prints
+// it behind LiteLLM (it retries five times first), stops the run as a
+// budget stop; another failure does not.
+func TestBudgetRefusal(t *testing.T) {
+	ctx := t.Context()
+	run := func(t *testing.T, output, stderr string) harness.RunResult {
+		sb, ws := box(t)
+		require.NoError(t, os.WriteFile(filepath.Join(ws, "out.jsonl"), []byte(output), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(ws, "err.txt"), []byte(stderr), 0o644))
+		h, err := New(Config{Command: []string{"sh", "-c", "cat out.jsonl; cat err.txt >&2; exit 1"}})
+		require.NoError(t, err)
+		require.NoError(t, h.Prepare(ctx, sb, harness.Config{}))
+		res, err := h.Run(ctx, sb, harness.RunRequest{Prompt: "p"})
+		require.NoError(t, err)
+		return res
+	}
+	const refused = `unexpected status 422 Unprocessable Entity: Budget has been exceeded! Key=key (sk-...8Ufw) Current cost: 0.0, Max budget: 0.0, url: http://gw:4000/v1/responses`
+	res := run(t, `{"type":"thread.started","thread_id":"t-1"}`+"\n"+`{"type":"turn.started"}`+"\n"+
+		`{"type":"error","message":"Reconnecting... 1/5 (`+refused+`)"}`+"\n"+
+		`{"type":"turn.failed","error":{"message":"`+refused+`"}}`+"\n", "")
+	require.Equal(t, harness.RunResult{ExitCode: 1, SessionID: "t-1", BudgetExceeded: true}, res)
+
+	res = run(t, `{"type":"thread.started","thread_id":"t-2"}`+"\n"+`{"type":"turn.failed","error":{"message":"rate limited"}}`+"\n", "")
+	require.False(t, res.BudgetExceeded, "another failure is not a budget stop")
+
+	res = run(t, "", "Error: "+refused+"\n")
+	require.True(t, res.BudgetExceeded, "a refusal on stderr before any event counts too")
+}

@@ -72,3 +72,38 @@ func realProfile(t *testing.T, name string) {
 	require.Equal(t, res.SessionID, again.SessionID)
 	require.Contains(t, read(t, filepath.Join(ws, "hello.txt")), "bye")
 }
+
+// The profiles whose CLI reports the gateway's refusal of a spent key
+// stop as a budget stop (ADR 0073), run with BLOOMERY_CLI_SPENT_KEY, a key
+// the gateway refuses (a LiteLLM key with max_budget 0 spends nothing).
+// Aider 0.86.2 is not among them: it exits 0 on the refusal and prints no
+// sign of it.
+func TestRealCodexBudgetRefusal(t *testing.T)    { realRefusal(t, "codex") }
+func TestRealGeminiBudgetRefusal(t *testing.T)   { realRefusal(t, "gemini") }
+func TestRealOpenCodeBudgetRefusal(t *testing.T) { realRefusal(t, "opencode") }
+
+func realRefusal(t *testing.T, name string) {
+	_, cfg := example(t, "../../examples/harnesses/"+name+".yaml")
+	cmd, _ := cfg["command"].([]any)
+	require.NotEmpty(t, cmd)
+	if _, err := exec.LookPath(cmd[0].(string)); err != nil {
+		t.Skipf("%s not installed", cmd[0])
+	}
+	gw := harness.Config{
+		GatewayURL: os.Getenv("BLOOMERY_CLI_GATEWAY_URL"),
+		VirtualKey: os.Getenv("BLOOMERY_CLI_SPENT_KEY"),
+		Model:      os.Getenv("BLOOMERY_CLI_MODEL"),
+	}
+	if gw.GatewayURL == "" || gw.VirtualKey == "" || gw.Model == "" {
+		t.Skip("BLOOMERY_CLI_GATEWAY_URL, BLOOMERY_CLI_SPENT_KEY and BLOOMERY_CLI_MODEL are needed")
+	}
+	h, err := harness.Builtins.New(t.Context(), Name, cfg, plugin.Host{})
+	require.NoError(t, err)
+	sb, _ := box(t)
+	require.NoError(t, h.Prepare(t.Context(), sb, gw))
+	var log strings.Builder
+	res, err := h.Run(t.Context(), sb, harness.RunRequest{Prompt: "Say hi.", Stdout: &log, Stderr: &log})
+	require.NoError(t, err, log.String())
+	require.NotEqual(t, 0, res.ExitCode, log.String())
+	require.True(t, res.BudgetExceeded, log.String())
+}

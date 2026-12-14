@@ -386,6 +386,11 @@ and may change between minor versions.
   GitHub Actions is the CI (ADR 0035).
 
 ### Fixed
+- The `codex`, `opencode` and `cli` harnesses recognise the model
+  gateway's refusal of a spent key, so the node blocks until its owner
+  raises the budget instead of the run failing with `harness_failed`
+  (ADR 0073). Checked with the real CLIs (Codex, Gemini CLI, OpenCode)
+  against a LiteLLM key capped at $0. Aider shows no sign of the refusal.
 - A process an agent leaves running in the background can no longer change
   the commit after the runner's checks (ADR 0077). The runner destroys the
   agent's sandbox before the secret scan, the protected-path check and the

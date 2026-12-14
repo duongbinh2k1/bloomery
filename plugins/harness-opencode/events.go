@@ -30,6 +30,11 @@ type events struct {
 	failed    bool
 	denied    int
 	errors    []string
+	// budgetRefused: an error event carried the model gateway's refusal of
+	// a spent key. OpenCode prints the provider's message, e.g. LiteLLM's
+	// "Budget has been exceeded! ..." (checked with OpenCode 1.19.6, ADR
+	// 0073).
+	budgetRefused bool
 }
 
 func newEvents() *events {
@@ -61,6 +66,9 @@ func (e *events) event(obj map[string]any) {
 		}
 		if msg == "" {
 			msg = harnesskit.String(obj, "error.name")
+		}
+		if harness.BudgetRefusal(msg) {
+			e.budgetRefused = true
 		}
 		if len(msg) > maxErrorLen {
 			msg = msg[:maxErrorLen] + "..."

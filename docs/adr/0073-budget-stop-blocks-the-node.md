@@ -82,3 +82,23 @@ one.
 - The property test now also gives agent tasks costs and budget
   refusals, has the owner raise ceilings, and checks that idempotency
   keys are never reused.
+
+## Update (2026-12-14): every harness but Aider
+
+- `codex` reads the refusal from the failed turn's message, `opencode` from
+  its error events, and `cli` from the events the profile marks as failures
+  and from the last 16 KiB of the CLI's stderr (`harnesskit.Stderr`, which
+  the other two read as well). Checked with the real CLIs against a LiteLLM
+  key capped at $0, which the gateway refuses before calling a model
+  (Codex 0.177.4, OpenCode 1.19.6, and the `codex`, `gemini` and `opencode`
+  profiles; LiteLLM answers HTTP 422 with type `budget_exceeded`). The
+  `realagent` tests `*BudgetRefusal` repeat the check with
+  `BLOOMERY_CLI_SPENT_KEY`.
+- Aider 0.86.2 exits 0 on the refusal and prints a traceback without the
+  gateway's message, so its runs cannot be told apart; the node's checks
+  or `produces` catch a run that did nothing.
+- Considered and not done: having the runner skip a fix round when the
+  harness's own cost figure says the budget is spent. That figure is the
+  CLI's estimate (Claude Code prices a DeepSeek model as a Claude one), so
+  it would block nodes that still have budget. The gateway's cap is the
+  limit, and a refused round now blocks the node in every harness above.

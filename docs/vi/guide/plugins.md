@@ -68,6 +68,7 @@ Mỗi harness làm gì với thiết lập của node:
 | system prompt | `developer_instructions` | file `instructions` |
 | chi phí | tính từ `models.<tên>.pricing` | OpenCode tự tính từ cùng bảng giá |
 | skill / MCP / resume | có / có / có | có / có / có |
+| gateway từ chối key đã hết ngân sách | node chờ nâng trần (`turn.failed`) | node chờ nâng trần (event `error`) |
 
 Policy gọi tên tool theo Claude Code. Với `codex`, `Edit`, `Write` và
 `MultiEdit` cho phép `apply_patch`, `Bash` cho phép shell, `WebSearch`
@@ -138,12 +139,19 @@ nó trong policy (`agent.allowedHarnesses`).
 LiteLLM, trong sandbox podman chỉ ra ngoài được tới gateway.
 `examples/real-run/README.md` hướng dẫn cách chạy (ADR 0072).
 
-| Profile | Phiên bản | API gateway cần có | Resume | Skill / MCP | Usage đọc được |
-|---|---|---|---|---|---|
-| `codex` | 0.177.4 | OpenAI Responses (`/v1/responses`) | có | có / có | token |
-| `gemini` | 0.73.0 | Gemini (`/v1beta/models/...`) | có | có / không | token |
-| `opencode` | 1.19.6 | OpenAI chat completions (`/v1`) | có | có / có | token, chi phí khi OpenCode biết model |
-| `aider` | 0.86.2 | OpenAI chat completions (`/v1`) | không | không / không | không (output dạng text) |
+| Profile | Phiên bản | API gateway cần có | Resume | Skill / MCP | Usage đọc được | Nhận ra hết ngân sách |
+|---|---|---|---|---|---|---|
+| `codex` | 0.177.4 | OpenAI Responses (`/v1/responses`) | có | có / có | token | có (event thất bại) |
+| `gemini` | 0.73.0 | Gemini (`/v1beta/models/...`) | có | có / không | token | có (stderr) |
+| `opencode` | 1.19.6 | OpenAI chat completions (`/v1`) | có | có / có | token, chi phí khi OpenCode biết model | có (event thất bại) |
+| `aider` | 0.86.2 | OpenAI chat completions (`/v1`) | không | không / không | không (output dạng text) | không |
+
+Khi gateway từ chối key đã hết ngân sách, harness `cli` tìm lời từ chối
+trong các event mà `output.failure` của profile coi là thất bại và trong
+16 KiB cuối của stderr của CLI; run thất bại vì lý do đó làm node chờ
+owner nâng trần, giống các harness native (ADR 0073). Cột "Nhận ra hết
+ngân sách" được kiểm bằng một key LiteLLM có trần $0, gateway từ chối key
+này trước khi gọi bất kỳ model nào.
 
 Yêu cầu thật sự nằm ở gateway. Mỗi CLI nói một API, và model sau gateway
 phải chạy được qua API đó:
@@ -165,8 +173,10 @@ phải chạy được qua API đó:
 - **OpenCode** nhận gateway như một provider tự khai trong
   `OPENCODE_CONFIG_CONTENT`. Lúc khởi động nó thử gọi `registry.npmjs.org`;
   sandbox chặn và run vẫn chạy tiếp.
-- **Aider** thoát với mã 0 kể cả khi mọi lời gọi model đều lỗi, nên hãy để
-  các check của node hoặc `produces` bắt run không làm gì. Profile chạy
+- **Aider** thoát với mã 0 kể cả khi mọi lời gọi model đều lỗi, kể cả khi
+  gateway từ chối vì hết ngân sách (nó in traceback Python mà không kèm
+  thông báo của gateway), nên hãy để các check của node hoặc `produces`
+  bắt run không làm gì. Profile chạy
   Aider với `--no-git` (work tree trong sandbox không có `.git`) và tắt
   repo map, vì cache của nó sẽ lọt vào commit.
 - **DeepSeek** ở chế độ thinking cần gửi lại `reasoning_content` sau mỗi

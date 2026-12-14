@@ -263,10 +263,7 @@ func (h *Harness) invoke(ctx context.Context, sb sandbox.Sandbox, sessionID stri
 	cmd := append([]string{"sh", "-c", `CODEX_HOME="$PWD/` + homeDir + `" exec "$0" "$@"`}, h.cfg.Command...)
 	cmd = append(cmd, h.args(p, sessionID)...)
 	ev := newEvents()
-	errOut := io.Discard
-	if req.Stderr != nil {
-		errOut = req.Stderr
-	}
+	errOut := &harnesskit.Stderr{W: req.Stderr}
 	res, err := sb.Exec(ctx, sandbox.ExecRequest{
 		Cmd: cmd, Env: h.env(p, req), Stdin: strings.NewReader(req.Prompt), Stdout: ev.lines, Stderr: errOut,
 	})
@@ -285,13 +282,14 @@ func (h *Harness) invoke(ctx context.Context, sb sandbox.Sandbox, sessionID stri
 			return harness.RunResult{}, errors.New("codex: the CLI printed no JSON events")
 		}
 		// The CLI failed before printing an event (bad flag, config...).
-		return harness.RunResult{ExitCode: res.ExitCode, SessionID: sessionID}, nil
+		return harness.RunResult{ExitCode: res.ExitCode, SessionID: sessionID, BudgetExceeded: errOut.BudgetRefusal()}, nil
 	}
 	exit := res.ExitCode
 	if exit == 0 && ev.failed {
 		exit = 1
 	}
-	out := harness.RunResult{ExitCode: exit, SessionID: sid, Usage: usage}
+	out := harness.RunResult{ExitCode: exit, SessionID: sid, Usage: usage,
+		BudgetExceeded: exit != 0 && (harness.BudgetRefusal(ev.failure) || errOut.BudgetRefusal())}
 	if h.useSchema(p) && exit == 0 {
 		out.Outputs = ev.outputs(req.Stdout)
 	}

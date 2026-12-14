@@ -283,10 +283,7 @@ func (h *Harness) invoke(ctx context.Context, sb sandbox.Sandbox, sessionID stri
 	}
 	cmd := append(append([]string{"sh", "-c", script}, h.cfg.Command...), args...)
 	ev := newEvents()
-	errOut := io.Discard
-	if req.Stderr != nil {
-		errOut = req.Stderr
-	}
+	errOut := &harnesskit.Stderr{W: req.Stderr}
 	res, err := sb.Exec(ctx, sandbox.ExecRequest{
 		Cmd: cmd, Env: h.env(p, content, req), Stdin: strings.NewReader(req.Prompt), Stdout: ev.lines, Stderr: errOut,
 	})
@@ -303,13 +300,14 @@ func (h *Harness) invoke(ctx context.Context, sb sandbox.Sandbox, sessionID stri
 		if res.ExitCode == 0 {
 			return harness.RunResult{}, errors.New("opencode: the CLI printed no JSON events")
 		}
-		return harness.RunResult{ExitCode: res.ExitCode, SessionID: sessionID}, nil
+		return harness.RunResult{ExitCode: res.ExitCode, SessionID: sessionID, BudgetExceeded: errOut.BudgetRefusal()}, nil
 	}
 	exit := res.ExitCode
 	if exit == 0 && ev.failed {
 		exit = 1
 	}
-	return harness.RunResult{ExitCode: exit, SessionID: sid, Usage: ev.usage}, nil
+	return harness.RunResult{ExitCode: exit, SessionID: sid, Usage: ev.usage,
+		BudgetExceeded: exit != 0 && (ev.budgetRefused || errOut.BudgetRefusal())}, nil
 }
 
 // report writes one summary line to the task log, and OpenCode's error

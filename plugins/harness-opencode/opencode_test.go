@@ -256,3 +256,26 @@ func TestPermission(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, p)
 }
+
+// ADR 0073: OpenCode 1.19.6 prints the gateway's refusal of a spent key as
+// an error event, which stops the run as a budget stop.
+func TestBudgetRefusal(t *testing.T) {
+	ctx := t.Context()
+	run := func(t *testing.T, output string) harness.RunResult {
+		sb, ws := box(t)
+		require.NoError(t, os.WriteFile(filepath.Join(ws, "out.jsonl"), []byte(output), 0o644))
+		h, err := New(Config{Command: []string{"sh", "-c", "cat out.jsonl; exit 1"}})
+		require.NoError(t, err)
+		require.NoError(t, h.Prepare(ctx, sb, harness.Config{}))
+		res, err := h.Run(ctx, sb, harness.RunRequest{Prompt: "p"})
+		require.NoError(t, err)
+		return res
+	}
+	res := run(t, `{"type":"step_start","sessionID":"ses_1"}`+"\n"+
+		`{"type":"error","sessionID":"ses_1","error":{"name":"APIError","data":{"message":"Budget has been exceeded! Key=key (sk-...8Ufw) Current cost: 0.0, Max budget: 0.0"}}}`)
+	require.Equal(t, harness.RunResult{ExitCode: 1, SessionID: "ses_1", BudgetExceeded: true}, res)
+
+	res = run(t, `{"type":"step_start","sessionID":"ses_2"}`+"\n"+
+		`{"type":"error","sessionID":"ses_2","error":{"name":"APIError","data":{"message":"model not found"}}}`)
+	require.False(t, res.BudgetExceeded)
+}

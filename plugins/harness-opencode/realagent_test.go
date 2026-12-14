@@ -71,3 +71,29 @@ func TestRealOpenCode(t *testing.T) {
 	require.Equal(t, res.SessionID, again.SessionID)
 	require.Contains(t, read(t, filepath.Join(ws, "hello.txt")), "bye")
 }
+
+// TestRealOpenCodeBudgetRefusal runs the installed CLI with a key the gateway
+// refuses (BLOOMERY_CLI_SPENT_KEY, e.g. a LiteLLM key with max_budget 0, so
+// nothing is spent): the run must stop as a budget stop (ADR 0073).
+func TestRealOpenCodeBudgetRefusal(t *testing.T) {
+	if _, err := exec.LookPath("opencode"); err != nil {
+		t.Skip("opencode not installed")
+	}
+	cfg := harness.Config{
+		GatewayURL: os.Getenv("BLOOMERY_CLI_GATEWAY_URL"),
+		VirtualKey: os.Getenv("BLOOMERY_CLI_SPENT_KEY"),
+		Model:      os.Getenv("BLOOMERY_CLI_MODEL"),
+	}
+	if cfg.GatewayURL == "" || cfg.VirtualKey == "" || cfg.Model == "" {
+		t.Skip("BLOOMERY_CLI_GATEWAY_URL, BLOOMERY_CLI_SPENT_KEY and BLOOMERY_CLI_MODEL are needed")
+	}
+	h, err := New(Config{})
+	require.NoError(t, err)
+	sb, _ := box(t)
+	require.NoError(t, h.Prepare(t.Context(), sb, cfg))
+	var log strings.Builder
+	res, err := h.Run(t.Context(), sb, harness.RunRequest{Prompt: "Say hi.", Stdout: &log, Stderr: &log})
+	require.NoError(t, err, log.String())
+	require.NotEqual(t, 0, res.ExitCode, log.String())
+	require.True(t, res.BudgetExceeded, log.String())
+}

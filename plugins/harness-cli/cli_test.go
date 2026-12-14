@@ -146,6 +146,21 @@ func TestFailures(t *testing.T) {
 	res, err = run(t, "crash")
 	require.NoError(t, err)
 	require.Equal(t, harness.RunResult{ExitCode: 2}, res)
+	require.False(t, res.BudgetExceeded, "a crash is not a budget stop")
+
+	// ADR 0073: the gateway's refusal of a spent key, in a failure event or
+	// on stderr, is a budget stop.
+	res, err = run(t, "budget")
+	require.NoError(t, err)
+	require.True(t, res.BudgetExceeded)
+	require.Equal(t, 1, res.ExitCode)
+	res, err = run(t, "budget-stderr")
+	require.NoError(t, err)
+	require.Equal(t, harness.RunResult{ExitCode: 1, BudgetExceeded: true}, res)
+	res, err = run(t, "budget-retried")
+	require.NoError(t, err)
+	require.Equal(t, 0, res.ExitCode)
+	require.False(t, res.BudgetExceeded, "only a failed run is a budget stop")
 
 	_, err = run(t, "silent")
 	require.ErrorContains(t, err, "printed no JSON events")

@@ -268,10 +268,8 @@ func (h *Harness) invoke(ctx context.Context, sb sandbox.Sandbox, sessionID stri
 		cmd = append([]string{"sh", "-c", absScript}, cmd...)
 	}
 	col := &collector{out: h.p.Output}
-	errOut := io.Discard
-	if req.Stderr != nil {
-		errOut = req.Stderr
-	}
+	// A CLI may print the gateway's refusal on stderr only (Gemini CLI).
+	errOut := &harnesskit.Stderr{W: req.Stderr}
 	res, err := sb.Exec(ctx, sandbox.ExecRequest{
 		Cmd: cmd, Env: env, Stdin: strings.NewReader(stdin), Stdout: col, Stderr: errOut,
 	})
@@ -287,8 +285,9 @@ func (h *Harness) invoke(ctx context.Context, sb sandbox.Sandbox, sessionID stri
 			}
 			return harness.RunResult{}, fmt.Errorf("cli: %w", perr)
 		}
-		// The CLI failed before printing a result (bad flag, no auth...).
-		return harness.RunResult{ExitCode: res.ExitCode, SessionID: sessionID}, nil
+		// The CLI failed before printing a result (bad flag, no auth, the
+		// gateway refusing a spent key...).
+		return harness.RunResult{ExitCode: res.ExitCode, SessionID: sessionID, BudgetExceeded: errOut.BudgetRefusal()}, nil
 	}
 	exit := res.ExitCode
 	if exit == 0 && out.failed {
@@ -298,7 +297,8 @@ func (h *Harness) invoke(ctx context.Context, sb sandbox.Sandbox, sessionID stri
 	if sid == "" {
 		sid = sessionID
 	}
-	return harness.RunResult{ExitCode: exit, SessionID: sid, Usage: out.usage}, nil
+	return harness.RunResult{ExitCode: exit, SessionID: sid, Usage: out.usage,
+		BudgetExceeded: exit != 0 && (out.budgetRefused || errOut.BudgetRefusal())}, nil
 }
 
 // report writes one summary line to the task log; the CLI's own output may

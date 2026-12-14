@@ -96,3 +96,20 @@ func TestPricing(t *testing.T) {
 	require.Error(t, Model{ContextWindow: -1}.Validate())
 	require.Error(t, Model{Pricing: &Pricing{Output: -1}}.Validate())
 }
+
+func TestStderrKeepsTheTailAndPassesOn(t *testing.T) {
+	var all strings.Builder
+	s := &Stderr{W: &all}
+	_, _ = s.Write([]byte("Error: {\"error\":{\"message\":\"Budget has been exceeded! Max budget: 0.1\",\"type\":\"budget_exceeded\"}}\n"))
+	require.True(t, s.BudgetRefusal())
+	_, _ = s.Write([]byte(strings.Repeat("x", maxStderrTail)))
+	require.False(t, s.BudgetRefusal(), "only the last 16 KiB is kept")
+	require.Len(t, s.tail, maxStderrTail)
+	require.Contains(t, all.String(), "Budget has been exceeded", "everything reaches W")
+
+	quiet := &Stderr{}
+	n, err := quiet.Write([]byte("rate limited, retrying"))
+	require.NoError(t, err)
+	require.Equal(t, 22, n)
+	require.False(t, quiet.BudgetRefusal())
+}
