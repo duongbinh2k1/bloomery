@@ -386,6 +386,15 @@ and may change between minor versions.
   GitHub Actions is the CI (ADR 0035).
 
 ### Fixed
+- A process an agent leaves running in the background can no longer change
+  the commit after the runner's checks (ADR 0077). The runner destroys the
+  agent's sandbox before the secret scan, the protected-path check and the
+  commit, puts the work tree back to the tree the checks ran on, and checks
+  protected paths once more on the final tree. An integrate task closes its
+  box after an agent resolves a conflict. A sandbox that cannot be stopped
+  fails the task with `sandbox_failed`. `sandbox.Sandbox.Destroy` must stop
+  detached processes at `container` isolation and above; conformance checks
+  it.
 - Protected paths no longer match the files the runner and the harness
   write for themselves and never commit: the harness state directory
   (`.bloomery/harness/`, where `claude-code` writes its `CLAUDE.md`),

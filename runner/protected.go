@@ -112,3 +112,17 @@ func (x *execution) uploadProtectedDiff(ctx context.Context, ws *workspace, comm
 	}
 	return []*bloomeryv1.ArtifactRef{{Name: ProtectedDiffArtifact, Path: ProtectedDiffPath, Sha256: sum[:], Size: int64(len(data)), MediaType: mt}}
 }
+
+// finalProtected checks the protected paths once more on the final work
+// tree, after the agent's sandbox is gone: the check after the last round
+// raced with anything the agent left running (ADR 0077). Under review it
+// returns the hits; otherwise a hit fails the task.
+func (x *execution) finalProtected(ctx context.Context) ([]string, error) {
+	if x.spec.Kind != kindAgent || x.spec.Verify == nil {
+		return nil, nil
+	}
+	if x.spec.Verify.review() {
+		return x.reviewHits(ctx)
+	}
+	return nil, x.checkProtected(ctx, x.spec.Verify.ProtectedPaths)
+}

@@ -4,7 +4,9 @@
 // or resource limits, which is why it advertises the weakest isolation
 // level and attestations record `isolation: process`. It cannot enforce
 // read-only mounts either, so it refuses them rather than hand out a
-// writable directory the caller believes is read-only.
+// writable directory the caller believes is read-only. Destroy kills the
+// commands still running; a process a finished command left in the
+// background, or one that called setsid, outlives it (ADR 0077).
 //
 // It may only import pkg/.
 package sandboxprocess

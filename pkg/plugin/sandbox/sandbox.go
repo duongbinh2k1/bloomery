@@ -85,7 +85,10 @@ type Sandbox interface {
 	Pause(ctx context.Context) error
 	Resume(ctx context.Context) error
 	// Destroy removes the sandbox and everything written inside it except
-	// mounted host directories. It is safe to call more than once.
+	// mounted host directories. It is safe to call more than once. At
+	// IsolationContainer and above it stops every process the sandbox's
+	// commands started, detached ones included, before it returns: nothing
+	// writes to a mounted directory afterwards (ADR 0077).
 	Destroy(ctx context.Context) error
 }
 

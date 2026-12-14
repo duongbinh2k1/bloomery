@@ -228,6 +228,7 @@ func (x *execution) observeChecks(ctx context.Context, sb sandbox.Sandbox, v *ve
 	if len(undone) > 0 {
 		x.system(ctx, "the checks changed %d file(s), put back so they stay out of the commit: %s", len(undone), summarizePaths(undone))
 	}
+	x.checkedTree = before
 	return checks, nil
 }
 
@@ -415,3 +416,21 @@ func (t *tailBuffer) Write(p []byte) (int, error) {
 }
 
 func (t *tailBuffer) String() string { return string(t.buf) }
+
+// keepCheckedTree puts the work tree back to the tree the last checks ran
+// on, once the agent's sandbox is gone: a process the agent left running
+// may have written after the checks, and the commit must be what was
+// checked (ADR 0077).
+func (x *execution) keepCheckedTree(ctx context.Context, ws *workspace) error {
+	if x.checkedTree == "" {
+		return nil
+	}
+	undone, err := ws.restore(ctx, x.checkedTree)
+	if err != nil {
+		return fail("workspace_failed", "put back the checked work tree: %v", err)
+	}
+	if len(undone) > 0 {
+		x.system(ctx, "%d file(s) changed after the checks ran, put back so they stay out of the commit: %s", len(undone), summarizePaths(undone))
+	}
+	return nil
+}

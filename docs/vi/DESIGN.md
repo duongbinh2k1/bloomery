@@ -692,6 +692,7 @@ CompleteTask(taskId, leaseId, digest, result, attestation, idempotencyKey)
 5. Chạy harness (agent) hoặc lệnh (script) TRONG sandbox
 6. Nếu verify: chạy vòng kiểm chứng (mục 17)
 7. Kiểm tra hợp đồng artifact
+7a. Hủy sandbox của agent, rồi đưa work tree về đúng cây mà các check đã chạy trên đó, quét secret và kiểm protected path trên cây ấy (ADR 0077)
 8. Commit (tác giả: service identity, trailer `Bloomery-Task: <id>`) → push pushRef
 9. Thu artifact, tính sha256, upload
 10. Tạo TaskStatement → ký bằng khóa runner (NGOÀI sandbox) → CompleteTask
@@ -745,6 +746,8 @@ type Spec struct {
 | `e2b`, `opensandbox` | `microvm` | cộng đồng | Qua plugin ngoài |
 
 Provider `docker` (ADR 0015) gọi CLI `docker`, hoặc `podman` với cùng các cờ: mỗi sandbox một container (`--init`, `tail -f /dev/null`), `/tmp` và `HOME` là tmpfs, `no-new-privileges`, giới hạn pids/memory/cpu, `--network none` trừ khi egress proxy cấp mạng, mặc định chạy bằng uid:gid của runner (65532 nếu runner chạy bằng root). Biến môi trường đi qua một `--env-file` quyền 0600, không bao giờ nằm trên dòng lệnh. File được ghi và đọc từ bên trong container. Khi timeout hoặc bị hủy, cả nhóm tiến trình của lệnh trong container bị kill.
+
+Từ mức `container` trở lên, `Destroy` dừng mọi tiến trình mà các lệnh trong sandbox đã khởi chạy, kể cả tiến trình đã tách ra (detached), trước khi trả về; bộ conformance kiểm điều này (ADR 0077). Runner dựa vào đó: nó hủy sandbox của agent trước khi kiểm và commit work tree, nên không thứ gì agent để chạy nền có thể sửa commit sau khi đã kiểm. Provider `process` không cam kết được điều này và không phải ranh giới bảo mật.
 
 ### 13.3 Egress
 

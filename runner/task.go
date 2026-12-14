@@ -152,6 +152,9 @@ type execution struct {
 	// workTree is the task's workspace, whose files the checks may not
 	// change (see observeChecks).
 	workTree *workspace
+	// checkedTree is the tree the last checks ran on, "" before any
+	// (ADR 0077).
+	checkedTree string
 	// report is the verify report, set once checks have run.
 	report *verifyReport
 	// secretScan is the secret scan's outcome for the attestation:
@@ -267,8 +270,8 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 	if err != nil {
 		return outcome{}, fail("sandbox_failed", "%v", err)
 	}
-	destroy := sync.OnceFunc(func() { x.destroy(ctx, sb) })
-	defer destroy()
+	destroy := sync.OnceValue(func() error { return x.destroy(ctx, sb) })
+	defer func() { _ = destroy() }()
 	if err := x.startMCPHelpers(ctx, sb); err != nil {
 		return outcome{}, err
 	}
@@ -276,14 +279,22 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 		return outcome{}, err
 	}
 	out, err := x.work(ctx, sb)
+	// Nothing the agent left running may change the work tree between the
+	// checks below and the commit (ADR 0077).
+	if derr := destroy(); derr != nil && err == nil {
+		err = fail("sandbox_failed", "stop the sandbox before checking the agent's work: %v", derr)
+	}
 	if err == nil {
 		err = x.mcpViolations()
+	}
+	if err == nil {
+		err = x.keepCheckedTree(ctx, ws)
 	}
 	if err == nil {
 		err = x.scanSecrets(ctx, ws.Dir, x.secretAllow())
 	}
 	if err == nil {
-		out.protected, err = x.reviewHits(ctx)
+		out.protected, err = x.finalProtected(ctx)
 	}
 	if err != nil {
 		// Keep the verify report of a failed task (DESIGN §17.1).
@@ -294,7 +305,6 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 		return outcome{}, fail("push_failed", "commit: %v", err)
 	}
 	if x.freshVerifyNeeded() {
-		destroy() // nothing the agent left running outlives its sandbox
 		if err := x.freshVerify(ctx, ws, sha); err != nil {
 			return outcome{artifacts: x.uploadReport(ctx)}, err
 		}

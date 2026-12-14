@@ -692,6 +692,7 @@ CompleteTask(taskId, leaseId, digest, result, attestation, idempotencyKey)
 5. Run the harness (agent) or the command (script) INSIDE the sandbox
 6. If verify: run the verification loop (section 17)
 7. Check the artifact contract
+7a. Destroy the agent's sandbox, then put the work tree back to the tree the checks ran on and run the secret scan and the protected-path check on it (ADR 0077)
 8. Commit (author: service identity, trailer `Bloomery-Task: <id>`) → push pushRef
 9. Collect artifacts, compute sha256, upload
 10. Build the TaskStatement → sign with the runner key (OUTSIDE the sandbox) → CompleteTask
@@ -745,6 +746,8 @@ type Spec struct {
 | `e2b`, `opensandbox` | `microvm` | community | Via external plugins |
 
 The `docker` provider (ADR 0015) drives the `docker` CLI, or `podman` with the same flags: one container per sandbox (`--init`, `tail -f /dev/null`), tmpfs `/tmp` and `HOME`, `no-new-privileges`, pids/memory/cpu limits, `--network none` unless the egress proxy provides a network, uid:gid of the runner by default (65532 for a root runner). Environment values go through a 0600 `--env-file`, never the command line. Files are written and read from inside the container. A timeout or cancel kills the command's whole process group inside the container.
+
+At `container` and above, `Destroy` stops every process the sandbox's commands started, detached ones included, before it returns; the conformance suite checks it (ADR 0077). The runner relies on it: it destroys the agent's sandbox before it checks and commits the work tree, so nothing the agent left running in the background can change the commit after the checks. The `process` provider cannot promise this and is not a boundary.
 
 ### 13.3 Egress
 

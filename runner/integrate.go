@@ -77,7 +77,7 @@ func (x *execution) integrate(ctx context.Context, ws *workspace) (outcome, erro
 		defer release()
 	}
 	box := &mergeBox{x: x, ws: ws}
-	defer box.close(ctx)
+	defer func() { _ = box.close(ctx) }()
 	var usage harness.Usage
 	for _, br := range in.Branches {
 		u, err := x.mergeBranch(ctx, ws, box, in.OnConflict, br)
@@ -197,6 +197,15 @@ func (x *execution) resolveConflict(ctx context.Context, ws *workspace, box *mer
 	if err != nil {
 		return res.Usage, err
 	}
+	// Nothing the agent left running may change the merge between the
+	// checks below and the commit (ADR 0077); a later merge or the checks
+	// open a new box.
+	if err := box.close(ctx); err != nil {
+		return res.Usage, fail("sandbox_failed", "stop the sandbox before checking the resolution: %v", err)
+	}
+	if err := x.checkProtected(ctx, guard.ProtectedPaths); err != nil {
+		return res.Usage, err
+	}
 	if left := withMarkers(ws.Dir, files); len(left) > 0 {
 		return res.Usage, conflict("the agent left conflict markers in %s", strings.Join(left, ", "))
 	}
@@ -276,11 +285,15 @@ func (m *mergeBox) agent(ctx context.Context) (sandbox.Sandbox, harness.Harness,
 	return sb, m.h, nil
 }
 
-func (m *mergeBox) close(ctx context.Context) {
-	if m.sb != nil {
-		m.x.destroy(ctx, m.sb)
-		m.sb = nil
+// close destroys the box; the next sandbox() opens a new one, with the
+// agent prepared again if it is needed.
+func (m *mergeBox) close(ctx context.Context) error {
+	if m.sb == nil {
+		return nil
 	}
+	sb := m.sb
+	m.sb, m.h = nil, nil
+	return m.x.destroy(ctx, sb)
 }
 
 func toAnyStrings(s []string) []any {
@@ -315,7 +328,7 @@ func (x *execution) baseMoved(ctx context.Context, ws *workspace) (map[string]an
 func (x *execution) verifyMerged(ctx context.Context, ws *workspace, box *mergeBox, v *verifySpec, head string) error {
 	var failed string
 	if v.FreshSandbox && x.agentRan {
-		box.close(ctx)
+		_ = box.close(ctx)
 		var err error
 		if failed, err = x.freshChecks(ctx, ws, head); err != nil {
 			return err

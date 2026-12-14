@@ -15,11 +15,14 @@ import (
 // workspace under its root.
 const freshDir = "fresh"
 
-// destroy removes sb, and with it what the data plan provisioned.
-func (x *execution) destroy(ctx context.Context, sb sandbox.Sandbox) {
-	if err := sb.Destroy(context.WithoutCancel(ctx)); err != nil {
-		x.log.WarnContext(ctx, "destroy sandbox", "error", err)
+// destroy removes sb, and with it what the data plan provisioned and every
+// process still running in it.
+func (x *execution) destroy(ctx context.Context, sb sandbox.Sandbox) error {
+	err := sb.Destroy(context.WithoutCancel(ctx))
+	if err != nil {
+		x.log.WarnContext(ctx, "destroy sandbox", "task_id", x.spec.TaskID, "error", err)
 	}
+	return err
 }
 
 // freshVerifyNeeded: an agent task whose checks passed in its own sandbox
@@ -107,7 +110,7 @@ func (x *execution) inFreshSandbox(ctx context.Context, ws *workspace, commit st
 	if err != nil {
 		return fail("sandbox_failed", "fresh verify: %v", err)
 	}
-	defer x.destroy(ctx, sb)
+	defer func() { _ = x.destroy(ctx, sb) }()
 	if err := x.provisionData(ctx, sb); err != nil {
 		return err
 	}

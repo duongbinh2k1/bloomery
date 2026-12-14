@@ -40,6 +40,9 @@ func Run(t *testing.T, p sandbox.Provider) {
 	t.Run("timeout and cancel", func(t *testing.T) { testTimeout(t, p) })
 	t.Run("optional features", func(t *testing.T) { testOptional(t, p) })
 	t.Run("destroy", func(t *testing.T) { testDestroy(t, p) })
+	if info.Isolation.AtLeast(sandbox.IsolationContainer) {
+		t.Run("destroy stops background processes", func(t *testing.T) { testDestroyStops(t, p) })
+	}
 	t.Run("read-only mount", func(t *testing.T) { testReadOnly(t, p) })
 	t.Run("stdio helpers", func(t *testing.T) { testStdio(t, p) })
 	if tb, ok := p.(sandbox.TemplateBuilder); ok {
@@ -234,6 +237,23 @@ func testDestroy(t *testing.T, p sandbox.Provider) {
 	_, err := sb.Exec(t.Context(), sandbox.ExecRequest{Cmd: []string{"true"}})
 	require.Error(t, err, "a destroyed sandbox cannot run commands")
 	require.False(t, errors.Is(err, sandbox.ErrNotSupported))
+}
+
+// testDestroyStops: Destroy stops what commands left running in the
+// background, detached ones too, so nothing writes to a mounted directory
+// once it returns (ADR 0077). The runner checks and commits the agent's
+// work tree only after that. A process sandbox cannot promise it.
+func testDestroyStops(t *testing.T, p sandbox.Provider) {
+	sb, ws := create(t, p)
+	sh(t, sb, `(sleep 2; echo late > late.txt) >/dev/null 2>&1 &
+if command -v setsid >/dev/null; then setsid sh -c 'sleep 2; echo late > detached.txt' >/dev/null 2>&1 & fi
+true`, nil)
+	require.NoError(t, sb.Destroy(t.Context()))
+	time.Sleep(4 * time.Second)
+	for _, f := range []string{"late.txt", "detached.txt"} {
+		_, err := os.Stat(filepath.Join(ws, f))
+		require.ErrorIs(t, err, os.ErrNotExist, "%s was written after Destroy returned", f)
+	}
 }
 
 // testReadOnly: a read-only mount is readable and not writable, or the
