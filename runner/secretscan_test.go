@@ -42,6 +42,38 @@ func fakeGitHubToken() string {
 	return b.String()
 }
 
+// A dependency keyed by a name ending in "password" or "passwd" pins a
+// version (betterleaks#558, backported); the same version under a password
+// key, or a password under a package name, is still found. The lockfile
+// line is from wade's upgrade to gulp 5 (examples/real-run/oss).
+func TestPackageVersionsAreNotPasswords(t *testing.T) {
+	s := sharedScanner(t)
+	lock := `    "node_modules/homedir-polyfill": {
+      "version": "1.0.3",
+      "dev": true,
+      "dependencies": {
+        "parse-passwd": "^1.0.0"
+      }
+    },
+`
+	for name, c := range map[string]struct {
+		content string
+		found   bool
+	}{
+		"lockfile dependency":   {lock, false},
+		"package.json":          {`{"dependencies": {"@inquirer/password": "^5.2.2", "generate-password": "~1.7.1"}}` + "\n", false},
+		"pnpm lockfile":         {"  '@inquirer/password': 4.0.23(@types/node@22.20.5)\n", false},
+		"version under a key":   {`{"db_password": "^5.2.2"}` + "\n", true},
+		"password under a name": {`{"@acme/password": "hunter2-prod"}` + "\n", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			found, err := s.scan(t.Context(), []scanFile{{Path: "package-lock.json", Content: []byte(c.content)}})
+			require.NoError(t, err)
+			require.Equal(t, c.found, len(found) > 0, "%v", found)
+		})
+	}
+}
+
 func TestBetterleaksFindsAndIgnoresInlineAllow(t *testing.T) {
 	s := sharedScanner(t)
 	tok := fakeGitHubToken()

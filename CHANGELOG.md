@@ -402,6 +402,11 @@ and may change between minor versions.
   working directory is committed unless `.gitignore` excludes it, so it
   cleans up installed dependencies (an agent committed wade's
   `node_modules`).
+- The secret scan no longer takes a dependency named
+  `*-password`/`*-passwd` with a version (`"parse-passwd": "^1.0.0"` in
+  any lockfile with gulp) for a password, backporting Betterleaks' fix
+  (ADR 0032); the `secret_detected` error suggests `.gitignore` for files
+  that should not be committed.
 - The `codex`, `opencode` and `cli` harnesses recognise the model
   gateway's refusal of a spent key, so the node blocks until its owner
   raises the budget instead of the run failing with `harness_failed`

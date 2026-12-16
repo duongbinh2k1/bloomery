@@ -91,3 +91,28 @@ moves to `pkg/plugin` with a conformance test.
 - Feeding a finding back to the agent as a fix round, like a failing
   check, would save a re-run. It is left out so that a secret never
   passes through another model turn.
+
+## Update (2026-12-16): lockfiles, and package names taken for passwords
+
+- Bloomery feeds Betterleaks the changed files itself, so Betterleaks' path
+  allowlist (lock files, `node_modules`, images) does not apply: those
+  paths are scanned. That is kept on purpose, since an agent writes them
+  too and a skipped path is a place to hide a secret. The Consequences
+  above credited that allowlist with keeping false positives low; it never
+  applied.
+- Running `upgrade-deps` on a JavaScript project with gulp (ADR 0078) hit
+  the false positive this causes: `"parse-passwd": "^1.0.0"` in
+  `package-lock.json`, which the `generic-password` rule reads as a
+  password key with a value. Betterleaks fixed it in v2.0.0-rc.18
+  (betterleaks#558); Bloomery is on v1.10.1, the latest stable. The runner
+  backports that fix with the same patterns: a `generic-password` finding
+  is dropped when its secret is a version (`^1.0.0`,
+  `4.0.23(@types/node@22.20.5)`) and its key a package name ending in
+  `-password` or `-passwd`, scoped or not. The same version under a key
+  that is not a package name (`"db_password": "^5.2.2"`), and a password
+  under a package name, are still found. Remove the backport when Bloomery
+  moves to Betterleaks v2.
+- The `secret_detected` error also says to keep files that should not be
+  committed (installed dependencies, build output) out with `.gitignore`,
+  since an agent that leaves `node_modules` behind otherwise fails on the
+  test fixtures inside it.

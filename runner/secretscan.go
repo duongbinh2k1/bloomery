@@ -9,11 +9,13 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
 
 	"github.com/betterleaks/betterleaks/detect"
+	"github.com/betterleaks/betterleaks/report"
 	"github.com/betterleaks/betterleaks/sources"
 
 	"github.com/duongbinh2k1/bloomery/pkg/glob"
@@ -107,6 +109,9 @@ func (b *betterleaks) scan(ctx context.Context, files []scanFile) ([]secretFindi
 		if res.Err != nil {
 			return nil, res.Err
 		}
+		if packageVersion(res.Finding) {
+			continue
+		}
 		out = append(out, secretFinding{Path: res.Finding.Attr(sources.AttrPath), Line: res.Finding.StartLine, Rule: res.Finding.RuleID})
 	}
 	return out, nil
@@ -135,6 +140,27 @@ func (b *betterleaks) secretsIn(ctx context.Context, texts []string) ([]string, 
 		}
 	}
 	return out, nil
+}
+
+// Betterleaks' generic-password rule takes a dependency whose name ends in
+// "password" or "passwd" for a password: `"parse-passwd": "^1.0.0"`, which
+// every lockfile of a project using gulp holds. Betterleaks fixed it in
+// v2.0.0-rc.18 (betterleaks#558); packageVersion backports that filter with
+// the same patterns until Bloomery moves to v2. Lockfiles are scanned, not
+// skipped as Betterleaks' CLI does, since an agent writes them too.
+var (
+	packageNameBefore = regexp.MustCompile(`['"](?:@[a-z0-9~-][a-z0-9._~-]*/(?:[a-z0-9._~-]*-)?|[a-z0-9~][a-z0-9._~-]*-)$`)
+	versionSecret     = regexp.MustCompile(`^[~^]?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?(?:\([^()\r\n]+\))*$`)
+)
+
+// packageVersion reports whether f is a dependency's version keyed by a
+// package name (betterleaks#558).
+func packageVersion(f report.Finding) bool {
+	if f.RuleID != "generic-password" || !versionSecret.MatchString(f.Secret) {
+		return false
+	}
+	i := strings.Index(f.Line, strings.TrimSpace(f.Match))
+	return i >= 0 && packageNameBefore.MatchString(f.Line[:i])
 }
 
 // fileSource yields files already read into memory as fragments.
@@ -176,7 +202,7 @@ func (x *execution) scanSecrets(ctx context.Context, dir string, allow []string)
 		return nil
 	}
 	x.secretScan = checkFailed
-	return fail("secret_detected", "the change contains %d likely secret(s); nothing was pushed. Remove them, or list fixture paths in the project's verify.secretAllow: %s",
+	return fail("secret_detected", "the change contains %d likely secret(s); nothing was pushed. Remove them, keep files that should not be committed (installed dependencies, build output) out with .gitignore, or list fixture paths in the project's verify.secretAllow: %s",
 		len(found), listFindings(found))
 }
 
