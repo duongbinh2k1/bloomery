@@ -1,0 +1,16 @@
+# Server for the open-source runs: as ../gateway/server.yaml, with its
+# own state directory and LiteLLM on port 4003. Run from the repository
+# root with BLOOMERY_DATABASE_URL and LITELLM_MASTER_KEY in the
+# environment (see ../README.md, "Open-source projects").
+listen: "127.0.0.1:8083"
+publicURL: "http://127.0.0.1:8083"
+auth:
+  usersFile: .bloomery/real-run/oss/users.yaml
+  tokenLogin: true
+artifactStore: {plugin: fs, config: {dir: .bloomery/real-run/oss/artifacts}}
+signer: {plugin: file, config: {path: .bloomery/real-run/oss/server-key.pem, create: true}}
+gateway:
+  plugin: litellm
+  config:
+    url: "http://127.0.0.1:4003"
+    publicUrl: "http://host.containers.internal:4003"

@@ -466,3 +466,140 @@ has no such requirement (or Google's endpoint) the profile runs; the
 harness guide (Plugins, "The shipped profiles") has each CLI's
 requirements. The egress proxy's log showed each sandbox reaching the
 gateway only; the CLIs' own update checks and telemetry were denied.
+
+## Open-source projects
+
+`oss/` runs the starter pack (ADR 0075) on two real open-source
+repositories behind LiteLLM, at pinned commits:
+
+- [python-tabulate](https://github.com/astanin/python-tabulate) at
+  `268615a5c27dc40e5c22454c07b44d5c50410da0` for `fix-issue`, with its open
+  issue [#354](https://github.com/astanin/python-tabulate/issues/354)
+  (`maxcolwidths` is exceeded by header padding). Checks: the project's
+  pytest suite, run by the image `oss/Containerfile` builds on the default
+  one. Its sandbox reaches the gateway only.
+- [wade](https://github.com/kbrsh/wade) at
+  `3781faac4c625b351beac7959f891b260433ad35` for `upgrade-deps`: it builds
+  and tests with gulp 3, which does not run on Node 22. Its sandbox also
+  reaches the npm registry (the runner's `registry` egress name), allowed
+  by the unit's policy and denied to tabulate by its project's.
+
+Do step 1 of [Behind LiteLLM](#behind-litellm) with
+`R=.bloomery/real-run/oss` and `gateway.env` there, then:
+
+1. Clone the two repositories at their commits and make bare copies:
+
+   ```bash
+   O=.bloomery/real-run/oss; git clone -q https://github.com/astanin/python-tabulate $O/src-tabulate && git -C $O/src-tabulate checkout -q 268615a5c27dc40e5c22454c07b44d5c50410da0 && git -C $O/src-tabulate branch -f master HEAD && git clone -q https://github.com/kbrsh/wade $O/src-wade && git -C $O/src-wade checkout -q 3781faac4c625b351beac7959f891b260433ad35 && git -C $O/src-wade branch -f master HEAD && git clone -q --bare -b master $O/src-tabulate $O/tabulate.git && git clone -q --bare -b master $O/src-wade $O/wade.git
+   ```
+
+2. Build the sandbox image with pytest:
+
+   ```bash
+   podman build -t localhost/bloomery-agent-oss:dev -f examples/real-run/oss/Containerfile .
+   ```
+
+3. Start Postgres and LiteLLM as in Behind LiteLLM, on their own network
+   and ports:
+
+   ```bash
+   podman network create oss-net
+   ```
+
+   ```bash
+   set -a && . ./.bloomery/real-run/oss/gateway.env && set +a && podman run -d --name oss-pg --network oss-net -p 127.0.0.1:55434:5432 -e POSTGRES_USER=bloomery -e POSTGRES_DB=bloomery -e POSTGRES_PASSWORD -v $PWD/deploy/compose/initdb.sql:/docker-entrypoint-initdb.d/initdb.sql:ro docker.io/library/postgres:17-alpine
+   ```
+
+   ```bash
+   set -a && . ./.bloomery/real-run/oss/gateway.env && . ./.bloomery/deepseek.env && set +a && podman run -d --name oss-litellm --network oss-net -p 127.0.0.1:4003:4000 -e LITELLM_MASTER_KEY -e DEEPSEEK_API_KEY -e LOCAL_MODEL_URL -e LOCAL_MODEL_KEY -e DATABASE_URL="postgresql://bloomery:$POSTGRES_PASSWORD@oss-pg:5432/litellm" -v $PWD/examples/real-run/gateway/litellm.yaml:/etc/litellm/config.yaml:ro ghcr.io/berriai/litellm:main-stable --config /etc/litellm/config.yaml --port 4000
+   ```
+
+4. Migrate, make the users file and start the server
+   (`oss/server.yaml`, port 8083):
+
+   ```bash
+   O=.bloomery/real-run/oss; set -a && . $O/gateway.env && set +a && export BLOOMERY_DATABASE_URL="postgres://bloomery:$POSTGRES_PASSWORD@127.0.0.1:55434/bloomery?sslmode=disable" && ./bin/bloomery migrate up && ./bin/bloomery users init --file $O/users.yaml && ./bin/bloomery server --config examples/real-run/oss/server.yaml
+   ```
+
+5. In another shell, apply the pack and the projects, and start the
+   runner (`oss/runner.yaml`):
+
+   ```bash
+   O=.bloomery/real-run/oss; export BLOOMERY_SERVER=http://127.0.0.1:8083; sed "s|__TABULATE__|$PWD/$O/tabulate.git|; s|__WADE__|$PWD/$O/wade.git|" examples/real-run/oss/resources.yaml > $O/resources.yaml && ./bin/bloomery apply -f examples/starters/starter-pack.yaml -f $O/resources.yaml --as admin --users-file $O/users.yaml && ./bin/bloomery runner-token create --as admin --users-file $O/users.yaml | head -1 | cut -d' ' -f1 > $O/join-token && chmod 600 $O/join-token
+   ```
+
+   ```bash
+   BLOOMERY_SERVER=http://127.0.0.1:8083 ./bin/bloomery runner --config examples/real-run/oss/runner.yaml
+   ```
+
+File the issue as Dev (alice) and review as Reviewer (bob); start the
+upgrade the same way:
+
+```bash
+./bin/bloomery run start --workflow fix-issue --project tabulate --as alice --users-file .bloomery/real-run/oss/users.yaml --server http://127.0.0.1:8083 --input 'title=maxcolwidths is not respected: extra whitespace is added' --input 'details=With maxcolwidths, cells are wrapped at the requested width, but the column can still come out wider than the maximum. For example, tabulate([["foo"],["bar"]], headers="firstrow", tablefmt="grid", maxcolwidths=3) prints a column 5 characters wide ("| foo   |"). The extra width comes from the header padding. A column given a maximum width should be no wider than that maximum (plus the margins of the format).'
+```
+
+```bash
+./bin/bloomery run start --workflow upgrade-deps --project wade --as alice --users-file .bloomery/real-run/oss/users.yaml --server http://127.0.0.1:8083
+```
+
+What the runs on 2026-12-15 found (DeepSeek, `deepseek-flash`):
+
+- **tabulate:** the first run failed before its checks: staging used
+  `:(exclude)` pathspecs for the runner's own files, and git refuses
+  them when `.gitignore` ignores the path (tabulate's `.*`). Fixed by
+  ADR 0078. The next run fixed the issue with all 324 tests passing and
+  no fix round ($0.04), after the unit's `maxTurns` was raised from 40 to
+  100. bob rejected it for a missing CHANGELOG entry; the second round
+  stopped when DeepSeek answered HTTP 402 (the account was out of
+  credit), which the run reported as `harness_failed`.
+- **wade:** the agent moved to gulp 5 and its 16 tests passed, but the
+  secret scan failed the task twice. First the agent left `node_modules`
+  behind (no `.gitignore`), now addressed by the system prompt (ADR 0078);
+  the rerun left none. Then one line of `package-lock.json`,
+  `"parse-passwd": "^1.0.0"`, was taken for a password; the runner now
+  backports Betterleaks' fix (ADR 0032). The run after both fixes is still
+  to do.
+
+### Local models
+
+The same setup can use a model on your own GPU: `gateway/litellm.yaml`
+has `local-coder`, a model served by llama.cpp's `llama-server`
+(OpenAI-compatible) at `LOCAL_MODEL_URL` with the key `LOCAL_MODEL_KEY`
+(both in `gateway.env`). Nothing in Bloomery changes; the gateway is the
+boundary, and the nominal prices in `litellm.yaml` keep task budgets
+working. On the GPU machine (here an RTX 5060 Ti with 16 GB, Docker with
+the NVIDIA runtime; the model from
+[ggml-org/gpt-oss-20b-GGUF](https://huggingface.co/ggml-org/gpt-oss-20b-GGUF)
+in `$MODELS`, a random key in `$KEYFILE`, the address LiteLLM reaches it
+at in `$ADDR`):
+
+```bash
+docker run -d --name llama --gpus all -v $MODELS:/models:ro -v $KEYFILE:/run/llama-key:ro -p $ADDR:11434:8080 ghcr.io/ggml-org/llama.cpp:server-cuda -m /models/gpt-oss-20b-MXFP4.gguf --alias local-coder --jinja -ngl 999 -c 131072 -fa on -ctk q8_0 -ctv q8_0 -np 1 --api-key-file /run/llama-key --host 0.0.0.0 --port 8080
+```
+
+Then point the unit and Claude Code's background models at it, and run
+the runner with that configuration:
+
+```bash
+O=.bloomery/real-run/oss; sed 's/deepseek-flash/local-coder/' $O/resources.yaml > $O/resources-local.yaml && sed 's/deepseek-flash/local-coder/' examples/real-run/oss/runner.yaml > $O/runner-local.yaml && ./bin/bloomery apply -f $O/resources-local.yaml --as admin --users-file $O/users.yaml --server http://127.0.0.1:8083
+```
+
+On 2026-12-16 gpt-oss-20b generated about 88 tokens/s and read prompts at
+about 2,200 tokens/s, with llama.cpp's prompt cache, and called Claude
+Code's tools correctly. Two things to know:
+
+- LiteLLM must route the model as `hosted_vllm/`. As `openai/`, it sends
+  a conversation that holds a thinking block to `/v1/responses`, and
+  llama-server refuses the reasoning item there
+  (`item['content'] is not an array`); Claude Code's second call failed.
+- No wade run finished: one was killed (exit 137) after about 70 model
+  calls with the host awake and no OOM recorded, and the next lost its
+  lease when the laptop running the server slept. The engine requeued
+  and cancelled as designed. Keep the host awake for these runs.
+
+To stop, remove the containers and the network:
+
+```bash
+podman rm -f oss-litellm oss-pg && podman network rm oss-net
+```

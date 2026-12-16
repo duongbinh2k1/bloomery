@@ -1,0 +1,29 @@
+# Runner for the open-source runs behind LiteLLM (../README.md,
+# "Open-source projects"): the pytest image (./Containerfile) as the
+# default sandbox, and the egress name `registry` resolved to the public
+# npm registry, which only the JavaScript project's policy allows.
+# Paths are relative to the repository root; run from there.
+server: "http://127.0.0.1:8083"
+name: real-run-oss
+joinTokenFile: .bloomery/real-run/oss/join-token
+credentialFile: .bloomery/real-run/oss/runner/credential
+keyFile: .bloomery/real-run/oss/runner/runner.key
+workDir: .bloomery/real-run/oss/runner/work
+cacheDir: .bloomery/real-run/oss/runner/cache
+capacity: 1
+egressNames:
+  registry: registry.npmjs.org:443
+sandbox:
+  plugin: docker
+  config:
+    defaultImage: localhost/bloomery-agent-oss:dev
+    egressProxyBinary: .bloomery/real-run/bloomery-linux
+    egressImage: docker.io/library/busybox:1.37
+harnesses: [claude-code]
+harnessConfig:
+  claude-code:
+    env:
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: deepseek-flash
+      ANTHROPIC_DEFAULT_SONNET_MODEL: deepseek-flash
+      ANTHROPIC_DEFAULT_OPUS_MODEL: deepseek-flash
+      CLAUDE_CODE_SUBAGENT_MODEL: deepseek-flash

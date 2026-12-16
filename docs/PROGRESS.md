@@ -17,6 +17,28 @@ Milestone status for `docs/en/IMPLEMENTATION_PLAN.md`. English only.
 
 ---
 
+## After v0.1: real repositories, goose and Copilot, one clock (2026-12-16)
+
+BACKLOG items "Run the starter pack with a real agent" and "Verify the example `cli` profiles
+against real CLIs"; ADR 0078, ADR 0032 update.
+
+- `examples/real-run/oss`: `fix-issue` on python-tabulate (open issue #354) and `upgrade-deps` on
+  wade (gulp 3). tabulate's fix passed all 324 tests with no fix round; wade's upgrade passed its
+  16 tests. They found three runner bugs, fixed with tests (each mutation-checked): staging
+  failed under a `.gitignore` that ignores dotfiles (ADR 0078), the agent committed
+  `node_modules` (system prompt, ADR 0078), and a lockfile line was taken for a password
+  (Betterleaks fix backported, ADR 0032). The review round on tabulate and the wade rerun stopped
+  when the model account ran out of credit (HTTP 402, reported as `harness_failed`).
+- The engine's one clock (ADR 0010) was broken by the server's: immediate wakeups and leases
+  were stamped with it. Found when Postgres's VM fell an hour behind and every new run waited an
+  hour. Wakeups, leases and heartbeats now use the database's `now()`;
+  `TestStartRunWithServerClockAhead`, `TestLeaseRunsOnTheDatabaseClock` (server an hour ahead
+  and behind).
+- goose 1.63.0 and Copilot CLI 1.0.127 profiles with recorded output, replay tests and
+  `realagent` tests (a task and a $0-capped key) run in `Containerfile.cli`'s image.
+- A local model (gpt-oss-20b on llama.cpp, RTX 5060 Ti) behind the same gateway with no code
+  change; LiteLLM must route it as `hosted_vllm/`. No wade run finished on it (see BACKLOG).
+
 ## After v0.1: starter pack library (2026-12-13)
 
 BACKLOG item "Starter pack library" and ADR 0075.

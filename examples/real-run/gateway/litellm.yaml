@@ -39,5 +39,21 @@ model_list:
       input_cost_per_token: 0.0000003
       cache_read_input_token_cost: 0.000000006
       output_cost_per_token: 0.0000012
+  # A model served on your own GPU by llama.cpp's llama-server (README,
+  # "Local models"): LOCAL_MODEL_URL is its /v1 base, LOCAL_MODEL_KEY its
+  # --api-key. LiteLLM translates Claude Code's /v1/messages to chat
+  # completions. `hosted_vllm/`, not `openai/`: for an `openai/` model
+  # LiteLLM sends a history with thinking to /v1/responses, where
+  # llama-server refuses the reasoning item. The prices are nominal
+  # (DeepSeek's), so that task budgets and the gateway's cap still apply
+  # to a model that costs nothing per token.
+  - model_name: local-coder
+    litellm_params:
+      model: hosted_vllm/local-coder
+      api_base: os.environ/LOCAL_MODEL_URL
+      api_key: os.environ/LOCAL_MODEL_KEY
+    model_info:
+      input_cost_per_token: 0.0000003
+      output_cost_per_token: 0.0000012
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY

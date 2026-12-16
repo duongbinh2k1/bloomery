@@ -1,0 +1,13 @@
+# Sandbox image for the open-source runs (../README.md, "Open-source
+# projects"): the claude-code image (../Containerfile) plus pytest, which
+# python-tabulate's tests need. Node 22 and npm are already there for the
+# JavaScript project. Build ../Containerfile first, then:
+#
+#   podman build -t localhost/bloomery-agent-oss:dev -f examples/real-run/oss/Containerfile .
+ARG BASE=localhost/bloomery-agent:dev
+FROM ${BASE}
+USER root
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3-pytest \
+ && rm -rf /var/lib/apt/lists/*
+USER agent
