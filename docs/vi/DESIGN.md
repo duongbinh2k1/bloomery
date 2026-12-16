@@ -699,7 +699,7 @@ CompleteTask(taskId, leaseId, digest, result, attestation, idempotencyKey)
 11. Hủy sandbox và dữ liệu (luôn chạy, kể cả khi lỗi)
 ```
 
-- Thư mục git của workspace nằm cạnh work tree và **không được mount** vào sandbox. Git trên host chạy với hook, fsmonitor và config của user/hệ thống đều bị tắt, nên không thứ gì agent ghi ra được thực thi bên ngoài sandbox. `.bloomery/outputs.json`, `.bloomery/knowledge.md` và `.bloomery/lessons.json` không bao giờ được commit.
+- Thư mục git của workspace nằm cạnh work tree và **không được mount** vào sandbox. Git trên host chạy với hook, fsmonitor và config của user/hệ thống đều bị tắt, nên không thứ gì agent ghi ra được thực thi bên ngoài sandbox. `.bloomery/outputs.json`, `.bloomery/knowledge.md` và `.bloomery/lessons.json` không bao giờ được commit, bất kể `.gitignore` của repository ghi gì: runner stage những gì git sẽ thêm rồi bỏ các file này ra (ADR 0078). Phần còn lại của work tree đều được commit trừ khi `.gitignore` loại ra, và system prompt của agent nói rõ điều này.
 - Trước bước 1, runner xem commit đầu của push branch: nếu nó đã mang `Bloomery-Task: <task này>` (một lease trước đã push rồi chết trước `CompleteTask`), runner bỏ qua phần việc và hoàn tất bằng commit đó (`reusedCommit: true`); outputs đi kèm trong trailer `Bloomery-Outputs` khi đủ nhỏ. Push không bao giờ dùng force, nên branch bị người khác đẩy lên trước sẽ làm task thất bại thay vì bị ghi đè.
 - Khi mất lease (heartbeat trả `FAILED_PRECONDITION`), runner hủy phần việc và không gọi complete. Khi runner dừng, nó bỏ task lại và lease tự hết hạn.
 

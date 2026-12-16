@@ -699,7 +699,7 @@ CompleteTask(taskId, leaseId, digest, result, attestation, idempotencyKey)
 11. Destroy the sandbox and data (always runs, even on error)
 ```
 
-- The workspace's git directory is a sibling of the work tree and is **not mounted** into the sandbox. Host git runs with hooks, fsmonitor and user/system config disabled, so nothing the agent writes is executed outside the sandbox. `.bloomery/outputs.json`, `.bloomery/knowledge.md` and `.bloomery/lessons.json` are never committed.
+- The workspace's git directory is a sibling of the work tree and is **not mounted** into the sandbox. Host git runs with hooks, fsmonitor and user/system config disabled, so nothing the agent writes is executed outside the sandbox. `.bloomery/outputs.json`, `.bloomery/knowledge.md` and `.bloomery/lessons.json` are never committed, whatever the repository's `.gitignore` says: the runner stages what git would add, then takes them back out (ADR 0078). The rest of the work tree is committed unless `.gitignore` excludes it, and the agent's system prompt says so.
 - Before step 1 the runner checks the push branch tip: if it already carries `Bloomery-Task: <this task>` (a previous lease pushed and died before `CompleteTask`), the runner skips the work and completes with that commit (`reusedCommit: true`); outputs travel in a `Bloomery-Outputs` trailer when small. The push is never forced, so a branch moved by someone else fails the task instead of being overwritten.
 - When the lease is lost (heartbeat answers `FAILED_PRECONDITION`) the runner cancels the work and does not complete. When the runner stops, it abandons the task and the lease expires.
 

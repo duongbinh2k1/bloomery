@@ -164,6 +164,9 @@ func TestTemplateSetupIsBakedWhenTheProviderBuilds(t *testing.T) {
 func TestSystemPromptUntrustedNote(t *testing.T) {
 	plain := (&agentSection{}).systemPrompt(" k", " l")
 	require.Equal(t, systemPrompt+" k l", plain)
+	// The sandbox has no .git: the agent learns what gets committed from
+	// the prompt alone, or leaves node_modules behind (examples/real-run/oss).
+	require.Contains(t, plain, "unless the repository's .gitignore excludes it")
 	marked := (&agentSection{UntrustedInput: true}).systemPrompt(" k")
 	require.Equal(t, systemPrompt+untrustedNote+" k", marked)
 	require.Contains(t, marked, "<untrusted-input>")

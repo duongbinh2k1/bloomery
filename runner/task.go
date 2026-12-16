@@ -109,7 +109,9 @@ func (s jobSpec) workKey() string {
 // (DESIGN §15.3).
 const systemPrompt = "You are running as a step of a Bloomery workflow, in a sandbox, without a human to answer questions. " +
 	"When the task asks for outputs (for example openQuestions or a summary), write them as one JSON object to " +
-	outputsPath + ". Do not modify files under " + harness.StateDir + ". Commits and pushes are made for you: do not run git commit or git push."
+	outputsPath + ". Do not modify files under " + harness.StateDir + ". Commits and pushes are made for you: do not run git commit or git push. " +
+	"Every file you leave in the working directory is committed unless the repository's .gitignore excludes it, so do not leave " +
+	"installed dependencies, build output or caches behind: delete them, or add them to .gitignore when the repository does not ignore them yet."
 
 // sandboxSection is the JobSpec's sandbox section.
 type sandboxSection struct {

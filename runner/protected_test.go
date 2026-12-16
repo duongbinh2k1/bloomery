@@ -72,9 +72,9 @@ func TestProtectedIgnoresWhatIsNeverCommitted(t *testing.T) {
 }
 
 func TestUncommittedMatchesStageExcludes(t *testing.T) {
-	args := stageArgs()
+	cmds := stageCmds()
 	for _, p := range uncommittedPaths {
-		require.Contains(t, args, ":(exclude)"+p)
+		require.Contains(t, cmds[len(cmds)-1], p, "staging puts it back")
 		require.True(t, uncommitted(p))
 		require.True(t, uncommitted(p+"/x"))
 	}

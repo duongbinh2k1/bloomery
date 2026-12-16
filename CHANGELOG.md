@@ -394,6 +394,14 @@ and may change between minor versions.
   as long; a server behind ended live leases early. Wakeups, leases and
   heartbeats now use the database's `now()`. Seen with Postgres in a VM
   whose clock had fallen an hour behind after the host slept.
+- Found by running the starter pack on open-source repositories (ADR
+  0078): staging no longer fails on a repository whose `.gitignore`
+  ignores dotfiles (python-tabulate's `.*`), and a `.gitignore` that
+  re-includes `.bloomery/` cannot bring the runner's files into the
+  commit; the agent's system prompt says that whatever it leaves in the
+  working directory is committed unless `.gitignore` excludes it, so it
+  cleans up installed dependencies (an agent committed wade's
+  `node_modules`).
 - The `codex`, `opencode` and `cli` harnesses recognise the model
   gateway's refusal of a spent key, so the node blocks until its owner
   raises the budget instead of the run failing with `harness_failed`

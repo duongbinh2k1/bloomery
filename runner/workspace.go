@@ -317,8 +317,12 @@ func (w *workspace) checkout(ctx context.Context, commit, dir string) error {
 // stage stages the work tree for a commit, leaving out the files the
 // runner and the harness write for themselves.
 func (w *workspace) stage(ctx context.Context) error {
-	_, err := w.g(ctx, stageArgs()...)
-	return err
+	for _, args := range stageCmds() {
+		if _, err := w.g(ctx, args...); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // uncommittedPaths are the files and directories the runner and the
@@ -326,12 +330,17 @@ func (w *workspace) stage(ctx context.Context) error {
 // part of the agent's change.
 var uncommittedPaths = []string{outputsPath, knowledgePath, lessonsPath, harness.StateDir}
 
-func stageArgs() []string {
-	args := []string{"add", "--all", "--", "."}
-	for _, p := range uncommittedPaths {
-		args = append(args, ":(exclude)"+p)
+// stageCmds are the git commands that stage the work tree: everything git
+// would add, then uncommittedPaths back to HEAD (unstaged when new). Not
+// `:(exclude)` pathspecs: git fails an add whose pathspec names an ignored
+// path, and a repository may ignore .bloomery (python-tabulate's `.*`).
+// The reset also undoes a .gitignore negation that would bring them back
+// (ADR 0078).
+func stageCmds() [][]string {
+	return [][]string{
+		{"add", "--all", "--", "."},
+		append([]string{"reset", "--quiet", "--"}, uncommittedPaths...),
 	}
-	return args
 }
 
 // uncommitted reports whether a work tree path (slash-separated, relative)
@@ -355,8 +364,10 @@ func (w *workspace) snapshot(ctx context.Context) (string, error) {
 	if _, err := g.run(ctx, w.Dir, append(dir, "read-tree", "HEAD")...); err != nil {
 		return "", err
 	}
-	if _, err := g.run(ctx, w.Dir, append(dir, stageArgs()...)...); err != nil {
-		return "", err
+	for _, args := range stageCmds() {
+		if _, err := g.run(ctx, w.Dir, append(dir, args...)...); err != nil {
+			return "", err
+		}
 	}
 	return g.run(ctx, w.Dir, append(dir, "write-tree")...)
 }

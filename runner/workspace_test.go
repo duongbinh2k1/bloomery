@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -13,6 +15,7 @@ import (
 
 	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
 	"github.com/duongbinh2k1/bloomery/pkg/evidence"
+	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
 )
 
 func TestGitTokenAuth(t *testing.T) {
@@ -66,4 +69,53 @@ func TestParseNumstat(t *testing.T) {
 	require.True(t, c.Truncated)
 	require.Equal(t, evidence.MaxChangedFiles+5, c.FileCount)
 	require.Equal(t, int64(evidence.MaxChangedFiles+5), c.Added, "lines count every file, listed or not")
+}
+
+// A repository may ignore what the runner writes under .bloomery
+// (python-tabulate ignores `.*`), or re-include it with a negation: the
+// agent's change is still staged, and the runner's files never are.
+func TestStageWhateverTheRepositoryIgnores(t *testing.T) {
+	for name, gitignore := range map[string]string{
+		"ignores dotfiles":   ".*\n",
+		"re-includes them":   "!.bloomery/\n!.bloomery/**\n",
+		"ignores everything": "*\n!feature.txt\n!.gitignore\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			repo, base := bareWith(t, map[string]string{".gitignore": gitignore})
+			g := newGit("Bloomery Runner", "runner@bloomery.invalid", "", "")
+			mirror, err := g.mirror(ctx, t.TempDir(), repo)
+			require.NoError(t, err)
+			ws, err := prepareWorkspace(ctx, g, filepath.Join(t.TempDir(), "t"), repo, mirror, base, "b", "b")
+			require.NoError(t, err)
+			for p, c := range map[string]string{"feature.txt": "x", outputsPath: "{}", harness.StateDir + "/home/s.json": "{}"} {
+				require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(ws.Dir, p)), 0o750))
+				require.NoError(t, os.WriteFile(filepath.Join(ws.Dir, p), []byte(c), 0o600))
+			}
+			before, err := ws.snapshot(ctx)
+			require.NoError(t, err)
+			sha, changed, err := ws.commitAndPush(ctx, commitInfo{TaskID: "t", NodeKey: "n"})
+			require.NoError(t, err)
+			require.True(t, changed)
+			require.Equal(t, "feature.txt", gitT(t, repo, "show", "--name-only", "--format=", sha))
+			require.Equal(t, gitT(t, repo, "rev-parse", sha+"^{tree}"), before, "the snapshot is the commit's tree")
+		})
+	}
+}
+
+// bareWith is bare with files in the first commit.
+func bareWith(t *testing.T, files map[string]string) (string, string) {
+	t.Helper()
+	dir := t.TempDir()
+	b := filepath.Join(dir, "code.git")
+	gitT(t, dir, "init", "--bare", "-b", "main", b)
+	w := filepath.Join(dir, "w")
+	gitT(t, dir, "clone", b, w)
+	for p, c := range files {
+		require.NoError(t, os.WriteFile(filepath.Join(w, p), []byte(c), 0o600))
+	}
+	gitT(t, w, "add", "--force", ".")
+	gitT(t, w, "commit", "-m", "init")
+	gitT(t, w, "push", "origin", "HEAD:main")
+	return b, gitT(t, w, "rev-parse", "HEAD")
 }
