@@ -388,7 +388,7 @@ func record(ctx context.Context, q *db.Queries, run db.Run, actor, action, event
 	if err := outbox.Enqueue(ctx, q, outbox.Event{Type: eventType, Subject: target, Data: data, Time: now}); err != nil {
 		return err
 	}
-	return engine.Wake(ctx, q, run.ID, now)
+	return engine.Wake(ctx, q, run.ID)
 }
 
 // CancelRun asks the engine to cancel a run; repeating it is a no-op.

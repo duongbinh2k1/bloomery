@@ -12,6 +12,7 @@ import (
 
 	"github.com/duongbinh2k1/bloomery/internal/engine"
 	"github.com/duongbinh2k1/bloomery/internal/resource"
+	"github.com/duongbinh2k1/bloomery/internal/store/db"
 	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
@@ -164,7 +165,8 @@ func TestSubflowChildEndsWithParent(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, f.st.Queries().DeleteWakeup(ctx, pid))
 	// A timer an hour out (a wait's timeout) must not hide it from the sweeper.
-	require.NoError(t, engine.Wake(ctx, f.st.Queries(), pid, time.Now().Add(time.Hour)))
+	require.NoError(t, engine.Wake(ctx, f.st.Queries(), pid))
+	require.NoError(t, f.st.Queries().SetWakeup(ctx, db.SetWakeupParams{RunID: pid, DueAt: ts(time.Now().Add(time.Hour))}))
 	n, err := f.eng.Sweep(ctx)
 	require.NoError(t, err)
 	require.Positive(t, n)

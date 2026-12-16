@@ -265,11 +265,13 @@ func auditDecision(ctx context.Context, q *db.Queries, run db.Run, d Decision, c
 	return err
 }
 
-// Wake schedules a reconcile of run at due (now for an immediate one) and
-// notifies workers. Every writer that changes a run calls it in the same
-// transaction, after taking the run lock (ADR 0010).
-func Wake(ctx context.Context, q *db.Queries, runID pgtype.UUID, due time.Time) error {
-	if err := q.UpsertWakeup(ctx, db.UpsertWakeupParams{RunID: runID, DueAt: ts(due)}); err != nil {
+// Wake schedules an immediate reconcile of run and notifies workers. Every
+// writer that changes a run calls it in the same transaction, after taking
+// the run lock (ADR 0010). The wakeup is due by the database's clock, not
+// the caller's: workers claim by that clock, and a caller whose clock runs
+// ahead would otherwise hold the run back by the difference.
+func Wake(ctx context.Context, q *db.Queries, runID pgtype.UUID) error {
+	if err := q.UpsertWakeupNow(ctx, runID); err != nil {
 		return fmt.Errorf("wake run %s: %w", idString(runID), err)
 	}
 	if err := q.NotifyWakeup(ctx, runID); err != nil {

@@ -85,7 +85,7 @@ func (e *env) decide(ctx context.Context, run, node pgtype.UUID, user, decision,
 			Decision: decision, Comment: comment, CreatedAt: ts(time.Now())}); err != nil && !isNoRows(err) {
 			return err
 		}
-		return Wake(ctx, q, run, time.Now())
+		return Wake(ctx, q, run)
 	})
 }
 
@@ -98,7 +98,7 @@ func (e *env) signal(ctx context.Context, run pgtype.UUID, name string) error {
 			SentBy: "ci", CreatedAt: ts(time.Now())}); err != nil {
 			return err
 		}
-		return Wake(ctx, q, run, time.Now())
+		return Wake(ctx, q, run)
 	})
 }
 

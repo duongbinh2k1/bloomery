@@ -473,7 +473,7 @@ func (s *Service) record(ctx context.Context, q *db.Queries, r *Runner, t db.Tas
 			return "", err
 		}
 	}
-	return status, engine.Wake(ctx, q, row.RunID, now)
+	return status, engine.Wake(ctx, q, row.RunID)
 }
 
 // chargeKey records what the completing lease's key was charged. The

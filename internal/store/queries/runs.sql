@@ -148,9 +148,11 @@ WHERE a.run_id = $1 AND a.id = $2;
 -- name: GetArtifactContent :one
 SELECT content FROM artifacts WHERE id = $1;
 
--- name: UpsertWakeup :exec
--- Keeps the earliest due time when a wakeup already exists.
-INSERT INTO run_wakeups (run_id, due_at) VALUES ($1, $2)
+-- name: UpsertWakeupNow :exec
+-- Keeps the earliest due time when a wakeup already exists. Due now by
+-- the database clock, the engine's only clock (ADR 0010), so a
+-- server whose clock runs ahead of Postgres cannot delay a run.
+INSERT INTO run_wakeups (run_id, due_at) VALUES ($1, now())
 ON CONFLICT (run_id) DO UPDATE SET due_at = LEAST(run_wakeups.due_at, EXCLUDED.due_at);
 
 -- name: NotifyWakeup :exec

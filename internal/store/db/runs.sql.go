@@ -1933,18 +1933,15 @@ func (q *Queries) UpsertServerKey(ctx context.Context, arg UpsertServerKeyParams
 	return err
 }
 
-const upsertWakeup = `-- name: UpsertWakeup :exec
-INSERT INTO run_wakeups (run_id, due_at) VALUES ($1, $2)
+const upsertWakeupNow = `-- name: UpsertWakeupNow :exec
+INSERT INTO run_wakeups (run_id, due_at) VALUES ($1, now())
 ON CONFLICT (run_id) DO UPDATE SET due_at = LEAST(run_wakeups.due_at, EXCLUDED.due_at)
 `
 
-type UpsertWakeupParams struct {
-	RunID pgtype.UUID
-	DueAt pgtype.Timestamptz
-}
-
-// Keeps the earliest due time when a wakeup already exists.
-func (q *Queries) UpsertWakeup(ctx context.Context, arg UpsertWakeupParams) error {
-	_, err := q.db.Exec(ctx, upsertWakeup, arg.RunID, arg.DueAt)
+// Keeps the earliest due time when a wakeup already exists. Due now by
+// the database clock, the engine's only clock (ADR 0010), so a
+// server whose clock runs ahead of Postgres cannot delay a run.
+func (q *Queries) UpsertWakeupNow(ctx context.Context, runID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, upsertWakeupNow, runID)
 	return err
 }

@@ -480,7 +480,7 @@ func Reconcile(snap Snapshot, state RunState, now time.Time) (Decision, error) /
 
 ### 9.2 Triggering reconcile
 
-- A queue lives in the `run_wakeups(run_id, due_at)` table. Every run-related change (task finished, approval, signal, timer, API) upserts a wakeup in the same transaction as the change, with `NOTIFY bloomery_wakeup`.
+- A queue lives in the `run_wakeups(run_id, due_at)` table. Every run-related change (task finished, approval, signal, timer, API) upserts a wakeup in the same transaction as the change, with `NOTIFY bloomery_wakeup`. An immediate wakeup is due at the database's `now()`, never the server's clock, and a task's lease and heartbeats are set and checked on it too, so a server whose clock is off from Postgres neither holds runs back nor ends leases early or late (ADR 0010: the database is the one clock).
 - Engine workers (N goroutines per replica):
 
 ```sql

@@ -275,7 +275,7 @@ func (e *Engine) wakeFamily(ctx context.Context, done applied) {
 			runs = append(runs, done.row.ParentRunID)
 		}
 		for _, id := range runs {
-			if err := Wake(ctx, q, id, done.now); err != nil {
+			if err := Wake(ctx, q, id); err != nil {
 				return err
 			}
 		}
@@ -410,7 +410,7 @@ func (e *Engine) wakeStranded(ctx context.Context, now time.Time) (int, error) {
 			return fmt.Errorf("list stranded subflow runs: %w", err)
 		}
 		for _, id := range ids {
-			if err := Wake(ctx, q, id, now); err != nil {
+			if err := Wake(ctx, q, id); err != nil {
 				return err
 			}
 		}
@@ -455,7 +455,7 @@ func (e *Engine) sweepOne(ctx context.Context, runID, taskID pgtype.UUID) (bool,
 			return err
 		}
 		did = true
-		return Wake(ctx, q, runID, now.Time)
+		return Wake(ctx, q, runID)
 	})
 	return did, err
 }
@@ -554,5 +554,5 @@ func CreateRun(ctx context.Context, q *db.Queries, nr NewRun, now time.Time) (db
 		Action: "run.create", Target: "run/" + idString(id), Data: raw}); err != nil {
 		return row, err
 	}
-	return row, Wake(ctx, q, id, now)
+	return row, Wake(ctx, q, id)
 }

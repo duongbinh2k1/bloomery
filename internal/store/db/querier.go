@@ -146,7 +146,8 @@ type Querier interface {
 	GetTaskForUpdate(ctx context.Context, id pgtype.UUID) (Task, error)
 	GetTrackerIssue(ctx context.Context, runID pgtype.UUID) (TrackerIssue, error)
 	GetUnsettledKeyForUpdate(ctx context.Context, keyID string) (GatewayKey, error)
-	// Extends a live lease; returns no row if the lease is gone.
+	// Extends a live lease; returns no row if the lease is gone. Database
+	// clock, as LeaseTask.
 	HeartbeatTask(ctx context.Context, arg HeartbeatTaskParams) (Task, error)
 	// Holds a run the engine cannot process (ADR 0067).
 	HoldRun(ctx context.Context, arg HoldRunParams) error
@@ -206,6 +207,9 @@ type Querier interface {
 	// newest first: what an approver looks at in the Inbox.
 	LatestRunArtifacts(ctx context.Context, arg LatestRunArtifactsParams) ([]LatestRunArtifactsRow, error)
 	LeaseKnowledgeSync(ctx context.Context, arg LeaseKnowledgeSyncParams) error
+	// The lease runs on the database clock, which the engine's sweep of expired
+	// leases uses (ADR 0010); a server clock off from it would end leases early
+	// or late.
 	LeaseTask(ctx context.Context, arg LeaseTaskParams) (Task, error)
 	ListAPITokens(ctx context.Context, userID string) ([]ApiToken, error)
 	ListActiveChildRunIDs(ctx context.Context, parentRunID pgtype.UUID) ([]pgtype.UUID, error)
@@ -388,8 +392,10 @@ type Querier interface {
 	UpdateSCIMUser(ctx context.Context, arg UpdateSCIMUserParams) (ScimUser, error)
 	UpsertKnowledgeDocument(ctx context.Context, arg UpsertKnowledgeDocumentParams) error
 	UpsertServerKey(ctx context.Context, arg UpsertServerKeyParams) error
-	// Keeps the earliest due time when a wakeup already exists.
-	UpsertWakeup(ctx context.Context, arg UpsertWakeupParams) error
+	// Keeps the earliest due time when a wakeup already exists. Due now by
+	// the database clock, the engine's only clock (ADR 0010), so a
+	// server whose clock runs ahead of Postgres cannot delay a run.
+	UpsertWakeupNow(ctx context.Context, runID pgtype.UUID) error
 	UserGroupsBySource(ctx context.Context, arg UserGroupsBySourceParams) ([]string, error)
 	// Users with an unexpired membership of any of groups.
 	UsersInGroups(ctx context.Context, arg UsersInGroupsParams) ([]string, error)

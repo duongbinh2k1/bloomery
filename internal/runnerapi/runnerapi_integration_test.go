@@ -442,6 +442,38 @@ func TestExpiredLeaseIsReleasedToAnotherRunner(t *testing.T) {
 	require.Equal(t, int32(1), row.LeaseCount) // counts expiries (DESIGN §7.2)
 }
 
+// A lease and its heartbeats run on the database's clock, the one the
+// engine sweeps expired leases by (ADR 0010). With the server's clock an
+// hour behind, a lease stamped by it would be swept at once; an hour
+// ahead, a dead runner's task would wait an hour to be leased again.
+func TestLeaseRunsOnTheDatabaseClock(t *testing.T) {
+	for name, skew := range map[string]time.Duration{"server behind": -time.Hour, "server ahead": time.Hour} {
+		t.Run(name, func(t *testing.T) {
+			f := setup(t, Options{Lease: 2 * time.Second, PollInterval: 20 * time.Millisecond})
+			f.svc.now = func() time.Time { return time.Now().Add(skew) }
+			ctx := t.Context()
+			r := f.register(t, "r1")
+			_, err := f.runs.StartRun(ctx, "cody", "", "code", "build", nil)
+			require.NoError(t, err)
+			f.settle(t)
+
+			l, err := f.svc.Lease(ctx, r, 0)
+			require.NoError(t, err)
+			require.NotNil(t, l)
+			n, err := f.eng.Sweep(ctx)
+			require.NoError(t, err)
+			require.Zero(t, n, "a fresh lease is live")
+			_, err = f.svc.Heartbeat(ctx, r, audit.UUIDString(l.Task.ID), l.LeaseID)
+			require.NoError(t, err, "a live lease takes a heartbeat")
+
+			time.Sleep(2500 * time.Millisecond)
+			n, err = f.eng.Sweep(ctx)
+			require.NoError(t, err)
+			require.Equal(t, 1, n, "the lease ends when its time is up")
+		})
+	}
+}
+
 // DESIGN §28 (sandbox escape): a task whose template or policy asks for
 // container isolation is never leased to a runner that offers less.
 func TestLeaseHonoursIsolation(t *testing.T) {

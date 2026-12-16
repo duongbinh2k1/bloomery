@@ -386,6 +386,14 @@ and may change between minor versions.
   GitHub Actions is the CI (ADR 0035).
 
 ### Fixed
+- A server whose clock was off from Postgres's broke the engine's one
+  clock (ADR 0010): immediate wakeups and task leases were stamped with
+  the server's clock while the engine claims wakeups and sweeps expired
+  leases by the database's. A server ahead held every run it started or
+  updated back by the difference and left a dead runner's task leased for
+  as long; a server behind ended live leases early. Wakeups, leases and
+  heartbeats now use the database's `now()`. Seen with Postgres in a VM
+  whose clock had fallen an hour behind after the host slept.
 - The `codex`, `opencode` and `cli` harnesses recognise the model
   gateway's refusal of a spent key, so the node blocks until its owner
   raises the budget instead of the run failing with `harness_failed`

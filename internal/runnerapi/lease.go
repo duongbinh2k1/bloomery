@@ -181,7 +181,7 @@ func (s *Service) tryLease(ctx context.Context, c claimer) (*db.Task, error) {
 			}
 			now := s.now()
 			t, err := q.LeaseTask(ctx, db.LeaseTaskParams{RunnerID: c.runnerID, LeaseID: newID(),
-				ExpiresAt: ts(now.Add(s.opts.Lease)), Now: ts(now), ID: next.ID})
+				LeaseSeconds: s.opts.Lease.Seconds(), Now: ts(now), ID: next.ID})
 			if err != nil {
 				return fmt.Errorf("lease task: %w", err)
 			}
@@ -301,7 +301,7 @@ func (s *Service) issueGatewayKey(ctx context.Context, l *Lease, model string, m
 		maxUSD -= spent
 	}
 	req := gateway.KeyRequest{TaskID: audit.UUIDString(l.Task.ID), RunID: audit.UUIDString(l.Task.RunID),
-		MaxBudgetUSD: maxUSD, TTL: time.Until(l.ExpiresAt) + time.Hour}
+		MaxBudgetUSD: maxUSD, TTL: s.opts.Lease + time.Hour}
 	if model != "" {
 		req.Models = []string{model}
 	}
@@ -384,16 +384,15 @@ func (s *Service) Heartbeat(ctx context.Context, r Runner, taskID, leaseID strin
 	if err != nil {
 		return time.Time{}, err
 	}
-	now := s.now()
-	row, err := s.store.Queries().HeartbeatTask(ctx, db.HeartbeatTaskParams{ExpiresAt: ts(now.Add(s.opts.Lease)),
-		ID: t.ID, LeaseID: t.LeaseID, Now: ts(now)})
+	row, err := s.store.Queries().HeartbeatTask(ctx, db.HeartbeatTaskParams{LeaseSeconds: s.opts.Lease.Seconds(),
+		ID: t.ID, LeaseID: t.LeaseID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return time.Time{}, ErrLeaseLost
 	}
 	if err != nil {
 		return time.Time{}, fmt.Errorf("heartbeat: %w", err)
 	}
-	_ = s.store.Queries().TouchRunner(ctx, db.TouchRunnerParams{ID: r.ID, LastSeenAt: ts(now)})
+	_ = s.store.Queries().TouchRunner(ctx, db.TouchRunnerParams{ID: r.ID, LastSeenAt: ts(s.now())})
 	return row.LeaseExpiresAt.Time, nil
 }
 

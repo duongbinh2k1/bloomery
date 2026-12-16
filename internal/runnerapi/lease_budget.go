@@ -83,6 +83,6 @@ func (s *Service) failSpentTask(ctx context.Context, t db.Task, spent *budgetSpe
 		}
 		s.log.WarnContext(ctx, "task failed: earlier leases spent its budget", "task_id", tid,
 			"run_id", audit.UUIDString(row.RunID), "spent_usd", spent.SpentUSD, "max_usd", spent.MaxUSD)
-		return engine.Wake(ctx, q, row.RunID, now)
+		return engine.Wake(ctx, q, row.RunID)
 	})
 }

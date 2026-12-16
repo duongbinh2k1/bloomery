@@ -430,27 +430,23 @@ func (q *Queries) GetUnsettledKeyForUpdate(ctx context.Context, keyID string) (G
 }
 
 const heartbeatTask = `-- name: HeartbeatTask :one
-UPDATE tasks SET lease_expires_at = $1, status = 'running', version = version + 1
+UPDATE tasks SET lease_expires_at = now() + make_interval(secs => $1::float8),
+    status = 'running', version = version + 1
 WHERE id = $2 AND lease_id = $3 AND status IN ('leased', 'running')
-  AND lease_expires_at > $4
+  AND lease_expires_at > now()
 RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id, req_labels
 `
 
 type HeartbeatTaskParams struct {
-	ExpiresAt pgtype.Timestamptz
-	ID        pgtype.UUID
-	LeaseID   pgtype.UUID
-	Now       pgtype.Timestamptz
+	LeaseSeconds float64
+	ID           pgtype.UUID
+	LeaseID      pgtype.UUID
 }
 
-// Extends a live lease; returns no row if the lease is gone.
+// Extends a live lease; returns no row if the lease is gone. Database
+// clock, as LeaseTask.
 func (q *Queries) HeartbeatTask(ctx context.Context, arg HeartbeatTaskParams) (Task, error) {
-	row := q.db.QueryRow(ctx, heartbeatTask,
-		arg.ExpiresAt,
-		arg.ID,
-		arg.LeaseID,
-		arg.Now,
-	)
+	row := q.db.QueryRow(ctx, heartbeatTask, arg.LeaseSeconds, arg.ID, arg.LeaseID)
 	var i Task
 	err := row.Scan(
 		&i.ID,
@@ -687,25 +683,28 @@ func (q *Queries) InsertTaskLog(ctx context.Context, arg InsertTaskLogParams) er
 
 const leaseTask = `-- name: LeaseTask :one
 UPDATE tasks SET status = 'leased', runner_id = $1, lease_id = $2,
-    lease_expires_at = $3, started_at = COALESCE(started_at, $4),
+    lease_expires_at = now() + make_interval(secs => $3::float8), started_at = COALESCE(started_at, $4),
     version = version + 1
 WHERE id = $5 AND status = 'queued'
 RETURNING id, node_id, run_id, kind, status, jobspec, jobspec_digest, runner_id, lease_expires_at, lease_count, attempt, idempotency_key, result, error, cost_usd, created_at, started_at, finished_at, version, pool, req_harness, req_isolation, lease_id, complete_key, gateway_key_id, req_labels
 `
 
 type LeaseTaskParams struct {
-	RunnerID  pgtype.UUID
-	LeaseID   pgtype.UUID
-	ExpiresAt pgtype.Timestamptz
-	Now       pgtype.Timestamptz
-	ID        pgtype.UUID
+	RunnerID     pgtype.UUID
+	LeaseID      pgtype.UUID
+	LeaseSeconds float64
+	Now          pgtype.Timestamptz
+	ID           pgtype.UUID
 }
 
+// The lease runs on the database clock, which the engine's sweep of expired
+// leases uses (ADR 0010); a server clock off from it would end leases early
+// or late.
 func (q *Queries) LeaseTask(ctx context.Context, arg LeaseTaskParams) (Task, error) {
 	row := q.db.QueryRow(ctx, leaseTask,
 		arg.RunnerID,
 		arg.LeaseID,
-		arg.ExpiresAt,
+		arg.LeaseSeconds,
 		arg.Now,
 		arg.ID,
 	)

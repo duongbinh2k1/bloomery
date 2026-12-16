@@ -46,17 +46,22 @@ LIMIT 1
 FOR UPDATE SKIP LOCKED;
 
 -- name: LeaseTask :one
+-- The lease runs on the database clock, which the engine's sweep of expired
+-- leases uses (ADR 0010); a server clock off from it would end leases early
+-- or late.
 UPDATE tasks SET status = 'leased', runner_id = sqlc.narg(runner_id), lease_id = sqlc.arg(lease_id),
-    lease_expires_at = sqlc.arg(expires_at), started_at = COALESCE(started_at, sqlc.arg(now)),
+    lease_expires_at = now() + make_interval(secs => sqlc.arg(lease_seconds)::float8), started_at = COALESCE(started_at, sqlc.arg(now)),
     version = version + 1
 WHERE id = sqlc.arg(id) AND status = 'queued'
 RETURNING *;
 
 -- name: HeartbeatTask :one
--- Extends a live lease; returns no row if the lease is gone.
-UPDATE tasks SET lease_expires_at = sqlc.arg(expires_at), status = 'running', version = version + 1
+-- Extends a live lease; returns no row if the lease is gone. Database
+-- clock, as LeaseTask.
+UPDATE tasks SET lease_expires_at = now() + make_interval(secs => sqlc.arg(lease_seconds)::float8),
+    status = 'running', version = version + 1
 WHERE id = sqlc.arg(id) AND lease_id = sqlc.arg(lease_id) AND status IN ('leased', 'running')
-  AND lease_expires_at > sqlc.arg(now)
+  AND lease_expires_at > now()
 RETURNING *;
 
 -- name: CompleteTask :one

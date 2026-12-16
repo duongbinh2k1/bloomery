@@ -80,6 +80,7 @@ type fx struct {
 	eng *engine.Engine
 	st  *store.Store
 	res *resource.Service
+	az  authz.Authorizer
 	// url is the database's, for tests that set up rows no query writes.
 	url string
 }
@@ -110,7 +111,7 @@ func setup(t *testing.T, opts ...Option) fx {
 	}
 	eng, err := engine.New(st, engine.Options{})
 	require.NoError(t, err)
-	return fx{svc: New(st, res, rbac, nil, opts...), eng: eng, st: st, res: res, url: url}
+	return fx{svc: New(st, res, rbac, nil, opts...), eng: eng, st: st, res: res, az: rbac, url: url}
 }
 
 func (f fx) settle(t *testing.T) {
@@ -131,6 +132,24 @@ func code(err error) resource.Reason {
 		return ae.Reason
 	}
 	return ""
+}
+
+// A server whose clock runs ahead of Postgres still has its runs
+// reconciled at once: wakeups are due by the database's clock, the one
+// workers claim by (ADR 0010). Stamped with the server's clock, this run
+// waited an hour.
+func TestStartRunWithServerClockAhead(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	ahead := New(f.st, f.res, f.az, func() time.Time { return time.Now().Add(time.Hour) })
+	v, err := ahead.StartRun(ctx, "lea", "", "p", "pair", nil)
+	require.NoError(t, err)
+	did, err := f.eng.Step(ctx)
+	require.NoError(t, err)
+	require.True(t, did, "the run's wakeup is due now")
+	got, err := f.svc.GetRun(ctx, "lea", v.State.Run.ID)
+	require.NoError(t, err)
+	require.Equal(t, engine.RunRunning, got.State.Run.Status)
 }
 
 func TestPairApprovalAndSeparationOfDuties(t *testing.T) {

@@ -480,7 +480,7 @@ func Reconcile(snap Snapshot, state RunState, now time.Time) (Decision, error) /
 
 ### 9.2 Kích hoạt reconcile
 
-- Có một hàng đợi trong bảng `run_wakeups(run_id, due_at)`. Mọi thay đổi liên quan đến run (task xong, approval, signal, timer, API) đều upsert một wakeup trong cùng transaction với thay đổi đó, kèm `NOTIFY bloomery_wakeup`.
+- Có một hàng đợi trong bảng `run_wakeups(run_id, due_at)`. Mọi thay đổi liên quan đến run (task xong, approval, signal, timer, API) đều upsert một wakeup trong cùng transaction với thay đổi đó, kèm `NOTIFY bloomery_wakeup`. Wakeup tức thời có hạn là `now()` của database, không bao giờ theo đồng hồ của server, và lease của task cùng các heartbeat cũng được đặt và kiểm tra theo đồng hồ đó, nên server có đồng hồ lệch so với Postgres không làm run phải chờ, cũng không làm lease hết hạn sớm hay muộn (ADR 0010: database là đồng hồ duy nhất).
 - Worker của engine (N goroutine mỗi replica):
 
 ```sql

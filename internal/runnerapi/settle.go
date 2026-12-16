@@ -149,7 +149,7 @@ func (s *Service) recordSettled(ctx context.Context, q *db.Queries, key db.Gatew
 		return err
 	}
 	// The run's budget is checked against what it spent (DESIGN §16.2).
-	return engine.Wake(ctx, q, row.RunID, now)
+	return engine.Wake(ctx, q, row.RunID)
 }
 
 // giveUp leaves the task at what it was charged for the key.
