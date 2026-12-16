@@ -136,8 +136,9 @@ in policy (`agent.allowedHarnesses`).
 
 ### The shipped profiles
 
-`examples/harnesses/` has profiles for Codex, Gemini CLI, OpenCode and
-Aider, run for real on 2026-12-13 with the versions below
+`examples/harnesses/` has profiles for Codex, Gemini CLI, OpenCode,
+Aider, goose and GitHub Copilot CLI, run for real (the first four on
+2026-12-13, goose and Copilot CLI on 2026-12-15) with the versions below
 (`examples/real-run/Containerfile.cli` installs exactly these), DeepSeek
 behind LiteLLM, in podman sandboxes whose egress reached only the
 gateway. `examples/real-run/README.md` shows how to run them (ADR 0072).
@@ -148,6 +149,8 @@ gateway. `examples/real-run/README.md` shows how to run them (ADR 0072).
 | `gemini` | 0.73.0 | Gemini (`/v1beta/models/...`) | yes | yes / no | tokens | yes (stderr) |
 | `opencode` | 1.19.6 | OpenAI chat completions (`/v1`) | yes | yes / yes | tokens, cost when OpenCode knows the model | yes (failure event) |
 | `aider` | 0.86.2 | OpenAI chat completions (`/v1`) | no | no / no | none (text output) | no |
+| `goose` | 1.63.0 | OpenAI chat completions (`/v1`) | no | yes / no | tokens | yes (failure event) |
+| `copilot` | 1.0.127 | OpenAI chat completions (`/v1`) | yes | yes / yes | output tokens | yes (failure event) |
 
 When the gateway refuses a spent key, the `cli` harness looks for the
 refusal in the events the profile's `output.failure` marks as failures
@@ -182,6 +185,18 @@ model behind the gateway has to work through it:
   that did nothing. It runs with
   `--no-git` (the sandbox's work tree has no `.git`) and without its repo
   map, whose cache would land in the commit.
+- **goose** runs with `--no-session`: it prints its session id only in a
+  text banner, so the profile cannot resume. Its MCP extensions use a
+  configuration format of their own, which the profile does not write;
+  give MCP servers to another CLI. The profile keeps goose's
+  configuration under the state directory (`XDG_*`) and turns its
+  keyring off, since the sandbox has none.
+- **GitHub Copilot CLI** reaches the gateway as its own provider
+  (`COPILOT_PROVIDER_BASE_URL`, `COPILOT_PROVIDER_API_KEY`); it needs no
+  GitHub sign-in then. It reports only output tokens, so the cost comes
+  from the gateway's key, as for every harness. Its tools all run
+  (`--allow-all-tools`) since the sandbox is the boundary, and
+  `allowedTools` cannot be passed (a node with them is refused).
 - **DeepSeek** in thinking mode needs its `reasoning_content` sent back
   after a tool call, which these CLIs do not do through an OpenAI-format
   gateway; `examples/real-run/gateway/litellm.yaml` turns thinking off for

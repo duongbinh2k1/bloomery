@@ -133,8 +133,9 @@ nó trong policy (`agent.allowedHarnesses`).
 
 ### Các profile mẫu
 
-`examples/harnesses/` có profile cho Codex, Gemini CLI, OpenCode và Aider,
-đã chạy thật ngày 2026-12-13 với các phiên bản dưới đây
+`examples/harnesses/` có profile cho Codex, Gemini CLI, OpenCode, Aider,
+goose và GitHub Copilot CLI, đã chạy thật (bốn CLI đầu ngày 2026-12-13,
+goose và Copilot CLI ngày 2026-12-15) với các phiên bản dưới đây
 (`examples/real-run/Containerfile.cli` cài đúng các bản này), DeepSeek sau
 LiteLLM, trong sandbox podman chỉ ra ngoài được tới gateway.
 `examples/real-run/README.md` hướng dẫn cách chạy (ADR 0072).
@@ -145,6 +146,8 @@ LiteLLM, trong sandbox podman chỉ ra ngoài được tới gateway.
 | `gemini` | 0.73.0 | Gemini (`/v1beta/models/...`) | có | có / không | token | có (stderr) |
 | `opencode` | 1.19.6 | OpenAI chat completions (`/v1`) | có | có / có | token, chi phí khi OpenCode biết model | có (event thất bại) |
 | `aider` | 0.86.2 | OpenAI chat completions (`/v1`) | không | không / không | không (output dạng text) | không |
+| `goose` | 1.63.0 | OpenAI chat completions (`/v1`) | không | có / không | token | có (event thất bại) |
+| `copilot` | 1.0.127 | OpenAI chat completions (`/v1`) | có | có / có | token đầu ra | có (event thất bại) |
 
 Khi gateway từ chối key đã hết ngân sách, harness `cli` tìm lời từ chối
 trong các event mà `output.failure` của profile coi là thất bại và trong
@@ -179,6 +182,17 @@ phải chạy được qua API đó:
   bắt run không làm gì. Profile chạy
   Aider với `--no-git` (work tree trong sandbox không có `.git`) và tắt
   repo map, vì cache của nó sẽ lọt vào commit.
+- **goose** chạy với `--no-session`: nó chỉ in session id trong một dòng
+  banner dạng text, nên profile không resume được. Extension MCP của goose
+  dùng định dạng cấu hình riêng mà profile không ghi; hãy dùng CLI khác
+  nếu cần MCP server. Profile giữ cấu hình của goose trong thư mục trạng
+  thái (`XDG_*`) và tắt keyring, vì sandbox không có keyring.
+- **GitHub Copilot CLI** gọi gateway như một provider riêng
+  (`COPILOT_PROVIDER_BASE_URL`, `COPILOT_PROVIDER_API_KEY`), khi đó không
+  cần đăng nhập GitHub. Nó chỉ báo token đầu ra, nên chi phí lấy từ key
+  của gateway như mọi harness. Mọi tool của nó đều được chạy
+  (`--allow-all-tools`) vì sandbox là ranh giới, và không truyền được
+  `allowedTools` (node có `allowedTools` bị từ chối).
 - **DeepSeek** ở chế độ thinking cần gửi lại `reasoning_content` sau mỗi
   lần gọi tool, điều các CLI này không làm qua gateway dạng OpenAI;
   `examples/real-run/gateway/litellm.yaml` tắt thinking cho model mà

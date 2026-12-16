@@ -53,7 +53,7 @@ func replaying(t *testing.T, name, recording string) harness.Harness {
 func TestExampleProfiles(t *testing.T) {
 	files, err := filepath.Glob("../../examples/harnesses/*.yaml")
 	require.NoError(t, err)
-	require.Len(t, files, 4)
+	require.Len(t, files, 6)
 	for _, f := range files {
 		name, cfg := example(t, f)
 		t.Run(name, func(t *testing.T) {
@@ -165,4 +165,55 @@ func TestExampleAider(t *testing.T) {
 	require.Contains(t, log, "env OPENAI_API_BASE=http://gateway.invalid/v1\n")
 	require.Contains(t, log, "env OPENAI_API_KEY=<key>\n")
 	require.Contains(t, log, "stdin=\n")
+}
+
+func TestExampleGoose(t *testing.T) {
+	h := replaying(t, "goose", "goose.jsonl")
+	require.Equal(t, harness.Info{Name: Name, Version: "goose-1.63.0", SupportsSkills: true}, h.Info())
+	sb, ws := box(t)
+	cfg := gw
+	cfg.MaxTurns = 5
+	cfg.Skills = []harness.Skill{{Name: "pdf", Files: []sandbox.File{{Path: "SKILL.md", Data: []byte("# PDF")}}}}
+	require.NoError(t, h.Prepare(t.Context(), sb, cfg))
+	require.FileExists(t, filepath.Join(ws, harness.StateDir, "goose/config/goose/skills/pdf/SKILL.md"))
+
+	// The banner before the events is skipped; input tokens already
+	// include the cached ones.
+	res, err := h.Run(t.Context(), sb, harness.RunRequest{Prompt: "add hello", SystemPrompt: "be brief"})
+	require.NoError(t, err)
+	require.Equal(t, harness.RunResult{Usage: harness.Usage{InputTokens: 8756, OutputTokens: 70}}, res)
+
+	log := read(t, filepath.Join(ws, harness.StateDir, "replay.log"))
+	require.Contains(t, log, "args=run --no-session --output-format stream-json -i - --provider openai --model deepseek-flash-openai --system be brief --max-turns 5\n")
+	require.Contains(t, log, "env OPENAI_API_KEY=<key>\n")
+	require.Contains(t, log, "env OPENAI_HOST=http://gateway.invalid\n")
+	require.Regexp(t, `env XDG_CONFIG_HOME=/\S+/\.bloomery/harness/goose/config\n`, log, "absolute")
+	require.Contains(t, log, "stdin=add hello\n")
+}
+
+func TestExampleCopilot(t *testing.T) {
+	h := replaying(t, "copilot", "copilot.jsonl")
+	require.Equal(t, harness.Info{Name: Name, Version: "copilot-1.0.127", SupportsResume: true, SupportsMCP: true, SupportsSkills: true}, h.Info())
+	sb, ws := box(t)
+	cfg := gw
+	cfg.MCPServers = []harness.MCPServer{{Name: "docs", URL: "http://mcp.invalid/docs"}}
+	require.NoError(t, h.Prepare(t.Context(), sb, cfg))
+	require.Contains(t, read(t, filepath.Join(ws, harness.StateDir, "copilot/mcp-config.json")), `"mcpServers"`)
+
+	// Copilot reports output tokens only: 59 + 41 + 17.
+	res, err := h.Run(t.Context(), sb, harness.RunRequest{Prompt: "add hello", SystemPrompt: "be brief"})
+	require.NoError(t, err)
+	require.Equal(t, harness.RunResult{SessionID: "56836bd3-927d-4d44-a404-a14dccf0dc81",
+		Usage: harness.Usage{OutputTokens: 117}}, res)
+	_, err = h.Resume(t.Context(), sb, res.SessionID, harness.RunRequest{Prompt: "again"})
+	require.NoError(t, err)
+
+	log := read(t, filepath.Join(ws, harness.StateDir, "replay.log"))
+	opts := " --output-format json --allow-all-tools --no-ask-user --model deepseek-flash-openai"
+	require.Contains(t, log, "args=-p be brief\n\nadd hello"+opts+"\n", "no system prompt flag: it goes before the prompt")
+	require.Contains(t, log, "args=-p again"+opts+" --resume=56836bd3-927d-4d44-a404-a14dccf0dc81\n")
+	require.Contains(t, log, "env COPILOT_PROVIDER_API_KEY=<key>\n")
+	require.Contains(t, log, "env COPILOT_PROVIDER_BASE_URL=http://gateway.invalid/v1\n")
+	require.Regexp(t, `env COPILOT_HOME=/\S+/\.bloomery/harness/copilot\n`, log, "absolute")
+	require.NotContains(t, log, "sk-virtual")
 }

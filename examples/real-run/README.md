@@ -415,10 +415,16 @@ tests), and `cli/runner.yaml` the four profiles. These CLIs speak OpenAI's
 or Gemini's API, so they use `deepseek-flash-openai`, the OpenAI-route
 model in `gateway/litellm.yaml` (see its comment for why).
 
+The image also has goose and GitHub Copilot CLI for their profiles
+(`examples/harnesses/goose.yaml`, `copilot.yaml`). Those two were checked
+with the `realagent` tests of `plugins/harness-cli` run inside the image
+against this gateway (a short task, and the refusal of a key capped at
+$0), not with a workflow here.
+
 Set up [Behind LiteLLM](#behind-litellm) first (steps 1 to 3 of the top
 section, then its steps 1 to 3), then:
 
-1. Build the sandbox image with the four CLIs, at the versions the
+1. Build the sandbox image with the CLIs, at the versions the
    profiles were checked against:
 
    ```bash

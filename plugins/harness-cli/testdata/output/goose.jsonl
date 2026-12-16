@@ -1,0 +1,8 @@
+
+    __( O)>  ● new session · openai deepseek-flash-openai
+   \____)    20261215_1 · /tmp/w
+     L L     goose is ready
+{"type":"message","message":{"id":"aebe7eb4-bad5-4a1a-b2da-e9261ff2c9b2","role":"assistant","created":1797345033,"content":[{"type":"toolRequest","id":"call_00_29F5qtDl61g2aMiFfUnR5770","toolCall":{"status":"success","value":{"name":"write","arguments":{"path":"/tmp/w/hello.txt","content":"hi\n"}}},"_meta":{"goose.toolCall.providerIndex":0,"goose_extension":"developer"}}],"metadata":{"userVisible":true,"agentVisible":true,"inference":{"provider":"openai","requestedModel":"deepseek-flash-openai"}}}}
+{"type":"message","message":{"id":"msg_56c00c2c-7217-4f29-9bd8-605d0f3ccb1d","role":"user","created":1797345033,"content":[{"type":"toolResponse","id":"call_00_29F5qtDl61g2aMiFfUnR5770","toolResult":{"status":"success","value":{"resultType":"complete","content":[{"type":"text","text":"Created /tmp/w/hello.txt (1 lines)","annotations":{"priority":0.0}}],"isError":false}}}],"metadata":{"userVisible":true,"agentVisible":true}}}
+{"type":"message","message":{"id":"bff26474-5b6d-4d3f-888f-a2d63d1854a6","role":"assistant","created":1797345034,"content":[{"type":"text","text":"Created"}],"metadata":{"userVisible":true,"agentVisible":true,"inference":{"provider":"openai","requestedModel":"deepseek-flash-openai"}}}}
+{"type":"complete","total_tokens":8826,"input_tokens":8756,"output_tokens":70,"cache_read_input_tokens":8320,"cache_write_input_tokens":0,"cost_usd":0.00026471999999999997}

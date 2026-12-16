@@ -30,6 +30,8 @@ func TestRealCodex(t *testing.T)    { realProfile(t, "codex") }
 func TestRealGemini(t *testing.T)   { realProfile(t, "gemini") }
 func TestRealOpenCode(t *testing.T) { realProfile(t, "opencode") }
 func TestRealAider(t *testing.T)    { realProfile(t, "aider") }
+func TestRealGoose(t *testing.T)    { realProfile(t, "goose") }
+func TestRealCopilot(t *testing.T)  { realProfile(t, "copilot") }
 
 func realProfile(t *testing.T, name string) {
 	_, cfg := example(t, "../../examples/harnesses/"+name+".yaml")
@@ -63,7 +65,8 @@ func realProfile(t *testing.T, name string) {
 		return
 	}
 	require.NotEmpty(t, res.SessionID)
-	require.Positive(t, res.Usage.InputTokens)
+	// Copilot reports output tokens only.
+	require.Positive(t, res.Usage.InputTokens+res.Usage.OutputTokens)
 	again, err := h.Resume(t.Context(), sb, res.SessionID, harness.RunRequest{
 		Prompt: "Append a second line to hello.txt with the text: bye", Stdout: &log, Stderr: &log,
 	})
@@ -81,6 +84,8 @@ func realProfile(t *testing.T, name string) {
 func TestRealCodexBudgetRefusal(t *testing.T)    { realRefusal(t, "codex") }
 func TestRealGeminiBudgetRefusal(t *testing.T)   { realRefusal(t, "gemini") }
 func TestRealOpenCodeBudgetRefusal(t *testing.T) { realRefusal(t, "opencode") }
+func TestRealGooseBudgetRefusal(t *testing.T)    { realRefusal(t, "goose") }
+func TestRealCopilotBudgetRefusal(t *testing.T)  { realRefusal(t, "copilot") }
 
 func realRefusal(t *testing.T, name string) {
 	_, cfg := example(t, "../../examples/harnesses/"+name+".yaml")

@@ -368,6 +368,10 @@ and may change between minor versions.
   `MetricsService.ApproverMetrics`, for org-admins only. Nodes record when
   they started waiting for approval, which also corrects the Inbox time
   of protected-change reviews.
+- `cli` harness profiles for goose 1.63.0 and GitHub Copilot CLI 1.0.127
+  in `examples/harnesses/` (Copilot: resume, skills, MCP; goose: skills),
+  each run for real behind LiteLLM, its budget refusal recognised, and
+  both installed by `examples/real-run/Containerfile.cli`.
 
 ### Changed
 - `scm.IssueEvent.Label` is replaced by `AddedLabels` (ADR 0056): Go SCM

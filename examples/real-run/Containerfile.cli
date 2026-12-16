@@ -1,6 +1,6 @@
 # Sandbox image for the `cli` harness profiles (ADR 0030, ADR 0072):
-# Codex, Gemini CLI, OpenCode and Aider, plus Python 3 for the project's
-# checks and git. Build it once:
+# Codex, Gemini CLI, OpenCode, Copilot CLI, goose and Aider, plus Python 3
+# for the project's checks and git. Build it once:
 #
 #   podman build -t localhost/bloomery-agent-cli:dev -f examples/real-run/Containerfile.cli .
 #
@@ -8,10 +8,21 @@
 # exactly these. Bump them on purpose and re-run the realagent tests.
 FROM docker.io/library/node:22-bookworm-slim
 RUN apt-get update \
- && apt-get install -y --no-install-recommends python3 python3-venv git ca-certificates \
+ && apt-get install -y --no-install-recommends python3 python3-venv git ca-certificates curl bzip2 \
  && rm -rf /var/lib/apt/lists/*
-RUN npm install -g @openai/codex@0.177.4 @google/gemini-cli@0.73.0 opencode-ai@1.19.6 \
+RUN npm install -g @openai/codex@0.177.4 @google/gemini-cli@0.73.0 opencode-ai@1.19.6 @github/copilot@1.0.127 \
  && npm cache clean --force
+# goose is a release binary; the checksums are the release's own.
+ARG TARGETARCH
+RUN case "$TARGETARCH" in \
+      arm64) a=aarch64 sum=d60d2370e79d35cc60232c83f35f30a6e80798a9ba19a9f9f64f4c231225464c ;; \
+      amd64) a=x86_64 sum=0d05907fc27413e74c9b1cde6d53a3756aeffac6f2ceca17eb161e7030a4ea6e ;; \
+      *) echo "no goose build for $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+ && curl -fsSL -o /tmp/goose.tar.bz2 https://github.com/aaif-goose/goose/releases/download/v1.63.0/goose-$a-unknown-linux-gnu.tar.bz2 \
+ && echo "$sum  /tmp/goose.tar.bz2" | sha256sum -c - \
+ && tar -xjf /tmp/goose.tar.bz2 -C /usr/local/bin ./goose \
+ && rm /tmp/goose.tar.bz2
 # Aider is a Python tool; uv installs it into its own environment with the
 # system Python (3.11), and links `aider` into /usr/local/bin.
 RUN python3 -m venv /opt/uv \

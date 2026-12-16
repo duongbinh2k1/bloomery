@@ -1,0 +1,49 @@
+# GitHub Copilot CLI through the `cli` harness (ADR 0030, ADR 0072). Merge
+# into runner.yaml. Checked against @github/copilot 1.0.127
+# (examples/real-run/Containerfile.cli) behind LiteLLM; see the harness
+# guide for what a real run needs.
+#
+# - Bring your own key: COPILOT_PROVIDER_BASE_URL is the gateway's
+#   OpenAI-compatible `/v1`, COPILOT_PROVIDER_API_KEY the task's virtual
+#   key, and the model the gateway's name for it. No GitHub sign-in is
+#   needed, and no premium requests are counted.
+# - The prompt is the `-p` argument (Copilot reads stdin only as extra
+#   context); it has no system prompt flag, so the system prompt goes
+#   before the prompt. `--output-format json` prints one JSON event per
+#   line; the closing `result` event has the session id, which `--resume`
+#   takes.
+# - `--allow-all-tools` with `--no-ask-user` runs tools without asking;
+#   Bloomery's sandbox is the boundary. Copilot's tool names are not Claude
+#   Code's, so nodes that set `allowedTools` are refused.
+# - COPILOT_HOME, in the harness state directory, holds sessions, skills
+#   (`skills/`) and MCP servers (`mcp-config.json`, the `mcpServers`
+#   format). COPILOT_AUTO_UPDATE=false stops update downloads.
+# - Usage: Copilot reports output tokens per answer and no input tokens;
+#   cost comes from the gateway.
+# - A failed model call is a `session.error` event and exit 1; the
+#   gateway's budget refusal is one of them (ADR 0073).
+harnesses: [copilot]
+harnessPlugins: {copilot: cli}
+harnessConfig:
+  copilot:
+    version: copilot-1.0.127
+    command: [copilot]
+    args:
+      - [-p, "${prompt}", --output-format, json, --allow-all-tools, --no-ask-user]
+      - [--model, "${model}"]
+    resumeArgs:
+      - [-p, "${prompt}", --output-format, json, --allow-all-tools, --no-ask-user]
+      - [--model, "${model}"]
+      - ["--resume=${session}"]
+    env:
+      COPILOT_HOME: "${stateDir}/copilot"
+      COPILOT_AUTO_UPDATE: "false"
+      COPILOT_PROVIDER_BASE_URL: "${gatewayURL}/v1"
+      COPILOT_PROVIDER_API_KEY: "${gatewayKey}"
+    skillsDir: copilot/skills
+    mcp: {file: copilot/mcp-config.json, format: mcpServers}
+    output:
+      format: jsonl
+      sessionID: [sessionId]
+      outputTokens: [data.outputTokens]
+      failure: [type=session.error]

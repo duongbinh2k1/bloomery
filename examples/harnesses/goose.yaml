@@ -1,0 +1,50 @@
+# goose through the `cli` harness (ADR 0030, ADR 0072). Merge into
+# runner.yaml. Checked against goose 1.63.0
+# (examples/real-run/Containerfile.cli) behind LiteLLM; see the harness
+# guide for what a real run needs.
+#
+# - The prompt goes on stdin (`-i -`), the system prompt to `--system`, the
+#   step limit to `--max-turns`. `--output-format stream-json` prints one
+#   JSON event per line after a banner, which the harness skips.
+# - The gateway is goose's `openai` provider: OPENAI_HOST is the gateway's
+#   base URL (goose adds /v1/chat/completions), OPENAI_API_KEY the task's
+#   virtual key. GOOSE_DISABLE_KEYRING keeps goose from looking for a
+#   keychain, which a sandbox has none of.
+# - XDG_* put goose's config, data and logs in the harness state directory.
+#   `--no-session` writes no session, so there is no resume: goose names
+#   the session in its banner, not in its JSON.
+# - GOOSE_MODE=auto runs tools without asking; Bloomery's sandbox is the
+#   boundary. goose has no tool allowlist, so nodes that set
+#   `allowedTools` are refused.
+# - Usage: `input_tokens` of the closing `complete` event already includes
+#   the cached tokens. goose's own `cost_usd` is not read; cost comes from
+#   the gateway.
+# - A failed model call ends the run with an `error` event and exit 1; the
+#   gateway's budget refusal is one of them (ADR 0073).
+# - goose's MCP servers are extensions in its own config.yaml format, which
+#   the harness does not write, so nodes with MCP servers are refused.
+harnesses: [goose]
+harnessPlugins: {goose: cli}
+harnessConfig:
+  goose:
+    version: goose-1.63.0
+    command: [goose]
+    args:
+      - [run, --no-session, --output-format, stream-json, -i, "-"]
+      - [--provider, openai, --model, "${model}"]
+      - [--system, "${systemPrompt}"]
+      - [--max-turns, "${maxTurns}"]
+    env:
+      XDG_CONFIG_HOME: "${stateDir}/goose/config"
+      XDG_DATA_HOME: "${stateDir}/goose/data"
+      XDG_STATE_HOME: "${stateDir}/goose/state"
+      GOOSE_DISABLE_KEYRING: "1"
+      GOOSE_MODE: auto
+      OPENAI_HOST: "${gatewayURL}"
+      OPENAI_API_KEY: "${gatewayKey}"
+    skillsDir: goose/config/goose/skills
+    output:
+      format: jsonl
+      inputTokens: [input_tokens]
+      outputTokens: [output_tokens]
+      failure: [type=error]
