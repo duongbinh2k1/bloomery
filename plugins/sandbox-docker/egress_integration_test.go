@@ -41,6 +41,12 @@ func fakeGateway(t *testing.T, bin, network string) string {
 		"sh", "-c", `while true; do printf 'HTTP/1.0 200 OK\r\nContent-Length: 11\r\n\r\ngateway-ok\n' | nc -l -p 8080 >/dev/null; done`)
 	require.NoError(t, err)
 	t.Cleanup(func() { _, _ = runCLI(context.Background(), bin, nil, "rm", "-f", name) })
+	// The container is up before nc listens; a call in between gets the
+	// proxy's 502 for a refused dial.
+	require.Eventually(t, func() bool {
+		out, err := runCLI(t.Context(), bin, nil, "exec", name, "netstat", "-ltn")
+		return err == nil && strings.Contains(out, ":8080 ")
+	}, 30*time.Second, 200*time.Millisecond, "the fake gateway listens on 8080")
 	return name
 }
 
