@@ -416,7 +416,9 @@ func (a *admitter) workflowRefs(ctx context.Context, spec api.WorkflowSpec) []Pr
 		}
 		for _, x := range nodes {
 			check(x.path+".agent", api.KindAgentProfile, x.n.Agent)
-			check(x.path+".sandbox", api.KindSandboxTemplate, x.n.Sandbox)
+			if !x.n.SandboxOptional {
+				check(x.path+".sandbox", api.KindSandboxTemplate, x.n.Sandbox)
+			}
 			if x.n.DataPlan != "" {
 				obj, err := a.l.find(ctx, api.KindDataPlan, a.scope.String(), x.n.DataPlan)
 				if err != nil || obj == nil {

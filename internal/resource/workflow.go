@@ -253,8 +253,8 @@ func (v *wfValidator) checkTerminalReachable() {
 
 // nodeFields lists which type-specific fields each node type accepts.
 var nodeFields = map[string][]string{
-	api.NodeAgent:   {"agent", "prompt", "produces", "verify", "outputsSchema", "sandbox", "dataPlan", "context", "lessons", "runsOn"},
-	api.NodeScript:  {"run", "sandbox", "dataPlan", "produces", "outputsSchema", "runsOn"},
+	api.NodeAgent:   {"agent", "prompt", "produces", "verify", "outputsSchema", "sandbox", "sandboxOptional", "dataPlan", "context", "lessons", "runsOn"},
+	api.NodeScript:  {"run", "sandbox", "sandboxOptional", "dataPlan", "produces", "outputsSchema", "runsOn"},
 	api.NodeGate:    {"when", "then", "else", "maxVisits"},
 	api.NodeHuman:   {"approvers", "separationOfDuties", "onReject", "form"},
 	api.NodeWait:    {"signal", "match", "timeout", "failOn"},
@@ -271,7 +271,7 @@ func setFields(n api.Node) []string {
 		{"agent", n.Agent != ""}, {"prompt", n.Prompt != ""}, {"produces", len(n.Produces) > 0},
 		{"verify", n.Verify}, {"outputsSchema", n.OutputsSchema != nil}, {"context", n.Context != nil},
 		{"lessons", n.Lessons != nil}, {"runsOn", n.RunsOn != nil},
-		{"run", n.Run != ""}, {"sandbox", n.Sandbox != ""}, {"dataPlan", n.DataPlan != ""},
+		{"run", n.Run != ""}, {"sandbox", n.Sandbox != ""}, {"sandboxOptional", n.SandboxOptional}, {"dataPlan", n.DataPlan != ""},
 		{"when", n.When != ""}, {"then", n.Then != ""}, {"else", n.Else != ""}, {"maxVisits", n.MaxVisits != 0},
 		{"approvers", n.Approvers != nil}, {"separationOfDuties", n.SeparationOfDuties},
 		{"onReject", n.OnReject != nil}, {"form", n.Form != nil},
@@ -302,6 +302,9 @@ func (v *wfValidator) checkNode(path string, n api.Node, env *expr.Env) {
 	}
 	v.checkRole(path+".runBy", n.RunBy)
 	v.checkPolicy(path+".policy", n.Policy)
+	if n.SandboxOptional && n.Sandbox == "" {
+		v.addf(path+".sandboxOptional", "needs a sandbox template name in sandbox")
+	}
 
 	switch n.Type {
 	case api.NodeAgent:

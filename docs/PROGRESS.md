@@ -17,6 +17,19 @@ Milestone status for `docs/en/IMPLEMENTATION_PLAN.md`. English only.
 
 ---
 
+## After v0.1: optional sandbox templates (2026-12-17)
+
+BACKLOG item "Optional sandbox templates in pack workflows" (removed) and ADR 0079.
+
+- `sandboxOptional: true` on an `agent` or `script` node: admission skips the reference, run
+  start freezes the template if the project sees it and otherwise records a warning, and the
+  JobSpec then has no template (the runner's default). The `starter` (1.2.0) and
+  `starter-quality` (1.1.0) agents name `toolchain` this way.
+- Tests: reconciler cases (missing optional → default sandbox, present → its image and
+  isolation), validation (no `sandbox`, wrong node type), `TestOptionalSandboxTemplate`
+  (integration: warning and default, then the template frozen once defined, a required one still
+  refused). Each of four mutations (admission, run start, JobSpec, warning) fails a test.
+
 ## After v0.1: real repositories, goose and Copilot, one clock (2026-12-16)
 
 BACKLOG items "Run the starter pack with a real agent" and "Verify the example `cli` profiles

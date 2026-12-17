@@ -12,7 +12,8 @@
 # Both are reviewed and open a pull request, like the starter pack's.
 #
 # What a project supplies, besides the starter pack's coder profile,
-# roleMapping (Author, Reviewer) and verify.commands.test:
+# roleMapping (Author, Reviewer), verify.commands.test and optional
+# `toolchain` SandboxTemplate:
 #   - verify.commands.coverage: fails while coverage is below the
 #     project's bar, and prints the figure (go test -cover plus a
 #     threshold, coverage.py `report --fail-under`, jest
@@ -27,7 +28,7 @@ apiVersion: bloomery.dev/v1alpha1
 kind: Pack
 metadata: {name: starter-quality, scope: org}
 spec:
-  version: 1.0.0
+  version: 1.1.0
   roles: [Author, Reviewer]
   workflows:
     - name: raise-test-coverage
@@ -41,6 +42,8 @@ spec:
             type: agent
             runBy: Author
             agent: coder
+            sandbox: toolchain
+            sandboxOptional: true
             verify: true
             policy:
               mandatory:
@@ -106,6 +109,8 @@ spec:
             type: agent
             runBy: Author
             agent: coder
+            sandbox: toolchain
+            sandboxOptional: true
             verify: true
             policy:
               mandatory:

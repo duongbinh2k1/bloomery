@@ -51,6 +51,11 @@ thức, mọi tham chiếu và chính sách trước khi lưu bất cứ thứ g
 Node nào cũng có thể đặt `next`, `runBy` (job role được phép chạy hoặc chạy
 lại node) và `policy` (tầng chính sách Node, xem [Chính sách](policies.md)).
 
+Node `agent` hoặc `script` có `sandboxOptional: true` chạy trong sandbox mặc
+định của runner khi project không thấy `SandboxTemplate` nào tên như trong
+`sandbox`, thay vì bị từ chối; snapshot của run ghi một cảnh báo. Pack dùng nó để nhắc
+tới một template mà chỉ một số project định nghĩa (ADR 0079).
+
 ## Biểu thức
 
 `${{ … }}` trong chuỗi và các trường `when`/`items`/`match` là CEL. Có sẵn:

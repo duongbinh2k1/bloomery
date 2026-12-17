@@ -160,6 +160,18 @@ func TestValidateWorkflowRejects(t *testing.T) {
 			want:   "spec.nodes.build.template.next: not allowed in a foreach template",
 		},
 		{
+			name:   "sandboxOptional without a template name",
+			mutate: func(s *api.WorkflowSpec) { setNode(s, "design", func(n *api.Node) { n.SandboxOptional = true }) },
+			want:   "spec.nodes.design.sandboxOptional: needs a sandbox template name in sandbox",
+		},
+		{
+			name: "sandboxOptional on a gate node",
+			mutate: func(s *api.WorkflowSpec) {
+				setNode(s, "check-spec", func(n *api.Node) { n.SandboxOptional = true })
+			},
+			want: "spec.nodes.check-spec.sandboxOptional: not allowed on a gate node",
+		},
+		{
 			name: "knowledge context on a script node",
 			mutate: func(s *api.WorkflowSpec) {
 				setNode(s, "integration-test", func(n *api.Node) {

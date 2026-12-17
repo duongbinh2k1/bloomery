@@ -76,7 +76,9 @@ spec:
   `approvers.role`) và theo chính sách phía trên pack.
 - Agent profile, sandbox template và data plan mà workflow của pack nhắc
   tới được tìm từ project lúc bắt đầu run, nên mỗi tổ chức hay project tự
-  định nghĩa, ví dụ, profile `coder` của mình.
+  định nghĩa, ví dụ, profile `coder` của mình. Template mà workflow đánh dấu
+  `sandboxOptional` có thể không có: khi đó node chạy trong sandbox mặc
+  định của runner (ADR 0079).
 - Run bị từ chối nếu workflow dùng một role mà project không có trong job
   role và cũng không ánh xạ trong `roleMapping`.
 - Project ghi đè workflow của pack bằng cách apply `Workflow` cùng tên. Khi
@@ -205,9 +207,11 @@ Pack bắt buộc những gì, và đặt ở đâu:
   nhánh mặc định.
 
 Để dùng, chép `examples/starters/`, đặt `repo.url` và các lệnh verify trong
-`my-project.yaml`, và bỏ các pack bạn không đáp ứng được. Project cần
-protected path khác hoặc prompt khác thì ghi đè workflow bằng một workflow
-cùng tên của mình.
+`my-project.yaml`, và bỏ các pack bạn không đáp ứng được. Agent của
+`starter` và `starter-quality` chạy trong `SandboxTemplate` tên `toolchain`
+khi project thấy nó (image có ngôn ngữ và công cụ của bạn), không thì chạy
+trong sandbox mặc định của runner. Project cần protected path khác hoặc
+prompt khác thì ghi đè workflow bằng một workflow cùng tên của mình.
 
 Phần [Bắt đầu nhanh](quickstart.md#5-dùng-starter-pack-trên-repo-của-bạn)
 đi qua từng bước với agent mock. Với agent thật, mỗi workflow đã chạy trên

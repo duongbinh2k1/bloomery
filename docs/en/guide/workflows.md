@@ -51,6 +51,12 @@ anything; `--dry-run` shows what would change.
 Every node may set `next`, `runBy` (the job role allowed to start or re-run
 it) and `policy` (the Node policy layer, see [Policies](policies.md)).
 
+An `agent` or `script` node with `sandboxOptional: true` runs in the
+runner's default sandbox when the project sees no `SandboxTemplate` named
+in `sandbox`, instead of being refused; the run's snapshot records a
+warning. Packs use
+it to name a template that only some projects define (ADR 0079).
+
 ## Expressions
 
 `${{ … }}` in strings and `when`/`items`/`match` are CEL. Available:

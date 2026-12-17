@@ -540,6 +540,26 @@ func TestReconcile(t *testing.T) {
 			check: func(t *testing.T, d Decision) {
 				require.Contains(t, onlyTransition(t, d, "n1", NodeFailed).Error.Message, `agent profile "ghost" is not in the run snapshot`)
 			}},
+		{name: "an optional sandbox template the project lacks runs in the default sandbox",
+			snap:  withNode("build", api.Node{Type: api.NodeScript, Run: "make", Sandbox: "ghost", SandboxOptional: true}),
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n5", "build", 1, api.NodeScript, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				onlyTransition(t, d, "n5", NodeRunning)
+				sbx := d.EnqueueTasks[0].JobSpec["sandbox"].(map[string]any)
+				require.Equal(t, "", sbx["template"], "the runner's default")
+				require.NotContains(t, sbx, "image")
+				require.Equal(t, "process", sbx["minIsolation"])
+			}},
+		{name: "an optional sandbox template the project defines is used",
+			snap:  withNode("build", api.Node{Type: api.NodeScript, Run: "make", Sandbox: "py", SandboxOptional: true}),
+			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n5", "build", 1, api.NodeScript, NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				onlyTransition(t, d, "n5", NodeRunning)
+				sbx := d.EnqueueTasks[0].JobSpec["sandbox"].(map[string]any)
+				require.Equal(t, "py", sbx["template"])
+				require.Equal(t, "python:3.12", sbx["image"])
+				require.Equal(t, "container", sbx["minIsolation"])
+			}},
 		{name: "unknown sandbox template fails the node",
 			snap:  withNode("build", api.Node{Type: api.NodeScript, Run: "make", Sandbox: "ghost"}),
 			state: RunState{Run: run(RunRunning), Nodes: []Node{nd("n5", "build", 1, api.NodeScript, NodeReady)}},

@@ -48,3 +48,10 @@ apiVersion: bloomery.dev/v1alpha1
 kind: AgentProfile
 metadata: {name: coder, scope: unit/engineering}
 spec: {harness: mock, maxTurns: 30}
+# Optional: the image the agents work in, with your language and tools.
+# Without it they run in the runner's default sandbox (ADR 0079).
+# ---
+# apiVersion: bloomery.dev/v1alpha1
+# kind: SandboxTemplate
+# metadata: {name: toolchain, scope: project/my-app}
+# spec: {image: "ghcr.io/acme/python-tools:3.12", isolation: container}

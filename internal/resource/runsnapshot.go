@@ -125,14 +125,8 @@ func (l *loader) referenced(ctx context.Context, project, ref string, wf api.Wor
 			}
 			in.McpServers[name] = spec
 		}
-		if _, done := in.SandboxTemplates[n.Sandbox]; n.Sandbox != "" && !done {
-			obj, err := find(api.KindSandboxTemplate, n.Sandbox)
-			if err != nil {
-				return err
-			}
-			if in.SandboxTemplates[n.Sandbox], err = api.DecodeSpec[api.SandboxTemplateSpec](obj); err != nil {
-				return fmt.Errorf("decode sandbox template %s: %w", n.Sandbox, err)
-			}
+		if err := l.sandboxTemplate(ctx, in, scope, n, find); err != nil {
+			return err
 		}
 		if _, done := in.DataPlans[n.DataPlan]; n.DataPlan != "" && !done {
 			obj, err := find(api.KindDataPlan, n.DataPlan)
@@ -143,6 +137,38 @@ func (l *loader) referenced(ctx context.Context, project, ref string, wf api.Wor
 				return fmt.Errorf("decode data plan %s: %w", n.DataPlan, err)
 			}
 		}
+	}
+	return nil
+}
+
+// sandboxTemplate freezes the SandboxTemplate the node names. An optional
+// one the project does not see is left out of the snapshot, so the node
+// runs in the runner's default sandbox, and the run says so (ADR 0079).
+func (l *loader) sandboxTemplate(ctx context.Context, in *RunInputs, scope api.Scope, n api.Node,
+	find func(kind, name string) (api.Object, error)) error {
+	if _, done := in.SandboxTemplates[n.Sandbox]; n.Sandbox == "" || done {
+		return nil
+	}
+	if n.SandboxOptional {
+		obj, err := l.findVisible(ctx, scope, api.KindSandboxTemplate, n.Sandbox)
+		if err != nil {
+			return fmt.Errorf("load %s %s: %w", api.KindSandboxTemplate, n.Sandbox, err)
+		}
+		if obj == nil {
+			warn := fmt.Sprintf("SandboxTemplate %q is not visible from project %s: nodes that name it as optional run in the runner's default sandbox",
+				n.Sandbox, scope.Project)
+			if !slices.Contains(in.Warnings, warn) {
+				in.Warnings = append(in.Warnings, warn)
+			}
+			return nil
+		}
+	}
+	obj, err := find(api.KindSandboxTemplate, n.Sandbox)
+	if err != nil {
+		return err
+	}
+	if in.SandboxTemplates[n.Sandbox], err = api.DecodeSpec[api.SandboxTemplateSpec](obj); err != nil {
+		return fmt.Errorf("decode sandbox template %s: %w", n.Sandbox, err)
 	}
 	return nil
 }

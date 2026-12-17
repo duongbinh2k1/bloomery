@@ -75,7 +75,9 @@ spec:
   `approvers.role`) and against the policy above the pack.
 - Agent profiles, sandbox templates and data plans named in a pack workflow
   are looked up from the project when a run starts, so each organization
-  or project defines its own `coder` profile, for example.
+  or project defines its own `coder` profile, for example. A template the
+  workflow marks `sandboxOptional` may be missing: the node then runs in
+  the runner's default sandbox (ADR 0079).
 - A run is refused if the workflow uses a role the project neither has as
   a job role nor maps in `roleMapping`.
 - A project overrides a pack workflow by applying its own `Workflow` of the
@@ -209,9 +211,12 @@ What the packs enforce, and where:
   requests that target the default branch.
 
 To adopt them, copy `examples/starters/`, set `repo.url` and the verify
-commands in `my-project.yaml`, and drop the packs you cannot supply. A
-project that needs different protected paths or another prompt overrides
-the workflow with its own of the same name.
+commands in `my-project.yaml`, and drop the packs you cannot supply. The
+agents of `starter` and `starter-quality` run in a `SandboxTemplate` named
+`toolchain` when the project sees one (your language and tools in its
+image), and in the runner's default sandbox otherwise. A project that
+needs different protected paths or another prompt overrides the workflow
+with its own of the same name.
 
 The [Quickstart](quickstart.md#5-use-the-starter-pack-on-your-repository)
 walks through it with the mock agent. With a real agent, each workflow ran

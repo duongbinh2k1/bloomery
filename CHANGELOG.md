@@ -8,6 +8,13 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Optional sandbox templates (ADR 0079): an `agent` or `script` node with
+  `sandboxOptional: true` runs in the runner's default sandbox when the
+  project sees no `SandboxTemplate` of that name, with a warning in the
+  run's snapshot, instead of the run being refused. The agents of the
+  `starter` (1.2.0) and `starter-quality` (1.1.0) packs name `toolchain`
+  this way, so a project gets its toolchain image with one
+  SandboxTemplate instead of copying the workflow.
 - Skill sources (ADR 0076): a Skill may name `spec.source` (`git: {url,
   commit, path}` with a full commit id, or `oci: registry/repo:tag`), and
   the server fetches it when the Skill is applied, refuses a bundle whose

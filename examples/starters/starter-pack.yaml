@@ -22,13 +22,14 @@
 #   - an AgentProfile named `coder`, visible from the project;
 #   - roleMapping for Author (who starts work) and Reviewer (who approves);
 #   - verify.commands, so the agent's change is tested before review.
-# Workflows run in the runner's default sandbox. A project that needs a
-# toolchain image overrides a workflow by applying its own of the same name.
+# Optionally, a SandboxTemplate named `toolchain` visible from the project:
+# the agents run in it, with the project's language and tools. Without one
+# they run in the runner's default sandbox (sandboxOptional, ADR 0079).
 apiVersion: bloomery.dev/v1alpha1
 kind: Pack
 metadata: {name: starter, scope: org}
 spec:
-  version: 1.1.0
+  version: 1.2.0
   roles: [Author, Reviewer]
   policy:
     defaults:
@@ -51,6 +52,8 @@ spec:
             type: agent
             runBy: Author
             agent: coder
+            sandbox: toolchain
+            sandboxOptional: true
             verify: true
             prompt: |
               Resolve this issue in the repository.
@@ -85,6 +88,8 @@ spec:
             type: agent
             runBy: Author
             agent: coder
+            sandbox: toolchain
+            sandboxOptional: true
             verify: true
             prompt: |
               Upgrade ${{ has(inputs.packages) && inputs.packages != "" ? "these dependencies: " + inputs.packages : "the project's dependencies" }}
@@ -123,6 +128,8 @@ spec:
             type: agent
             runBy: Author
             agent: coder
+            sandbox: toolchain
+            sandboxOptional: true
             verify: true
             # Documentation only: an edit to source, build or dependency
             # files fails the task (DESIGN §17.1). A project whose docs hold
@@ -172,6 +179,8 @@ spec:
             type: agent
             runBy: Author
             agent: coder
+            sandbox: toolchain
+            sandboxOptional: true
             # The plan is a document: no code changes before it is approved.
             policy:
               mandatory:
@@ -222,6 +231,8 @@ spec:
             type: agent
             runBy: Author
             agent: coder
+            sandbox: toolchain
+            sandboxOptional: true
             verify: true
             prompt: |
               Migrate this repository from ${{ inputs.from }} to

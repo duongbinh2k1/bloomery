@@ -109,6 +109,51 @@ func TestStartRunFreezesRepoAndProfiles(t *testing.T) {
 	require.Equal(t, sum[:], tasks[0].JobspecDigest, "digest = sha256(JCS(JobSpec)), task id included")
 }
 
+// TestOptionalSandboxTemplate: a node that names its template as optional
+// is admitted without it and runs in the runner's default sandbox, with a
+// warning; once the project defines it, new runs freeze it (ADR 0079).
+func TestOptionalSandboxTemplate(t *testing.T) {
+	f := setup(t, WithSCM(localSCM))
+	bare, _ := bareRepo(t)
+	codeProject(t, f, bare)
+	ctx := t.Context()
+	apply(t, f, `{"kind":"Workflow","metadata":{"name":"tooled","scope":"project/code"},
+		"spec":{"start":"impl","nodes":{"impl":{"type":"agent","agent":"coder","sandbox":"toolchain","sandboxOptional":true,"prompt":"go"}}}}`)
+	sandboxOf := func(v View) map[string]any {
+		f.settle(t)
+		tasks, err := f.st.Queries().ListTasks(ctx, v.Row.ID)
+		require.NoError(t, err)
+		require.Len(t, tasks, 1)
+		var spec map[string]any
+		require.NoError(t, json.Unmarshal(tasks[0].Jobspec, &spec))
+		return spec["sandbox"].(map[string]any)
+	}
+
+	v, err := f.svc.StartRun(ctx, "cody", "", "code", "tooled", nil)
+	require.NoError(t, err)
+	require.NotContains(t, v.Snap.SandboxTemplates, "toolchain")
+	require.Equal(t, []string{`SandboxTemplate "toolchain" is not visible from project code: nodes that name it as optional run in the runner's default sandbox`},
+		v.Snap.Warnings)
+	require.Equal(t, "", sandboxOf(v)["template"])
+
+	apply(t, f, `{"kind":"SandboxTemplate","metadata":{"name":"toolchain","scope":"project/code"},"spec":{"image":"py-tools","isolation":"process"}}`)
+	v, err = f.svc.StartRun(ctx, "cody", "", "code", "tooled", nil)
+	require.NoError(t, err)
+	require.Empty(t, v.Snap.Warnings)
+	sbx := sandboxOf(v)
+	require.Equal(t, "toolchain", sbx["template"])
+	require.Equal(t, "py-tools", sbx["image"])
+
+	// Without sandboxOptional, admission still requires the template.
+	obj, err := api.Parse(map[string]any{"apiVersion": api.APIVersion, "kind": "Workflow",
+		"metadata": map[string]any{"name": "strict", "scope": "project/code"},
+		"spec": map[string]any{"start": "impl", "nodes": map[string]any{"impl": map[string]any{
+			"type": "agent", "agent": "coder", "sandbox": "absent", "prompt": "go"}}}})
+	require.NoError(t, err)
+	_, err = f.res.Apply(ctx, "bootstrap", obj, false)
+	require.ErrorContains(t, err, `SandboxTemplate "absent" is not visible`)
+}
+
 func TestStartRunNeedsReadableRepo(t *testing.T) {
 	ctx := t.Context()
 	noSCM := setup(t)

@@ -454,13 +454,17 @@ func unionSorted(lists ...[]string) []string {
 // workspaceSections adds sandbox, dataPlan and produces for nodes that run
 // in a sandbox.
 func (b *builder) workspaceSections(j job, spec api.Node, pv policyView) *Error {
-	sbx := map[string]any{"template": spec.Sandbox}
+	sbx := map[string]any{"template": ""}
 	minIso, _ := pv.str("sandbox.minIsolation")
-	if spec.Sandbox != "" {
-		tmpl, ok := b.snap.SandboxTemplates[spec.Sandbox]
-		if !ok {
-			return policyErr("sandbox template %q is not in the run snapshot", spec.Sandbox)
-		}
+	tmpl, ok := b.snap.SandboxTemplates[spec.Sandbox]
+	switch {
+	case spec.Sandbox == "" || !ok && spec.SandboxOptional:
+		// No template, or an optional one the project does not define: the
+		// runner's default sandbox (ADR 0079).
+	case !ok:
+		return policyErr("sandbox template %q is not in the run snapshot", spec.Sandbox)
+	default:
+		sbx["template"] = spec.Sandbox
 		sbx["image"], sbx["setup"], sbx["caches"] = tmpl.Image, toAny(nonNil(tmpl.Setup)), toAny(nonNil(tmpl.Caches))
 		sbx["cpu"], sbx["memoryMB"], sbx["diskMB"] = int64(tmpl.CPU), int64(tmpl.MemoryMB), int64(tmpl.DiskMB)
 		if sandbox.Isolation(tmpl.Isolation).Rank() > sandbox.Isolation(minIso).Rank() {

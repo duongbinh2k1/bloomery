@@ -333,9 +333,13 @@ type Node struct {
 	Lessons *NodeLessons `json:"lessons,omitempty"`
 
 	// script
-	Run      string `json:"run,omitempty"`
-	Sandbox  string `json:"sandbox,omitempty" jsonschema:"description=SandboxTemplate name"`
-	DataPlan string `json:"dataPlan,omitempty"`
+	Run     string `json:"run,omitempty"`
+	Sandbox string `json:"sandbox,omitempty" jsonschema:"description=SandboxTemplate name"`
+	// SandboxOptional runs the node in the runner's default sandbox when
+	// the project sees no SandboxTemplate named Sandbox, so a pack can
+	// name a template that only some projects define (ADR 0079).
+	SandboxOptional bool   `json:"sandboxOptional,omitempty"`
+	DataPlan        string `json:"dataPlan,omitempty"`
 
 	// gate
 	When      string `json:"when,omitempty"`
