@@ -1,7 +1,6 @@
 package resource
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,9 +10,8 @@ import (
 	"sync"
 
 	"github.com/invopop/jsonschema"
-	validator "github.com/santhosh-tekuri/jsonschema/v6"
-	"golang.org/x/text/language"
-	"golang.org/x/text/message"
+
+	"github.com/duongbinh2k1/bloomery/pkg/schema"
 )
 
 // kindInfo is static, immutable metadata about a kind.
@@ -91,7 +89,7 @@ type envelope[S any] struct {
 
 type compiledKind struct {
 	schemaJSON []byte
-	schema     *validator.Schema
+	schema     *schema.Schema
 }
 
 var compiledKinds = sync.OnceValues(func() (map[string]compiledKind, error) {
@@ -101,18 +99,9 @@ var compiledKinds = sync.OnceValues(func() (map[string]compiledKind, error) {
 		if err != nil {
 			return nil, fmt.Errorf("schema for %s: %w", kind, err)
 		}
-		doc, err := validator.UnmarshalJSON(bytes.NewReader(raw))
+		sch, err := schema.Compile(kind, raw)
 		if err != nil {
-			return nil, fmt.Errorf("schema for %s: %w", kind, err)
-		}
-		c := validator.NewCompiler()
-		url := "https://bloomery.dev/schemas/" + kind + ".json"
-		if err := c.AddResource(url, doc); err != nil {
-			return nil, fmt.Errorf("schema for %s: %w", kind, err)
-		}
-		sch, err := c.Compile(url)
-		if err != nil {
-			return nil, fmt.Errorf("schema for %s: %w", kind, err)
+			return nil, err
 		}
 		out[kind] = compiledKind{schemaJSON: raw, schema: sch}
 	}
@@ -209,18 +198,14 @@ func Parse(doc map[string]any) (Object, error) {
 	if err != nil {
 		return Object{}, fmt.Errorf("encode document: %w", err)
 	}
-	inst, err := validator.UnmarshalJSON(bytes.NewReader(raw))
-	if err != nil {
-		return Object{}, fmt.Errorf("decode document: %w", err)
-	}
 	var obj Object
 	if err := json.Unmarshal(raw, &obj); err != nil {
 		return Object{}, fmt.Errorf("decode %s: %w", kind, err)
 	}
-	if err := compiled[kind].schema.Validate(inst); err != nil {
-		var ve *validator.ValidationError
-		if errors.As(err, &ve) {
-			return Object{}, &ValidationError{Ref: obj.Ref(), Causes: flattenCauses(ve)}
+	if err := compiled[kind].schema.Validate(raw); err != nil {
+		var se *schema.Error
+		if errors.As(err, &se) {
+			return Object{}, &ValidationError{Ref: obj.Ref(), Causes: se.Causes}
 		}
 		return Object{}, fmt.Errorf("%s: validate: %w", obj.Ref(), err)
 	}
@@ -244,24 +229,4 @@ func checkScope(obj Object) error {
 			obj.Ref(), scope.Type, obj.Kind, strings.Join(allowed, ", "))
 	}
 	return nil
-}
-
-// flattenCauses turns the validator's error tree into "path: message" leaves.
-func flattenCauses(ve *validator.ValidationError) []string {
-	printer := message.NewPrinter(language.English)
-	var out []string
-	var walk func(e *validator.ValidationError)
-	walk = func(e *validator.ValidationError) {
-		if len(e.Causes) == 0 {
-			path := "/" + strings.Join(e.InstanceLocation, "/")
-			out = append(out, fmt.Sprintf("%s: %s", path, e.ErrorKind.LocalizedString(printer)))
-			return
-		}
-		for _, c := range e.Causes {
-			walk(c)
-		}
-	}
-	walk(ve)
-	sort.Strings(out)
-	return out
 }

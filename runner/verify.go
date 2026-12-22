@@ -1,7 +1,6 @@
 package runner
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,12 +12,12 @@ import (
 	"strings"
 	"time"
 
-	validator "github.com/santhosh-tekuri/jsonschema/v6"
 	"go.opentelemetry.io/otel/attribute"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/harness"
 	"github.com/duongbinh2k1/bloomery/pkg/plugin/sandbox"
+	"github.com/duongbinh2k1/bloomery/pkg/schema"
 )
 
 // Standard checks, run in this order before any other required check
@@ -361,7 +360,7 @@ func markdownHeadings(data []byte) map[string]bool {
 }
 
 // validateJSONSchema validates a JSON or YAML artifact (by extension).
-func validateJSONSchema(name string, data []byte, schema map[string]any) error {
+func validateJSONSchema(name string, data []byte, jsonSchema map[string]any) error {
 	switch strings.ToLower(path.Ext(name)) {
 	case ".yaml", ".yml":
 		var v any
@@ -374,29 +373,17 @@ func validateJSONSchema(name string, data []byte, schema map[string]any) error {
 		}
 		data = raw
 	}
-	inst, err := validator.UnmarshalJSON(bytes.NewReader(data))
+	s, err := schema.CompileMap("artifact", jsonSchema)
 	if err != nil {
-		return fmt.Errorf("not valid JSON: %w", err)
+		return err
 	}
-	rawSchema, err := json.Marshal(schema)
-	if err != nil {
-		return fmt.Errorf("schema: %w", err)
-	}
-	doc, err := validator.UnmarshalJSON(bytes.NewReader(rawSchema))
-	if err != nil {
-		return fmt.Errorf("schema: %w", err)
-	}
-	c := validator.NewCompiler()
-	const url = "https://bloomery.dev/schemas/artifact.json"
-	if err := c.AddResource(url, doc); err != nil {
-		return fmt.Errorf("schema: %w", err)
-	}
-	sch, err := c.Compile(url)
-	if err != nil {
-		return fmt.Errorf("schema: %w", err)
-	}
-	if err := sch.Validate(inst); err != nil {
+	err = s.Validate(data)
+	var mismatch *schema.Error
+	if errors.As(err, &mismatch) {
 		return fmt.Errorf("does not match its JSON Schema: %w", err)
+	}
+	if err != nil {
+		return err
 	}
 	return nil
 }
