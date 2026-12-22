@@ -397,6 +397,13 @@ and may change between minor versions.
   GitHub Actions is the CI (ADR 0035).
 
 ### Fixed
+- `outputsSchema` is enforced (DESIGN §15.3): the runner checks the outputs
+  of agent and script tasks against it and fails a mismatch with
+  `outputs_invalid`, where it only checked for a JSON object. The schema is
+  shown to the agent in the system prompt with every harness, not only
+  OpenCode. Admission refuses an `outputsSchema`, a `form` or an input's
+  `items` that is not a valid JSON Schema, and no schema may `$ref` a file
+  or URL (`file://` was read before).
 - A server whose clock was off from Postgres's broke the engine's one
   clock (ADR 0010): immediate wakeups and task leases were stamped with
   the server's clock while the engine claims wakeups and sweeps expired

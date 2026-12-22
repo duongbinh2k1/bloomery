@@ -91,6 +91,20 @@ func TestWorkFailures(t *testing.T) {
 				Run string `json:"run"`
 			}{Run: "mkdir -p .bloomery && echo nope > .bloomery/outputs.json"}
 		}, "outputs_invalid"},
+		"outputs do not match the schema": {func(s *jobSpec) {
+			s.Kind = kindScript
+			s.OutputsSchema = map[string]any{"properties": map[string]any{"n": map[string]any{"type": "integer"}}}
+			s.Script = &struct {
+				Run string `json:"run"`
+			}{Run: `mkdir -p .bloomery && echo '{"n": "two"}' > .bloomery/outputs.json`}
+		}, "outputs_invalid"},
+		"required outputs not written": {func(s *jobSpec) {
+			s.Kind = kindScript
+			s.OutputsSchema = map[string]any{"required": []any{"n"}}
+			s.Script = &struct {
+				Run string `json:"run"`
+			}{Run: "true"}
+		}, "outputs_invalid"},
 		"unknown harness": {func(s *jobSpec) {
 			s.Kind = kindAgent
 			s.Agent = &agentSection{Harness: "claude-code"}
@@ -187,7 +201,9 @@ func TestMediaType(t *testing.T) {
 // its own, as a harness that holds the final answer to the schema does.
 type schemaHarness struct {
 	harness.Harness
-	got harness.Config
+	got     harness.Config
+	prompt  string
+	answers map[string]any
 }
 
 func (s *schemaHarness) Prepare(ctx context.Context, sb sandbox.Sandbox, cfg harness.Config) error {
@@ -195,18 +211,28 @@ func (s *schemaHarness) Prepare(ctx context.Context, sb sandbox.Sandbox, cfg har
 	return s.Harness.Prepare(ctx, sb, cfg)
 }
 
-func (s *schemaHarness) Run(context.Context, sandbox.Sandbox, harness.RunRequest) (harness.RunResult, error) {
-	return harness.RunResult{Outputs: map[string]any{"summary": "from the harness"}}, nil
+func (s *schemaHarness) Run(_ context.Context, _ sandbox.Sandbox, req harness.RunRequest) (harness.RunResult, error) {
+	s.prompt = req.SystemPrompt
+	return harness.RunResult{Outputs: s.answers}, nil
 }
 
 func TestOutputsSchemaReachesTheHarness(t *testing.T) {
 	x, sb, _ := newExec(t, spec(t, `{"taskId":"t","nodeKey":"impl","kind":"agent","agent":{"harness":"mock","prompt":"go"},
 		"outputsSchema":{"type":"object","required":["summary"]}}`))
-	h := &schemaHarness{Harness: x.r.harnesses["mock"]}
+	h := &schemaHarness{Harness: x.r.harnesses["mock"], answers: map[string]any{"summary": "from the harness"}}
 	x.r.harnesses["mock"] = h
 	put(t, sb, map[string]string{".bloomery/outputs.json": `{"summary":"from the file"}`})
 	out, err := x.work(t.Context(), sb)
 	require.NoError(t, err)
 	require.Equal(t, map[string]any{"type": "object", "required": []any{"summary"}}, h.got.OutputsSchema)
 	require.Equal(t, map[string]any{"summary": "from the harness"}, out.outputs)
+	require.Contains(t, h.prompt, `"required": [`, "every agent sees the schema, whatever its harness does with it")
+
+	// The harness's answer is held to the schema too, not only the file.
+	h.answers = map[string]any{"other": 1.0}
+	_, err = x.work(t.Context(), sb)
+	var te *taskError
+	require.ErrorAs(t, err, &te)
+	require.Equal(t, errOutputsInvalid, te.code)
+	require.Contains(t, te.msg, "missing property 'summary'")
 }

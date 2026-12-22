@@ -113,10 +113,9 @@ func TestRunWithPermissionsAndGateway(t *testing.T) {
 	require.Contains(t, stdout.String(), "opencode: exit 0, 21000 input / 423 output tokens, $0.0015, session ses_d9176373cffeBrshJRH5Odo7ct\n")
 
 	instr := read(t, filepath.Join(state, "opencode/instructions.md"))
-	require.True(t, strings.HasPrefix(instr, "Be brief.\n\nWrite the task's outputs to .bloomery/outputs.json"), instr)
-	require.Contains(t, instr, `"required": [`)
+	require.Equal(t, "Be brief.", instr, "the runner's system prompt already holds the outputs schema")
 
-	_, err = h.Resume(ctx, sb, res.SessionID, harness.RunRequest{Prompt: "again"})
+	_, err = h.Resume(ctx, sb, res.SessionID, harness.RunRequest{Prompt: "again", SystemPrompt: "Be brief."})
 	require.NoError(t, err)
 	log := read(t, filepath.Join(state, "replay.log"))
 	require.Contains(t, log, "args=run --format json --model bloomery/deepseek-flash-openai\n")

@@ -169,21 +169,6 @@ func model(cfg harness.Config) string {
 	return cfg.Model
 }
 
-// instructionText is what OpenCode is told beyond the prompt: the system
-// prompt and the outputs schema; "" when there is nothing.
-func instructionText(cfg harness.Config, systemPrompt string) (string, error) {
-	text := systemPrompt
-	if cfg.OutputsSchema != nil {
-		raw, err := json.MarshalIndent(cfg.OutputsSchema, "", "  ")
-		if err != nil {
-			return "", fmt.Errorf("outputs schema: %w", err)
-		}
-		text += "\n\nWrite the task's outputs to " + harness.OutputsFile +
-			" as one JSON object that matches this JSON Schema:\n\n```json\n" + string(raw) + "\n```\n"
-	}
-	return strings.TrimSpace(text), nil
-}
-
 // configContent is OPENCODE_CONFIG_CONTENT for one invocation. It holds no
 // secret: the key is read from the environment.
 func (h *Harness) configContent(p prepared, withInstructions bool) ([]byte, error) {
@@ -261,10 +246,7 @@ func (h *Harness) invoke(ctx context.Context, sb sandbox.Sandbox, sessionID stri
 	if !ok {
 		return harness.RunResult{}, errors.New("opencode: Prepare was not called for this sandbox")
 	}
-	text, err := instructionText(p.cfg, req.SystemPrompt)
-	if err != nil {
-		return harness.RunResult{}, fmt.Errorf("opencode: %w", err)
-	}
+	text := strings.TrimSpace(req.SystemPrompt)
 	// Written every time, so what the agent changed in an earlier round is
 	// undone.
 	if err := sb.PutFiles(ctx, []sandbox.File{{Path: instructions, Mode: 0o644, Data: []byte(text)}}); err != nil {

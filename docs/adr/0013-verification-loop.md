@@ -40,7 +40,7 @@ the report goes, and when protected paths are checked.
 - `bloomery demo` shows `fixRounds = 1` from the uploaded report.
 - Not yet: a policy that allows protected-path edits, stopping the loop when the
   budget runs out (M6), and validating outputs against `outputsSchema`
-  (`docs/BACKLOG.md`).
+  (done since, see ADR 0074's update).
 
 ## Alternatives considered
 - Writing the report into the workspace: it would be committed or need another

@@ -64,7 +64,7 @@ What each one does with the node's settings:
 |---|---|---|
 | `allowedTools` | a PreToolUse hook blocks every other tool; MCP tools also restricted per server (`enabled_tools`) | `permission` rules: everything denied, then each allowed tool |
 | `Bash(cmd *)` patterns | refused: Codex has no command allowlist | enforced per command, also inside `a && b` |
-| `outputsSchema` | `--output-schema`; the final answer becomes the outputs | shown to the agent, which writes `.bloomery/outputs.json` |
+| `outputsSchema` | `--output-schema`; the final answer becomes the outputs | no flag; the agent writes `.bloomery/outputs.json` |
 | `maxTurns` | not enforced (logged); the budget applies | the agent's step limit |
 | system prompt | `developer_instructions` | `instructions` file |
 | cost | computed from `models.<name>.pricing` | priced by OpenCode from the same prices |

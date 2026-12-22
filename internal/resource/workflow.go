@@ -13,6 +13,7 @@ import (
 	"github.com/duongbinh2k1/bloomery/internal/expr"
 	"github.com/duongbinh2k1/bloomery/internal/policy"
 	api "github.com/duongbinh2k1/bloomery/pkg/resource"
+	"github.com/duongbinh2k1/bloomery/pkg/schema"
 )
 
 // Problem is one semantic error at a path inside a resource spec.
@@ -96,6 +97,9 @@ func (v *wfValidator) addf(path, format string, args ...any) {
 
 func (v *wfValidator) run() {
 	v.checkPolicy("spec.policy", v.spec.Policy)
+	for _, name := range sortedMapKeys(v.spec.Inputs) {
+		v.checkSchema("spec.inputs."+name+".items", v.spec.Inputs[name].Items)
+	}
 	v.checkTriggers()
 	v.checkOutputs()
 	if _, ok := v.spec.Nodes[v.spec.Start]; !ok {
@@ -302,6 +306,8 @@ func (v *wfValidator) checkNode(path string, n api.Node, env *expr.Env) {
 	}
 	v.checkRole(path+".runBy", n.RunBy)
 	v.checkPolicy(path+".policy", n.Policy)
+	v.checkSchema(path+".outputsSchema", n.OutputsSchema)
+	v.checkSchema(path+".form", n.Form)
 	if n.SandboxOptional && n.Sandbox == "" {
 		v.addf(path+".sandboxOptional", "needs a sandbox template name in sandbox")
 	}
@@ -500,6 +506,17 @@ func (v *wfValidator) checkRole(path, role string) {
 		known := slices.Clone(v.ctx.Roles)
 		sort.Strings(known)
 		v.addf(path, "role %q is not defined (known roles: %s)", role, strings.Join(known, ", "))
+	}
+}
+
+// checkSchema refuses a JSON Schema that does not compile, which would
+// otherwise fail the run that first uses it.
+func (v *wfValidator) checkSchema(path string, s map[string]any) {
+	if s == nil {
+		return
+	}
+	if _, err := schema.CompileMap("workflow", s); err != nil {
+		v.addf(path, "%v", err)
 	}
 }
 

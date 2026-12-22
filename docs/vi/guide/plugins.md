@@ -63,7 +63,7 @@ Mỗi harness làm gì với thiết lập của node:
 |---|---|---|
 | `allowedTools` | hook PreToolUse chặn mọi tool khác; tool MCP còn bị giới hạn theo từng server (`enabled_tools`) | luật `permission`: cấm tất cả, rồi cho từng tool được phép |
 | pattern `Bash(cmd *)` | bị từ chối: Codex không có allowlist theo lệnh | áp dụng cho từng lệnh, kể cả trong `a && b` |
-| `outputsSchema` | `--output-schema`; câu trả lời cuối thành outputs | đưa cho agent, agent ghi `.bloomery/outputs.json` |
+| `outputsSchema` | `--output-schema`; câu trả lời cuối thành outputs | không có flag; agent ghi `.bloomery/outputs.json` |
 | `maxTurns` | không áp dụng (ghi log); ngân sách vẫn giới hạn | giới hạn step của agent |
 | system prompt | `developer_instructions` | file `instructions` |
 | chi phí | tính từ `models.<tên>.pricing` | OpenCode tự tính từ cùng bảng giá |

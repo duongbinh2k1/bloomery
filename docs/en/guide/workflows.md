@@ -79,10 +79,12 @@ Expressions are type-checked when you apply the workflow.
 ## Agent outputs and artifacts
 
 An agent writes structured results to `.bloomery/outputs.json` in its
-workspace; `outputsSchema` (JSON Schema) validates them. Files listed in
-`produces` are uploaded as artifacts and recorded in the task's signed
-attestation. A pack can give an artifact type a path and a contract
-(required headings, JSON Schema) that the runner checks.
+workspace, and so may a script. `outputsSchema` (JSON Schema) is shown to
+the agent and validates them: outputs that do not match, or are missing
+while the schema requires a field, fail the task with `outputs_invalid`.
+Files listed in `produces` are uploaded as artifacts and recorded in the
+task's signed attestation. A pack can give an artifact type a path and a
+contract (required headings, JSON Schema) that the runner checks.
 
 ## Company knowledge
 

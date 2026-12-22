@@ -53,7 +53,8 @@ type Config struct {
 	// OutputsSchema is the node's outputsSchema (DESIGN §15.3), nil when it
 	// declares none. A harness whose CLI can hold the agent's final answer
 	// to a JSON Schema uses it and returns that answer as RunResult.Outputs;
-	// the others may show it to the agent.
+	// the others ignore it: the runner shows it to every agent in
+	// RunRequest.SystemPrompt and checks the outputs itself.
 	OutputsSchema map[string]any
 }
 

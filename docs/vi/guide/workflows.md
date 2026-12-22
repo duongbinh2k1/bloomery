@@ -77,9 +77,11 @@ Biểu thức được kiểm kiểu ngay khi apply workflow.
 
 ## Output và artifact của agent
 
-Agent ghi kết quả có cấu trúc vào `.bloomery/outputs.json` trong workspace;
-`outputsSchema` (JSON Schema) dùng để kiểm chúng. Các file trong `produces`
-được tải lên làm artifact và ghi vào attestation đã ký của task. Pack có
+Agent ghi kết quả có cấu trúc vào `.bloomery/outputs.json` trong workspace,
+script cũng có thể làm vậy. `outputsSchema` (JSON Schema) được đưa cho agent
+và dùng để kiểm kết quả: outputs không khớp, hoặc không có trong khi schema
+bắt buộc một trường, thì task thất bại với `outputs_invalid`. Các file trong
+`produces` được tải lên làm artifact và ghi vào attestation đã ký của task. Pack có
 thể gán cho mỗi loại artifact một đường dẫn và một hợp đồng (heading bắt
 buộc, JSON Schema) để runner kiểm.
 

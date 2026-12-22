@@ -114,3 +114,12 @@ behind LiteLLM showed what each CLI offers:
 - The two plugins are about 600 lines of code and 350 of tests each;
   shared code (skills, MCP formats, tool names, JSONL) moved into
   `harnesskit`, which `cli` and `claude-code` use too.
+
+## Update (2026-12-22): the runner shows and enforces the schema
+
+The runner checks the outputs of every agent and script task against
+`outputsSchema` and fails the task with `outputs_invalid`; until now
+nothing did, whatever the harness. An agent must know the schema it is
+held to, so the runner adds it to the system prompt for every harness and
+`opencode` no longer adds its own copy. Decision 3 is otherwise unchanged.
+A mismatch does not get a fix round: those belong to `verify` (ADR 0013).

@@ -66,6 +66,27 @@ func TestValidateWorkflowRejects(t *testing.T) {
 			want:   `spec.start: node "nope" does not exist`,
 		},
 		{
+			name: "outputsSchema does not compile",
+			mutate: func(s *api.WorkflowSpec) {
+				setNode(s, "design", func(n *api.Node) { n.OutputsSchema = map[string]any{"type": "strin"} })
+			},
+			want: "spec.nodes.design.outputsSchema: ",
+		},
+		{
+			name: "form refers outside itself",
+			mutate: func(s *api.WorkflowSpec) {
+				setNode(s, "review-design", func(n *api.Node) { n.Form = map[string]any{"$ref": "file:///etc/passwd"} })
+			},
+			want: "spec.nodes.review-design.form: ",
+		},
+		{
+			name: "input items do not compile",
+			mutate: func(s *api.WorkflowSpec) {
+				s.Inputs["list"] = api.InputSpec{Type: "array", Items: map[string]any{"type": 7}}
+			},
+			want: "spec.inputs.list.items: ",
+		},
+		{
 			name:   "dangling next",
 			mutate: func(s *api.WorkflowSpec) { setNode(s, "design", func(n *api.Node) { n.Next = "review" }) },
 			want:   `spec.nodes.design.next: node "review" does not exist`,

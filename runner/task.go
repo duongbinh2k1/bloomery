@@ -87,8 +87,8 @@ type jobSpec struct {
 	// ItemIndex is set on a foreach child's task.
 	ItemIndex *int       `json:"itemIndex"`
 	DataPlan  *data.Plan `json:"dataPlan"`
-	// OutputsSchema is the node's outputsSchema, passed to the harness
-	// (DESIGN §15.3).
+	// OutputsSchema is the node's outputsSchema: shown to the agent, passed
+	// to the harness and enforced on the outputs (DESIGN §15.3).
 	OutputsSchema map[string]any `json:"outputsSchema"`
 	// Trace parents the runner's spans to the server's task span.
 	Trace struct {
@@ -467,8 +467,12 @@ func (x *execution) work(ctx context.Context, sb sandbox.Sandbox) (outcome, erro
 		if err != nil {
 			return out, err
 		}
+		schemaNote, err := outputsNote(x.spec.OutputsSchema)
+		if err != nil {
+			return out, err
+		}
 		a := x.spec.Agent
-		res, err := x.agentLoop(ctx, sb, h, x.spec.Verify, harness.RunRequest{Prompt: a.Prompt, SystemPrompt: a.systemPrompt(note, x.spec.Lessons.note()),
+		res, err := x.agentLoop(ctx, sb, h, x.spec.Verify, harness.RunRequest{Prompt: a.Prompt, SystemPrompt: a.systemPrompt(schemaNote, note, x.spec.Lessons.note()),
 			TaskID: x.spec.TaskID, NodeKey: x.spec.workKey(), Env: x.dataEnv, Stdout: stdout, Stderr: stderr})
 		out.usage = res.Usage
 		if err != nil {
@@ -499,7 +503,7 @@ func (x *execution) work(ctx context.Context, sb sandbox.Sandbox) (outcome, erro
 		}
 		out.outputs = outputs
 	}
-	return out, nil
+	return out, checkOutputs(x.spec.OutputsSchema, out.outputs)
 }
 
 // prepareAgent installs the JobSpec's agent in sb: its harness, skills,
@@ -533,21 +537,6 @@ func (x *execution) prepareAgent(ctx context.Context, sb sandbox.Sandbox) (harne
 		return nil, "", fail("harness_failed", "prepare: %v", err)
 	}
 	return h, note, nil
-}
-
-func readOutputs(ctx context.Context, sb sandbox.Sandbox) (map[string]any, error) {
-	files, err := sb.GetFiles(ctx, []string{outputsPath})
-	if errors.Is(err, fs.ErrNotExist) {
-		return map[string]any{}, nil
-	}
-	if err != nil {
-		return nil, fail("outputs_invalid", "read %s: %v", outputsPath, err)
-	}
-	var out map[string]any
-	if err := json.Unmarshal(files[0].Data, &out); err != nil {
-		return nil, fail("outputs_invalid", "%s is not a JSON object: %v", outputsPath, err)
-	}
-	return out, nil
 }
 
 // upload sends the files the node declares in `produces` (DESIGN §15).
@@ -656,7 +645,7 @@ func (x *execution) result(out outcome, err error) *bloomeryv1.TaskResult {
 		if s, serr := structpb.NewStruct(jsonSafe(out.outputs)); serr == nil {
 			res.Outputs = s
 		} else {
-			res.Succeeded, res.ErrorCode, res.ErrorMessage = false, "outputs_invalid", serr.Error()
+			res.Succeeded, res.ErrorCode, res.ErrorMessage = false, errOutputsInvalid, serr.Error()
 		}
 	}
 	return res
