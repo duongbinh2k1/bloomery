@@ -580,7 +580,7 @@ for field in effective.mandatory:
 - Run start refuses the run on any violation, node layers and foreach templates included, because its layers are then frozen: a node blocked on policy could never be unblocked, so there is no `blocked(policy)` state (ADR 0080). Should the engine still meet a violation, it fails the node.
 - A mandatory field without any default takes the mandatory value. `clamp` tightens a default to the mandatory constraint (minimum for `ceiling`, intersection for `subset`, and so on) and sets the `clamped` flag.
 - The result `EffectivePolicy{Values, Mandatory, Explain, Violations}` is computed at **run creation** (layers down to Workflow only) and at **task creation** (adding the Node layer). It is stored in the snapshot and the JobSpec.
-- `bloomery policy explain --project X --workflow Y --node Z` prints each field with its value and source layer.
+- `bloomery policy explain --project X --workflow Y --node Z` prints each field with its value and source layer. For a `foreach` that is the node's own policy, not the one in its `template`, which applies to the items alone.
 - Complex policy conditions (e.g. "only allow Bash when the project has label X") are written in CEL under `spec.rules[]` and evaluated at admission or task creation.
 
 ### 10.4 Policy fields in v0.1

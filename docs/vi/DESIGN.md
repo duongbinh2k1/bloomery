@@ -580,7 +580,7 @@ for field in effective.mandatory:
 - Lúc bắt đầu, run bị từ chối nếu có bất kỳ vi phạm nào, kể cả ở tầng node và template của foreach, vì từ đó các tầng của run bị đóng băng: node bị chặn vì policy sẽ không bao giờ gỡ được, nên không có trạng thái `blocked(policy)` (ADR 0080). Nếu engine vẫn gặp vi phạm thì node thất bại.
 - Trường mandatory không có default nào thì lấy giá trị mandatory. `clamp` siết default về ràng buộc mandatory (lấy min với `ceiling`, giao với `subset`, v.v.) và bật cờ `clamped`.
 - Kết quả `EffectivePolicy{Values, Mandatory, Explain, Violations}` được tính lúc **tạo run** (chỉ cho các tầng đến Workflow) và lúc **tạo task** (thêm tầng Node). Kết quả được lưu vào snapshot và JobSpec.
-- `bloomery policy explain --project X --workflow Y --node Z` in ra từng trường kèm giá trị và tầng nguồn.
+- `bloomery policy explain --project X --workflow Y --node Z` in ra từng trường kèm giá trị và tầng nguồn. Với `foreach`, đó là policy của chính node, không phải policy trong `template`, vốn chỉ áp dụng cho từng item.
 - Điều kiện chính sách phức tạp (ví dụ "chỉ cho Bash khi project có nhãn X") viết bằng CEL trong `spec.rules[]` và đánh giá lúc admission hoặc lúc tạo task.
 
 ### 10.4 Trường chính sách v0.1

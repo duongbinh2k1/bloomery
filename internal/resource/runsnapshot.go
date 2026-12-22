@@ -347,9 +347,7 @@ func (s *Service) RunInputs(ctx context.Context, q *db.Queries, project, workflo
 	if err != nil {
 		return in, err
 	}
-	if in.Layers, err = workflowLayers(base, workflow, in.Workflow, src, ""); err != nil {
-		return in, err
-	}
+	in.Layers = workflowLayers(base, workflow, in.Workflow, src)
 	if in.Effective, err = s.mergeUnviolated(ref, in.Layers); err != nil {
 		return in, err
 	}

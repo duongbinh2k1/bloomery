@@ -382,9 +382,13 @@ func (s *Service) ExplainPolicy(ctx context.Context, project, workflow, node, so
 		if wf == nil {
 			return policy.Effective{}, fmt.Errorf("workflow %s in project %s: %w", workflow, project, ErrNotFound)
 		}
-		layers, err = workflowLayers(layers, workflow, wf.Spec, src, node)
-		if err != nil {
-			return policy.Effective{}, fmt.Errorf("%w: %w", ErrNotFound, err)
+		layers = workflowLayers(layers, workflow, wf.Spec, src)
+		if node != "" {
+			n, ok := wf.Spec.Nodes[node]
+			if !ok {
+				return policy.Effective{}, fmt.Errorf("node %s in workflow %s: %w", node, workflow, ErrNotFound)
+			}
+			layers = append(layers, ownPolicyLayers(node, n)...)
 		}
 	}
 	return s.policy.Merge(layers)

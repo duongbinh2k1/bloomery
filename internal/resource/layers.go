@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -257,24 +258,21 @@ func (l *loader) projectLayers(ctx context.Context, name string) ([]policy.Layer
 }
 
 // workflowLayers extends projectLayers with the workflow, then the layers
-// for the run's source and, if node is not empty, that node's layer.
-func workflowLayers(base []policy.Layer, wfName string, spec api.WorkflowSpec, source []policy.Layer, node string) ([]policy.Layer, error) {
-	layers := append([]policy.Layer(nil), base...)
+// for the run's source.
+func workflowLayers(base []policy.Layer, wfName string, spec api.WorkflowSpec, source []policy.Layer) []policy.Layer {
+	layers := slices.Clone(base)
 	if spec.Policy != nil {
 		layers = append(layers, policy.Layer{Name: workflowLayer(wfName), Body: *spec.Policy})
 	}
-	layers = append(layers, source...)
-	if node == "" {
-		return layers, nil
+	return append(layers, source...)
+}
+
+// ownPolicyLayers returns the layer of a node's own policy, if it has one.
+func ownPolicyLayers(key string, n api.Node) []policy.Layer {
+	if n.Policy == nil {
+		return nil
 	}
-	n, ok := spec.Nodes[node]
-	if !ok {
-		return nil, fmt.Errorf("workflow %q has no node %q", wfName, node)
-	}
-	if n.Policy != nil {
-		layers = append(layers, policy.Layer{Name: nodeLayer(node), Body: *n.Policy})
-	}
-	return layers, nil
+	return []policy.Layer{{Name: nodeLayer(key), Body: *n.Policy}}
 }
 
 // nodePolicyLayers returns the layers the nodes of a workflow add when
@@ -284,11 +282,9 @@ func nodePolicyLayers(spec api.WorkflowSpec) []policy.Layer {
 	var layers []policy.Layer
 	for _, key := range sortedMapKeys(spec.Nodes) {
 		n := spec.Nodes[key]
-		if n.Policy != nil {
-			layers = append(layers, policy.Layer{Name: nodeLayer(key), Body: *n.Policy})
-		}
-		if n.Template != nil && n.Template.Policy != nil {
-			layers = append(layers, policy.Layer{Name: nodeLayer(key), Body: *n.Template.Policy})
+		layers = append(layers, ownPolicyLayers(key, n)...)
+		if n.Template != nil {
+			layers = append(layers, ownPolicyLayers(key, *n.Template)...)
 		}
 	}
 	return layers

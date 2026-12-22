@@ -343,10 +343,7 @@ func (a *admitter) packWorkflows(spec api.PackSpec) error {
 // workflowPolicy rejects a workflow whose own or node policy layers loosen
 // base, the chain above the workflow.
 func (a *admitter) workflowPolicy(base []policy.Layer, name string, spec api.WorkflowSpec) error {
-	chain, err := workflowLayers(base, name, spec, nil, "")
-	if err != nil {
-		return err
-	}
+	chain := workflowLayers(base, name, spec, nil)
 	if err := a.checkViolations(chain, workflowLayer(name)); err != nil {
 		return err
 	}
