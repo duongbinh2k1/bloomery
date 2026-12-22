@@ -276,3 +276,20 @@ func workflowLayers(base []policy.Layer, wfName string, spec api.WorkflowSpec, s
 	}
 	return layers, nil
 }
+
+// nodePolicyLayers returns the layers the nodes of a workflow add when
+// their tasks are created (DESIGN §10.3), by node key: a node's own and a
+// foreach template's, both named after the node. Each applies on its own.
+func nodePolicyLayers(spec api.WorkflowSpec) []policy.Layer {
+	var layers []policy.Layer
+	for _, key := range sortedMapKeys(spec.Nodes) {
+		n := spec.Nodes[key]
+		if n.Policy != nil {
+			layers = append(layers, policy.Layer{Name: nodeLayer(key), Body: *n.Policy})
+		}
+		if n.Template != nil && n.Template.Policy != nil {
+			layers = append(layers, policy.Layer{Name: nodeLayer(key), Body: *n.Template.Policy})
+		}
+	}
+	return layers
+}

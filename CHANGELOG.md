@@ -381,6 +381,12 @@ and may change between minor versions.
   both installed by `examples/real-run/Containerfile.cli`.
 
 ### Changed
+- Starting a run is refused when a node's `policy`, or a foreach
+  template's, violates the layers above it (ADR 0080), for example after a
+  higher policy was tightened; such a run used to start and fail at that
+  node. Admission now checks foreach templates too. The `blocked(policy)`
+  state DESIGN described is dropped: a run's policy is frozen, so nothing
+  could have unblocked it.
 - Run inputs are checked against their declared types (DESIGN §8.1): a run
   whose input has the wrong type is refused, and a subflow whose rendered
   `with` has one fails with `subflow_failed`; both were let through before.

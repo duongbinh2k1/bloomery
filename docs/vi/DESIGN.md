@@ -291,7 +291,7 @@ pending ─▶ ready ─▶ running ─┬─▶ succeeded
                              ├─▶ failed
                              ├─▶ waiting_approval ─▶ succeeded | rejected
                              ├─▶ waiting_signal   ─▶ succeeded | failed(timeout)
-                             └─▶ blocked(budget|policy) ─▶ ready (khi gỡ chặn)
+                             └─▶ blocked(budget) ─▶ ready (khi gỡ chặn)
 bất kỳ ─▶ canceled · skipped (nhánh không được chọn)
 ```
 
@@ -566,7 +566,7 @@ explain   = {}
 for layer in layers (trên → dưới):
     for field in layer.mandatory:
         if effective.mandatory[field] tồn tại và layer giá trị lỏng hơn theo toán tử:
-            → vi phạm (bị chặn từ lúc admission; lúc runtime gặp thì node blocked(policy))
+            → vi phạm (bị từ chối lúc admission và lúc bắt đầu run)
         effective.mandatory[field] = op.combine(cũ, mới); explain[field] = layer
 for layer in layers (trên → dưới):
     for field in layer.defaults:
@@ -577,6 +577,7 @@ for field in effective.mandatory:
 ```
 
 - Admission chỉ từ chối những vi phạm do các tầng mà resource đang apply mang vào: tầng của chính Policy đó; các tầng pack và tầng project của một Project; tầng workflow và các tầng node của một Workflow; tầng của chính một Pack. Vi phạm đã có sẵn ở tầng dưới (ví dụ sau khi một tầng trên bị siết lại) không chặn các lần apply không liên quan; `policy explain` sẽ báo chúng. Xem ADR 0004.
+- Lúc bắt đầu, run bị từ chối nếu có bất kỳ vi phạm nào, kể cả ở tầng node và template của foreach, vì từ đó các tầng của run bị đóng băng: node bị chặn vì policy sẽ không bao giờ gỡ được, nên không có trạng thái `blocked(policy)` (ADR 0080). Nếu engine vẫn gặp vi phạm thì node thất bại.
 - Trường mandatory không có default nào thì lấy giá trị mandatory. `clamp` siết default về ràng buộc mandatory (lấy min với `ceiling`, giao với `subset`, v.v.) và bật cờ `clamped`.
 - Kết quả `EffectivePolicy{Values, Mandatory, Explain, Violations}` được tính lúc **tạo run** (chỉ cho các tầng đến Workflow) và lúc **tạo task** (thêm tầng Node). Kết quả được lưu vào snapshot và JobSpec.
 - `bloomery policy explain --project X --workflow Y --node Z` in ra từng trường kèm giá trị và tầng nguồn.

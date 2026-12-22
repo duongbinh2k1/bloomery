@@ -616,7 +616,9 @@ func requiredIsolation(spec map[string]any) int {
 }
 
 // nodePolicy is the effective policy with the Node layer added (DESIGN
-// §10.3).
+// §10.3). A violation fails the node: the layers are frozen, so waiting
+// would not lift it. Run start refuses such a run, so one here means the
+// server's policy rules changed since (ADR 0080).
 func (b *builder) nodePolicy(n Node, spec api.Node) (policy.Effective, *Error) {
 	layers := append([]policy.Layer(nil), b.snap.PolicyLayers...)
 	if spec.Policy != nil {
@@ -626,7 +628,7 @@ func (b *builder) nodePolicy(n Node, spec api.Node) (policy.Effective, *Error) {
 	if err != nil {
 		return eff, policyErr("policy: %v", err)
 	}
-	if len(eff.Violations) > 0 { // DESIGN §10.3: hit at runtime → blocked(policy); v0.1 fails the node
+	if len(eff.Violations) > 0 {
 		return eff, policyErr("policy violation: %s", eff.Violations[0].String())
 	}
 	return eff, nil

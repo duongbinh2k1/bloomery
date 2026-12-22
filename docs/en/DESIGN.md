@@ -291,7 +291,7 @@ pending ─▶ ready ─▶ running ─┬─▶ succeeded
                              ├─▶ failed
                              ├─▶ waiting_approval ─▶ succeeded | rejected
                              ├─▶ waiting_signal   ─▶ succeeded | failed(timeout)
-                             └─▶ blocked(budget|policy) ─▶ ready (when unblocked)
+                             └─▶ blocked(budget) ─▶ ready (when unblocked)
 any ─▶ canceled · skipped (branch not taken)
 ```
 
@@ -566,7 +566,7 @@ explain   = {}
 for layer in layers (top → bottom):
     for field in layer.mandatory:
         if effective.mandatory[field] exists and layer's value is looser per the operator:
-            → violation (blocked at admission; if hit at runtime, node becomes blocked(policy))
+            → violation (refused at admission and at run start)
         effective.mandatory[field] = op.combine(old, new); explain[field] = layer
 for layer in layers (top → bottom):
     for field in layer.defaults:
@@ -577,6 +577,7 @@ for field in effective.mandatory:
 ```
 
 - Admission rejects only the violations raised by the layers the applied resource brings: the Policy's own layer; a Project's pack layers and its project layer; a Workflow's workflow and node layers; a Pack's own layer. Violations that already existed lower down (for example after a higher layer was tightened) do not block unrelated applies; `policy explain` reports them. See ADR 0004.
+- Run start refuses the run on any violation, node layers and foreach templates included, because its layers are then frozen: a node blocked on policy could never be unblocked, so there is no `blocked(policy)` state (ADR 0080). Should the engine still meet a violation, it fails the node.
 - A mandatory field without any default takes the mandatory value. `clamp` tightens a default to the mandatory constraint (minimum for `ceiling`, intersection for `subset`, and so on) and sets the `clamped` flag.
 - The result `EffectivePolicy{Values, Mandatory, Explain, Violations}` is computed at **run creation** (layers down to Workflow only) and at **task creation** (adding the Node layer). It is stored in the snapshot and the JobSpec.
 - `bloomery policy explain --project X --workflow Y --node Z` prints each field with its value and source layer.

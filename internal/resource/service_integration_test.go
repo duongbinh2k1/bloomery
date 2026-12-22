@@ -329,6 +329,14 @@ spec:
   start: a
   nodes:
     a: {type: action, action: notify.slack, policy: {mandatory: {evidence: {required: false}}}}`, ReasonPolicyViolation, "node/a sets false"},
+		{"foreach template policy loosens the org", `
+apiVersion: bloomery.dev/v1alpha1
+kind: Workflow
+metadata: {name: wf, scope: project/core-gl}
+spec:
+  start: a
+  nodes:
+    a: {type: foreach, items: "[1]", template: {type: script, run: "true", policy: {mandatory: {evidence: {required: false}}}}}`, ReasonPolicyViolation, "node/a sets false"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

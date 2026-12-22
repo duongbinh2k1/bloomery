@@ -24,7 +24,7 @@ the run branch is created.
   the profile has none); `maxTurns` is the profile value capped by the
   ceiling; `minIsolation` is the higher of the template's and the policy's.
   A request the policy forbids fails the node (as other runtime policy
-  violations do in v0.1; `blocked(policy)` is in the backlog).
+  violations do; there is no `blocked(policy)`, ADR 0080).
 - **Run branch:** `bloomery/run-<first 12 hex digits of the run id>` (§18.1).
   `baseCommit` is the head of `defaultBranch` read through the server's SCM
   provider when the run starts. It is only required when the workflow has

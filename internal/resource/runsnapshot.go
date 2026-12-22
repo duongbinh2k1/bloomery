@@ -350,11 +350,15 @@ func (s *Service) RunInputs(ctx context.Context, q *db.Queries, project, workflo
 	if in.Layers, err = workflowLayers(base, workflow, in.Workflow, src, ""); err != nil {
 		return in, err
 	}
-	if in.Effective, err = s.policy.Merge(in.Layers); err != nil {
-		return in, fmt.Errorf("merge policy: %w", err)
+	if in.Effective, err = s.mergeUnviolated(ref, in.Layers); err != nil {
+		return in, err
 	}
-	if len(in.Effective.Violations) > 0 {
-		return in, &AdmissionError{Ref: ref, Reason: ReasonPolicyViolation, Violations: in.Effective.Violations}
+	// The layers are frozen with the run, so a node that violates them could
+	// never run later either (ADR 0080).
+	for _, layer := range nodePolicyLayers(in.Workflow) {
+		if _, err := s.mergeUnviolated(ref, append(slices.Clip(in.Layers), layer)); err != nil {
+			return in, err
+		}
 	}
 	if err := l.referenced(ctx, project, ref, in.Workflow, &in); err != nil {
 		return in, err
@@ -370,6 +374,18 @@ func (s *Service) RunInputs(ctx context.Context, q *db.Queries, project, workflo
 		return in, err
 	}
 	return in, nil
+}
+
+// mergeUnviolated merges layers, refusing ref when one loosens another.
+func (s *Service) mergeUnviolated(ref string, layers []policy.Layer) (policy.Effective, error) {
+	eff, err := s.policy.Merge(layers)
+	if err != nil {
+		return eff, fmt.Errorf("merge policy: %w", err)
+	}
+	if len(eff.Violations) > 0 {
+		return eff, &AdmissionError{Ref: ref, Reason: ReasonPolicyViolation, Violations: eff.Violations}
+	}
+	return eff, nil
 }
 
 // fromPacks collects into in the artifact types of the project's packs,

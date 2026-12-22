@@ -341,15 +341,8 @@ func (a *admitter) workflowPolicy(base []policy.Layer, name string, spec api.Wor
 	if err := a.checkViolations(chain, workflowLayer(name)); err != nil {
 		return err
 	}
-	for _, key := range sortedMapKeys(spec.Nodes) {
-		if spec.Nodes[key].Policy == nil {
-			continue
-		}
-		nodeChain, err := workflowLayers(base, name, spec, nil, key)
-		if err != nil {
-			return err
-		}
-		if err := a.checkViolations(nodeChain, nodeLayer(key)); err != nil {
+	for _, layer := range nodePolicyLayers(spec) {
+		if err := a.checkViolations(append(slices.Clip(chain), layer), layer.Name); err != nil {
 			return err
 		}
 	}
