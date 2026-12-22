@@ -8,6 +8,7 @@ package scmgitlab
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
@@ -449,9 +450,16 @@ type pipelineHook struct {
 func (p *Provider) VerifyInboundWebhook(r *http.Request) (scm.InboundEvent, error) {
 	ev, err := p.verifyInbound(r)
 	if err == nil {
-		ev.DeliveryID = r.Header.Get("X-Gitlab-Event-UUID")
+		ev.DeliveryID = deliveryID(r.Header)
 	}
 	return ev, err
+}
+
+// deliveryID is the id GitLab keeps across retries of one delivery:
+// Idempotency-Key, or the event's UUID before GitLab 17.4. Webhooks that
+// trigger one another share the UUID, so it is only the fallback.
+func deliveryID(h http.Header) string {
+	return cmp.Or(h.Get("Idempotency-Key"), h.Get("X-Gitlab-Event-UUID"))
 }
 
 func (p *Provider) verifyInbound(r *http.Request) (scm.InboundEvent, error) {

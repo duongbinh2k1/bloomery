@@ -131,7 +131,8 @@ type InboundEvent struct {
 	// metrics (DESIGN §22.2).
 	MergedMR string
 	// DeliveryID is the provider's id for this delivery, when it sends
-	// one (GitLab: X-Gitlab-Event-UUID). The server ignores a second
+	// one (GitLab: Idempotency-Key). It must stay the same across retries
+	// and differ between events. The server ignores a second
 	// delivery with the same id (replay protection, DESIGN §28).
 	DeliveryID string
 	// Issue is set for issue and comment events; Signal is then empty.

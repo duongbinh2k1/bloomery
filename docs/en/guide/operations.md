@@ -176,7 +176,8 @@ own and is never revoked, so prefer `projectToken`.
    **Secret token**, for **Pipeline events** and **Merge request events**,
    and for issue triggers the issue events (**Work item events**;
    **Issues events** in older versions) and **Comments**. Bloomery checks
-   `X-Gitlab-Token` and ignores a redelivered `X-Gitlab-Event-UUID`.
+   `X-Gitlab-Token` and ignores a delivery it has already handled (same
+   `Idempotency-Key`; before GitLab 17.4, same `X-Gitlab-Event-UUID`).
 3. Point the Bloomery project at the repository:
    `repo: {provider: gitlab, url: https://gitlab.example.com/acme/shop.git}`.
 

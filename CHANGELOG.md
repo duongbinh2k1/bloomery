@@ -402,6 +402,9 @@ and may change between minor versions.
   GitHub Actions is the CI (ADR 0035).
 
 ### Fixed
+- GitLab webhooks are deduplicated by `Idempotency-Key` (GitLab 17.4+)
+  instead of `X-Gitlab-Event-UUID`, which webhooks that trigger one
+  another share, so a distinct event could be dropped (ADR 0056).
 - `outputsSchema` is enforced (DESIGN §15.3): the runner checks the outputs
   of agent and script tasks against it and fails a mismatch with
   `outputs_invalid`, where it only checked for a JSON object. The schema is

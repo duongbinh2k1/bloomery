@@ -24,7 +24,6 @@ or to an issue.
 | Built template images are never pruned | ADR 0017, M4 | `localhost/bloomery-template:*` accumulates per distinct setup. |
 | Pin the checkpoint key outside the database | DESIGN §20, M5 | `audit verify` trusts `server_keys`; push checkpoints to WORM storage through an EventSink (M6) and verify against a pinned key. |
 | Task attestations for server-run actions | ADR 0006, M5 | open-mr has none; its merge request is a run-attestation subject. |
-| GitLab webhook delivery id | DESIGN §21, ADR 0056 | Inbound webhooks are handled once per delivery id, but `scm-gitlab` takes `X-Gitlab-Event-UUID`, which GitLab documents as shared by recursive webhooks (one triggered by another), so such an event can be dropped as a duplicate. Use `webhook-id` / `Idempotency-Key` (GitLab 17.4+), which stays the same across retries, and fall back to the event UUID. |
 | GenAI span attributes and OTel metrics | DESIGN §22.1, M6 | Traces are done; model/token attributes on harness spans and the metrics list (task counts, lease wait, error rates) are not. Per-approver figures stay out of it: an OTLP backend does not apply Bloomery's authorization (ADR 0059). |
 | Run-level budget raise from the CLI inbox list | DESIGN §16.2, M6 | `raise-budget` without `--node` raises the run ceiling, but the inbox only lists nodes blocked on budget, not runs. |
 | Delete foreach child branches after integration | ADR 0020, M7 | Child branches stay in the repository after a successful integrate. |

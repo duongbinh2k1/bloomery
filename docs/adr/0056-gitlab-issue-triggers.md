@@ -92,3 +92,12 @@ that adds `bloomery` and `ui` at once could not tell the core about both.
   and **Merge request events**.
 - Each labeled issue or issue comment whose author is not the sender
   costs one `GET /users/:id`.
+
+## Update (2026-12-22): the delivery id is `Idempotency-Key`
+
+GitLab documents `X-Gitlab-Event-UUID` as shared by recursive webhooks
+(one webhook's effect triggering another), so a distinct event could be
+dropped as a duplicate. The delivery id is now `Idempotency-Key` (GitLab
+17.4 and later, the same across retries of one delivery), and the event
+UUID only when that header is missing. A project hook and a group hook that
+both point at Bloomery are two deliveries, so register only one of them.

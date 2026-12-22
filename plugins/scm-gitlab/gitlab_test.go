@@ -1,6 +1,7 @@
 package scmgitlab
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -172,7 +173,12 @@ func TestVerifyInboundWebhook(t *testing.T) {
 	r.Header.Set("X-Gitlab-Event-UUID", "6c3f…-uuid")
 	ev, err = p.VerifyInboundWebhook(r)
 	require.NoError(t, err)
-	require.Equal(t, "6c3f…-uuid", ev.DeliveryID, "the server deduplicates on it")
+	require.Equal(t, "6c3f…-uuid", ev.DeliveryID, "before GitLab 17.4")
+	r.Body = io.NopCloser(strings.NewReader(body("run/x", "success", false)))
+	r.Header.Set("Idempotency-Key", "delivery-1")
+	ev, err = p.VerifyInboundWebhook(r)
+	require.NoError(t, err)
+	require.Equal(t, "delivery-1", ev.DeliveryID, "recursive webhooks share the event UUID, not the key")
 	ev, err = hook("s3cret", "Merge Request Hook", `{"object_attributes":{"iid":7,"source_branch":"run/x","action":"merge","merge_commit_sha":"m1"}}`)
 	require.NoError(t, err)
 	require.Equal(t, scm.InboundEvent{Signal: scm.SignalMRMerged, Branch: "run/x", MergedMR: "7",

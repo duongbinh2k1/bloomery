@@ -124,7 +124,7 @@ the pushed commit, which a `wait` node can require.
 | Mitigation | Evidence |
 |---|---|
 | Per-provider verification (constant-time token compare) | `plugins/scm-gitlab`: `TestVerifyInboundWebhook`; `TestInboundHookSignalsRuns` *(int)* (bad token → 401) |
-| Replay protection on inbound hooks | `TestInboundHookSignalsRuns` *(int)*: a repeated `X-Gitlab-Event-UUID` is answered `{"duplicate":true}` (added in M9) |
+| Replay protection on inbound hooks | `TestInboundHookSignalsRuns` *(int)*: a repeated delivery id is answered `{"duplicate":true}` (added in M9) |
 | Signals only reach live runs on the event's branch | `TestInboundHookSignalsRuns` *(int)* (other branch, other sha) |
 | Outbound: HMAC with timestamp | `plugins/events-webhook`: `TestSignAndVerify` |
 

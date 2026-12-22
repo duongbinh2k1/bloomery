@@ -172,7 +172,8 @@ server và không bao giờ bị thu hồi, nên hãy ưu tiên `projectToken`.
    **Secret token**, cho **Pipeline events** và **Merge request events**,
    và để chạy run từ issue thì thêm sự kiện issue (**Work item events**;
    **Issues events** ở bản cũ) và **Comments**. Bloomery kiểm
-   `X-Gitlab-Token` và bỏ qua lần gửi lại có cùng `X-Gitlab-Event-UUID`.
+   `X-Gitlab-Token` và bỏ qua lần giao đã xử lý (cùng `Idempotency-Key`;
+   trước GitLab 17.4 là cùng `X-Gitlab-Event-UUID`).
 3. Trỏ project Bloomery tới repository:
    `repo: {provider: gitlab, url: https://gitlab.example.com/acme/shop.git}`.
 
