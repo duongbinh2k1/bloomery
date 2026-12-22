@@ -175,8 +175,13 @@ func (r *Runner) pruneCacheLoop(ctx context.Context) {
 // pruneCache removes the mirrors and built templates last used before
 // cutoff that no task is using, in this process or another.
 func (r *Runner) pruneCache(ctx context.Context, cutoff time.Time) {
-	if err := os.RemoveAll(filepath.Join(r.cfg.CacheDir, trashDir)); err != nil {
-		r.log.WarnContext(ctx, "prune cache", "error", err)
+	// The trash itself stays: another runner may be moving a mirror into it.
+	left, err := filepath.Glob(filepath.Join(r.cfg.CacheDir, trashDir, "*"))
+	for _, dir := range left {
+		err = errors.Join(err, os.RemoveAll(dir))
+	}
+	if err != nil {
+		r.log.WarnContext(ctx, "prune cache", "dir", trashDir, "error", err)
 	}
 	r.pruneDir(ctx, reposDir, cutoff, r.removeMirror)
 	if tb, ok := r.sandbox.(sandbox.TemplateBuilder); ok {
@@ -218,6 +223,9 @@ func pruneEntry(ctx context.Context, entry string, cutoff time.Time, remove func
 		return false, err
 	}
 	defer unlock()
+	if _, err := os.Lstat(entry); errors.Is(err, os.ErrNotExist) {
+		return false, nil // another runner sharing the cache removed it
+	}
 	info, err := os.Stat(entry + useLock)
 	if err != nil {
 		return false, err

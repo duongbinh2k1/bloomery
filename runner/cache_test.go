@@ -145,3 +145,15 @@ func TestCacheRetentionConfig(t *testing.T) {
 	_, err := c.withDefaults()
 	require.ErrorContains(t, err, "cacheRetention 1h0m0s must be at least 24h0m0s")
 }
+
+// Two runners share a cacheDir: the second finds the entry it listed gone.
+func TestPruneEntryRemovedByAnotherRunner(t *testing.T) {
+	entry := filepath.Join(t.TempDir(), "x.git")
+	require.NoError(t, os.WriteFile(entry+useLock, nil, 0o600))
+	used(t, entry, time.Now().Add(-2*DefaultCacheRetention))
+	removed, err := pruneEntry(t.Context(), entry, time.Now().Add(-DefaultCacheRetention), func(context.Context, string) error {
+		return errors.New("nothing to remove")
+	})
+	require.NoError(t, err)
+	require.False(t, removed)
+}
