@@ -332,8 +332,8 @@ spec:
 - Các workflow được gọi bị đóng băng lúc run bắt đầu, nên sửa chúng sau
   đó không ảnh hưởng run. Run bị từ chối nếu thiếu workflow được gọi,
   `with` không khớp input của nó, các workflow gọi nhau thành vòng, hoặc
-  lồng sâu quá ba tầng. Giá trị sai kiểu chỉ biết được sau khi render
-  `with`, nên khi đó node thất bại với `subflow_failed`.
+  lồng sâu quá ba tầng. Template render ra sai kiểu thì node thất bại
+  với `subflow_failed`.
 - Run con chạy dưới danh nghĩa người mà node chạy cho, bắt đầu từ commit
   mới nhất của cha, và chỉ được chi tối đa phần ngân sách cha còn lại.
   Run con của một run bắt đầu từ issue coi mọi input là không tin cậy.

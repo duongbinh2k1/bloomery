@@ -24,3 +24,19 @@ func TestCheckInputsReportsEveryProblem(t *testing.T) {
 		{Path: "inputs.title", Message: "/: got number, want string"},
 	}, ae.Problems)
 }
+
+// A literal of the wrong type is known before the run starts; a template
+// only once it renders.
+func TestCheckWithLiterals(t *testing.T) {
+	called := api.WorkflowSpec{Inputs: map[string]api.InputSpec{"count": {Type: "integer"}, "version": {Type: "string"},
+		"ids": {Type: "array", Items: map[string]any{"type": "integer"}}}}
+	require.NoError(t, checkWith("wf", "call", called, map[string]any{"count": "3", "version": "1.4", "ids": []any{1.0}}))
+	require.NoError(t, checkWith("wf", "call", called, map[string]any{"count": "${{ inputs.n }}", "ids": []any{"${{ inputs.n }}"}}))
+
+	var ae *resource.AdmissionError
+	require.ErrorAs(t, checkWith("wf", "call", called, map[string]any{"count": "abc", "version": 1.4}), &ae)
+	require.Equal(t, []resource.Problem{
+		{Path: "spec.nodes.call.with.count", Message: "/: got string, want integer"},
+		{Path: "spec.nodes.call.with.version", Message: "/: got number, want string"},
+	}, ae.Problems)
+}

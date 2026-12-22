@@ -81,14 +81,11 @@ func (b *builder) subflowInputs(n Node, spec api.Node, declared map[string]api.I
 		if e != nil {
 			return nil, e
 		}
-		in := declared[name]
-		if text, ok := v.(string); ok {
-			v = in.Parse(text)
-		}
-		if err := in.Check(v); err != nil {
+		in, err := declared[name].Resolve(v)
+		if err != nil {
 			return nil, &Error{Code: ErrCodeSubflowFailed, Message: fmt.Sprintf("input %q of workflow %q: %v", name, spec.Workflow, err)}
 		}
-		inputs[name] = v
+		inputs[name] = in
 	}
 	return inputs, nil
 }

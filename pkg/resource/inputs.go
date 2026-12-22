@@ -27,6 +27,16 @@ func (s InputSpec) Parse(text string) any {
 	return v
 }
 
+// Resolve turns a subflow's `with` value into the input's value and checks
+// it. Templates render to text, so a string is parsed; templates nested in
+// a list or map stay the text they render to.
+func (s InputSpec) Resolve(v any) (any, error) {
+	if text, ok := v.(string); ok {
+		v = s.Parse(text)
+	}
+	return v, s.Check(v)
+}
+
 // Check reports how v, a decoded JSON value, differs from the declared
 // type. A run's inputs and a subflow's rendered ones are both held to it.
 func (s InputSpec) Check(v any) error {

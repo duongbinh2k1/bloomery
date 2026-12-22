@@ -336,8 +336,8 @@ spec:
 - The called workflows are frozen when the run starts, so editing them
   later does not change it. The run is refused if one is missing, `with`
   does not match its inputs, workflows call each other in a loop, or
-  calls nest more than three deep. A value of the wrong type, known only
-  once `with` is rendered, fails the node with `subflow_failed`.
+  calls nest more than three deep. A template that renders to the wrong
+  type fails the node with `subflow_failed`.
 - The child runs as the person the node runs for, starts from the
   parent's latest commit, and can spend at most what the parent has left.
   A child of a run started from an issue treats all its inputs as

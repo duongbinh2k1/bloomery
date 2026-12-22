@@ -68,8 +68,8 @@ func (s *Service) freeze(ctx context.Context, q *db.Queries, project, workflow, 
 }
 
 // checkWith checks a subflow node passes what the called workflow takes:
-// its required inputs and no undeclared ones. The values are templates,
-// rendered when the node starts.
+// its required inputs, no undeclared ones, and literals of the declared
+// types. Templates are checked once rendered, when the node starts.
 func checkWith(ref, key string, called api.WorkflowSpec, with map[string]any) error {
 	var problems []resource.Problem
 	path := "spec.nodes." + key + ".with."
@@ -79,14 +79,36 @@ func checkWith(ref, key string, called api.WorkflowSpec, with map[string]any) er
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(with)) {
-		if _, ok := called.Inputs[name]; !ok {
+		in, ok := called.Inputs[name]
+		if !ok {
 			problems = append(problems, resource.Problem{Path: path + name, Message: "the called workflow does not declare this input"})
+			continue
+		}
+		if hasTemplate(with[name]) {
+			continue
+		}
+		if _, err := in.Resolve(with[name]); err != nil {
+			problems = append(problems, resource.Problem{Path: path + name, Message: err.Error()})
 		}
 	}
 	if len(problems) == 0 {
 		return nil
 	}
 	return &resource.AdmissionError{Ref: ref, Reason: resource.ReasonInvalid, Problems: problems}
+}
+
+// hasTemplate reports whether v holds a ${{ }} expression at any depth.
+func hasTemplate(v any) bool {
+	switch t := v.(type) {
+	case string:
+		return strings.Contains(t, "${{")
+	case []any:
+		return slices.ContainsFunc(t, hasTemplate)
+	case map[string]any:
+		return slices.ContainsFunc(slices.Collect(maps.Values(t)), hasTemplate)
+	default:
+		return false
+	}
 }
 
 // snapshotOf is what a run of the workflow freezes, without its base
