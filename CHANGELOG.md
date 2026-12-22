@@ -394,8 +394,9 @@ and may change between minor versions.
   state DESIGN described is dropped: a run's policy is frozen, so nothing
   could have unblocked it.
 - Run inputs are checked against their declared types (DESIGN §8.1): a run
-  whose input has the wrong type is refused, and a subflow whose rendered
-  `with` has one fails with `subflow_failed`; both were let through before.
+  whose input has the wrong type is refused, also when a subflow's `with`
+  holds a literal of the wrong type, and a subflow whose rendered `with` has
+  one fails with `subflow_failed`; all were let through before.
   `bloomery run start --input` now passes the value of a `string` input as
   it is, so `version=1.4` stays text.
 - `scm.IssueEvent.Label` is replaced by `AddedLabels` (ADR 0056): Go SCM
@@ -414,6 +415,9 @@ and may change between minor versions.
   GitHub Actions is the CI (ADR 0035).
 
 ### Fixed
+- A task that fails after its agent finished (refused outputs, a secret, a
+  protected path, a failed fresh check) reports the agent's usage; its cost
+  was lost when no metering gateway recorded it.
 - GitLab webhooks are deduplicated by `Idempotency-Key` (GitLab 17.4+)
   instead of `X-Gitlab-Event-UUID`, which webhooks that trigger one
   another share, so a distinct event could be dropped (ADR 0056).
@@ -421,9 +425,10 @@ and may change between minor versions.
   of agent and script tasks against it and fails a mismatch with
   `outputs_invalid`, where it only checked for a JSON object. The schema is
   shown to the agent in the system prompt with every harness, not only
-  OpenCode. Admission refuses an `outputsSchema`, a `form` or an input's
-  `items` that is not a valid JSON Schema, and no schema may `$ref` a file
-  or URL (`file://` was read before).
+  OpenCode. Admission refuses an `outputsSchema`, a `form`, an input's
+  `items` or a pack artifact type's `jsonSchema` that is not a valid JSON
+  Schema, and no schema may `$ref` a file or URL (`file://` was read
+  before).
 - A server whose clock was off from Postgres's broke the engine's one
   clock (ADR 0010): immediate wakeups and task leases were stamped with
   the server's clock while the engine claims wakeups and sweeps expired

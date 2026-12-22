@@ -822,7 +822,7 @@ type RunResult struct {
 
 ### 15.3 Structured output
 
-The agent is instructed (via a system prompt added by Bloomery) to write `.bloomery/outputs.json` when the workflow needs outputs, e.g. `openQuestions`. If the node declares `outputsSchema`, the runner adds the schema to that system prompt, for every harness, and also passes it as `harness.Config.OutputsSchema`: a harness whose CLI can hold the agent's final answer to a JSON Schema returns that answer as `RunResult.Outputs`, which the runner takes instead of the file. Whatever their source (agent file, harness answer, or a script's file), the runner validates the outputs before it commits anything; a mismatch, or a missing file when the schema requires a field, fails the task with `outputs_invalid`. Admission refuses an `outputsSchema`, a `form` or an input's `items` that does not compile. Schemas are compiled in one place, `pkg/schema`, which refuses a `$ref` outside the schema itself, so a schema cannot read files or URLs.
+The agent is instructed (via a system prompt added by Bloomery) to write `.bloomery/outputs.json` when the workflow needs outputs, e.g. `openQuestions`. If the node declares `outputsSchema`, the runner adds the schema to that system prompt, for every harness, and also passes it as `harness.Config.OutputsSchema`: a harness whose CLI can hold the agent's final answer to a JSON Schema returns that answer as `RunResult.Outputs`, which the runner takes instead of the file. Whatever their source (agent file, harness answer, or a script's file), the runner validates the outputs before it commits anything; a mismatch, or a missing file when the schema requires a field, fails the task with `outputs_invalid`. Admission refuses an `outputsSchema`, a `form`, an input's `items` or a pack artifact type's `jsonSchema` that does not compile. Schemas are compiled in one place, `pkg/schema`, which refuses a `$ref` outside the schema itself, so a schema cannot read files or URLs.
 
 ---
 
@@ -1235,6 +1235,7 @@ bloomery/
 │   ├── plugin/grpcadapter/    # interface <-> gRPC conversion
 │   ├── pluginhost/            # resolves plugin names: builtin or out-of-process
 │   ├── resource/              # public resource types (Go structs + schema)
+│   ├── schema/                # compiles and checks JSON Schemas; no external $ref
 │   ├── webhooksig/            # Bloomery-Signature for outbound and inbound webhooks (ADR 0057)
 │   └── evidence/              # DSSE, in-toto, verify (usable standalone)
 ├── internal/                  # PRIVATE

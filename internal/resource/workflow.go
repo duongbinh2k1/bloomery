@@ -509,15 +509,20 @@ func (v *wfValidator) checkRole(path, role string) {
 	}
 }
 
-// checkSchema refuses a JSON Schema that does not compile, which would
-// otherwise fail the run that first uses it.
 func (v *wfValidator) checkSchema(path string, s map[string]any) {
+	v.problems = append(v.problems, schemaProblems(path, s)...)
+}
+
+// schemaProblems refuses a JSON Schema that does not compile, which would
+// otherwise fail the run that first uses it.
+func schemaProblems(path string, s map[string]any) []Problem {
 	if s == nil {
-		return
+		return nil
 	}
-	if _, err := schema.CompileMap("workflow", s); err != nil {
-		v.addf(path, "%v", err)
+	if _, err := schema.CompileMap("spec", s); err != nil {
+		return []Problem{{Path: path, Message: err.Error()}}
 	}
+	return nil
 }
 
 func (v *wfValidator) checkPolicy(path string, body *api.PolicyBody) {

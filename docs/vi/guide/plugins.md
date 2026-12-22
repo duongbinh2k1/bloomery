@@ -30,7 +30,7 @@ Mọi khóa cấu hình xem ở DESIGN §27.
 
 Harness `codex` và `opencode` chạy OpenAI Codex CLI và OpenCode kèm những
 gì profile không làm được (ADR 0074): áp dụng `allowedTools` của node,
-dùng `outputsSchema` của node, và báo chi phí. Cả hai đã được kiểm với
+báo chi phí, và `codex` ép câu trả lời cuối theo `outputsSchema` của node. Cả hai đã được kiểm với
 các phiên bản trong `examples/real-run/Containerfile.cli` (Codex 0.177.4,
 OpenCode 1.19.6) qua LiteLLM.
 

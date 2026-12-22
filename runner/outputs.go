@@ -40,18 +40,34 @@ func readOutputs(ctx context.Context, sb sandbox.Sandbox) (map[string]any, error
 	if err := json.Unmarshal(files[0].Data, &out); err != nil {
 		return nil, fail(errOutputsInvalid, "%s is not a JSON object: %v", outputsPath, err)
 	}
+	if out == nil { // the file holds null
+		return nil, fail(errOutputsInvalid, "%s is not a JSON object", outputsPath)
+	}
 	return out, nil
 }
 
-// checkOutputs holds a task's outputs, from the file or the harness, to the
-// node's outputsSchema.
-func checkOutputs(outputsSchema, outputs map[string]any) error {
+// compileOutputs compiles the node's outputsSchema; nil when it declares
+// none. Called before the work, so a schema that cannot be used costs no
+// agent run.
+func compileOutputs(outputsSchema map[string]any) (*schema.Schema, error) {
 	if outputsSchema == nil {
-		return nil
+		return nil, nil
 	}
 	s, err := schema.CompileMap("outputs", outputsSchema)
 	if err != nil {
-		return fail("invalid_jobspec", "outputsSchema: %v", err)
+		return nil, fail("invalid_jobspec", "outputsSchema: %v", err)
+	}
+	return s, nil
+}
+
+// checkOutputs holds a task's outputs, whatever they came from, to the
+// node's outputsSchema.
+func checkOutputs(s *schema.Schema, outputs map[string]any) error {
+	if s == nil {
+		return nil
+	}
+	if outputs == nil {
+		outputs = map[string]any{}
 	}
 	if err := s.ValidateValue(outputs); err != nil {
 		return fail(errOutputsInvalid, "outputs do not match the node's outputsSchema: %v", err)

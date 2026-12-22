@@ -280,6 +280,15 @@ func (a *admitter) pack(ctx context.Context) error {
 	if _, err := semver.NewVersion(spec.Version); err != nil {
 		return reject(a.obj.Ref(), ReasonInvalid, "spec.version", "must be a semantic version: %v", err)
 	}
+	var problems []Problem
+	for i, at := range spec.ArtifactTypes {
+		if at.Schema != nil {
+			problems = append(problems, schemaProblems(fmt.Sprintf("spec.artifactTypes[%d].schema.jsonSchema", i), at.Schema.JSONSchema)...)
+		}
+	}
+	if len(problems) > 0 {
+		return &AdmissionError{Ref: a.obj.Ref(), Reason: ReasonInvalid, Problems: problems}
+	}
 	if err := a.packWorkflows(spec); err != nil {
 		return err
 	}

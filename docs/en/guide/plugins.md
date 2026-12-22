@@ -30,9 +30,10 @@ for every key.
 
 The `codex` and `opencode` harnesses run the OpenAI Codex CLI and
 OpenCode with what a profile cannot do (ADR 0074): they enforce the
-node's `allowedTools`, use its `outputsSchema`, and report a cost. Both
-were checked against the versions in `examples/real-run/Containerfile.cli`
-(Codex 0.177.4, OpenCode 1.19.6) behind LiteLLM.
+node's `allowedTools` and report a cost, and `codex` holds the final
+answer to the node's `outputsSchema`. Both were checked against the
+versions in `examples/real-run/Containerfile.cli` (Codex 0.177.4,
+OpenCode 1.19.6) behind LiteLLM.
 
 ```yaml
 harnesses: [claude-code, codex, opencode]

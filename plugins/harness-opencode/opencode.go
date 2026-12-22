@@ -7,8 +7,8 @@
 //
 //   - allowed tools mapped to OpenCode's `permission` setting, with
 //     command patterns for Bash (permission.go); everything else denied;
-//   - the system prompt and the node's outputsSchema as instructions
-//     (`instructions`), not glued to the prompt;
+//   - the system prompt as instructions (`instructions`), not glued to the
+//     prompt;
 //   - maxTurns as the agent's step limit;
 //   - limits and prices of gateway models (`models`), so OpenCode reports
 //     the cost itself.

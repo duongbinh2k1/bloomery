@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 
@@ -98,6 +99,20 @@ func TestWorkFailures(t *testing.T) {
 				Run string `json:"run"`
 			}{Run: `mkdir -p .bloomery && echo '{"n": "two"}' > .bloomery/outputs.json`}
 		}, "outputs_invalid"},
+		"outputs file holds null": {func(s *jobSpec) {
+			s.Kind = kindScript
+			s.OutputsSchema = map[string]any{"required": []any{"n"}}
+			s.Script = &struct {
+				Run string `json:"run"`
+			}{Run: "mkdir -p .bloomery && echo null > .bloomery/outputs.json"}
+		}, "outputs_invalid"},
+		"schema does not compile": {func(s *jobSpec) {
+			s.Kind = kindScript
+			s.OutputsSchema = map[string]any{"type": "str"}
+			s.Script = &struct {
+				Run string `json:"run"`
+			}{Run: "exit 3"} // never runs
+		}, "invalid_jobspec"},
 		"required outputs not written": {func(s *jobSpec) {
 			s.Kind = kindScript
 			s.OutputsSchema = map[string]any{"required": []any{"n"}}
@@ -213,6 +228,7 @@ type schemaHarness struct {
 	got     harness.Config
 	prompt  string
 	answers map[string]any
+	usage   harness.Usage
 }
 
 func (s *schemaHarness) Prepare(ctx context.Context, sb sandbox.Sandbox, cfg harness.Config) error {
@@ -222,7 +238,7 @@ func (s *schemaHarness) Prepare(ctx context.Context, sb sandbox.Sandbox, cfg har
 
 func (s *schemaHarness) Run(_ context.Context, _ sandbox.Sandbox, req harness.RunRequest) (harness.RunResult, error) {
 	s.prompt = req.SystemPrompt
-	return harness.RunResult{Outputs: s.answers}, nil
+	return harness.RunResult{Outputs: s.answers, Usage: s.usage}, nil
 }
 
 func TestOutputsSchemaReachesTheHarness(t *testing.T) {
@@ -244,4 +260,56 @@ func TestOutputsSchemaReachesTheHarness(t *testing.T) {
 	require.ErrorAs(t, err, &te)
 	require.Equal(t, errOutputsInvalid, te.code)
 	require.Contains(t, te.msg, "missing property 'summary'")
+}
+
+// A task that fails after its agent finished has spent the tokens all the
+// same, wherever it fails.
+func TestFailedTaskKeepsTheUsage(t *testing.T) {
+	for name, tt := range map[string]struct {
+		change func(*jobSpec)
+		want   string
+	}{
+		"outputs refused": {func(s *jobSpec) { s.OutputsSchema = map[string]any{"required": []any{"summary"}} }, "missing property 'summary'"},
+		"file missing":    {func(s *jobSpec) { s.Produces = []produced{{Path: "api.yaml"}} }, "api.yaml was not produced"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			x, _, _ := agentRunExec(t, nil, nil)
+			tt.change(&x.spec)
+			x.r.harnesses["mock"] = &schemaHarness{Harness: x.r.harnesses["mock"], usage: harness.Usage{CostUSD: 0.5}}
+			out, err := x.run(t.Context())
+			require.ErrorContains(t, err, tt.want)
+			require.InDelta(t, 0.5, x.result(out, err).GetUsage().GetCostUsd(), 1e-9)
+		})
+	}
+}
+
+// Outputs too large for the commit message are lost with the lease; the
+// commit is not reused as if the task had none.
+func TestReusedCommitChecksOutputs(t *testing.T) {
+	for name, tt := range map[string]struct {
+		summary string
+		reused  bool
+	}{
+		"in the commit message": {"short", true},
+		"too large for it":      {strings.Repeat("x", maxTrailerOutputs), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			x, _, _ := agentRunExec(t, nil, nil)
+			x.spec.OutputsSchema = map[string]any{"required": []any{"summary"}}
+			x.r.harnesses["mock"] = harnessmock.New(harnessmock.Config{Script: &harnessmock.Script{Nodes: map[string]harnessmock.Step{
+				"impl": {Files: []harnessmock.FileChange{{Path: "feature.txt", Content: "done\n"}}, Outputs: map[string]any{"summary": tt.summary}}}}})
+			_, err := x.run(t.Context())
+			require.NoError(t, err)
+
+			out, err := x.run(t.Context()) // the lease was lost before completing
+			if !tt.reused {
+				require.ErrorContains(t, err, errOutputsInvalid)
+				require.ErrorContains(t, err, "leaves out outputs over")
+				return
+			}
+			require.NoError(t, err)
+			require.True(t, out.reused)
+			require.Equal(t, map[string]any{"summary": tt.summary}, out.outputs)
+		})
+	}
 }

@@ -249,6 +249,13 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 		return outcome{}, fail("workspace_failed", "%v", err)
 	} else if ok {
 		x.system(ctx, "this task's commit %s is already on %s; reusing it", sha, ws.PushRef)
+		outputsSchema, err := compileOutputs(x.spec.OutputsSchema)
+		if err != nil {
+			return outcome{}, err
+		}
+		if err := checkOutputs(outputsSchema, outputs); err != nil {
+			return outcome{}, fail(errOutputsInvalid, "reusing commit %s, whose message leaves out outputs over %d bytes: %v", sha, maxTrailerOutputs, err)
+		}
 		changes, err := x.listChanges(ctx, ws, sha)
 		if err != nil {
 			return outcome{}, err
@@ -292,9 +299,20 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 	if derr := destroy(); derr != nil && err == nil {
 		err = fail("sandbox_failed", "stop the sandbox before checking the agent's work: %v", derr)
 	}
+	usage := out.usage
 	if err == nil {
-		err = x.mcpViolations()
+		out, err = x.deliver(ctx, ws, out)
+	} else {
+		out = outcome{artifacts: x.uploadReport(ctx)}
 	}
+	out.usage = usage // spent, whatever happened since
+	return out, err
+}
+
+// deliver checks the finished work, commits and pushes it, and uploads its
+// artifacts. A refusal keeps the verify report (DESIGN §17.1).
+func (x *execution) deliver(ctx context.Context, ws *workspace, out outcome) (outcome, error) {
+	err := x.mcpViolations()
 	if err == nil {
 		err = x.keepCheckedTree(ctx, ws)
 	}
@@ -305,7 +323,6 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 		out.protected, err = x.finalProtected(ctx)
 	}
 	if err != nil {
-		// Keep the verify report of a failed task (DESIGN §17.1).
 		return outcome{artifacts: x.uploadReport(ctx)}, err
 	}
 	sha, changed, err := ws.commit(ctx, commitInfo{TaskID: x.spec.TaskID, RunID: x.spec.RunID, NodeKey: x.spec.NodeKey, Outputs: out.outputs})
@@ -464,6 +481,10 @@ func (x *execution) setup(ctx context.Context, sb sandbox.Sandbox) error {
 // work runs setup and then the agent or the script inside the sandbox.
 func (x *execution) work(ctx context.Context, sb sandbox.Sandbox) (outcome, error) {
 	stdout, stderr := x.logs.stream("stdout"), x.logs.stream("stderr")
+	outputsSchema, err := compileOutputs(x.spec.OutputsSchema)
+	if err != nil {
+		return outcome{}, err
+	}
 	if err := x.setup(ctx, sb); err != nil {
 		return outcome{}, err
 	}
@@ -510,7 +531,7 @@ func (x *execution) work(ctx context.Context, sb sandbox.Sandbox) (outcome, erro
 		}
 		out.outputs = outputs
 	}
-	return out, checkOutputs(x.spec.OutputsSchema, out.outputs)
+	return out, checkOutputs(outputsSchema, out.outputs)
 }
 
 // prepareAgent installs the JobSpec's agent in sb: its harness, skills,

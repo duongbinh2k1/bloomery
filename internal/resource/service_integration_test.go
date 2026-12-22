@@ -329,6 +329,14 @@ spec:
   start: a
   nodes:
     a: {type: action, action: notify.slack, policy: {mandatory: {evidence: {required: false}}}}`, ReasonPolicyViolation, "node/a sets false"},
+		{"pack artifact schema refers outside itself", `
+apiVersion: bloomery.dev/v1alpha1
+kind: Pack
+metadata: {name: bad, scope: org}
+spec:
+  version: 1.0.0
+  roles: [Dev]
+  artifactTypes: [{name: api, path: api.yaml, schema: {jsonSchema: {$ref: "file:///etc/hosts"}}}]`, ReasonInvalid, "spec.artifactTypes[0].schema.jsonSchema"},
 		{"foreach template policy loosens the org", `
 apiVersion: bloomery.dev/v1alpha1
 kind: Workflow

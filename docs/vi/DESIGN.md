@@ -822,7 +822,7 @@ type RunResult struct {
 
 ### 15.3 Đầu ra có cấu trúc
 
-Agent được hướng dẫn (qua prompt hệ thống do Bloomery thêm) ghi `.bloomery/outputs.json` nếu workflow cần outputs, ví dụ `openQuestions`. Nếu node khai báo `outputsSchema`, runner thêm schema vào prompt hệ thống đó, với mọi harness, và cũng chuyển nó qua `harness.Config.OutputsSchema`: harness nào có CLI ép được câu trả lời cuối của agent theo một JSON Schema thì trả câu trả lời đó trong `RunResult.Outputs`, và runner dùng nó thay cho file. Dù outputs đến từ đâu (file của agent, câu trả lời của harness, hay file của script), runner đều validate trước khi commit; không khớp, hoặc thiếu file trong khi schema bắt buộc một trường, thì task thất bại với `outputs_invalid`. Admission từ chối `outputsSchema`, `form` hoặc `items` của input không biên dịch được. Schema được biên dịch ở một nơi duy nhất, `pkg/schema`, và nơi đó từ chối `$ref` trỏ ra ngoài schema, nên schema không thể đọc file hay URL.
+Agent được hướng dẫn (qua prompt hệ thống do Bloomery thêm) ghi `.bloomery/outputs.json` nếu workflow cần outputs, ví dụ `openQuestions`. Nếu node khai báo `outputsSchema`, runner thêm schema vào prompt hệ thống đó, với mọi harness, và cũng chuyển nó qua `harness.Config.OutputsSchema`: harness nào có CLI ép được câu trả lời cuối của agent theo một JSON Schema thì trả câu trả lời đó trong `RunResult.Outputs`, và runner dùng nó thay cho file. Dù outputs đến từ đâu (file của agent, câu trả lời của harness, hay file của script), runner đều validate trước khi commit; không khớp, hoặc thiếu file trong khi schema bắt buộc một trường, thì task thất bại với `outputs_invalid`. Admission từ chối `outputsSchema`, `form`, `items` của input hoặc `jsonSchema` của loại artifact trong pack nếu không biên dịch được. Schema được biên dịch ở một nơi duy nhất, `pkg/schema`, và nơi đó từ chối `$ref` trỏ ra ngoài schema, nên schema không thể đọc file hay URL.
 
 ---
 
@@ -1235,6 +1235,7 @@ bloomery/
 │   ├── plugin/grpcadapter/    # chuyển đổi interface <-> gRPC
 │   ├── pluginhost/            # phân giải tên plugin: builtin hoặc ngoài tiến trình
 │   ├── resource/              # kiểu resource công khai (Go struct + schema)
+│   ├── schema/                # biên dịch và kiểm JSON Schema; không cho $ref ra ngoài
 │   ├── webhooksig/            # Bloomery-Signature cho webhook ra và vào (ADR 0057)
 │   └── evidence/              # DSSE, in-toto, verify (dùng được độc lập)
 ├── internal/                  # PRIVATE
