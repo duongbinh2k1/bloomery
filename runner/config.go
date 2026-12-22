@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/duongbinh2k1/bloomery/internal/secrets"
 	"github.com/duongbinh2k1/bloomery/pkg/pluginhost"
@@ -51,6 +52,10 @@ type Config struct {
 	// repository's host). Unresolved special names are dropped.
 	EgressNames map[string]string `yaml:"egressNames"`
 	CacheDir    string            `yaml:"cacheDir"`
+	// CacheRetention is how long an unused mirror or built template is
+	// kept (ADR 0081): zero is DefaultCacheRetention, negative keeps them
+	// forever.
+	CacheRetention time.Duration `yaml:"cacheRetention"`
 	// WorkDir holds task workspaces (each mounted into its sandbox).
 	WorkDir string `yaml:"workDir"`
 	// GitAuthor is the commit identity (DESIGN §12.4: the service identity).
@@ -141,6 +146,12 @@ func (c Config) withDefaults() (Config, error) {
 	}
 	if c.GitAuthorEmail == "" {
 		c.GitAuthorEmail = DefaultAuthorEmail
+	}
+	if c.CacheRetention == 0 {
+		c.CacheRetention = DefaultCacheRetention
+	}
+	if c.CacheRetention > 0 && c.CacheRetention < MinCacheRetention {
+		return c, fmt.Errorf("runner config: cacheRetention %s must be at least %s, zero for the default or negative to keep forever", c.CacheRetention, MinCacheRetention)
 	}
 	for _, f := range []struct{ name, val string }{
 		{"credentialFile", c.CredentialFile}, {"keyFile", c.KeyFile}, {"cacheDir", c.CacheDir}, {"workDir", c.WorkDir},

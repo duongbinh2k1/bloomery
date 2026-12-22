@@ -8,6 +8,10 @@ and may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- Runner cache retention (ADR 0081): repository mirrors and built sandbox
+  template images no task used for `cacheRetention` (runner.yaml, default
+  30 days, negative keeps them) are removed at start and hourly. They used
+  to pile up forever.
 - Optional sandbox templates (ADR 0079): an `agent` or `script` node with
   `sandboxOptional: true` runs in the runner's default sandbox when the
   project sees no `SandboxTemplate` of that name, with a warning in the
@@ -381,6 +385,8 @@ and may change between minor versions.
   both installed by `examples/real-run/Containerfile.cli`.
 
 ### Changed
+- `sandbox.TemplateBuilder` gains `RemoveTemplate` (ADR 0081): Go sandbox
+  providers that build templates must implement it.
 - Starting a run is refused when a node's `policy`, or a foreach
   template's, violates the layers above it (ADR 0080), for example after a
   higher policy was tightened; such a run used to start and fail at that

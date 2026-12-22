@@ -690,6 +690,19 @@ a positive one must be at least `24h`. After the retention a delivery no
 longer shows in `bloomery events deliveries` and cannot be redelivered.
 The server logs what it deleted at info level.
 
+A runner cleans its own cache the same way (ADR 0081): repository mirrors
+under `cacheDir` and the images it built for sandbox templates are removed
+once no task has used them for `cacheRetention`, and made again on the next
+use. One in use is never removed.
+
+```yaml
+# runner.yaml
+cacheRetention: 720h      # default 30 days; negative keeps them, else at least 24h
+```
+
+Template images built by a runner from before this setting are not removed
+on their own; list them with `docker image ls localhost/bloomery-template`.
+
 ## Secret stores
 
 Settings name secrets rather than hold them: `tokenEnv: GITHUB_TOKEN`,

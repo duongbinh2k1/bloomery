@@ -101,6 +101,7 @@ func TestLateWriteAfterChecksStaysOutOfTheCommit(t *testing.T) {
 	out, err := x.run(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, statusPassed, x.report.Result)
+	require.FileExists(t, mirrorDir(x.r.cfg.CacheDir, repo)+useLock, "the task marked the mirror it borrows as used")
 	require.Equal(t, "feature.txt\n", gitT(t, repo, "show", "--name-only", "--format=", out.commit)+"\n")
 	require.Equal(t, "done", gitT(t, repo, "show", out.commit+":feature.txt"))
 	x.logs.flush(t.Context(), true)

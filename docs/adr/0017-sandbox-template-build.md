@@ -30,7 +30,7 @@ needs a provider that has images; the process sandbox has none.
 - Conformance builds a template, checks the cache hit returns the same ref,
   that a sandbox from it sees the baked file, and that other steps give
   another image.
-- Templates are never garbage-collected (`docs/BACKLOG.md`).
+- Templates unused for the runner's `cacheRetention` are removed (ADR 0081).
 - The image digest is not yet recorded in evidence (M5).
 
 ## Alternatives considered

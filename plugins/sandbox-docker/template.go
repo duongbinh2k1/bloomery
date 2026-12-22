@@ -101,3 +101,27 @@ func (p *Provider) BuildTemplate(ctx context.Context, spec sandbox.TemplateSpec,
 	}
 	return ref, nil
 }
+
+// RemoveTemplate implements sandbox.TemplateBuilder. Without --force the
+// runtime refuses to delete an image a container uses.
+func (p *Provider) RemoveTemplate(ctx context.Context, ref sandbox.TemplateRef) error {
+	if !strings.HasPrefix(ref.Image, TemplateRepo+":") {
+		return nil
+	}
+	bin, err := findBinary(p.cfg.Binary)
+	if err != nil {
+		return err
+	}
+	// Listing tells a missing image from an unreachable daemon.
+	id, err := runCLI(ctx, bin, nil, "image", "ls", "--quiet", ref.Image)
+	if err != nil {
+		return fmt.Errorf("docker sandbox: %w", err)
+	}
+	if strings.TrimSpace(id) == "" {
+		return nil
+	}
+	if _, err := runCLI(ctx, bin, nil, "image", "rm", ref.Image); err != nil {
+		return fmt.Errorf("docker sandbox: remove template: %w", err)
+	}
+	return nil
+}

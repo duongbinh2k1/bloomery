@@ -16,11 +16,9 @@ or to an issue.
 | Error branches (`onError`) instead of failing the run | M2 | A failed node fails the run in v0.1. |
 | `process` sandbox applies no rlimits and no read-only mounts | DESIGN §13.2, M3 | Dev/test only and recorded as `isolation: process`; DESIGN lists rlimits. Add `ulimit` wrapping or drop the claim. |
 | Gateway cap can be overshot | DESIGN §17.1, M4, ADR 0069, ADR 0073 | A LiteLLM key caps spend inside the task (`max_budget`); a call the gateway refuses blocks the node until a raise, in every harness but Aider (ADR 0073). The cap itself is checked against LiteLLM's batched ledger, so a burst inside one `proxy_batch_write_at` interval can overshoot it (charged afterwards, not prevented). Fix: a gateway in the request path that reserves each call's worst-case cost (prompt tokens + `max_tokens` at the model's price) against the key, refuses what does not fit and settles to the real cost; meanwhile lower `proxy_batch_write_at`. Raised by a reader on the dev.to article (2026-12-13). |
-| Repo mirror cache is never pruned | M3 | `cacheDir/repos` grows with each repository URL. |
 | Presigned artifact uploads and streamed logs | DESIGN §12.2, M3 | v0.1: unary `StreamLogs` (4 MiB per task), `UploadArtifact` up to 8 MiB inline. |
 | Docker sandbox ignores `diskMB` | DESIGN §13.2, M4 | tmpfs sizes are fixed per config; the workspace bind mount has no quota. |
 | Egress for non-HTTP protocols | DESIGN §13.3, M4 | The proxy speaks HTTP CONNECT and plain HTTP only; SSH to `git` needs a CONNECT-capable client or an HTTPS remote. |
-| Built template images are never pruned | ADR 0017, M4 | `localhost/bloomery-template:*` accumulates per distinct setup. |
 | Pin the checkpoint key outside the database | DESIGN §20, M5 | `audit verify` trusts `server_keys`; push checkpoints to WORM storage through an EventSink (M6) and verify against a pinned key. |
 | Task attestations for server-run actions | ADR 0006, M5 | open-mr has none; its merge request is a run-attestation subject. |
 | GenAI span attributes and OTel metrics | DESIGN §22.1, M6 | Traces are done; model/token attributes on harness spans and the metrics list (task counts, lease wait, error rates) are not. Per-approver figures stay out of it: an OTLP backend does not apply Bloomery's authorization (ADR 0059). |

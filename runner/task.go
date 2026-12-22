@@ -228,6 +228,12 @@ func (x *execution) run(ctx context.Context) (outcome, error) {
 			x.log.WarnContext(ctx, "remove workspace", "error", err)
 		}
 	}()
+	// The checkout borrows the mirror's objects until the task ends.
+	releaseMirror, err := useCached(mirrorDir(x.r.cfg.CacheDir, x.spec.Repo.URL))
+	if err != nil {
+		return outcome{}, fail("workspace_failed", "%v", err)
+	}
+	defer releaseMirror()
 	git := x.git()
 	mirror, err := git.mirror(ctx, x.r.cfg.CacheDir, x.spec.Repo.URL)
 	if err != nil {
@@ -386,10 +392,11 @@ func (x *execution) sandbox(ctx context.Context, wsDir string, forAgent bool) (s
 		spec.Template = sandbox.TemplateRef{Name: s.Template, Image: s.Image}
 		if tb, ok := x.r.sandbox.(sandbox.TemplateBuilder); ok && s.Image != "" {
 			x.system(ctx, "preparing sandbox template %s", s.Template)
-			ref, err := tb.BuildTemplate(ctx, sandbox.TemplateSpec{Name: s.Template, Image: s.Image, Setup: s.Setup}, x.logs.stream("stdout"))
+			ref, release, err := x.r.buildTemplate(ctx, tb, sandbox.TemplateSpec{Name: s.Template, Image: s.Image, Setup: s.Setup}, x.logs.stream("stdout"))
 			if err != nil {
 				return nil, fmt.Errorf("template %s: %w", s.Template, err)
 			}
+			defer release()
 			spec.Template, x.baked = ref, true
 		}
 		allow, dropped := resolveEgress(s.EgressAllow, x.r.cfg.EgressNames, x.spec.Repo.URL, x.modelURL())

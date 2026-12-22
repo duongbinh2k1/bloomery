@@ -77,6 +77,20 @@ func testTemplate(t *testing.T, p sandbox.Provider, tb sandbox.TemplateBuilder) 
 	ref2, err := tb.BuildTemplate(t.Context(), other, nil)
 	require.NoError(t, err)
 	require.NotEqual(t, ref.Image, ref2.Image, "different setup, different image")
+
+	require.Error(t, tb.RemoveTemplate(t.Context(), ref), "a sandbox still uses it")
+	out, _, _ = sh(t, sb, "cat /opt/bloomery-conformance/marker", nil)
+	require.Equal(t, "baked\n", out, "the sandbox survives")
+	require.NoError(t, sb.Destroy(t.Context()))
+	for range 2 {
+		require.NoError(t, tb.RemoveTemplate(t.Context(), ref), "removing twice is fine")
+	}
+	require.NoError(t, tb.RemoveTemplate(t.Context(), ref2))
+	require.NoError(t, tb.RemoveTemplate(t.Context(), sandbox.TemplateRef{Image: spec.Image}), "the base image is not ours")
+	rebuilt, err := tb.BuildTemplate(t.Context(), spec, nil)
+	require.NoError(t, err)
+	require.Equal(t, ref.Image, rebuilt.Image, "built again on the next use")
+	require.NoError(t, tb.RemoveTemplate(t.Context(), rebuilt))
 }
 
 func create(t *testing.T, p sandbox.Provider, mounts ...sandbox.Mount) (sandbox.Sandbox, string) {

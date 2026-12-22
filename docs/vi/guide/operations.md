@@ -675,6 +675,19 @@ hạn dương phải từ `24h` trở lên. Quá thời hạn, delivery không c
 trong `bloomery events deliveries` và không gửi lại được. Server ghi log
 số dòng đã xóa ở mức info.
 
+Runner dọn cache của nó theo cùng cách (ADR 0081): các bản mirror của repo
+trong `cacheDir` và các image nó build cho sandbox template bị xóa khi
+không task nào dùng chúng trong thời hạn `cacheRetention`, và được tạo lại
+ở lần dùng sau. Thứ đang được dùng không bao giờ bị xóa.
+
+```yaml
+# runner.yaml
+cacheRetention: 720h      # mặc định 30 ngày; số âm giữ mãi, nếu không thì tối thiểu 24h
+```
+
+Image template do runner cũ (trước khi có thiết lập này) build không tự bị
+xóa; liệt kê chúng bằng `docker image ls localhost/bloomery-template`.
+
 ## Secret store
 
 Cấu hình chỉ nêu tên secret, không chứa giá trị: `tokenEnv: GITHUB_TOKEN`,

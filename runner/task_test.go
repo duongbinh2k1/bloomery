@@ -45,7 +45,7 @@ func (f *fakeLogs) text(stream string) string {
 func newExec(t *testing.T, spec jobSpec) (*execution, sandbox.Sandbox, *fakeLogs) {
 	t.Helper()
 	ws := t.TempDir()
-	r := &Runner{sandbox: sandboxprocess.New(sandboxprocess.Config{}), harnesses: map[string]harness.Harness{"mock": harnessmock.New(harnessmock.Config{})}}
+	r := &Runner{cfg: Config{CacheDir: t.TempDir()}, sandbox: sandboxprocess.New(sandboxprocess.Config{}), harnesses: map[string]harness.Harness{"mock": harnessmock.New(harnessmock.Config{})}}
 	sb, err := r.sandbox.Create(t.Context(), sandbox.Spec{Mounts: []sandbox.Mount{{Source: ws, Target: WorkspaceMount}}, Workdir: WorkspaceMount})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sb.Destroy(context.Background()) })
@@ -148,7 +148,16 @@ func TestWorkAgentWithMockHarness(t *testing.T) {
 // what it was asked to build.
 type builder struct {
 	sandbox.Provider
-	built []sandbox.TemplateSpec
+	built   []sandbox.TemplateSpec
+	removed []sandbox.TemplateRef
+	inUse   error // what RemoveTemplate fails with
+}
+
+func (b *builder) RemoveTemplate(_ context.Context, ref sandbox.TemplateRef) error {
+	if b.inUse == nil {
+		b.removed = append(b.removed, ref)
+	}
+	return b.inUse
 }
 
 func (b *builder) BuildTemplate(_ context.Context, s sandbox.TemplateSpec, _ io.Writer) (sandbox.TemplateRef, error) {

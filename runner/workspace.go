@@ -90,15 +90,20 @@ func (g gitCmd) raw(ctx context.Context, dir string, args ...string) (string, er
 	return out.String(), nil
 }
 
+// mirrorDir is where the mirror of url is kept.
+func mirrorDir(cacheDir, url string) string {
+	sum := sha256.Sum256([]byte(url))
+	return filepath.Join(cacheDir, reposDir, hex.EncodeToString(sum[:8])+".git")
+}
+
 // mirror keeps a bare mirror of url under cacheDir, so task clones fetch
 // only new objects (git clone --reference).
 func (g gitCmd) mirror(ctx context.Context, cacheDir, url string) (string, error) {
-	sum := sha256.Sum256([]byte(url))
-	dir := filepath.Join(cacheDir, "repos", hex.EncodeToString(sum[:8])+".git")
+	dir := mirrorDir(cacheDir, url)
 	if err := os.MkdirAll(filepath.Dir(dir), 0o750); err != nil {
 		return "", fmt.Errorf("cache dir: %w", err)
 	}
-	unlock, err := flock(dir + ".lock")
+	unlock, err := flock(dir+writeLock, syscall.LOCK_EX)
 	if err != nil {
 		return "", err
 	}
@@ -114,21 +119,6 @@ func (g gitCmd) mirror(ctx context.Context, cacheDir, url string) (string, error
 		return "", err
 	}
 	return dir, nil
-}
-
-func flock(path string) (func(), error) {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600) //nolint:gosec // path is under the runner's cache dir
-	if err != nil {
-		return nil, fmt.Errorf("lock %s: %w", path, err)
-	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil { //nolint:gosec // fd fits in int
-		_ = f.Close()
-		return nil, fmt.Errorf("lock %s: %w", path, err)
-	}
-	return func() {
-		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) //nolint:gosec // fd fits in int
-		_ = f.Close()
-	}, nil
 }
 
 // workspace is a task checkout. The work tree (Dir) is mounted into the

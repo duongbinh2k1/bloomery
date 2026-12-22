@@ -116,6 +116,12 @@ type TemplateBuilder interface {
 	// BuildTemplate returns the ref to create sandboxes from, building it on
 	// first use. Build output goes to log (may be nil).
 	BuildTemplate(ctx context.Context, spec TemplateSpec, log io.Writer) (TemplateRef, error)
+	// RemoveTemplate deletes what BuildTemplate built for ref (ADR 0081);
+	// a later BuildTemplate builds it again. It leaves an image it did not
+	// build, such as a template's base image, and succeeds when there is
+	// nothing to delete. It never breaks an existing sandbox: it fails
+	// while one still needs the image.
+	RemoveTemplate(ctx context.Context, ref TemplateRef) error
 }
 
 // Service is a helper container attached to a sandbox, such as a seeded

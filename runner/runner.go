@@ -232,6 +232,7 @@ func (r *Runner) Run(ctx context.Context) error {
 		}
 	}()
 	var wg sync.WaitGroup
+	wg.Go(func() { r.pruneCacheLoop(ctx) })
 	for i := range r.cfg.Capacity {
 		wg.Add(1)
 		go func() {

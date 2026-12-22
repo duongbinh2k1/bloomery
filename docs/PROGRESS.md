@@ -17,6 +17,22 @@ Milestone status for `docs/en/IMPLEMENTATION_PLAN.md`. English only.
 
 ---
 
+## After v0.1: closing gaps between DESIGN and the code (2026-12-23)
+
+Six BACKLOG rows (removed), found when the backlog was checked against the code.
+
+- `pkg/schema` is the one place that compiles JSON Schemas (kinds, forms, artifact contracts,
+  run inputs, outputs). External `$ref`s are refused; the old code read `file://`.
+- Outputs of agent and script tasks are held to `outputsSchema` (`outputs_invalid`), and every
+  agent is shown the schema (DESIGN §15.3, ADR 0074 update).
+- Run inputs are checked against their declared types at start, subflow inputs when rendered.
+- GitLab webhooks are deduplicated by `Idempotency-Key` (ADR 0056 update).
+- ADR 0080: `blocked(policy)` is dropped from DESIGN, since a run's policy is frozen; run start
+  refuses node and foreach template policies that violate the layers above.
+- ADR 0081: the runner removes mirrors and built templates unused for `cacheRetention`.
+- Tests: unit and integration tests for each; the main branches were mutation-checked. The docker
+  sandbox suite (`-tags docker`) passed on podman 5.5.1, `RemoveTemplate` included.
+
 ## After v0.1: optional sandbox templates (2026-12-17)
 
 BACKLOG item "Optional sandbox templates in pack workflows" (removed) and ADR 0079.
