@@ -8,18 +8,17 @@ or to an issue.
 | Policy `spec.rules[]` (CEL conditions) | DESIGN §10.3, M1 | Not parsed yet; the schema has no `rules` field. |
 | `bloomery apply --prune` | DESIGN §6.2, M1 | Needs a label or file-set marker to know what a prune may delete. |
 | Deleting a Pack still used by a project | M1 | Allowed today; the project's chain then skips the pack. Reject or warn. |
-| Signed audit checkpoints, no UPDATE/DELETE grant on `audit_log` | DESIGN §20 | M5 with roles and keys. |
 | Escaping a literal `${{` in templates | ADR 0005 | No escape syntax yet. |
 | Artifact types in `produces` checked against packs | DESIGN §17.3 | Workflow admission does not check `produces` yet. |
 | `PauseRun`; `paused` state | DESIGN §7.2, §24 | Not in the M2 work list. `RaiseBudget` and `blocked(budget)` landed in M6, `SubmitForm` in M8. `ResumeRun` exists for runs the engine held (ADR 0067); a user pause could reuse the hold columns with a different reason. |
 | Run input types checked against `spec.inputs[].type` | DESIGN §8.1, M2 | StartRun checks required and unknown inputs only. |
 | `WatchRun` polls every 250 ms | M2 | Could use `LISTEN` on run changes instead. |
-| Separation of duties uses `triggered_by` of the previous node | DESIGN §11.3, M2 | Agent nodes record who ran them from M3 (`runBy`); revisit then. |
+| Separation of duties: who ran the previous node | DESIGN §11.3, M2 | The check compares `triggered_by` of the previous node, which every node inherits from the run, so today it repeats the "who started the run" check. It matters once someone else can re-run a node (`runBy`); no RPC does that yet. |
 | Error branches (`onError`) instead of failing the run | M2 | A failed node fails the run in v0.1. |
 | Node policy violation at task creation fails the node | DESIGN §10.3, M2 | DESIGN says `blocked(policy)` until unblocked; not implemented. |
 | `process` sandbox applies no rlimits and no read-only mounts | DESIGN §13.2, M3 | Dev/test only and recorded as `isolation: process`; DESIGN lists rlimits. Add `ulimit` wrapping or drop the claim. |
 | Gateway cap can be overshot | DESIGN §17.1, M4, ADR 0069, ADR 0073 | A LiteLLM key caps spend inside the task (`max_budget`); a call the gateway refuses blocks the node until a raise, in every harness but Aider (ADR 0073). The cap itself is checked against LiteLLM's batched ledger, so a burst inside one `proxy_batch_write_at` interval can overshoot it (charged afterwards, not prevented). Fix: a gateway in the request path that reserves each call's worst-case cost (prompt tokens + `max_tokens` at the model's price) against the key, refuses what does not fit and settles to the real cost; meanwhile lower `proxy_batch_write_at`. Raised by a reader on the dev.to article (2026-12-13). |
-| Agent outputs validated against `outputsSchema` | DESIGN §15.3 | The runner reads `.bloomery/outputs.json` without a schema check. |
+| Agent outputs validated against `outputsSchema` | DESIGN §15.3 | DESIGN and the workflows guide say the runner validates them; it only checks that `.bloomery/outputs.json` is a JSON object. The schema reaches the harness (`harness.Config.OutputsSchema`): Codex enforces it, OpenCode shows it to the agent, the others ignore it. |
 | Repo mirror cache is never pruned | M3 | `cacheDir/repos` grows with each repository URL. |
 | Presigned artifact uploads and streamed logs | DESIGN §12.2, M3 | v0.1: unary `StreamLogs` (4 MiB per task), `UploadArtifact` up to 8 MiB inline. |
 | Docker sandbox ignores `diskMB` | DESIGN §13.2, M4 | tmpfs sizes are fixed per config; the workspace bind mount has no quota. |
@@ -27,13 +26,13 @@ or to an issue.
 | Built template images are never pruned | ADR 0017, M4 | `localhost/bloomery-template:*` accumulates per distinct setup. |
 | Pin the checkpoint key outside the database | DESIGN §20, M5 | `audit verify` trusts `server_keys`; push checkpoints to WORM storage through an EventSink (M6) and verify against a pinned key. |
 | Task attestations for server-run actions | ADR 0006, M5 | open-mr has none; its merge request is a run-attestation subject. |
-| Deduplicate retried inbound webhooks | DESIGN §21, M6 | A provider retrying a webhook creates a second signal; key signals on the provider's delivery id once a real verifier exists (GitLab, M7). |
+| GitLab webhook delivery id | DESIGN §21, ADR 0056 | Inbound webhooks are handled once per delivery id, but `scm-gitlab` takes `X-Gitlab-Event-UUID`, which GitLab documents as shared by recursive webhooks (one triggered by another), so such an event can be dropped as a duplicate. Use `webhook-id` / `Idempotency-Key` (GitLab 17.4+), which stays the same across retries, and fall back to the event UUID. |
 | GenAI span attributes and OTel metrics | DESIGN §22.1, M6 | Traces are done; model/token attributes on harness spans and the metrics list (task counts, lease wait, error rates) are not. Per-approver figures stay out of it: an OTLP backend does not apply Bloomery's authorization (ADR 0059). |
 | Run-level budget raise from the CLI inbox list | DESIGN §16.2, M6 | `raise-budget` without `--node` raises the run ceiling, but the inbox only lists nodes blocked on budget, not runs. |
 | Delete foreach child branches after integration | ADR 0020, M7 | Child branches stay in the repository after a successful integrate. |
 | `onBaseMoved: rebase` | DESIGN §18.1, ADR 0020 | Rebase the run branch onto the moved default branch before integrating or opening an MR. |
 | Browser end-to-end tests for the UI | M8 | The UI was checked by hand in a browser (PROGRESS M8); unit tests cover its pure logic and Go tests cover the API it calls. Add Playwright runs against `bloomery dev --demo`. |
-| Merged-MR events from `scm-local` | ADR 0022, M8 | Only GitLab reports merges, so `costPerAccepted` stays unset with the local SCM. |
+| Merged-MR events from `scm-local` | ADR 0022, M8 | GitHub, GitLab and Bitbucket report merges; the local SCM does not, so `costPerAccepted` stays unset with it. |
 | `TemplateBuilder` and `Attacher` over gRPC | ADR 0023, M9 | External sandbox providers get setup run in every sandbox and no helper services. |
 | Out-of-process artifact stores, event sinks, actions, data providers | ADR 0023, M9 | Builtin-only in v0.1. |
 | Keyless cosign (Fulcio + Rekor) and the bundle/referrers signature format | ADR 0024, M9 | Only the classic `sha256-<hex>.sig` tag with a public key is verified. |
