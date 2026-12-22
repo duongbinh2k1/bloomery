@@ -332,7 +332,8 @@ spec:
 - Các workflow được gọi bị đóng băng lúc run bắt đầu, nên sửa chúng sau
   đó không ảnh hưởng run. Run bị từ chối nếu thiếu workflow được gọi,
   `with` không khớp input của nó, các workflow gọi nhau thành vòng, hoặc
-  lồng sâu quá ba tầng.
+  lồng sâu quá ba tầng. Giá trị sai kiểu chỉ biết được sau khi render
+  `with`, nên khi đó node thất bại với `subflow_failed`.
 - Run con chạy dưới danh nghĩa người mà node chạy cho, bắt đầu từ commit
   mới nhất của cha, và chỉ được chi tối đa phần ngân sách cha còn lại.
   Run con của một run bắt đầu từ issue coi mọi input là không tin cậy.
@@ -357,6 +358,10 @@ bloomery inbox approve <run-id> review
 bloomery run signal <run-id> ci.pipeline.succeeded
 bloomery run cancel <run-id>
 ```
+
+Run bị từ chối khi một giá trị không đúng `type` đã khai báo của input.
+`--input` truyền nguyên văn input kiểu `string` (`--input version=1.4`) và
+đọc input khác như JSON (`--input count=3`, `--input 'tags=["a","b"]'`).
 
 Dùng `--idempotency-key` khi script có thể gọi lại `run start`.
 

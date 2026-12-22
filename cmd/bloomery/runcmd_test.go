@@ -8,6 +8,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
 func TestWaitingFor(t *testing.T) {
@@ -39,4 +40,16 @@ func TestPrintRunSubflow(t *testing.T) {
 	require.Equal(t, "r1", j["parentRunId"])
 	require.Equal(t, map[string]any{"verdict": "ok"}, j["outputs"])
 	require.Equal(t, "c2", j["nodes"].([]map[string]any)[0]["childRunId"])
+}
+
+func TestParseInputs(t *testing.T) {
+	declared := map[string]api.InputSpec{"version": {Type: "string"}, "count": {Type: "integer"}, "strict": {Type: "boolean"}}
+	got, err := parseInputs([]string{"version=1.4", "count=3", "strict=true", "other=[1]", "text=a=b"}, `{"base": "main", "count": 9}`, declared)
+	require.NoError(t, err)
+	require.Equal(t, map[string]any{"version": "1.4", "count": 3.0, "strict": true, "other": []any{1.0}, "text": "a=b", "base": "main"}, got)
+
+	_, err = parseInputs([]string{"nope"}, "", nil)
+	require.ErrorContains(t, err, `--input "nope": want key=value`)
+	_, err = parseInputs(nil, "[", nil)
+	require.ErrorContains(t, err, "--inputs-json: ")
 }

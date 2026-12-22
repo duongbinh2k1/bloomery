@@ -381,6 +381,11 @@ and may change between minor versions.
   both installed by `examples/real-run/Containerfile.cli`.
 
 ### Changed
+- Run inputs are checked against their declared types (DESIGN §8.1): a run
+  whose input has the wrong type is refused, and a subflow whose rendered
+  `with` has one fails with `subflow_failed`; both were let through before.
+  `bloomery run start --input` now passes the value of a `string` input as
+  it is, so `version=1.4` stays text.
 - `scm.IssueEvent.Label` is replaced by `AddedLabels` (ADR 0056): Go SCM
   plugins set the list of labels added. Built plugins keep working: the
   wire keeps `label` beside the new `added_labels`.

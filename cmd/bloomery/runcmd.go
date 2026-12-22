@@ -1,8 +1,8 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	bloomeryv1 "github.com/duongbinh2k1/bloomery/gen/go/bloomery/v1"
+	api "github.com/duongbinh2k1/bloomery/pkg/resource"
 )
 
 func newRunCmd() *cobra.Command {
@@ -22,27 +23,58 @@ func newRunCmd() *cobra.Command {
 	return cmd
 }
 
-// parseKV parses --input key=value flags; values are JSON when they parse
-// as JSON (numbers, booleans, objects), strings otherwise.
-func parseKV(pairs []string, raw string) (*structpb.Struct, error) {
+// parseObject parses a flag holding a JSON object; "" is an empty one.
+func parseObject(flag, raw string) (map[string]any, error) {
 	m := map[string]any{}
-	if raw != "" {
-		if err := json.Unmarshal([]byte(raw), &m); err != nil {
-			return nil, fmt.Errorf("--inputs-json: %w", err)
-		}
+	if raw == "" {
+		return m, nil
+	}
+	if err := json.Unmarshal([]byte(raw), &m); err != nil {
+		return nil, fmt.Errorf("--%s: %w", flag, err)
+	}
+	return m, nil
+}
+
+// parseInputs adds --input key=value flags to the --inputs-json object. An
+// input the workflow declares as a string takes the value as it is; any
+// other value is JSON when it parses as JSON, else a string.
+func parseInputs(pairs []string, raw string, declared map[string]api.InputSpec) (map[string]any, error) {
+	m, err := parseObject("inputs-json", raw)
+	if err != nil {
+		return nil, err
 	}
 	for _, p := range pairs {
 		k, v, ok := strings.Cut(p, "=")
 		if !ok || k == "" {
 			return nil, fmt.Errorf("--input %q: want key=value", p)
 		}
-		var val any
-		if json.Unmarshal([]byte(v), &val) != nil {
-			val = v
-		}
-		m[k] = val
+		m[k] = declared[k].Parse(v)
 	}
-	return structpb.NewStruct(m)
+	return m, nil
+}
+
+// declaredInputs returns the inputs workflow declares in project; none when
+// the project has no such workflow, which starting the run reports.
+func declaredInputs(ctx context.Context, c clients, project, workflow string) (map[string]api.InputSpec, error) {
+	resp, err := c.resources.ListWorkflows(ctx, connect.NewRequest(&bloomeryv1.ListWorkflowsRequest{Project: project}))
+	if err != nil {
+		return nil, rpcError("list workflows", err)
+	}
+	for _, w := range resp.Msg.GetWorkflows() {
+		if w.GetName() != workflow {
+			continue
+		}
+		raw, err := w.GetSpec().MarshalJSON()
+		if err != nil {
+			return nil, fmt.Errorf("workflow %s: %w", workflow, err)
+		}
+		spec, err := api.DecodeSpec[api.WorkflowSpec](api.Object{Kind: api.KindWorkflow, Spec: raw})
+		if err != nil {
+			return nil, fmt.Errorf("workflow %s: %w", workflow, err)
+		}
+		return spec.Inputs, nil
+	}
+	return nil, nil
 }
 
 func newRunStartCmd() *cobra.Command {
@@ -56,13 +88,23 @@ func newRunStartCmd() *cobra.Command {
 	}
 	newClients := serverFlag(cmd)
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
-		in, err := parseKV(inputs, inputsJSON)
-		if err != nil {
-			return err
-		}
 		c, err := newClients()
 		if err != nil {
 			return err
+		}
+		var declared map[string]api.InputSpec
+		if len(inputs) > 0 {
+			if declared, err = declaredInputs(cmd.Context(), c, project, workflow); err != nil {
+				return err
+			}
+		}
+		values, err := parseInputs(inputs, inputsJSON, declared)
+		if err != nil {
+			return err
+		}
+		in, err := structpb.NewStruct(values)
+		if err != nil {
+			return fmt.Errorf("inputs: %w", err)
 		}
 		req := connect.NewRequest(&bloomeryv1.StartRunRequest{Project: project, Workflow: workflow, Inputs: in})
 		if idemKey != "" {
@@ -79,7 +121,7 @@ func newRunStartCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&project, "project", "", "project name (required)")
 	cmd.Flags().StringVar(&workflow, "workflow", "", "workflow name (required)")
-	cmd.Flags().StringArrayVar(&inputs, "input", nil, "run input key=value (repeatable; JSON values allowed)")
+	cmd.Flags().StringArrayVar(&inputs, "input", nil, "run input key=value (repeatable; JSON unless the workflow declares a string)")
 	cmd.Flags().StringVar(&inputsJSON, "inputs-json", "", "run inputs as a JSON object")
 	cmd.Flags().StringVar(&idemKey, "idempotency-key", "", "makes retries return the same run")
 	cmd.Flags().BoolVar(&watch, "watch", false, "follow the run until it finishes")
@@ -242,9 +284,13 @@ func newRunSignalCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "signal <run-id> <name>", Short: "Send a signal to a run's wait nodes", Args: cobra.ExactArgs(2)}
 	newClients := serverFlag(cmd)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		p, err := parseKV(nil, payload)
+		values, err := parseObject("payload", payload)
 		if err != nil {
-			return errors.New(strings.Replace(err.Error(), "--inputs-json", "--payload", 1))
+			return err
+		}
+		p, err := structpb.NewStruct(values)
+		if err != nil {
+			return fmt.Errorf("--payload: %w", err)
 		}
 		c, err := newClients()
 		if err != nil {

@@ -11,7 +11,6 @@ or to an issue.
 | Escaping a literal `${{` in templates | ADR 0005 | No escape syntax yet. |
 | Artifact types in `produces` checked against packs | DESIGN §17.3 | Workflow admission does not check `produces` yet. |
 | `PauseRun`; `paused` state | DESIGN §7.2, §24 | Not in the M2 work list. `RaiseBudget` and `blocked(budget)` landed in M6, `SubmitForm` in M8. `ResumeRun` exists for runs the engine held (ADR 0067); a user pause could reuse the hold columns with a different reason. |
-| Run input types checked against `spec.inputs[].type` | DESIGN §8.1, M2 | StartRun checks required and unknown inputs only. |
 | `WatchRun` polls every 250 ms | M2 | Could use `LISTEN` on run changes instead. |
 | Separation of duties: who ran the previous node | DESIGN §11.3, M2 | The check compares `triggered_by` of the previous node, which every node inherits from the run, so today it repeats the "who started the run" check. It matters once someone else can re-run a node (`runBy`); no RPC does that yet. |
 | Error branches (`onError`) instead of failing the run | M2 | A failed node fails the run in v0.1. |

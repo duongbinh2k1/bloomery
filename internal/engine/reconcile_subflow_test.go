@@ -16,7 +16,8 @@ func withSubflow(childCap float64) func(*Snapshot) {
 		withNode("later", api.Node{Type: api.NodeSubflow, Workflow: "review-flow", Next: "open",
 			With: map[string]any{"target": "${{ inputs.title }}", "strict": true}})(s)
 		child := Snapshot{Project: s.Project, Workflow: "review-flow", Repo: s.Repo,
-			Spec:   api.WorkflowSpec{Start: "ok", Nodes: map[string]api.Node{"ok": {Type: api.NodeHuman}}},
+			Spec: api.WorkflowSpec{Start: "ok", Nodes: map[string]api.Node{"ok": {Type: api.NodeHuman}},
+				Inputs: map[string]api.InputSpec{"target": {Type: "string", Required: true}, "strict": {Type: "boolean"}}},
 			Policy: PolicyValues{Values: map[string]any{}}}
 		if childCap > 0 {
 			child.Policy.Values["budget.runUsdMax"] = childCap
@@ -43,6 +44,29 @@ func TestReconcileSubflow(t *testing.T) {
 				require.Equal(t, "abc123", c.Snapshot.BaseCommit, "no task pushed yet: the base commit")
 				require.Nil(t, c.BudgetUSD)
 				require.Empty(t, c.Snapshot.UntrustedInputs)
+			}},
+		{name: "a template fills an input that is not a string", snap: func(s *Snapshot) {
+			withSubflow(0)(s)
+			n := s.Spec.Nodes["later"]
+			n.With = map[string]any{"target": "${{ inputs.title }}", "strict": "${{ inputs.title == 'api' }}", "list": "${{ [1, 2] }}"}
+			s.Spec.Nodes["later"] = n
+			s.Subflows["review-flow"].Snapshot.Spec.Inputs["list"] = api.InputSpec{Type: "array", Items: map[string]any{"type": "integer"}}
+		},
+			state: RunState{Run: run(RunRunning), Nodes: []Node{subflowAt(NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				require.Len(t, d.StartRuns, 1)
+				require.Equal(t, map[string]any{"target": "api", "strict": true, "list": []any{1.0, 2.0}}, d.StartRuns[0].Inputs)
+			}},
+		{name: "a rendered input of the wrong type fails the node", snap: func(s *Snapshot) {
+			withSubflow(0)(s)
+			s.Subflows["review-flow"].Snapshot.Spec.Inputs["target"] = api.InputSpec{Type: "integer"}
+		},
+			state: RunState{Run: run(RunRunning), Nodes: []Node{subflowAt(NodeReady)}},
+			check: func(t *testing.T, d Decision) {
+				e := onlyTransition(t, d, "s", NodeFailed).Error
+				require.Equal(t, ErrCodeSubflowFailed, e.Code)
+				require.Contains(t, e.Message, `input "target" of workflow "review-flow": /: got string, want integer`)
+				require.Empty(t, d.StartRuns)
 			}},
 		{name: "a child of an untrusted run gets untrusted inputs", snap: func(s *Snapshot) { withSubflow(0)(s); s.Source = api.RunSourceIssue },
 			state: RunState{Run: run(RunRunning), Nodes: []Node{subflowAt(NodeReady)}},

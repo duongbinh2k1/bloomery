@@ -54,14 +54,10 @@ func (b *builder) startSubflow(n Node, spec api.Node) {
 		b.blockBudget(n, bg, false)
 		return
 	}
-	inputs := map[string]any{}
-	if spec.With != nil {
-		rendered, e := b.renderValue(spec.With, b.vars(n))
-		if e != nil {
-			b.failNode(n, e)
-			return
-		}
-		inputs = rendered.(map[string]any)
+	inputs, e := b.subflowInputs(n, spec, frozen.Snapshot.Spec.Inputs)
+	if e != nil {
+		b.failNode(n, e)
+		return
 	}
 	snap := frozen.Snapshot
 	snap.BaseCommit = b.headCommit()
@@ -73,6 +69,28 @@ func (b *builder) startSubflow(n Node, spec api.Node) {
 	b.transition(NodeTransition{NodeID: n.ID, Version: n.Version, To: NodeRunning, Start: true})
 	b.d.StartRuns = append(b.d.StartRuns, ChildRunSpec{NodeID: n.ID, Workflow: spec.Workflow, WorkflowRevID: frozen.WorkflowRevID,
 		Snapshot: snap, Inputs: inputs, TriggeredBy: n.TriggeredBy, BudgetUSD: childBudget(bg, snap)})
+}
+
+// subflowInputs renders the node's `with` into the inputs the called
+// workflow declares. A template renders to text, so the text of an input
+// that is not a string is read as JSON.
+func (b *builder) subflowInputs(n Node, spec api.Node, declared map[string]api.InputSpec) (map[string]any, *Error) {
+	vars, inputs := b.vars(n), make(map[string]any, len(spec.With))
+	for _, name := range slices.Sorted(maps.Keys(spec.With)) {
+		v, e := b.renderValue(spec.With[name], vars)
+		if e != nil {
+			return nil, e
+		}
+		in := declared[name]
+		if text, ok := v.(string); ok {
+			v = in.Parse(text)
+		}
+		if err := in.Check(v); err != nil {
+			return nil, &Error{Code: ErrCodeSubflowFailed, Message: fmt.Sprintf("input %q of workflow %q: %v", name, spec.Workflow, err)}
+		}
+		inputs[name] = v
+	}
+	return inputs, nil
 }
 
 // childBudget is the lower of what the parent may still spend on the node

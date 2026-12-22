@@ -207,7 +207,8 @@ func (s *Service) baseCommit(ctx context.Context, project string, repo engine.Re
 }
 
 // checkInputs validates run inputs against the workflow's declared inputs:
-// required ones must be present and unknown ones are rejected.
+// required ones must be present, unknown ones are rejected and every value
+// has the declared type.
 func checkInputs(wf api.WorkflowSpec, inputs map[string]any) error {
 	var problems []resource.Problem
 	for name, in := range wf.Inputs {
@@ -215,9 +216,14 @@ func checkInputs(wf api.WorkflowSpec, inputs map[string]any) error {
 			problems = append(problems, resource.Problem{Path: "inputs." + name, Message: "required input is missing"})
 		}
 	}
-	for name := range inputs {
-		if _, ok := wf.Inputs[name]; !ok {
+	for name, v := range inputs {
+		in, ok := wf.Inputs[name]
+		if !ok {
 			problems = append(problems, resource.Problem{Path: "inputs." + name, Message: "the workflow does not declare this input"})
+			continue
+		}
+		if err := in.Check(v); err != nil {
+			problems = append(problems, resource.Problem{Path: "inputs." + name, Message: err.Error()})
 		}
 	}
 	if len(problems) == 0 {
